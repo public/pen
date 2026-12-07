@@ -411,3 +411,17 @@ High itself is the same: at most 377 of 5 million colour values in a picture dif
 The bench's rim only means something for round nibs.
 
 **Rollerball and gel**, checked after they were merged: on High their pictures stay within 2 levels of the ones before. A drop's dye on Ultra goes from 4 to 6% above High to 2 to 3% above. The rest was within 9% of High and moves by less than 2 points. The bench now draws with each look's own pen.
+
+## Calm wet patches, at the old pace (branch `drying-look`)
+
+A second try after `drying` lost. Only the wet look changes; drying speed, settings and dry ink do not. Branched from f1bcea4.
+
+- **Noise:** the paper height that decides what is wet is now averaged over about 0.5 mm, as surface tension would. The fine bumps count as one fixed height. The liquid's own surface follows bumps averaged over 0.13 mm, so thin wet ink no longer glitters like leather under overhead light. Main has that glitter too.
+- **Ringing, as far as stills show:** ink dried from the edges in, which left strips parallel to the outline. Wetness now uses the film averaged over half a nib's width, so a line dries along its length. Too narrow an average brings back a capsule-shaped wet middle in burgundy.
+- **Half-wet spots** are shaded once as wet and once as dry, then mixed. This was meant to remove the outline but hardly changed it.
+- **Tried:** height averaged over 0.03 to 0.26 mm gives specks, then round spots.
+- **Same pace, nearly:** halfway through drying it runs up to about 0.3 s behind main. Dry pictures match main to within 3 levels of 255.
+- **Speed:** High, zoom 4, after 6 and 30 s of writing: 1.35 and 4.58 ms a frame, against 1.31 and 4.28 for main. One reading each.
+- **Not done:** the slower pace, and the black bead that came with it. Test the pace on whichever look wins.
+
+**Blind test `drying-look`:** six films and two repeats, waiting for votes.

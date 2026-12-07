@@ -318,14 +318,14 @@ function filmClip(clip, extra) {
 }
 
 /** Films are sent as JPEG frames joined end to end, which the receiver turns into an MP4. */
-export async function filmRound(round, { only = Object.keys(CLIPS), extra = {} } = {}) {
+export async function filmRound(round, { only = Object.keys(CLIPS), extra = {}, seconds } = {}) {
   const ownSettings = { ...localStorage };
   const report = [];
 
   await waitForRoom();
 
   for (const name of only) {
-    const { ok } = await fetch(`${RECEIVER}/clips/${round}/${name}`, { method: "POST", body: filmClip(CLIPS[name], extra) });
+    const { ok } = await fetch(`${RECEIVER}/clips/${round}/${name}`, { method: "POST", body: filmClip({ ...CLIPS[name], ...(seconds && { seconds }) }, extra) });
 
     report.push(`${name}: ${ok ? "saved" : "NOT SAVED"}`);
   }
