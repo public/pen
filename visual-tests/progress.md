@@ -408,3 +408,5 @@ High itself is the same: at most 377 of 5 million colour values in a picture dif
 **By eye the gain is small.** In teal writing at zoom 4, the average difference from High goes from 8.2 to 7.3 levels on Low, 5.6 to 5.1 on Medium and 4.5 to 4.3 on Ultra. What is left is mostly the thin red sheen along edges, which is narrower than Low's and Medium's cells.
 
 The bench's rim only means something for round nibs.
+
+**Rollerball and gel**, checked after they were merged: on High their pictures stay within 2 levels of the ones before. A drop's dye on Ultra goes from 4 to 6% above High to 2 to 3% above. The rest was within 9% of High and moves by less than 2 points. The bench now draws with each look's own pen.

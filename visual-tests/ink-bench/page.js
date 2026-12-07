@@ -25,8 +25,12 @@ async function loadSource() {
   const base = new URL(`${root}/src/`, location.origin);
   const names = ["ink-simulation", "fountain-pen", "scene-renderer", "settings"];
   const modules = await Promise.all(names.map((name) => import(new URL(`${name}.js`, base))));
+  const source = Object.assign({}, ...modules);
 
-  return Object.assign({}, ...modules);
+  // Versions before r136 had only the fountain pen.
+  const ballPens = "pen" in source.DEFAULT_SETTINGS ? await import(new URL("ball-pens.js", base)) : {};
+
+  return { ...source, pens: [source.fountainPen, ...Object.values(ballPens)] };
 }
 
 function readSettings({ DEFAULT_SETTINGS, LOOKS }) {

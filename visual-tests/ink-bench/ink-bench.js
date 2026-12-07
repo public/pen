@@ -4,7 +4,7 @@ const LAYERS = ["water", "suspended", "mobile", "fixed"];
 
 /** Runs the ink simulation by itself, so a result depends only on what is passed in here. */
 export class InkBench {
-  /** source holds the modules of the version to test: InkSimulation, fountainPen and describeInkPhysics. */
+  /** source holds the modules of the version to test: InkSimulation, describeInkPhysics and its pens. */
   constructor(gl, source) {
     this.gl = gl;
     this.source = source;
@@ -22,7 +22,7 @@ export class InkBench {
     this.steps = steps;
     this.frame = 0;
     this.physics = this.source.describeInkPhysics(settings);
-    this.medium = this.source.fountainPen;
+    this.medium = this.source.pens.find(({ id }) => id === (settings.pen ?? "fountain-pen"));
 
     simulation.setSheet({ ...page }, detail);
     simulation.makePaper(settings);
