@@ -1,12 +1,13 @@
-"""Saves captured pictures and blind-test votes sent by pages on the playground's own server."""
+"""Saves captured pictures, films and blind-test votes sent by pages on the playground's own server."""
 
 import http.server
 import pathlib
 import re
+import subprocess
 
 HERE = pathlib.Path(__file__).resolve().parent
 PLAYGROUND = "http://localhost:4747"
-LARGEST_BYTES = 20_000_000
+LARGEST_BYTES = 600_000_000
 
 
 class Receiver(http.server.BaseHTTPRequestHandler):
@@ -22,11 +23,23 @@ class Receiver(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         picture = re.fullmatch(r"/rounds/([a-z0-9-]+)/([a-z0-9-]+)", self.path)
+        clip = re.fullmatch(r"/clips/([a-z0-9-]+)/([a-z0-9-]+)", self.path)
         votes = re.fullmatch(r"/votes/([a-z0-9-]+)", self.path)
         length = int(self.headers.get("Content-Length", 0))
 
         if self.headers.get("Origin") != PLAYGROUND or length > LARGEST_BYTES:
             self.respond(403)
+            return
+
+        if clip:
+            target = HERE / "rounds" / clip[1] / f"{clip[2]}.mp4"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            encoded = subprocess.run(
+                ["ffmpeg", "-v", "error", "-y", "-f", "mjpeg", "-framerate", "60", "-i", "-", "-c:v", "libx264", "-threads", "4"]
+                + ["-crf", "14", "-vf", "scale=out_range=tv,format=yuv420p", "-movflags", "+faststart", target],
+                input=self.rfile.read(length),
+            )
+            self.respond(200 if encoded.returncode == 0 else 500)
             return
 
         if picture:

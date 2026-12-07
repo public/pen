@@ -81,3 +81,9 @@ Merged into main.
 3 each, can't tell 0, repeats consistent 2 of 2. New shine won at normal light height (royal blue, burgundy, reading size).
 The old one won with the light at 76, 18 and 12 degrees. Not merged. r107 flattens thin films, removes dark squiggles
 reflected from the room photo's walls and steepens the very edge. Next test: edge-shine-2, r91 against r107.
+
+## Blind A/B by the user (7 Dec): before (r91) against new shine (r107)
+New shine 4, before 2, repeats consistent 2 of 2. The old one won royal blue overhead (twice) and royal blue low light.
+Not merged: the user pointed out that a wet loop ends in a raised blob where it meets the k's stem. In r109 the rounding
+follows the outline of all the damp ink together, so strokes join. Dry ink is left out, so wet ink over it keeps its edge.
+The user also finds the flow and surface tension slightly wrong. Next test: edge-shine-3, r91 against r109, in 60 fps films.

@@ -13,6 +13,8 @@
   @media (max-aspect-ratio: 1/1) { #pair { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
   .view { background: #777 center / contain no-repeat; cursor: zoom-in; }
   .view.near { background-size: var(--full) auto; cursor: zoom-out; }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .view.film { cursor: default; }
   button { font: inherit; padding: 10px 20px; border: 0; border-radius: 6px; background: #fff; color: #111; cursor: pointer; }
   button:focus-visible { outline: 3px solid #111; }
   table { border-collapse: collapse; } td, th { padding: 5px 14px; text-align: left; border-bottom: 1px solid #999; }
@@ -20,7 +22,7 @@
 </style>
 <header><h1>Which looks more like real ink on real paper?</h1><span id="progress"></span></header>
 <main id="pair"><div class="view" role="img" aria-label="First picture"></div><div class="view" role="img" aria-label="Second picture"></div></main>
-<footer id="choices"><button data-vote="left">First (1)</button><button data-vote="same">Can't tell (0)</button><button data-vote="right">Second (2)</button><span>Click a picture to zoom both in or out; move to look around.</span></footer>
+<footer id="choices"><button data-vote="left">First (1)</button><button data-vote="same">Can't tell (0)</button><button data-vote="right">Second (2)</button><button id="slow" hidden>Slow motion (S)</button><span id="hint">Click a picture to zoom both in or out; move to look around.</span></footer>
 <section id="done" hidden></section>
 <script type="module">
 const test = new URLSearchParams(location.search).get("test");
@@ -29,7 +31,43 @@ const pairs = await (await fetch(`${folder}/pairs.json`, { cache: "no-store" }))
 const storageName = `blind-test-${pairs[0].pictures[0]}`;
 const votes = JSON.parse(localStorage.getItem(storageName) ?? "[]");
 const views = [...document.querySelectorAll(".view")];
+const slowButton = document.querySelector("#slow");
 let ready = false;
+let films = [];
+let slow = false;
+
+function playFilms() {
+  for (const film of films) {
+    film.currentTime = 0;
+    film.playbackRate = slow ? 0.25 : 1;
+    film.play();
+  }
+}
+
+function changeSpeed() {
+  slow = !slow;
+  slowButton.textContent = slow ? "Normal speed (S)" : "Slow motion (S)";
+  playFilms();
+}
+
+slowButton.addEventListener("click", changeSpeed);
+
+async function showFilms(names) {
+  films = names.map((name) => Object.assign(document.createElement("video"), { src: `${folder}/${name}`, muted: true, playsInline: true, preload: "auto" }));
+
+  await Promise.all(films.map((film) => new Promise((resolve, reject) => {
+    film.addEventListener("canplaythrough", resolve, { once: true });
+    film.addEventListener("error", reject, { once: true });
+  })));
+
+  for (const [index, view] of views.entries()) {
+    view.replaceChildren(films[index]);
+  }
+
+  // Both start again together, so they never drift apart.
+  films[0].addEventListener("ended", () => setTimeout(playFilms, 700));
+  playFilms();
+}
 
 function look(event) {
   const box = event.currentTarget.getBoundingClientRect();
@@ -44,6 +82,10 @@ function look(event) {
 for (const view of views) {
   view.addEventListener("mousemove", look);
   view.addEventListener("click", (event) => {
+    if (view.classList.contains("film")) {
+      return;
+    }
+
     for (const other of views) {
       other.classList.toggle("near");
     }
@@ -61,6 +103,26 @@ async function show() {
   }
 
   const { pictures, realSize } = pairs[votes.length];
+  const filmed = pictures[0].endsWith(".mp4");
+
+  films = [];
+  slowButton.hidden = !filmed;
+  document.querySelector("#hint").hidden = filmed;
+  document.querySelector("#progress").textContent = `${votes.length + 1} of ${pairs.length}`;
+
+  for (const view of views) {
+    view.classList.toggle("film", filmed);
+    view.classList.remove("near");
+    view.style.backgroundImage = "none";
+    view.replaceChildren();
+  }
+
+  if (filmed) {
+    await showFilms(pictures);
+    ready = true;
+    return;
+  }
+
   const images = pictures.map((name) => Object.assign(new Image(), { src: `${folder}/${name}` }));
 
   await Promise.all(images.map((image) => image.decode()));
@@ -72,7 +134,6 @@ async function show() {
     view.style.backgroundImage = `url(${images[index].src})`;
   }
 
-  document.querySelector("#progress").textContent = `${votes.length + 1} of ${pairs.length}`;
   ready = true;
 }
 
@@ -140,6 +201,11 @@ for (const button of document.querySelectorAll("[data-vote]")) {
 }
 
 addEventListener("keydown", (event) => {
+  if (event.key === "s" && !event.repeat && films.length > 0) {
+    changeSpeed();
+    return;
+  }
+
   const choice = { 1: "left", 2: "right", 0: "same" }[event.key];
 
   if (choice && !event.repeat) {

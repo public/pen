@@ -167,8 +167,8 @@ float ripples(vec2 p) {
   return (first + second) * 0.14;
 }
 
-float filmDepth(vec2 uv, int level) {
-  return smoothSample(u_transmission, uv, level).a;
+float dampShare(vec2 uv, int level) {
+  return smoothSample(u_surface, uv, level).a;
 }
 
 float paperHeight(vec2 uv) {
@@ -376,14 +376,16 @@ vec3 shadePaper(vec2 point) {
   vec2 slope = (paperSlope - fineSlope * u_fineRelief * 0.8 * u_gloss) * (1.0 - 0.6 * u_gloss) * showing * mix(1.0, 0.5, wet);
 
   if (film > 0.002) {
-    // Surface tension rounds a wet line across its width, more so the more ink it holds. A wide one is flat in the middle.
+    // Surface tension rounds wet ink down to its outline on dry paper, more so the more of it there is. Where it meets
+    // damp ink, the two join and level out, so the rounding follows the outline of all the damp ink together.
     int level = int(round(max(baseLevel, log2(0.13 / cellSize))));
     vec2 reach = vec2(0.1) / u_page;
     vec2 bulge = vec2(
-      filmDepth(uv + vec2(reach.x, 0.0), level) - filmDepth(uv - vec2(reach.x, 0.0), level),
-      filmDepth(uv + vec2(0.0, reach.y), level) - filmDepth(uv - vec2(0.0, reach.y), level)
+      dampShare(uv + vec2(reach.x, 0.0), level) - dampShare(uv - vec2(reach.x, 0.0), level),
+      dampShare(uv + vec2(0.0, reach.y), level) - dampShare(uv - vec2(0.0, reach.y), level)
     ) / 0.2 * BULGE_MM * (1.0 - u_fade);
-    bulge *= smoothstep(0.05, 0.4, film / max(sharp, 0.2));
+    float held = smoothSample(u_transmission, uv, level).a / max(dampShare(uv, level), 0.2) * (1.0 - u_fade);
+    bulge *= held * smoothstep(0.05, 0.4, held);
     float steepness = length(bulge);
     // Right at its edge the liquid meets the paper steeply enough to catch a low light.
     float edgeSlope = steepness + 6.0 * pow(max(steepness - 0.38, 0.0), 2.0);

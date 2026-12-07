@@ -437,7 +437,10 @@ void main() {
 
   // A half-covered cell is half ink and half bare paper, not a paler ink all over.
   o_transmission = vec4(mix(vec3(1.0), exp(-dye / inked), inked), water.x);
-  o_surface = vec4(slope, fixedDye.a, 1.0);
+
+  // Fresh ink merges with damp ink but stands on dry ink as it does on paper, so only damp ink counts towards its outline.
+  float damp = clamp(mobile.a, 0.0, 1.0) * smoothstep(0.0, 0.02, water.x + water.y);
+  o_surface = vec4(slope, fixedDye.a, damp);
   o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), water.z);
 }`;
 
@@ -768,7 +771,7 @@ export class InkSimulation {
     return area;
   }
 
-  /** Turns the ink state into what the renderer needs: transmission, film, slope, sheen, inked share, damp, glow and dents. */
+  /** Turns the ink state into what the renderer needs: transmission, film, slope, sheen, damp share, inked share, damp, glow and dents. */
   updateOptics(area, settings) {
     const { gl } = this;
     const [water, suspended, mobile, fixed] = this.state.textures;
