@@ -237,7 +237,7 @@ Blind test `colour-change`: one dye against this, life size and double. Oscar's 
 One dye 5, colour change 1, can't tell 0. Repeats consistent 1 of 2. Alex said afterwards that they had no preference. Counting repeats, one dye won 3 of 5 at double size and 3 of 3 at life size.
 So it is closer to scans but not visibly better, and it is now off by default. "Colour change" was rescaled afterwards: 1 is what was tested, and 0 turns off the lean too.
 
-## Thin dark rims (after r131, waiting for a blind vote)
+## Thin dark rims (r132)
 Dye now spreads through wet ink at a realistic rate, so a thin dark rim forms as the line dries. Measurements are in `references/photo-targets.md`.
 Blind test `dark-rims`: `new-film-1-ragged` with the old dye spread and stain, against `rims-1`. Both the rim and the crisper edge differ; paper grain was matched to within 9%.
 
@@ -245,3 +245,7 @@ Blind test `dark-rims`: `new-film-1-ragged` with the old dye spread and stain, a
 - True rim on smooth white: -0.08 at Medium, +0.15 at High, +0.17 at Ultra. Low has too few pixels to measure.
 - Only settings changed, not the shaders, so frame time was not measured again.
 - Found on the way: a test setting without a default stays on for later captures. `dyeDiffusion` now has one.
+
+## Blind A/B by the user (7 Dec): r131 against thin dark rims, stills at life size and double
+Thin dark rims 4, r131 1, can't tell 1. Repeats consistent 2 of 2, with the sides swapped. Counting repeats, it won 4 of 4 at double size and 2 of 4 at life size
+(lost copy paper, could not tell on smooth white). Crisper edges and the rim were tested together, so this does not show which one helped. Kept on by default, as r132.
