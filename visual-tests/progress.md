@@ -208,7 +208,7 @@ apart, so this shows which Alex prefers, not whether either passes as real.
 Ink draws back 5, r130 1, can't tell 0. Repeats consistent 1 of 2. Counting repeats, it won 4 of 4 at double size and 2 of 4 at life size
 (lost cream once, and smooth white split), so the gain is clear up close and not shown at life size. Kept on by default, as r131.
 
-## A hand that aims at curves (first version, off by default, waiting for a blind vote)
+## A hand that aims at curves (first version, off by default)
 New slider "Looseness". At 0 the pen runs exactly along the curve, as before: the track is identical for text and the sprig, 3 seeds each. Above 0 each stroke
 aims at the next bend and misses a little (`src/aimed-strokes.js`). It works on any curve.
 
@@ -220,3 +220,7 @@ aims at the next bend and misses a little (`src/aimed-strokes.js`). It works on 
 
 Blind test `loose-curves`, made by `compare-shapes.py`: the exact curve against looseness 0.8, as plain lines. Six single marks at double size, two marked-up
 paragraphs at life size. Seeds were fixed before any picture was seen, and kept after the spiral fix, which also changed the ring and squiggle slightly.
+
+## Blind A/B by the user (7 Dec): curves drawn exactly against curves aimed at by hand, as plain lines
+Aimed by hand 8, on the curve 0, can't tell 0. Repeats consistent 2 of 2, with the sides swapped. It won every mark, at double size and on both life-size pages.
+The exact curves are easy to spot, so this shows that looseness 0.8 beats none, not that it passes as real or that 0.8 is the best amount. Letters were not tested.
