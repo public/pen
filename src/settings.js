@@ -69,7 +69,7 @@ export const CONTROL_GROUPS = [
       { key: "gloss", label: "Gloss", min: 0, max: 1, step: 0.01, hint: "From uncoated to coated paper. Raise the light to see the reflection" },
       { key: "softness", label: "Softness", min: 0, max: 1, step: 0.01, hint: "How easily the pen presses a groove into the sheet" },
       { key: "laid", label: "Laid lines", min: 0, max: 1, step: 0.01 },
-      { key: "scatter", label: "Light spread", min: 0, max: 0.5, step: 0.005, unit: "mm", hint: "How far light travels inside the sheet. Softens ink edges, grain and grooves" },
+      { key: "scatter", label: "Light spread", min: 0, max: 0.5, step: 0.005, unit: "mm", hint: "How far light travels inside the sheet on average. Softens ink edges, grain and grooves" },
     ],
   },
   {
@@ -160,7 +160,8 @@ export const DEFAULT_SETTINGS = {
   laid: 0,
   gloss: 0,
   softness: 0.35,
-  scatter: 0.025,
+  // A simulated office sheet sends light back out 0.039 mm away on average.
+  scatter: 0.04,
 
   pace: 1,
   fluency: 0.42,
@@ -226,7 +227,7 @@ export const LOOKS = [
     name: "Cheap notepad",
     values: {
       inkColor: "#15307e", strength: 1, thickColor: "#ae5d73", sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
-      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.11, edgeDarkening: 0, pace: 1.25,
+      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.055, edgeDarkening: 0, pace: 1.25,
     },
   },
   {

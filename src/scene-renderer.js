@@ -89,8 +89,8 @@ const float FILM_THICKNESS_MM = 0.055;
 const float CONTACT_SLOPE = 1.0;
 const float RIPPLE_SLOPE = 0.17;
 
-// About half the light comes back from the first fibres it meets; the rest spreads through the sheet.
-const float SPREADING_SHARE = 0.5;
+// The half of the light that travels least leaves the shading of grain sharp; the other half evens it out.
+const float EVENED_SHARE = 0.5;
 // Light crossing an office sheet comes out 0.08 mm to the side on average, in a simulation of its path.
 const float SPREAD_THROUGH_MM = 0.17;
 // How much pulp is in the clumps. A guess: well-made paper is only a little less even than fibres dropped at random.
@@ -400,10 +400,12 @@ vec3 shadePaper(vec2 point) {
       float angle = float(tap) * 2.399963 + turn;
       float level = max(baseLevel, log2(max(radius * 0.9 / cellSize, 1.0)));
       vec2 offset = vec2(cos(angle), sin(angle)) * radius / u_page;
-      total += textureLod(u_transmission, uv + offset, level).rgb;
+      vec3 there = mix(textureLod(u_transmission, uv + offset, level).rgb, vec3(1.0), u_fade);
+      // Closer than a cell, the ink here is a better guide than the blurred cells around it.
+      total += mix(ink, there, smoothstep(0.25, 0.75, radius / cellSize));
     }
 
-    entering = mix(ink, mix(total / float(u_scatterTaps), vec3(1.0), u_fade), SPREADING_SHARE);
+    entering = total / float(u_scatterTaps);
   }
 
   vec3 paper = u_paperColor * mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
@@ -468,7 +470,7 @@ vec3 shadePaper(vec2 point) {
       spreadLight[channel] = max(dot(evened, lightDirection), 0.0) * shadows.y;
     }
 
-    light = mix(light, spreadLight, SPREADING_SHARE);
+    light = mix(light, spreadLight, EVENED_SHARE);
   }
 
   // Low light partly bounces off the liquid and never reaches the dye.
