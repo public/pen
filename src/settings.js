@@ -1,0 +1,256 @@
+export const CONTROL_GROUPS = [
+  {
+    title: "Nib",
+    open: true,
+    controls: [
+      { key: "nibWidth", label: "Width", min: 0.15, max: 3, step: 0.05, unit: "mm" },
+      { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Flattens a round nib into a broad edge" },
+      { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°" },
+      { key: "flex", label: "Flex", min: 0, max: 1.5, step: 0.01, hint: "How far the tines spread under pressure" },
+      { key: "flow", label: "Ink flow", min: 0, max: 1, step: 0.01 },
+      { key: "skipping", label: "Skipping", min: 0, max: 1, step: 0.01, hint: "Misses hollows in rough paper when light or fast" },
+    ],
+  },
+  {
+    title: "Ink",
+    open: true,
+    controls: [
+      { key: "inkColor", label: "Colour", type: "color" },
+      { key: "strength", label: "Strength", min: 0.2, max: 2.5, step: 0.01 },
+      { key: "dryingTime", label: "Drying time", min: 1, max: 40, step: 0.5, unit: "s" },
+      { key: "edgeDarkening", label: "Dark edges", min: 0, max: 1, step: 0.01 },
+      { key: "dyeSplit", label: "Dye separation", min: 0, max: 1, step: 0.01, hint: "Lets one dye travel further than another as ink spreads" },
+      { key: "sheen", label: "Sheen", min: 0, max: 1, step: 0.01 },
+      { key: "sheenColor", label: "Sheen colour", type: "color" },
+      { key: "shimmer", label: "Shimmer", min: 0, max: 1, step: 0.01 },
+    ],
+  },
+  {
+    title: "Paper",
+    open: true,
+    controls: [
+      { key: "paperColor", label: "Colour", type: "color" },
+      {
+        key: "ruling",
+        label: "Ruling",
+        type: "choice",
+        options: [["none", "Plain"], ["lines", "Lines"], ["dots", "Dots"], ["grid", "Grid"]],
+      },
+      { key: "absorbency", label: "Absorbency", min: 0, max: 1, step: 0.01 },
+      { key: "feathering", label: "Feathering", min: 0, max: 1, step: 0.01 },
+      { key: "tooth", label: "Roughness", min: 0, max: 1, step: 0.01 },
+      { key: "toothSize", label: "Grain size", min: 0.12, max: 1.2, step: 0.01, unit: "mm" },
+      { key: "fibres", label: "Visible fibres", min: 0, max: 1, step: 0.01 },
+      { key: "laid", label: "Laid lines", min: 0, max: 1, step: 0.01 },
+      { key: "scatter", label: "Light spread", min: 0, max: 0.5, step: 0.005, unit: "mm", hint: "How far light travels inside the sheet" },
+    ],
+  },
+  {
+    title: "Hand",
+    open: true,
+    controls: [
+      { key: "pace", label: "Pace", min: 0.3, max: 3, step: 0.01, unit: "×" },
+      { key: "fluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next" },
+      { key: "cornerCutting", label: "Corner rounding", min: 0, max: 40, step: 1, unit: "ms" },
+      { key: "variation", label: "Variation", min: 0, max: 2.5, step: 0.01 },
+      { key: "tremor", label: "Tremor", min: 0, max: 0.3, step: 0.005, unit: "mm" },
+      { key: "pressure", label: "Pressure", min: 0.1, max: 0.95, step: 0.01 },
+      { key: "pressureVariation", label: "Pressure changes", min: 0, max: 1, step: 0.01 },
+      { key: "hesitation", label: "Hesitation", min: 0, max: 3, step: 0.01 },
+      { key: "slant", label: "Slant", min: -20, max: 35, step: 1, unit: "°" },
+      { key: "letterSize", label: "Letter size", min: 1.5, max: 14, step: 0.1, unit: "mm" },
+      { key: "lineSpacing", label: "Line spacing", min: 2.2, max: 5, step: 0.05 },
+      { key: "joined", label: "Joined up", type: "toggle" },
+    ],
+  },
+  {
+    title: "Light",
+    open: false,
+    controls: [
+      { key: "lightAzimuth", label: "Direction", min: 0, max: 360, step: 1, unit: "°" },
+      { key: "lightElevation", label: "Height", min: 12, max: 88, step: 1, unit: "°" },
+      { key: "lightSize", label: "Light size", min: 0.03, max: 1, step: 0.01 },
+      { key: "brightness", label: "Brightness", min: 0, max: 1.6, step: 0.01 },
+      { key: "warmth", label: "Warmth", min: 0, max: 1, step: 0.01 },
+      { key: "fill", label: "Room light", min: 0.05, max: 1.4, step: 0.01 },
+      { key: "backlight", label: "Light behind paper", min: 0, max: 1, step: 0.01 },
+    ],
+  },
+];
+
+export const DEFAULT_SETTINGS = {
+  nibWidth: 0.6,
+  stub: 0,
+  nibAngle: 40,
+  flex: 0.4,
+  flow: 0.55,
+  skipping: 0.2,
+
+  inkColor: "#1d429c",
+  strength: 1,
+  dryingTime: 7,
+  edgeDarkening: 0.5,
+  dyeSplit: 0.3,
+  sheen: 0.25,
+  sheenColor: "#c8324e",
+  shimmer: 0,
+
+  paperColor: "#f5f0e3",
+  ruling: "none",
+  absorbency: 0.17,
+  feathering: 0.07,
+  tooth: 0.35,
+  toothSize: 0.28,
+  fibres: 0.3,
+  laid: 0,
+  scatter: 0.05,
+
+  pace: 1,
+  fluency: 0.42,
+  cornerCutting: 9,
+  variation: 0.8,
+  tremor: 0.012,
+  pressure: 0.5,
+  pressureVariation: 0.55,
+  hesitation: 0.8,
+  slant: 9,
+  letterSize: 5,
+  lineSpacing: 3.3,
+  joined: true,
+
+  lightAzimuth: 112,
+  lightElevation: 46,
+  lightSize: 0.15,
+  brightness: 0.95,
+  warmth: 0.45,
+  fill: 0.75,
+  backlight: 0,
+
+  content: "text",
+  text: "The ink is still wet where the pen slowed down.",
+  sketch: "sprig",
+  speed: 1,
+  loop: true,
+
+  zoom: 1,
+  follow: false,
+
+  quality: "auto",
+};
+
+/** Each look changes only nib, ink, paper and writing style, so light and view stay as you left them. */
+export const LOOKS = [
+  { name: "Royal blue", values: {} },
+  {
+    name: "Teal, red sheen",
+    values: {
+      inkColor: "#007583", strength: 1.05, sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.7,
+      nibWidth: 0.95, flow: 0.85, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, tooth: 0.12, fibres: 0.1, letterSize: 6,
+    },
+  },
+  {
+    name: "Flex nib, iron gall",
+    values: {
+      inkColor: "#2b2a33", strength: 1.05, sheen: 0, dyeSplit: 0.1, edgeDarkening: 0.75, nibWidth: 0.5, flex: 1.35, flow: 0.7,
+      pressureVariation: 1, slant: 24, pace: 0.8, paperColor: "#eee3c9", tooth: 0.55, fibres: 0.5, laid: 0.45, letterSize: 6,
+    },
+  },
+  {
+    name: "Broad stub, burgundy",
+    values: {
+      inkColor: "#7c1233", strength: 0.75, sheen: 0.15, sheenColor: "#a88a2c", nibWidth: 1.6, stub: 1, nibAngle: 38, flex: 0.1, flow: 0.65,
+      slant: 4, pace: 0.75, letterSize: 8, edgeDarkening: 0.65, paperColor: "#faf6ec", tooth: 0.3,
+    },
+  },
+  {
+    name: "Cheap notepad",
+    values: {
+      inkColor: "#15307e", strength: 1, sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.9, paperColor: "#eceadf", ruling: "lines",
+      absorbency: 0.85, feathering: 0.5, fibres: 0.95, tooth: 0.5, dryingTime: 4, scatter: 0.11, edgeDarkening: 0.15, pace: 1.25,
+    },
+  },
+  {
+    name: "Violet, gold shimmer",
+    values: {
+      inkColor: "#4b2a86", strength: 1.15, sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, nibWidth: 1.2, stub: 0.6, flow: 0.8,
+      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, tooth: 0.2, letterSize: 7, dryingTime: 10,
+    },
+  },
+];
+
+export const SKETCH_OPTIONS = [["sprig", "Sprig"], ["sphere", "Hatched sphere"], ["mountains", "Mountains"], ["rosette", "Rosette"]];
+
+/**
+ * detail: ink cells across the width of an A6 sheet. steps: ink steps per frame.
+ * scatterTaps: samples of light spreading in paper. megapixels: most pixels drawn per frame.
+ */
+export const QUALITY_LEVELS = {
+  low: { label: "Low", detail: 1024, steps: 2, scatterTaps: 4, megapixels: 1.2 },
+  medium: { label: "Medium", detail: 1536, steps: 4, scatterTaps: 8, megapixels: 2.6 },
+  high: { label: "High", detail: 2304, steps: 6, scatterTaps: 14, megapixels: 6 },
+  ultra: { label: "Ultra", detail: 3072, steps: 8, scatterTaps: 24, megapixels: 12 },
+};
+
+const STORAGE_KEY = "pen-playground-settings";
+
+export function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    const settings = { ...DEFAULT_SETTINGS };
+
+    for (const key of Object.keys(DEFAULT_SETTINGS)) {
+      if (typeof saved[key] === typeof DEFAULT_SETTINGS[key]) {
+        settings[key] = saved[key];
+      }
+    }
+
+    return settings;
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage can be blocked; the playground works without it.
+  }
+}
+
+export function toLinearColor(hex) {
+  const channels = [];
+
+  for (const start of [1, 3, 5]) {
+    const value = parseInt(hex.slice(start, start + 2), 16) / 255;
+    channels.push(value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4));
+  }
+
+  return channels;
+}
+
+/** Turns the 0 to 1 sliders into rates per second and millimetres for the simulation. */
+export function describeInkPhysics(settings) {
+  const inkAbsorbance = [];
+
+  for (const channel of toLinearColor(settings.inkColor)) {
+    // Chosen so a normal line dries to the colour in the picker, with fast strokes lighter and pools darker.
+    inkAbsorbance.push((-Math.log(Math.max(channel, 0.004)) / 0.95) * settings.strength);
+  }
+
+  const split = settings.dyeSplit;
+
+  return {
+    inkAbsorbance,
+    levelling: 0.018,
+    edgeFlow: settings.edgeDarkening * 0.7,
+    dyeDiffusion: 0.05,
+    filmDrying: 1 / settings.dryingTime,
+    paperDrying: 0.8 / settings.dryingTime,
+    absorption: 0.01 + 3.2 * settings.absorbency * settings.absorbency,
+    spread: 0.6 * settings.feathering * settings.feathering,
+    fixing: 0.12,
+    dyeMobility: [0.8 + 0.2 * split, 0.8 - 0.25 * split, 0.8 - 0.6 * split],
+    dryingSeconds: settings.dryingTime * 2.8 + 1.5,
+  };
+}

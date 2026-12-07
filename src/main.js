@@ -1,0 +1,857 @@
+import { createControlPanel } from "./control-panel.js";
+import { fountainPen } from "./fountain-pen.js";
+import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
+import { layOutHandwriting } from "./handwriting.js";
+import { InkSimulation, PAPER_RELIEF_MM } from "./ink-simulation.js";
+import { connectLightPad } from "./light-pad.js";
+import { MotionGraph } from "./motion-graph.js";
+import { SAMPLES_PER_SECOND, createTremor, performPaths } from "./pen-motion.js";
+import { createPenPath } from "./pen-path.js";
+import { SceneRenderer } from "./scene-renderer.js";
+import {
+  DEFAULT_SETTINGS,
+  QUALITY_LEVELS,
+  SKETCH_OPTIONS,
+  describeInkPhysics,
+  loadSettings,
+  saveSettings,
+  toLinearColor,
+} from "./settings.js";
+import { layOutSketch } from "./sketches.js";
+
+// The sheet takes the shape of the window, and is always big enough for the sketches.
+const SMALLEST_PAGE = { width: 132, height: 95 };
+const FRESH_SHEET_SECONDS = 0.45;
+const HOLD_FINISHED_PAGE_SECONDS = 4;
+const RULINGS = ["none", "lines", "dots", "grid"];
+
+const REPLAN_KEYS = new Set([
+  "pace", "fluency", "cornerCutting", "variation", "pressure", "pressureVariation", "hesitation",
+  "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content",
+]);
+const PAPER_KEYS = new Set(["fibres", "laid", "toothSize", "tooth"]);
+
+function byId(id) {
+  return document.getElementById(id);
+}
+
+function showProblem(message) {
+  byId("problem").hidden = false;
+  byId("problem-text").textContent = message;
+}
+
+class Playground {
+  constructor(gl, canvas) {
+    this.gl = gl;
+    this.canvas = canvas;
+    this.settings = loadSettings();
+    this.medium = fountainPen;
+    this.simulation = new InkSimulation(gl);
+    this.renderer = new SceneRenderer(gl);
+    this.timer = new FrameTimer(gl);
+    this.automaticQuality = new AutomaticQuality();
+    this.graph = new MotionGraph(byId("motion-graph"));
+    this.tip = { x: 0, y: 0 };
+    this.page = this.measurePage();
+
+    this.seed = 7;
+    this.playing = true;
+    this.time = 0;
+    this.finishedFor = 0;
+    this.freshSheet = null;
+    this.view = { x: 0, y: 0 };
+    this.shownView = { x: 0, y: 0, zoom: this.settings.zoom };
+    this.freehand = null;
+    this.drawnLines = [];
+    this.penSpeed = 0;
+    this.penPressure = 0;
+    this.redrawAll = true;
+    this.needsDrawing = true;
+
+    this.applyQuality();
+    this.planPerformance();
+  }
+
+  get quality() {
+    const name = this.settings.quality === "auto" ? this.automaticQuality.level : this.settings.quality;
+
+    return QUALITY_LEVELS[name];
+  }
+
+  measurePage() {
+    const aspect = Math.max(1, this.canvas.clientWidth) / Math.max(1, this.canvas.clientHeight);
+    const width = Math.max(SMALLEST_PAGE.width, SMALLEST_PAGE.height * aspect);
+
+    return { width, height: width / aspect };
+  }
+
+  /** Cuts a new sheet when the window changes shape, then draws the same thing again. */
+  fitPage() {
+    const page = this.measurePage();
+
+    if (Math.abs(page.width - this.page.width) + Math.abs(page.height - this.page.height) < 1) {
+      return;
+    }
+
+    this.page = page;
+    this.applyQuality();
+    this.restart({ fade: false });
+  }
+
+  /** Keeps the view on the sheet. */
+  limitView(view, zoom) {
+    const reachX = (this.page.width / 2) * (1 - 1 / zoom);
+    const reachY = (this.page.height / 2) * (1 - 1 / zoom);
+
+    return {
+      x: Math.max(-reachX, Math.min(reachX, view.x)),
+      y: Math.max(-reachY, Math.min(reachY, view.y)),
+    };
+  }
+
+  applyQuality() {
+    this.simulation.setSheet(this.page, this.quality.detail);
+    this.simulation.makePaper(this.settings);
+    this.redrawAll = true;
+    this.resizeCanvas();
+  }
+
+  resizeCanvas() {
+    const { canvas } = this;
+    const cssWidth = Math.max(1, canvas.clientWidth);
+    const cssHeight = Math.max(1, canvas.clientHeight);
+    const wanted = window.devicePixelRatio || 1;
+    const affordable = Math.sqrt((this.quality.megapixels * 1e6) / (cssWidth * cssHeight));
+    const scale = Math.min(wanted, affordable);
+    const width = Math.round(cssWidth * scale);
+    const height = Math.round(cssHeight * scale);
+
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      this.needsDrawing = true;
+    }
+  }
+
+  planPerformance() {
+    const { settings } = this;
+    let paths;
+
+    if (settings.content === "sketch") {
+      paths = layOutSketch(settings.sketch, this.seed);
+    } else if (settings.content === "freehand") {
+      paths = [];
+
+      for (const line of this.drawnLines) {
+        paths.push(createPenPath(line, { pressureSeed: 5 + paths.length, detail: 5 }));
+      }
+    } else {
+      paths = layOutHandwriting(settings.text, settings, this.page, this.seed);
+    }
+
+    this.performance = performPaths(paths, settings, this.page, this.seed);
+    this.tremor = createTremor(this.seed);
+  }
+
+  /** Starts again on a clean sheet. */
+  restart({ fade = true, newVariation = false } = {}) {
+    if (newVariation) {
+      this.seed += 1;
+    }
+
+    this.planPerformance();
+    this.time = 0;
+    this.finishedFor = 0;
+    this.playing = true;
+    this.freehand = null;
+
+    if (fade) {
+      this.freshSheet = { elapsed: 0 };
+    } else {
+      this.freshSheet = null;
+      this.simulation.clear();
+    }
+
+    this.redrawAll = true;
+    this.needsDrawing = true;
+  }
+
+  change(key, value) {
+    this.settings[key] = value;
+
+    if (PAPER_KEYS.has(key)) {
+      this.simulation.makePaper(this.settings);
+      this.redrawAll = true;
+    }
+
+    if (key === "quality") {
+      this.automaticQuality = new AutomaticQuality();
+      this.applyQuality();
+    }
+
+    if (REPLAN_KEYS.has(key)) {
+      // Wait for the slider or typing to settle before starting the page again.
+      clearTimeout(this.replanTimer);
+      this.replanTimer = setTimeout(() => this.restart(), 350);
+    }
+
+    this.needsDrawing = true;
+    saveSettings(this.settings);
+  }
+
+  putPenDown(fromX, fromY, toX, toY, seconds, pressure) {
+    const footprint = this.medium.footprint(this.settings, pressure);
+    const spacing = Math.max(0.02, Math.min(footprint.across, footprint.along) * 0.3);
+    const pieces = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toY - fromY) / spacing));
+
+    for (let piece = 0; piece < pieces; piece += 1) {
+      const t = (piece + 0.5) / pieces;
+
+      this.simulation.addStamp(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t, footprint, (seconds * footprint.dwell) / pieces, pressure);
+    }
+  }
+
+  readPerformance(time) {
+    const { x, y, height, pressure } = this.performance;
+    const position = Math.min(x.length - 1.001, Math.max(0, time * SAMPLES_PER_SECOND));
+    const index = Math.floor(position);
+    const fraction = position - index;
+    const shake = this.tremor(time, this.settings.tremor);
+
+    return {
+      x: x[index] + (x[index + 1] - x[index]) * fraction + shake.x,
+      y: y[index] + (y[index + 1] - y[index]) * fraction + shake.y,
+      height: height[index] + (height[index + 1] - height[index]) * fraction,
+      pressure: pressure[index],
+      touching: height[index] === 0 && height[index + 1] === 0,
+    };
+  }
+
+  movePerformedPen(seconds) {
+    const end = Math.min(this.performance.duration, this.time + seconds);
+    const step = 1 / SAMPLES_PER_SECOND;
+    let previous = this.readPerformance(this.time);
+    let travelled = 0;
+
+    for (let time = this.time; time < end; time += step) {
+      const span = Math.min(step, end - time);
+      const next = this.readPerformance(time + span);
+
+      if (previous.touching && next.touching) {
+        this.putPenDown(previous.x, previous.y, next.x, next.y, span, next.pressure);
+      }
+
+      travelled += Math.hypot(next.x - previous.x, next.y - previous.y);
+      previous = next;
+    }
+
+    this.penSpeed = seconds > 0 ? travelled / seconds : 0;
+    this.penPressure = previous.touching ? previous.pressure : 0;
+    this.time = end;
+    this.tip = { x: previous.x, y: previous.y };
+  }
+
+  moveFreehandPen(seconds) {
+    const pen = this.freehand;
+    const steps = Math.max(1, Math.ceil(seconds * SAMPLES_PER_SECOND));
+    const span = seconds / steps;
+    const stiffness = 75;
+    let travelled = 0;
+
+    for (let step = 0; step < steps; step += 1) {
+      const fromX = pen.x;
+      const fromY = pen.y;
+
+      // A critically damped spring keeps the line smooth without a visible lag.
+      pen.velocityX += (stiffness * stiffness * (pen.targetX - pen.x) - 2 * stiffness * pen.velocityX) * span;
+      pen.velocityY += (stiffness * stiffness * (pen.targetY - pen.y) - 2 * stiffness * pen.velocityY) * span;
+      pen.x += pen.velocityX * span;
+      pen.y += pen.velocityY * span;
+      pen.pressure += (pen.targetPressure - pen.pressure) * Math.min(1, span * 45);
+
+      if (pen.down) {
+        this.putPenDown(fromX, fromY, pen.x, pen.y, span, pen.pressure);
+
+        const line = this.drawnLines[this.drawnLines.length - 1];
+        const last = line[line.length - 1];
+
+        if (!last || Math.hypot(pen.x - last.x, pen.y - last.y) > 0.35) {
+          line.push({ x: pen.x, y: pen.y });
+        }
+      }
+
+      travelled += Math.hypot(pen.x - fromX, pen.y - fromY);
+    }
+
+    this.penSpeed = seconds > 0 ? travelled / seconds : 0;
+    this.penPressure = pen.down ? pen.pressure : 0;
+    this.tip = { x: pen.x, y: pen.y };
+  }
+
+  /** Moves everything on by real `seconds`; the speed setting stretches or squeezes it. */
+  advance(seconds) {
+    const { settings } = this;
+    const scaled = seconds * (this.freehand ? 1 : settings.speed);
+
+    if (this.freshSheet) {
+      this.freshSheet.elapsed += seconds;
+      this.needsDrawing = true;
+
+      if (this.freshSheet.elapsed >= FRESH_SHEET_SECONDS) {
+        this.freshSheet = null;
+        this.simulation.clear();
+        this.redrawAll = true;
+      }
+
+      return;
+    }
+
+    if (this.freehand) {
+      this.moveFreehandPen(scaled);
+      this.needsDrawing = true;
+    } else if (this.time < this.performance.duration) {
+      this.movePerformedPen(scaled);
+      this.needsDrawing = true;
+    } else {
+      this.penSpeed = 0;
+      this.penPressure = 0;
+      this.finishedFor += seconds;
+    }
+
+    this.graph.add(scaled, this.penSpeed, this.penPressure);
+
+    const steps = Math.min(this.quality.steps * 4, this.quality.steps * Math.max(1, (scaled * 60) / 1.5));
+    const changed = this.simulation.advance(
+      scaled,
+      steps,
+      describeInkPhysics(settings),
+      this.medium.delivery(settings),
+    );
+
+    if (changed) {
+      this.changedArea = changed;
+      this.needsDrawing = true;
+    } else if (!this.freehand && settings.loop && this.performance.duration > 0.5 && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
+      this.restart({ newVariation: true });
+    }
+  }
+
+  moveCamera(seconds) {
+    const { settings, view, shownView } = this;
+    const following = settings.follow && (this.freehand === null || !this.freehand.down);
+    const goal = this.limitView(following ? this.tip : view, settings.zoom);
+    const pull = 1 - Math.exp(-seconds / (following ? 0.55 : 0.07));
+    const quick = 1 - Math.exp(-seconds / 0.1);
+    const before = { ...shownView };
+
+    shownView.x += (goal.x - shownView.x) * pull;
+    shownView.y += (goal.y - shownView.y) * pull;
+    shownView.zoom *= Math.pow(settings.zoom / shownView.zoom, quick);
+
+    const moved =
+      Math.abs(before.x - shownView.x) +
+      Math.abs(before.y - shownView.y) +
+      Math.abs(before.zoom - shownView.zoom);
+
+    if (moved > 1e-4) {
+      this.needsDrawing = true;
+    }
+  }
+
+  describeScene() {
+    const { settings } = this;
+    const azimuth = (settings.lightAzimuth * Math.PI) / 180;
+    const elevation = (settings.lightElevation * Math.PI) / 180;
+    const warmth = settings.warmth;
+    // Low light spreads thinly over the page; open up the exposure as a camera would.
+    const brightness = settings.brightness * Math.pow(Math.max(Math.sin(elevation), 0.2) / 0.72, -0.65);
+    const progress = this.freshSheet ? Math.min(1, this.freshSheet.elapsed / FRESH_SHEET_SECONDS) : 0;
+
+    return {
+      view: this.shownView,
+      uniforms: {
+        u_fade: progress * progress * (3 - 2 * progress),
+        u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
+        u_fineRelief: settings.tooth * 0.01,
+        u_edgeRoughness: 0.06 + settings.tooth * 0.25 + settings.feathering * 0.9,
+        u_rim: settings.edgeDarkening * 0.9,
+        u_paperColor: toLinearColor(settings.paperColor),
+        u_scatterLength: settings.scatter,
+        u_scatterTaps: this.quality.scatterTaps,
+        u_ruling: RULINGS.indexOf(settings.ruling),
+        u_sheenColor: toLinearColor(settings.sheenColor),
+        u_sheen: settings.sheen,
+        u_shimmer: settings.shimmer,
+        u_lightDirection: [
+          Math.cos(elevation) * Math.cos(azimuth),
+          Math.cos(elevation) * Math.sin(azimuth),
+          Math.sin(elevation),
+        ],
+        u_lightColor: [brightness, brightness * (1 - warmth * 0.1), brightness * (1 - warmth * 0.28)],
+        u_lightSize: settings.lightSize,
+        u_fill: settings.fill,
+        u_backlight: settings.backlight,
+      },
+    };
+  }
+
+  draw() {
+    if (this.redrawAll || this.changedArea) {
+      this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.settings);
+      this.redrawAll = false;
+      this.changedArea = null;
+    }
+
+    this.renderer.draw(this.simulation, this.describeScene());
+    this.needsDrawing = false;
+  }
+
+  frame(seconds) {
+    this.resizeCanvas();
+    this.moveCamera(seconds);
+    this.timer.begin();
+
+    if (this.playing) {
+      this.advance(seconds);
+    }
+
+    const drew = this.needsDrawing;
+
+    if (drew) {
+      this.draw();
+    }
+
+    this.timer.end();
+
+    if (drew && this.settings.quality === "auto" && this.automaticQuality.update(this.timer, seconds)) {
+      this.applyQuality();
+    }
+
+    return drew;
+  }
+}
+
+function connectTransport(playground) {
+  const { settings } = playground;
+  const playButton = byId("play");
+  const textInput = byId("text");
+  const sketchSelect = byId("sketch");
+  const contentButtons = document.querySelectorAll("[data-content]");
+  const speedSelect = byId("speed");
+  const loopInput = byId("loop");
+
+  for (const [value, label] of SKETCH_OPTIONS) {
+    sketchSelect.append(new Option(label, value));
+  }
+
+  function refresh() {
+    playButton.textContent = playground.playing ? "Pause" : "Play";
+    textInput.value = settings.text;
+    sketchSelect.value = settings.sketch;
+    speedSelect.value = String(settings.speed);
+    loopInput.checked = settings.loop;
+    textInput.hidden = settings.content !== "text";
+    sketchSelect.hidden = settings.content !== "sketch";
+    byId("freehand-hint").hidden = settings.content !== "freehand";
+
+    for (const button of contentButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.content === settings.content));
+    }
+  }
+
+  playButton.addEventListener("click", () => {
+    playground.playing = !playground.playing;
+    refresh();
+  });
+
+  byId("restart").addEventListener("click", () => {
+    playground.restart({ newVariation: true });
+    refresh();
+  });
+
+  textInput.addEventListener("input", () => playground.change("text", textInput.value));
+  sketchSelect.addEventListener("change", () => playground.change("sketch", sketchSelect.value));
+  speedSelect.addEventListener("change", () => playground.change("speed", Number(speedSelect.value)));
+  loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
+
+  for (const button of contentButtons) {
+    button.addEventListener("click", () => {
+      playground.change("content", button.dataset.content);
+      refresh();
+    });
+  }
+
+  refresh();
+
+  return { refresh };
+}
+
+function connectView(playground, panelRefresh) {
+  const { settings } = playground;
+  const zoom = byId("zoom");
+  const follow = byId("follow");
+
+  function refresh() {
+    zoom.value = Math.log2(settings.zoom);
+    zoom.style.setProperty("--filled", `${(zoom.value / zoom.max) * 100}%`);
+    follow.checked = settings.follow;
+  }
+
+  zoom.addEventListener("input", () => {
+    playground.change("zoom", Math.pow(2, Number(zoom.value)));
+    refresh();
+  });
+  follow.addEventListener("change", () => {
+    playground.view = { x: playground.shownView.x, y: playground.shownView.y };
+    playground.change("follow", follow.checked);
+  });
+
+  for (const button of document.querySelectorAll("[data-view]")) {
+    button.addEventListener("click", () => {
+      const [zoomTo, followPen] = button.dataset.view.split(" ");
+
+      if (followPen === "0") {
+        playground.view = { x: 0, y: 0 };
+      }
+
+      playground.change("zoom", Number(zoomTo));
+      playground.change("follow", followPen === "1");
+      refresh();
+      panelRefresh();
+    });
+  }
+
+  refresh();
+
+  return { refresh };
+}
+
+function connectPointer(playground, transport, viewControls) {
+  const { canvas, settings } = playground;
+  const touches = new Map();
+  let panFrom = null;
+
+  function pagePoint(event) {
+    const bounds = canvas.getBoundingClientRect();
+
+    const { page, shownView } = playground;
+
+    return {
+      x: shownView.x + (((event.clientX - bounds.left) / bounds.width - 0.5) * page.width) / shownView.zoom,
+      y: shownView.y + ((0.5 - (event.clientY - bounds.top) / bounds.height) * page.height) / shownView.zoom,
+    };
+  }
+
+  function readPressure(event) {
+    return event.pointerType === "pen" ? Math.max(0.05, event.pressure) : settings.pressure;
+  }
+
+  function beginLine(event) {
+    const point = pagePoint(event);
+
+    if (settings.content !== "freehand") {
+      playground.drawnLines = [];
+      settings.content = "freehand";
+      transport.refresh();
+    }
+
+    playground.freshSheet = null;
+    playground.playing = true;
+    playground.drawnLines.push([]);
+    playground.freehand = {
+      x: point.x,
+      y: point.y,
+      velocityX: 0,
+      velocityY: 0,
+      targetX: point.x,
+      targetY: point.y,
+      pressure: 0.1,
+      targetPressure: readPressure(event),
+      down: true,
+    };
+    playground.time = playground.performance.duration;
+    transport.refresh();
+  }
+
+  canvas.addEventListener("pointerdown", (event) => {
+    canvas.setPointerCapture(event.pointerId);
+    touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+    const panning = event.button !== 0 || event.shiftKey || touches.size > 1;
+
+    if (panning) {
+      if (playground.freehand?.down) {
+        playground.freehand.down = false;
+      }
+
+      settings.follow = false;
+      playground.view = { x: playground.shownView.x, y: playground.shownView.y };
+      viewControls.refresh();
+      panFrom = pagePoint(event);
+    } else {
+      beginLine(event);
+    }
+  });
+
+  canvas.addEventListener("pointermove", (event) => {
+    const touch = touches.get(event.pointerId);
+
+    if (touches.size === 2 && touch) {
+      const [first, second] = [...touches.values()];
+      const before = Math.hypot(first.x - second.x, first.y - second.y);
+      touch.x = event.clientX;
+      touch.y = event.clientY;
+      const after = Math.hypot(first.x - second.x, first.y - second.y);
+
+      playground.change("zoom", Math.min(16, Math.max(1, (settings.zoom * after) / Math.max(before, 1))));
+      viewControls.refresh();
+      return;
+    }
+
+    if (panFrom) {
+      const point = pagePoint(event);
+      playground.view = playground.limitView(
+        { x: playground.shownView.x + panFrom.x - point.x, y: playground.shownView.y + panFrom.y - point.y },
+        settings.zoom,
+      );
+      playground.shownView.x = playground.view.x;
+      playground.shownView.y = playground.view.y;
+      playground.needsDrawing = true;
+      return;
+    }
+
+    if (playground.freehand) {
+      const point = pagePoint(event);
+      playground.freehand.targetX = point.x;
+      playground.freehand.targetY = point.y;
+      playground.freehand.targetPressure = readPressure(event);
+    }
+  });
+
+  function release(event) {
+    touches.delete(event.pointerId);
+    panFrom = null;
+
+    if (playground.freehand) {
+      playground.freehand.down = false;
+    }
+  }
+
+  canvas.addEventListener("pointerup", release);
+  canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+  canvas.addEventListener(
+    "wheel",
+    (event) => {
+      event.preventDefault();
+
+      const point = pagePoint(event);
+      const zoom = Math.min(16, Math.max(1, settings.zoom * Math.exp(-event.deltaY * (event.ctrlKey ? 0.01 : 0.0022))));
+      const share = 1 - settings.zoom / zoom;
+
+      if (!settings.follow) {
+        playground.view = playground.limitView(
+          { x: playground.view.x + (point.x - playground.view.x) * share, y: playground.view.y + (point.y - playground.view.y) * share },
+          zoom,
+        );
+      }
+
+      playground.change("zoom", zoom);
+      viewControls.refresh();
+    },
+    { passive: false },
+  );
+}
+
+function connectQuality(playground) {
+  const select = byId("quality");
+
+  select.append(new Option("Automatic", "auto"));
+
+  for (const [value, level] of Object.entries(QUALITY_LEVELS)) {
+    select.append(new Option(level.label, value));
+  }
+
+  select.value = playground.settings.quality;
+  select.addEventListener("change", () => playground.change("quality", select.value));
+
+  function report() {
+    const { quality, simulation, timer, canvas } = playground;
+    const gpu = timer.gpuMilliseconds === null ? "not available" : `${timer.gpuMilliseconds.toFixed(1)} ms`;
+
+    byId("quality-report").textContent =
+      `${quality.label}: ${simulation.width} × ${simulation.height} ink cells, ` +
+      `${canvas.width} × ${canvas.height} pixels. GPU time per frame: ${gpu}.`;
+  }
+
+  return { report };
+}
+
+function connectActions(playground, refreshAll) {
+  const imageButton = byId("save-image");
+
+  // Hosted previews block downloads, so only offer this when the page is open by itself.
+  imageButton.hidden = window.top !== window;
+  imageButton.addEventListener("click", () => {
+    playground.draw();
+    playground.canvas.toBlob((blob) => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "pen-playground.png";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+    });
+  });
+
+  byId("copy-settings").addEventListener("click", async (event) => {
+    const button = event.currentTarget;
+
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(playground.settings, null, 2));
+      button.textContent = "Copied";
+    } catch {
+      button.textContent = "Copy was blocked";
+    }
+
+    setTimeout(() => (button.textContent = "Copy settings"), 1600);
+  });
+
+  byId("reset").addEventListener("click", () => {
+    Object.assign(playground.settings, DEFAULT_SETTINGS);
+    playground.view = { x: 0, y: 0 };
+    playground.simulation.makePaper(playground.settings);
+    playground.change("quality", "auto");
+    playground.restart();
+    refreshAll();
+  });
+}
+
+function start() {
+  const canvas = byId("scene");
+  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+
+  if (!gl) {
+    showProblem("This browser has no WebGL2, which the playground needs. Try a current version of Chrome, Safari, Edge or Firefox.");
+    return;
+  }
+
+  canvas.addEventListener("webglcontextlost", () => {
+    showProblem("The graphics card reset. Reload the page, and pick a lower quality if it happens again.");
+  });
+
+  const playground = new Playground(gl, canvas);
+  const { settings } = playground;
+  const transport = connectTransport(playground);
+  const quality = connectQuality(playground);
+
+  const panel = createControlPanel({
+    looksElement: byId("looks"),
+    groupsElement: byId("groups"),
+    settings,
+    onChange(key, value) {
+      playground.change(key, value);
+      panel.refreshOne(key);
+      lightPad.refresh();
+    },
+    onLook(look) {
+      for (const key of LOOK_KEYS) {
+        settings[key] = look.values[key] ?? DEFAULT_SETTINGS[key];
+      }
+
+      playground.simulation.makePaper(settings);
+      playground.restart();
+      saveSettings(settings);
+      panel.refresh();
+      transport.refresh();
+    },
+  });
+
+  const lightPad = connectLightPad(byId("light-pad"), settings, (azimuth, elevation) => {
+    playground.change("lightAzimuth", azimuth);
+    playground.change("lightElevation", elevation);
+    panel.refreshOne("lightAzimuth");
+    panel.refreshOne("lightElevation");
+  });
+  const viewControls = connectView(playground, panel.refresh);
+
+  connectPointer(playground, transport, viewControls);
+  connectActions(playground, () => {
+    panel.refresh();
+    transport.refresh();
+    viewControls.refresh();
+    lightPad.refresh();
+    byId("quality").value = settings.quality;
+  });
+
+  let fitTimer = 0;
+
+  new ResizeObserver(() => {
+    clearTimeout(fitTimer);
+    fitTimer = setTimeout(() => playground.fitPage(), 200);
+  }).observe(canvas);
+
+  let previous = performance.now();
+  let reportedAt = 0;
+
+  function tick(now) {
+    const elapsed = now - previous;
+    previous = now;
+
+    try {
+      const drew = playground.frame(Math.min(elapsed / 1000, 0.05));
+
+      if (drew) {
+        playground.timer.recordFrame(elapsed);
+      }
+    } catch (error) {
+      showProblem(error.message);
+      throw error;
+    }
+
+    playground.graph.draw();
+    byId("speed-now").textContent = `${Math.round(playground.penSpeed)} mm/s`;
+    byId("pressure-now").textContent = `${Math.round(playground.penPressure * 100)}%`;
+
+    if (now - reportedAt > 500) {
+      quality.report();
+      reportedAt = now;
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+
+  // For checking a fixed moment: pauses, then runs exactly this many seconds from a clean sheet.
+  window.penPlayground = {
+    playground,
+    jumpTo(seconds) {
+      playground.restart({ fade: false });
+      playground.playing = false;
+
+      for (let elapsed = 0; elapsed < seconds; elapsed += 1 / 60) {
+        playground.advance(1 / 60);
+      }
+
+      playground.redrawAll = true;
+      playground.needsDrawing = true;
+      playground.moveCamera(10);
+      playground.draw();
+      transport.refresh();
+    },
+  };
+}
+
+const LOOK_KEYS = [
+  "nibWidth", "stub", "nibAngle", "flex", "flow", "skipping", "inkColor", "strength", "dryingTime", "edgeDarkening",
+  "dyeSplit", "sheen", "sheenColor", "shimmer", "paperColor", "ruling", "absorbency", "feathering", "tooth", "toothSize",
+  "fibres", "laid", "scatter", "pressureVariation", "slant", "pace", "letterSize",
+];
+
+try {
+  start();
+} catch (error) {
+  showProblem(error.message);
+  throw error;
+}

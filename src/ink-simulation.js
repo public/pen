@@ -1,0 +1,756 @@
+import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
+
+/**
+ * Ink on a grid covering the sheet. Each cell stores:
+ *   water      film on the surface, saturation of the paper, dent left by the nib, share of the cell the film covers
+ *   suspended  dye still floating in the film (RGB absorbance)
+ *   mobile     dye soaked in but still able to move (RGB absorbance), share of the cell ever inked (alpha)
+ *   fixed      dye bound to the fibres (RGB absorbance), dye dried on the surface (alpha)
+ */
+const STAMP_FLOATS = 7;
+const MAX_STAMPS = 8192;
+
+/** Height of the bumps on the roughest paper. */
+export const PAPER_RELIEF_MM = 0.07;
+
+const A6_WIDTH_MM = 148;
+
+const NOISE = `
+float hash12(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * 0.1031);
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.x + q.y) * q.z);
+}
+
+vec2 hash22(vec2 p) {
+  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
+  q += dot(q, q.yzx + 33.33);
+  return fract((q.xx + q.yz) * q.zy);
+}
+
+float valueNoise(vec2 p) {
+  vec2 cell = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(
+    mix(hash12(cell), hash12(cell + vec2(1.0, 0.0)), f.x),
+    mix(hash12(cell + vec2(0.0, 1.0)), hash12(cell + vec2(1.0, 1.0)), f.x),
+    f.y
+  );
+}`;
+
+const PAPER_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_uv;
+out vec4 o_paper;
+uniform vec2 u_page;
+uniform float u_fibres;
+uniform float u_laid;
+uniform float u_toothSize;
+${NOISE}
+
+// Short curved fibres scattered at random angles. Returns the height of the tallest one here.
+float fibreLayer(vec2 p, float cellSize, float seed) {
+  vec2 q = p / cellSize;
+  vec2 home = floor(q);
+  float tallest = 0.0;
+
+  for (int y = -1; y <= 1; y++) {
+    for (int x = -1; x <= 1; x++) {
+      vec2 cell = home + vec2(x, y);
+      vec2 random = hash22(cell + seed);
+      float angle = hash12(cell * 1.7 + seed) * 6.2832;
+      vec2 offset = q - cell - random;
+      vec2 along = vec2(cos(angle), sin(angle));
+      float t = dot(offset, along);
+      float across = dot(offset, vec2(-along.y, along.x)) + (random.x - 0.5) * t * t * 0.9;
+      float width = 0.035 + 0.05 * random.y;
+      float ridge = exp(-across * across / (width * width)) * smoothstep(0.95, 0.6, abs(t));
+      tallest = max(tallest, ridge * (0.45 + 0.55 * random.x));
+    }
+  }
+
+  return tallest;
+}
+
+void main() {
+  vec2 p = v_uv * u_page;
+  vec2 tooth = p / u_toothSize;
+  float grain = valueNoise(tooth) * 0.5 + valueNoise(tooth * 2.1 + 7.0) * 0.3 + valueNoise(tooth * 4.3 + 3.0) * 0.2;
+
+  float fibres = fibreLayer(p, 0.9, 11.0);
+  fibres = max(fibres, fibreLayer(p + 3.1, 0.62, 37.0) * 0.9);
+  fibres = max(fibres, fibreLayer(p + 7.7, 1.5, 71.0) * 0.85);
+
+  // The wire mould leaves close laid lines and, every 25 mm, a chain line across them.
+  float laid = pow(0.5 + 0.5 * sin(p.y * 6.2832 / 1.1), 2.0);
+  float chain = abs(mod(p.x + 8.0, 25.0) - 12.5);
+  laid = max(laid, exp(-chain * chain / 0.12));
+  float height = mix(grain, grain * 0.75 + fibres * 0.22, u_fibres) + laid * u_laid * 0.9;
+
+  // Ink runs along fibres more easily than between them.
+  float permeability = mix(0.75 + 0.25 * grain, 0.12 + 1.5 * fibres + 0.25 * grain, u_fibres);
+  float resistance = 0.08 + 0.3 * valueNoise(p * 5.0 + 20.0) * (1.0 - fibres * 0.8);
+
+  // Uneven pulp density, seen when a sheet is held to the light.
+  // Each layer is turned and bent so the noise grid never shows.
+  mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
+  vec2 q = turn * p + 1.3 * vec2(valueNoise(p * 0.7), valueNoise(p * 0.7 + 31.0));
+  float cloud = 0.0;
+  float weight = 0.4;
+  float scale = 0.35;
+
+  for (int layer = 0; layer < 5; layer++) {
+    cloud += valueNoise(q * scale + float(layer) * 7.3) * weight;
+    q = turn * q;
+    scale *= 2.1;
+    weight *= 0.62;
+  }
+
+  float translucency = 0.5 + (cloud - 0.5) * 0.7 - (fibres - 0.35) * 0.3 * (0.4 + u_fibres) - (laid - 0.3) * u_laid * 0.35;
+  o_paper = vec4(height, permeability, resistance, translucency);
+}`;
+
+const STAMP_VERTEX = `#version 300 es
+layout(location = 0) in vec4 a_placement;
+layout(location = 1) in vec3 a_contact;
+uniform vec2 u_page;
+uniform float u_cell;
+out vec2 v_offset;
+flat out vec4 v_shape;
+flat out vec2 v_amount;
+
+void main() {
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  float reach = max(a_placement.z, a_placement.w) + u_cell * 2.0;
+  vec2 position = a_placement.xy + corner * reach;
+  v_offset = corner * reach;
+  v_shape = vec4(a_placement.zw, cos(a_contact.x), sin(a_contact.x));
+  v_amount = a_contact.yz;
+  gl_Position = vec4(position / (u_page * 0.5), 0.0, 1.0);
+}`;
+
+const STAMP_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 v_offset;
+flat in vec4 v_shape;
+flat in vec2 v_amount;
+uniform float u_cell;
+out vec4 o_contact;
+
+void main() {
+  vec2 local = vec2(
+    v_offset.x * v_shape.z + v_offset.y * v_shape.w,
+    -v_offset.x * v_shape.w + v_offset.y * v_shape.z
+  );
+  vec2 radii = max(v_shape.xy, vec2(u_cell * 0.7));
+  vec2 scaled = local / radii;
+  float distance = length(scaled);
+  float edge = u_cell / min(radii.x, radii.y);
+  float touch = smoothstep(1.0 + edge, 0.82 - edge, distance);
+  float covered = smoothstep(1.0 + edge * 0.75, 1.0 - edge * 0.75, distance);
+
+  if (touch <= 0.0) {
+    discard;
+  }
+
+  // Seconds of contact, the same weighted by pressure, how hard the paper is dented, and the share of the cell touched.
+  o_contact = vec4(v_amount.x * touch, v_amount.x * v_amount.y * touch, v_amount.x * v_amount.y * touch * touch, covered);
+}`;
+
+const STEP_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out vec4 o_water;
+layout(location = 1) out vec4 o_suspended;
+layout(location = 2) out vec4 o_mobile;
+layout(location = 3) out vec4 o_fixed;
+
+uniform sampler2D u_water;
+uniform sampler2D u_suspended;
+uniform sampler2D u_mobile;
+uniform sampler2D u_fixed;
+uniform sampler2D u_paper;
+uniform sampler2D u_contact;
+
+uniform int u_depositing;
+uniform float u_dt;
+uniform float u_cell;
+
+uniform vec3 u_inkAbsorbance;
+uniform float u_fullFilm;
+uniform float u_feedRate;
+uniform float u_liquidShare;
+uniform float u_skipping;
+uniform float u_impression;
+
+uniform float u_levelling;
+uniform float u_edgeFlow;
+uniform float u_filmDrying;
+uniform float u_paperDrying;
+uniform float u_absorption;
+uniform float u_dyeDiffusion;
+uniform float u_spread;
+uniform float u_fixing;
+uniform vec3 u_dyeMobility;
+
+const float WET = 0.002;
+const float PINNED_DEPTH = 1.1;
+const float DAMP = 0.0015;
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  ivec2 limit = textureSize(u_water, 0) - 1;
+  ivec2 offsets[4] = ivec2[4](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+
+  vec4 water = texelFetch(u_water, here, 0);
+  vec4 suspended = texelFetch(u_suspended, here, 0);
+  vec4 mobile = texelFetch(u_mobile, here, 0);
+  vec4 fixedDye = texelFetch(u_fixed, here, 0);
+  vec4 contact = u_depositing == 1 ? texelFetch(u_contact, here, 0) : vec4(0.0);
+
+  vec4 waters[4];
+  float nearbyWater = water.x + water.y + contact.x;
+
+  for (int i = 0; i < 4; i++) {
+    waters[i] = texelFetch(u_water, clamp(here + offsets[i], ivec2(0), limit), 0);
+    nearbyWater += waters[i].x + waters[i].y;
+  }
+
+  if (nearbyWater < 1e-5) {
+    o_water = water;
+    o_suspended = suspended;
+    o_mobile = mobile;
+    o_fixed = fixedDye;
+    return;
+  }
+
+  vec4 paper = texelFetch(u_paper, here, 0);
+  float perCellArea = u_dt / (u_cell * u_cell);
+
+  float film = water.x;
+  float saturation = water.y;
+  float coverage = water.w;
+  float depth = film / max(coverage, 0.04);
+  vec3 filmDye = suspended.rgb;
+  vec3 soakedDye = mobile.rgb;
+
+  float filmChange = 0.0;
+  float saturationChange = 0.0;
+  vec3 filmDyeChange = vec3(0.0);
+  vec3 soakedDyeChange = vec3(0.0);
+  float dryNeighbours = 0.0;
+
+  // Every flow below is equal and opposite for the two cells it joins, so no ink is created or lost.
+  for (int i = 0; i < 4; i++) {
+    ivec2 there = clamp(here + offsets[i], ivec2(0), limit);
+    float otherFilm = waters[i].x;
+    float otherSaturation = waters[i].y;
+    vec4 otherPaper = texelFetch(u_paper, there, 0);
+
+    float thick = max(film, otherFilm);
+    float thin = min(film, otherFilm);
+
+    if (thick > WET) {
+      vec3 otherFilmDye = texelFetch(u_suspended, there, 0).rgb;
+
+      // Cells at the rim are only partly covered. Comparing depth rather than amount keeps them that way,
+      // so the edge stays where the nib left it until the film bulges enough to spill over.
+      float otherCoverage = waters[i].w;
+      float otherDepth = otherFilm / max(otherCoverage, 0.04);
+      float shared = min(coverage, otherCoverage);
+      float pin = PINNED_DEPTH + 0.25 * (paper.r + otherPaper.r);
+      float open = max(shared, smoothstep(pin, pin + 0.4, max(depth, otherDepth)));
+      float flow = min(0.2, u_levelling * perCellArea) * (otherDepth - depth) * open;
+      flow = clamp(flow, -0.15 * film, 0.15 * otherFilm);
+
+      filmChange += flow;
+      filmDyeChange += flow > 0.0 ? flow / max(otherFilm, 1e-4) * otherFilmDye : flow / max(film, 1e-4) * filmDye;
+
+      // Faster drying at the rim draws liquid outwards and carries dye with it: the coffee ring.
+      // Diffusion pushes back, which sets how wide the ring is.
+      float drift = clamp(u_edgeFlow * u_dt / u_cell * (film - otherFilm) / thick, -0.08, 0.08) * shared;
+      filmDyeChange += drift > 0.0 ? -drift * filmDye : -drift * otherFilmDye;
+
+      float mixing = min(0.12, u_dyeDiffusion * perCellArea) * thin;
+      filmDyeChange += mixing * (otherFilmDye / max(otherFilm, 1e-4) - filmDye / max(film, 1e-4));
+      dryNeighbours += otherFilm < film ? 1.0 - shared : 0.0;
+    }
+
+    float damper = max(saturation, otherSaturation);
+
+    if (damper > DAMP) {
+      vec3 otherSoakedDye = texelFetch(u_mobile, there, 0).rgb;
+      float channel = sqrt(paper.g * otherPaper.g);
+      float resistance = 0.5 * (paper.b + otherPaper.b);
+      float open = smoothstep(resistance, resistance + 0.15, damper);
+      float flow = min(0.2, u_spread * perCellArea * channel) * (otherSaturation - saturation) * open;
+      float share = clamp(abs(flow) / max(damper, 1e-4), 0.0, 0.2);
+
+      saturationChange += flow;
+      soakedDyeChange += u_dyeMobility * (flow > 0.0 ? share * otherSoakedDye : -share * soakedDye);
+    }
+  }
+
+  film = max(0.0, film + filmChange);
+  saturation = max(0.0, saturation + saturationChange);
+  filmDye = max(vec3(0.0), filmDye + filmDyeChange);
+  soakedDye = max(vec3(0.0), soakedDye + soakedDyeChange);
+
+  if (contact.x > 0.0) {
+    float pressure = contact.y / contact.x;
+
+    // A light, fast nib rides over the high points and misses the hollows.
+    float reach = paper.r + pressure * 0.5 + contact.x * 14.0;
+    float touching = mix(1.0, smoothstep(0.42, 0.78, reach), u_skipping);
+    float taken = max(0.0, u_fullFilm * contact.a - film) * (1.0 - exp(-contact.x * u_feedRate * touching));
+    vec3 dye = taken * u_inkAbsorbance;
+    coverage = max(coverage, contact.a);
+
+    film += taken * u_liquidShare;
+    filmDye += dye * u_liquidShare;
+    fixedDye.rgb += dye * (1.0 - u_liquidShare);
+    water.z = max(water.z, u_impression * (1.0 - exp(-contact.z * 90.0)));
+  }
+
+  if (film > 0.0) {
+    float soaked = min(film, u_absorption * (0.5 + 0.5 * paper.g) * max(0.0, coverage - saturation) * u_dt);
+    float share = soaked / film;
+
+    film -= soaked;
+    saturation += soaked * 0.9;
+    soakedDye += filmDye * share;
+    filmDye -= filmDye * share;
+    film = max(0.0, film - u_filmDrying * (1.0 + 0.6 * dryNeighbours) * coverage * u_dt);
+  }
+
+  // Dye left behind by a film that has dried stays on top of the paper, where it can sheen.
+  float settling = clamp((1.0 - smoothstep(0.0, 0.06, film / max(coverage, 0.04))) * 7.0 * u_dt, 0.0, 1.0);
+  vec3 settled = filmDye * settling;
+  filmDye -= settled;
+  fixedDye.rgb += settled;
+  fixedDye.a += dot(settled, vec3(0.3333));
+
+  saturation = max(0.0, saturation - u_paperDrying * (film > WET ? 0.15 : 1.0) * u_dt);
+
+  float binding = clamp((u_fixing + 6.0 * (1.0 - smoothstep(0.0, 0.12, saturation))) * u_dt, 0.0, 1.0);
+  vec3 bound = soakedDye * binding;
+  soakedDye -= bound;
+  fixedDye.rgb += bound;
+
+  coverage = film > 0.0 ? clamp(max(coverage, film / PINNED_DEPTH), 0.0, 1.0) : 0.0;
+
+  float inked = min(1.0, max(mobile.a, coverage) + max(saturationChange, 0.0) * 6.0);
+
+  o_water = vec4(film, saturation, water.z, coverage);
+  o_suspended = vec4(filmDye, 0.0);
+  o_mobile = vec4(soakedDye, inked);
+  o_fixed = fixedDye;
+}`;
+
+const OPTICS_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out vec4 o_transmission;
+layout(location = 1) out vec4 o_surface;
+layout(location = 2) out vec4 o_extent;
+
+uniform sampler2D u_water;
+uniform sampler2D u_suspended;
+uniform sampler2D u_mobile;
+uniform sampler2D u_fixed;
+uniform sampler2D u_paper;
+uniform float u_cell;
+uniform float u_paperRelief;
+
+float surfaceHeight(ivec2 cell) {
+  ivec2 limit = textureSize(u_water, 0) - 1;
+  ivec2 inside = clamp(cell, ivec2(0), limit);
+  vec4 water = texelFetch(u_water, inside, 0);
+  float grain = texelFetch(u_paper, inside, 0).r;
+
+  // Liquid fills the hollows first, so wet ink looks smooth and the grain returns as it dries.
+  float filled = smoothstep(0.02, 0.45, water.x);
+  return u_paperRelief * mix(grain, 0.75, filled) - water.z * 0.03;
+}
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 water = texelFetch(u_water, here, 0);
+  vec4 fixedDye = texelFetch(u_fixed, here, 0);
+  vec4 mobile = texelFetch(u_mobile, here, 0);
+  vec3 dye = texelFetch(u_suspended, here, 0).rgb + mobile.rgb + fixedDye.rgb;
+  float inked = clamp(mobile.a, 0.04, 1.0);
+
+  vec2 slope = vec2(
+    surfaceHeight(here + ivec2(1, 0)) - surfaceHeight(here - ivec2(1, 0)),
+    surfaceHeight(here + ivec2(0, 1)) - surfaceHeight(here - ivec2(0, 1))
+  ) / (2.0 * u_cell);
+
+  // A half-covered cell is half ink and half bare paper, not a paler ink all over.
+  o_transmission = vec4(mix(vec3(1.0), exp(-dye / inked), inked), water.x);
+  o_surface = vec4(slope, fixedDye.a, 1.0);
+  o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), 0.0, 1.0);
+}`;
+
+const COPY_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+in vec2 v_uv;
+layout(location = 0) out vec4 o_water;
+layout(location = 1) out vec4 o_suspended;
+layout(location = 2) out vec4 o_mobile;
+layout(location = 3) out vec4 o_fixed;
+uniform sampler2D u_water;
+uniform sampler2D u_suspended;
+uniform sampler2D u_mobile;
+uniform sampler2D u_fixed;
+
+void main() {
+  o_water = texture(u_water, v_uv);
+  o_suspended = texture(u_suspended, v_uv);
+  o_mobile = texture(u_mobile, v_uv);
+  o_fixed = texture(u_fixed, v_uv);
+}`;
+
+function createStateTarget(gl, width, height, format) {
+  const textures = [];
+
+  for (let index = 0; index < 4; index += 1) {
+    textures.push(createTexture(gl, width, height, format));
+  }
+
+  return createTarget(gl, textures);
+}
+
+export class InkSimulation {
+  constructor(gl) {
+    this.gl = gl;
+    this.page = null;
+    this.stateFormat = gl.getExtension("EXT_color_buffer_float") ? gl.RGBA32F : gl.RGBA16F;
+    gl.getExtension("EXT_color_buffer_half_float");
+
+    this.paperProgram = createProgram(gl, FULLSCREEN_VERTEX, PAPER_FRAGMENT);
+    this.stampProgram = createProgram(gl, STAMP_VERTEX, STAMP_FRAGMENT);
+    this.stepProgram = createProgram(gl, FULLSCREEN_VERTEX, STEP_FRAGMENT);
+    this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
+    this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
+
+    this.emptyArray = gl.createVertexArray();
+    this.stampArray = gl.createVertexArray();
+    this.stampBuffer = gl.createBuffer();
+    this.stampData = new Float32Array(MAX_STAMPS * STAMP_FLOATS);
+    this.stampCount = 0;
+
+    gl.bindVertexArray(this.stampArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.stampBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, this.stampData.byteLength, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, STAMP_FLOATS * 4, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, STAMP_FLOATS * 4, 16);
+    gl.vertexAttribDivisor(1, 1);
+    gl.bindVertexArray(null);
+
+    this.wetAreas = [];
+    this.clock = 0;
+    this.width = 0;
+    this.height = 0;
+  }
+
+  /**
+   * Sets the sheet size and how fine the grid is. `detail` is the number of cells across an A6 sheet.
+   * A finer grid keeps the ink already on the page; a different sheet starts blank.
+   */
+  setSheet(page, detail) {
+    const { gl } = this;
+    const cell = A6_WIDTH_MM / detail;
+    const width = Math.round(page.width / cell);
+    const height = Math.round(page.height / cell);
+    const samePage = this.page === page;
+
+    if (samePage && width === this.width) {
+      return;
+    }
+
+    this.page = page;
+
+    const previous = this.state;
+    const next = createStateTarget(gl, width, height, this.stateFormat);
+    const spare = createStateTarget(gl, width, height, this.stateFormat);
+
+    this.width = width;
+    this.height = height;
+    this.cell = page.width / width;
+
+    if (previous) {
+      for (const target of [next, spare]) {
+        this.drawFullscreen(this.copyProgram, target, null, {
+          u_water: previous.textures[0],
+          u_suspended: previous.textures[1],
+          u_mobile: previous.textures[2],
+          u_fixed: previous.textures[3],
+        });
+      }
+
+      for (const target of [previous, this.spare, this.paperTarget, this.contactTarget, this.opticsTarget]) {
+        deleteTarget(gl, target);
+      }
+    }
+
+    this.state = next;
+    this.spare = spare;
+    this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR })]);
+    this.contactTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F)]);
+
+    const opticsTextures = [];
+
+    for (const format of [gl.RGBA16F, gl.RGBA16F, gl.RGBA8]) {
+      opticsTextures.push(createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true }));
+    }
+
+    this.opticsTarget = createTarget(gl, opticsTextures);
+
+    if (!previous || !samePage) {
+      this.clear();
+    }
+  }
+
+  drawFullscreen(program, target, area, uniforms) {
+    const { gl } = this;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, this.width, this.height);
+
+    if (area) {
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(area.x, area.y, area.width, area.height);
+    }
+
+    gl.useProgram(program.program);
+    setUniforms(gl, program, uniforms);
+    gl.bindVertexArray(this.emptyArray);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  makePaper(settings) {
+    this.drawFullscreen(this.paperProgram, this.paperTarget, null, {
+      u_page: [this.page.width, this.page.height],
+      u_fibres: settings.fibres,
+      u_laid: settings.laid,
+      u_toothSize: settings.toothSize,
+    });
+  }
+
+  clear() {
+    const { gl } = this;
+
+    for (const target of [this.state, this.spare]) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+
+    this.wetAreas = [];
+    this.stampCount = 0;
+  }
+
+  addStamp(x, y, footprint, seconds, pressure) {
+    if (this.stampCount >= MAX_STAMPS) {
+      return;
+    }
+
+    this.stampData.set(
+      [x, y, footprint.across, footprint.along, footprint.angle, seconds, pressure],
+      this.stampCount * STAMP_FLOATS,
+    );
+    this.stampCount += 1;
+
+    const reach = Math.max(footprint.across, footprint.along) + 1;
+    const current = this.wetAreas[this.wetAreas.length - 1];
+
+    if (current && this.clock - current.startedAt < 1) {
+      current.left = Math.min(current.left, x - reach);
+      current.right = Math.max(current.right, x + reach);
+      current.bottom = Math.min(current.bottom, y - reach);
+      current.top = Math.max(current.top, y + reach);
+      current.touchedAt = this.clock;
+    } else {
+      this.wetAreas.push({
+        left: x - reach,
+        right: x + reach,
+        bottom: y - reach,
+        top: y + reach,
+        startedAt: this.clock,
+        touchedAt: this.clock,
+      });
+    }
+  }
+
+  /** The part of the grid that can still change, or null once everything is dry. */
+  findWetArea(physics) {
+    const margin = 1.5 + Math.sqrt(physics.spread * physics.dryingSeconds) * 2.5;
+    const stillWet = [];
+    let left = Infinity;
+    let right = -Infinity;
+    let bottom = Infinity;
+    let top = -Infinity;
+
+    for (const area of this.wetAreas) {
+      if (this.clock - area.touchedAt > physics.dryingSeconds) {
+        continue;
+      }
+
+      stillWet.push(area);
+      left = Math.min(left, area.left - margin);
+      right = Math.max(right, area.right + margin);
+      bottom = Math.min(bottom, area.bottom - margin);
+      top = Math.max(top, area.top + margin);
+    }
+
+    this.wetAreas = stillWet;
+
+    if (stillWet.length === 0) {
+      return null;
+    }
+
+    const x = Math.max(0, Math.floor((left + this.page.width / 2) / this.cell));
+    const y = Math.max(0, Math.floor((bottom + this.page.height / 2) / this.cell));
+    const endX = Math.min(this.width, Math.ceil((right + this.page.width / 2) / this.cell));
+    const endY = Math.min(this.height, Math.ceil((top + this.page.height / 2) / this.cell));
+
+    if (endX <= x || endY <= y) {
+      return null;
+    }
+
+    return { x, y, width: endX - x, height: endY - y };
+  }
+
+  drawStamps(area) {
+    const { gl } = this;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.contactTarget.framebuffer);
+    gl.viewport(0, 0, this.width, this.height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(area.x, area.y, area.width, area.height);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.stampBuffer);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.stampData, 0, this.stampCount * STAMP_FLOATS);
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE);
+    gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX);
+    gl.useProgram(this.stampProgram.program);
+    setUniforms(gl, this.stampProgram, { u_page: [this.page.width, this.page.height], u_cell: this.cell });
+    gl.bindVertexArray(this.stampArray);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.stampCount);
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.disable(gl.BLEND);
+    gl.disable(gl.SCISSOR_TEST);
+
+    this.stampCount = 0;
+  }
+
+  /** Moves the ink on by `seconds`. Returns the area that changed, or null. */
+  advance(seconds, steps, physics, delivery) {
+    this.clock += seconds;
+
+    const area = this.findWetArea(physics);
+
+    if (!area) {
+      this.stampCount = 0;
+      return null;
+    }
+
+    const depositing = this.stampCount > 0;
+
+    if (depositing) {
+      this.drawStamps(area);
+    }
+
+    // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
+    const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
+
+    for (let step = 0; step < evenSteps; step += 1) {
+      const [water, suspended, mobile, fixed] = this.state.textures;
+
+      this.drawFullscreen(this.stepProgram, this.spare, area, {
+        u_water: water,
+        u_suspended: suspended,
+        u_mobile: mobile,
+        u_fixed: fixed,
+        u_paper: this.paperTarget.textures[0],
+        u_contact: this.contactTarget.textures[0],
+        u_depositing: depositing && step === 0 ? 1 : 0,
+        u_dt: seconds / evenSteps,
+        u_cell: this.cell,
+        u_inkAbsorbance: physics.inkAbsorbance,
+        u_fullFilm: delivery.fullFilm,
+        u_feedRate: delivery.feedRate,
+        u_liquidShare: delivery.liquidShare,
+        u_skipping: delivery.skipping,
+        u_impression: delivery.impression,
+        u_levelling: physics.levelling,
+        u_edgeFlow: physics.edgeFlow,
+        u_filmDrying: physics.filmDrying,
+        u_paperDrying: physics.paperDrying,
+        u_absorption: physics.absorption,
+        u_dyeDiffusion: physics.dyeDiffusion,
+        u_spread: physics.spread,
+        u_fixing: physics.fixing,
+        u_dyeMobility: physics.dyeMobility,
+      });
+
+      [this.state, this.spare] = [this.spare, this.state];
+    }
+
+    return area;
+  }
+
+  /** Turns the ink state into what the renderer needs: transmission, film, slope, sheen, inked share and damp. */
+  updateOptics(area, settings) {
+    const { gl } = this;
+    const [water, suspended, mobile, fixed] = this.state.textures;
+
+    this.drawFullscreen(this.opticsProgram, this.opticsTarget, area, {
+      u_water: water,
+      u_suspended: suspended,
+      u_mobile: mobile,
+      u_fixed: fixed,
+      u_paper: this.paperTarget.textures[0],
+      u_cell: this.cell,
+      u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
+    });
+
+    for (const texture of this.opticsTarget.textures) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.generateMipmap(gl.TEXTURE_2D);
+    }
+  }
+
+  /** Total dye on the page, for checking that the simulation neither makes nor loses ink. */
+  measureDye() {
+    const { gl } = this;
+    const pixels = new Float32Array(this.width * this.height * 4);
+    let total = 0;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.state.framebuffer);
+
+    for (let layer = 1; layer < 4; layer += 1) {
+      gl.readBuffer(gl.COLOR_ATTACHMENT0 + layer);
+      gl.readPixels(0, 0, this.width, this.height, gl.RGBA, gl.FLOAT, pixels);
+
+      for (let index = 0; index < pixels.length; index += 4) {
+        total += pixels[index] + pixels[index + 1] + pixels[index + 2];
+      }
+    }
+
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+
+    return total * this.cell * this.cell;
+  }
+}

@@ -1,0 +1,34 @@
+/**
+ * A medium says how one kind of pen puts colour on paper. The simulation and
+ * renderer only use what is returned here, so gel, ballpoint, watercolour,
+ * pencil or crayon can each be another object with the same two functions.
+ */
+export const fountainPen = {
+  id: "fountain-pen",
+  label: "Fountain pen",
+
+  /** Nib contact patch in millimetres for a given pressure (0 to 1). */
+  footprint(settings, pressure) {
+    const spread = Math.max(0.35, 1 + settings.flex * (pressure - 0.5) * 2.2);
+    const across = (settings.nibWidth / 2) * spread;
+    const along = across * (1 - settings.stub * 0.8);
+
+    // Fine lines get as much ink per area as broad ones, though the nib covers each spot for less time.
+    const dwell = Math.min(3, Math.max(1, settings.nibWidth / 2 / across));
+
+    return { across, along, dwell, angle: (settings.nibAngle * Math.PI) / 180 };
+  },
+
+  /** How the ink behaves once it leaves the nib. Rates are per second. */
+  delivery(settings) {
+    return {
+      // The nib keeps feeding until the film on the paper is as thick as this.
+      fullFilm: 0.35 + settings.flow * 0.75,
+      feedRate: 70 + settings.flow * 90,
+      // All of the ink arrives as liquid. A gel or wax would put part of it straight onto the fibres.
+      liquidShare: 1,
+      skipping: settings.skipping,
+      impression: 0.25 + settings.flex * 0.15,
+    };
+  },
+};
