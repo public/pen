@@ -54,9 +54,10 @@ const float DRY_COLOR_DYE = 1.33;
 const float WATER_REFRACTION = 1.33;
 const float WATER_REFLECTANCE = 0.02;
 const float LIGHT_DISTANCE_MM = 800.0;
-const float FILM_RELIEF_MM = 0.04;
+const float BULGE_MM = 0.2;
 const float FILM_THICKNESS_MM = 0.055;
-const float CONTACT_SLOPE = 0.4;
+const float CONTACT_SLOPE = 0.7;
+const float RIPPLE_SLOPE = 0.17;
 
 // About half the light comes back from the first fibres it meets; the rest spreads through the sheet.
 const float SPREADING_SHARE = 0.5;
@@ -156,6 +157,14 @@ float fineFibres(vec2 p) {
   float second = valueNoise(vec2(dot(p, vec2(-0.42, 0.91)) * 4.0, dot(p, vec2(0.91, 0.42)) * 26.0) + bend.yx * 1.5 + 9.0);
   float third = valueNoise(vec2(dot(p, vec2(0.17, -0.98)) * 5.0, dot(p, vec2(0.98, 0.17)) * 34.0) + bend * 1.5 + 23.0);
   return max(max(first, second), third) * 0.7 + valueNoise(p * 48.0) * 0.3 - 0.1;
+}
+
+// Liquid clings to the fibres that stand up through it, which leaves its surface gently dimpled.
+float ripples(vec2 p) {
+  vec2 bend = vec2(valueNoise(p * 1.9 + 7.0), valueNoise(p * 1.9 + 61.0)) * 2.0;
+  float first = valueNoise(vec2(dot(p, vec2(0.88, 0.47)) * 3.5, dot(p, vec2(-0.47, 0.88)) * 7.0) + bend);
+  float second = valueNoise(vec2(dot(p, vec2(-0.31, 0.95)) * 4.0, dot(p, vec2(0.95, 0.31)) * 8.0) + bend.yx + 31.0);
+  return (first + second) * 0.14;
 }
 
 float filmDepth(vec2 uv, int level) {
@@ -367,16 +376,20 @@ vec3 shadePaper(vec2 point) {
   vec2 slope = (paperSlope - fineSlope * u_fineRelief * 0.8 * u_gloss) * (1.0 - 0.6 * u_gloss) * showing * mix(1.0, 0.5, wet);
 
   if (film > 0.002) {
-    int level = int(round(max(baseLevel, log2(0.06 / cellSize))));
-    vec2 reach = vec2(0.07) / u_page;
-    vec2 dome = vec2(
+    // Surface tension rounds a wet line across its width, more so the more ink it holds. A wide one is flat in the middle.
+    int level = int(round(max(baseLevel, log2(0.13 / cellSize))));
+    vec2 reach = vec2(0.1) / u_page;
+    vec2 bulge = vec2(
       filmDepth(uv + vec2(reach.x, 0.0), level) - filmDepth(uv - vec2(reach.x, 0.0), level),
       filmDepth(uv + vec2(0.0, reach.y), level) - filmDepth(uv - vec2(0.0, reach.y), level)
-    ) / 0.14 * FILM_RELIEF_MM * (1.0 - u_fade);
-    // The middle of a full line is flat; only its pinned edge is steep.
-    dome *= mix(2.2, 0.35, smoothstep(0.35, 0.8, film / max(sharp, 0.2)));
-    dome *= length(dome) / (length(dome) + 0.12);
-    slope += dome * min(1.0, CONTACT_SLOPE / max(length(dome), 1e-4));
+    ) / 0.2 * BULGE_MM * (1.0 - u_fade);
+    float steepness = length(bulge);
+    bulge *= min(1.0, CONTACT_SLOPE / max(steepness, 1e-4));
+
+    float step = max(u_pixelSize, 0.01);
+    float height = ripples(point);
+    vec2 ripple = vec2(ripples(point + vec2(step, 0.0)) - height, ripples(point + vec2(0.0, step)) - height) / step;
+    slope += (bulge + ripple * RIPPLE_SLOPE * smoothstep(0.05, 0.35, steepness) * smoothstep(0.09, 0.04, u_pixelSize)) * wet;
   }
 
   // Less of the room reaches the bottom of a hollow.
