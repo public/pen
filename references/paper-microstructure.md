@@ -1,0 +1,122 @@
+# Paper surface and fibres: data, numbers and methods
+
+7 December 2026, for `pen-9`. No project code changed; no textures or data sets downloaded. One small numerical trial was run outside the project.
+
+**How sure is each claim?**
+- **[R]** read in the source's own text, or in our notes and code. I read the relevant passages and tables, not every paper in full.
+- **[S]** from an abstract, a search summary, or an automatic summary of a page. Check before relying on it.
+- **[I]** my inference or arithmetic, including the trial. Verdicts are [I].
+
+## Summary
+
+1. **No ready-made map found.** Nothing I could open offers measured height of writing paper, at 2 to 20 µm over several millimetres, with an open licence. The search was brief.
+2. **The best data is still NC State's** (office paper, 5.38 µm, nine patches of 17 mm). The paper says it is public [R]. I again found no download page or licence.
+3. **There are enough numbers to generate a map**, but no measured correlation length, and little on fibre direction in writing paper.
+4. **A quick trial is encouraging, not proof.** Fibres laid down offline match office paper's slopes within 13%, after squashing the height to about 0.3. Plain blurred noise comes within 24%, so matching slopes does not show that a map looks like paper.
+5. **One raking-light photo does not give height.** Use it to check a map, not to make one.
+
+**Recommendation:** generate the map, but first test offline whether fibres look better than noise with the same slopes. Details at the end.
+
+## The sources given
+
+| Source | What it is | Scale | Height measured? | Licence | Verdict |
+|---|---|---|---|---|---|
+| [Meshy paper textures](https://www.meshy.ai/textures/paper) | Texture library. Some are AI-made, others come from ambientCG; each page says which [S] | Not established | No evidence of it | CC0 [S] | **Skip.** Decoration. Page refused access |
+| [A23D Textured Paper](https://www.a23d.co/texture/texturedpaper-1006519) | A texture for 3D work, going by its address | Not established | Not established | Not established | **Skip** unless its page states size and how height was made. Page refused access |
+| [Fiberpose](https://arxiv.org/html/2611.22953v1) | Finds fibres in microscope pictures; gives width and direction. Tried by eye on wood-pulp paper and eucalyptus pulp [R] | Pixels only [S] | No, 2D [S] | Code GPL-3.0 [S]. Training data on request [S] | **Borrow later**, to measure fibre direction in a picture of real paper |
+| [SLU PDF](https://research.slu.se/files/19292820/fulltext.pdf) | Probably Aronsson's 2002 thesis on 3D fibre measurement in digitised paper, matched by title only [I] | Not read | Not read | Not read | **Undecided.** Blocked by a bot check |
+| [3D surface topography extraction](https://arxiv.org/html/1504.08308v3) | Separates fine relief from overall shape, on **rock carvings** [R] | Finer than 0.1 mm [R] | Yes, of rock [R] | No data release found | **Borrow one idea:** subtract a blurred copy to remove sheet waviness. Nothing on paper |
+| [NFH-SEM](https://arxiv.org/html/2508.04728v2) | 3D shape from electron microscope pictures: 37 views, five pictures each [S] | Objects of about 40 to 300 µm [S] | Reconstructed | Code and data on GitHub; data licence not stated [S] | **Skip.** Far too small an area. Poorly conducting samples can charge and spoil it [R]; paper is one [I] |
+
+### The X-ray scans in Downloads: still no use
+They match [Zenodo 1445320](https://zenodo.org/records/1445320) by file name: **single bonds between two pulp fibres**, CC BY 4.0 [S]. At 0.065 µm per voxel and about 1,000 voxels [R], each is about 65 µm across. A fibre is 800 µm long or more.
+
+I could not read the SLU methods, but they could not change this: no method can recover a sheet that was never scanned [I].
+
+## Other data checked
+
+| Data | Why not |
+|---|---|
+| [Neumann 2021](https://www.mathematik.uni-ulm.de/stochastik/personal/schmidt/publications/calendered_paper.pdf), X-ray scans of real sheets | **Right kind:** 0.65 µm voxels, 150 volumes, 2.9 cm² in all [R]. But unbleached 100 g/m² paper without filler, and I found no download. |
+| [HP Labs 2014](https://scitepress.org/Papers/2014/46909/pdf/index.html), 22 papers, 264 surfaces | About 3.2 µm per pixel, 4.8 mm field. Height worked out from several lights. No data release stated [S] |
+| [Hannover microscope height maps](https://doi.org/10.15488/14845) | CC BY 4.0, measured height, "various materials". Paper not mentioned [S]; full list not opened |
+| PaperTextureID.org (Johnson 2013) | The site returned an empty page. Its pictures have one light direction [R], so no height |
+
+## Measured numbers
+
+| Quantity | Value | Paper or pulp |
+|---|---|---|
+| Fibre width | 18.8 µm | Eucalyptus pulp [R, Morais 2020] |
+| | 29 to 36 µm; spread 9 to 16 | Pine, laboratory sheets [R, Marulier 2015] |
+| Fibre thickness | 4 to 8 µm | Same pine sheets [R] |
+| Fibre length | 0.69 mm mean, 0.80 mm weighted by length | Eucalyptus [R] |
+| Curl | 8.6%; 37% of fibres kinked | Eucalyptus [R] |
+| Fine fragments | 16% by area | Eucalyptus [R] |
+| Weight of one fibre layer | 5 to 10 g/m² | General [R, Niskanen 1997] |
+| | 5.1 g/m² | Eucalyptus: 0.0956 mg/m ÷ 18.8 µm [I] |
+| Fibre layers in 80 g/m² | About 16, fewer with filler | [I] |
+| Sheet thickness | 90 and 110 µm, at 70.5 and 80.3 g/m² | Uncoated printing and writing paper [R, Lee 2023] |
+| Air in the sheet | About 50% | Same papers, from density, ignoring filler [I] |
+| | 43%; 34% after pressing between steel rolls | Neumann's 100 g/m² paper [R] |
+| Pore size | From about 1 µm to 50 µm and beyond | Paper in general [R, Neumann]. No distribution for writing paper |
+| Direction: long ÷ short axis of a spreading spot | 1.1 to 2.0 | Softwood pilot-machine sheets [S, [MDPI 2024](https://www.mdpi.com/2079-6439/12/7/56)] |
+| Roughness Sa / Sq, whole scan | 2.3 / 2.9 µm | Copy paper, 50 mm scan, 5 µm steps, keeping 0.03 to 5 mm [S, [Nanovea](https://nanovea.com/a-better-look-at-paper/)] |
+| Roughness Sa / Sq, 2 mm piece | 2.5 / 3.2 µm | Same, waviness above 0.25 mm removed [S] |
+| Correlation length | **Not found** | |
+
+**Cautions**
+- **Nanovea sells the instrument.** Its note is not peer reviewed.
+- **Don't use Lee's roughness as a target.** Two 80 g/m² papers gave 2.66 µm (2023) and 0.99 µm (2026) [R]. The 0.5 mm tip [R] bridges the hollows between fibres [I].
+- **About 20 mm² is needed** to capture local variation in Neumann's paper [R]. A 2048-texel tile at 8 µm covers 268 mm² [I].
+
+## Getting height without buying a microscope
+
+| Method | What it gives | For us |
+|---|---|---|
+| One raking-light photo | Mostly slope along the light, mixed with paper tone [I] | A check only. This undermines the one-day test in `plateau-advice.md`, which uses its brightness as height |
+| Four or more photos, light moved round a fixed camera | Slope both ways, then height by adding slopes up. Errors grow over long distances [I] | **Best if we ever get equipment.** [Azhar 2015](https://www.scitepress.org/Papers/2015/53593/53593.pdf) did it on paper with a microscope, one LED and a 4 x 3 mm view at 1280 x 960 [R], about 3 µm per pixel [I]. Light position mattered more than number [R]. No independent height check [S] |
+| Flatbed scanner, sheet turned four ways | Slope both ways at 85 µm | Too coarse. Matched a confocal microscope at only 0.36 and 0.30 correlation, 0.44 and 0.40 after sharpening [R, NC State] |
+
+Five optical methods agreed on rough grades such as office paper, but not on smooth ones [S, Mettänen and Hirn 2015]. Expect less certainty for Rhodia or Tomoe River [I].
+
+## Generating a map
+
+**A published recipe exists.** Niskanen 1997 (["KCL-PAKKA"](https://bioresources.cnr.ncsu.edu/wp-content/uploads/2020/03/1997.2.1273.pdf)) drops straight fibres one by one on a repeating 10 µm grid, 1 cm wide. Each lies as low as it can, but may only step up or down by a set share of its thickness between cells [R]. It tiles, but ignores clumping, and its top is like unpressed paper [R].
+
+**My trial [I]** (`checks/laid_fibres.py`, then `checks/laid_fibres_fit.py`). An 80 g/m² sheet, 6.1 mm wide at 8 µm, with gently curved ribbons 5 µm thick. Height was then multiplied by one number, fitted to the slopes.
+
+| | 24 µm | 42 µm | 56 µm | 85 µm | 169 µm | Height factor | Sq, 0.03–5 mm |
+|---|---|---|---|---|---|---|---|
+| Real office paper (idea 3) | 0.205 | 0.14 | 0.11 | 0.078 | 0.04 | | 2.9 (another copy paper) |
+| Short fibres, 19 µm wide | 0.217 | 0.149 | 0.109 | 0.071 | 0.041 | 0.27 | 5.9 |
+| Long fibres, 30 µm wide | 0.178 | 0.140 | 0.111 | 0.077 | 0.045 | 0.31 | 6.2 |
+| Blurred noise, no fibres | 0.155 | 0.141 | 0.124 | 0.092 | 0.040 | fitted | 4.4 |
+
+- **Unsquashed, it fails badly:** Sq of 20 to 25 µm, and slopes about three times too steep. Pressing, filler and fines must be modelled, not only fibres.
+- **Squashed, its Sq is still twice copy paper's.** The two targets come from different sheets and instruments, so expect some mismatch.
+- **Limits:** one random sheet each (16 and 11 layers), real slopes mostly read off a chart, pixel sizes rounded to 8 µm, bending limit and size spreads guessed.
+
+## Recommendation for pen-9
+
+**Generate the map. Don't wait for real data, and don't start the shader work yet.**
+
+- **Default zoom:** the advice says a map changes nothing there. Idea 3 says slopes there are about half of real, but two existing sliders fix most of that (`toothSize` 0.12, `tooth` about 0.5). So try the sliders first. The map has to earn its place close up, at ink edges, and later for pencil.
+- **Real data:** Alex could email the NC State and Neumann authors, asking for files and a licence.
+
+**First step (about a day, offline):** turn the recipe into a script in `references/checks/`. Add pressing, filler in the hollows, short fragments and clumping. Aim for the slope table within 15% and Sq of 2.5 to 3.5 µm **together**. Save height and top-fibre direction.
+
+**Cheapest test that could prove this wrong (hours, before any shader change):**
+1. Make blurred noise with the same slopes and Sq as the fibre tile.
+2. Shade both with the same light, at about 6.5 and 58 µm per pixel.
+3. Alex picks blind which looks more like paper, over several random crops. Include identical pairs.
+
+If fibres do not win at 6.5 µm, tuned noise is enough for bare paper, and ink edges need their own test. If they win only there, keep `pen-9` as close-up work, behind anything visible at reading size.
+
+This shows which looks better, not which is true. I found no close-up of bare writing paper with known scale and light in our notes.
+
+## Could not be opened
+- Meshy and A23D pages: access refused.
+- SLU PDF: bot check.
+- Mettänen and Hirn 2015: bot check. Search summary only.
+- [Aslannejad and Hassanizadeh 2017](https://pmc.ncbi.nlm.nih.gov/articles/PMC6961467/), **pores in uncoated paper at 0.9 µm**: CAPTCHA, and the university copy failed. The best next read for pore sizes; a person can open it.
+- A 2019 theory linking roughness to fibre size (doi 10.1007/s10853-019-04193-1): sign-in redirect.

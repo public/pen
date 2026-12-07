@@ -4,7 +4,8 @@ Alex asked how to get out of the local optimum. This is the plan we agreed to fo
 Alex has no equipment for taking reference pictures, so move 1 uses the pictures we collected.
 
 **State on 7 December:** move 1 is half done. Our blind tests compare our own versions, never a render with a real photo (`pen-30`). Move 2 is partly done:
-room reflections, rounded film edges, new flow and softer drying are in `main`. Move 3 has not started (`pen-9`).
+room reflections, rounded film edges, new flow and softer drying are in `main`. Move 3 has not started (`pen-9`). Its one-day test will not work as written:
+the brightness of one raking-light photo shows mostly slope, not height. See [paper-microstructure.md](paper-microstructure.md).
 
 **Parameters or simulation (Alex, 7 December).** We aim to support several inks and pigments: fountain pen, gel, ballpoint and more. So ink and paper stay
 parametric, and improvements come in two kinds: closer parameters for a reference picture, and a better simulation. For each difference from a photo, fit the existing

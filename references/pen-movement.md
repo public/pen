@@ -2,6 +2,8 @@
 
 7 December 2026. Research only: no code changed, no renders run, no datasets downloaded. Our code is described as it was that day.
 
+**Later corrections** to the data sets and angle units are in [handwriting-data.md](handwriting-data.md).
+
 **How sure is each claim?**
 - **[R]** read in the source, or in our own code, notes and measurements.
 - **[S]** taken from an abstract, a search summary, or an automatic summary of a page. Check before relying on it.

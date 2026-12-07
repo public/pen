@@ -13,6 +13,9 @@ Start here. Anything new we find or download goes in this folder, with a line in
 | [papers-and-data.md](papers-and-data.md) | Paper fibres, texture and gloss, and what the Mountain of Ink pictures show |
 | [painting-apps-and-fluids.md](painting-apps-and-fluids.md) | What Krita, Rebelle, Fresco, fluid demos and watercolour papers offer us, ranked, and what not to copy |
 | [pen-movement.md](pen-movement.md) | How hands move and press a pen: measured force, a pressure model, data sets, smoothing for live drawing |
+| [handwriting-data.md](handwriting-data.md) | Recorded pen strokes: what each data set holds, its terms, and how to measure speed over arches and bowls |
+| [handwriting-synthesis.md](handwriting-synthesis.md) | Models that write as pen strokes (PenGPT is worth a test), better joins without a model, and inkField |
+| [paper-microstructure.md](paper-microstructure.md) | Measured fibre and roughness numbers, why no ready-made paper map fits, and a trial of laying down fibres |
 | [writing-ink-and-light-in-paper.md](writing-ink-and-light-in-paper.md) | Measured fountain pen ink, why its film should be solved as one smooth arc, light spread in paper, bump filtering |
 | [sheen-and-thin-films.md](sheen-and-thin-films.md) | Why dried ink shines in another colour, with measured strengths |
 | [../visual-tests/progress.md](../visual-tests/progress.md) | Every version tried and every blind test result |
