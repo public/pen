@@ -162,5 +162,6 @@ Misses are Lab distances: 2 is just visible, 10 is obvious.
 - Scanner limits and JPEG colour blur may exaggerate the weakest channels.
 
 **Change:** "Colour change" (`deepening`) is the general rule, and "Thick ink leans to" (`thickColor`) is what is particular to an ink.
-Over 12 inks our pictures missed the real powers by 0.16 on average with neither, 0.12 with `deepening` 0.5, and 0.03 with each ink's own lean too.
+Over 12 inks our pictures missed the real powers by 0.16 on average with neither, 0.12 with the general rule at half strength, and 0.03 with each ink's own lean too.
 The leans were worked out from the same 12 inks (`visual-tests/ink-leans.json`), so the last number shows the setting can match an ink, not that it predicts new ones.
+`deepening` 1 now means the rule at that half strength plus the lean, and 0 means neither. It is 0 by default, because it did not win a blind test.

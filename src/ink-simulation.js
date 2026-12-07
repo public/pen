@@ -568,7 +568,7 @@ vec3 deepen(vec3 dye, float share) {
   }
 
   vec3 strength = max(dye / amount, 0.05);
-  vec3 growth = clamp(1.0 + u_deepening * (inversesqrt(strength) - 1.0) - u_thickLean, 0.1, 2.5) - 1.0;
+  vec3 growth = clamp(1.0 + u_deepening * (0.5 * (inversesqrt(strength) - 1.0) - u_thickLean), 0.1, 2.5) - 1.0;
 
   return dye * pow(vec3(clamp(amount / u_usualDye, 0.1, 4.0)), growth * share);
 }

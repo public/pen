@@ -225,10 +225,14 @@ paragraphs at life size. Seeds were fixed before any picture was seen, and kept 
 Aimed by hand 8, on the curve 0, can't tell 0. Repeats consistent 2 of 2, with the sides swapped. It won every mark, at double size and on both life-size pages.
 The exact curves are easy to spot, so this shows that looseness 0.8 beats none, not that it passes as real or that 0.8 is the best amount. Letters were not tested.
 
-## Ink colour changes with thickness (after r131, waiting for a blind vote)
-New sliders "Colour change", 0.5 by default, and "Thick ink leans to". Coloured looks have the lean of a similar real ink; black ones have none. Measurements are in `references/photo-targets.md`.
+## Ink colour changes with thickness (after r131, off by default)
+New sliders "Colour change" and "Thick ink leans to". Coloured looks have the lean of a similar real ink; black ones have none. Measurements are in `references/photo-targets.md`.
 Blind test `colour-change`: one dye against this, life size and double. Oscar's Copper on cream, Serenity Blue on smooth white, Blue-Black on copy paper.
 
 - The colour pass takes about 1.1 ms for the whole sheet at High with or without it. Dye on the page is identical, since only its colour changes.
 - All looks, the four quality levels and the web page layer were checked by eye. The highlighters look the same as before.
 - The sheet has one set of ink settings, so changing the ink colour also shifts ink already on the page a little.
+
+## Blind A/B by the user (7 Dec): one dye against colour that changes with thickness, stills at life size and double
+One dye 5, colour change 1, can't tell 0. Repeats consistent 1 of 2. Alex said afterwards that they had no preference. Counting repeats, one dye won 3 of 5 at double size and 3 of 3 at life size.
+So it is closer to scans but not visibly better, and it is now off by default. "Colour change" was rescaled afterwards: 1 is what was tested, and 0 turns off the lean too.

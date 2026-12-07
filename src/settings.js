@@ -19,8 +19,8 @@ export const CONTROL_GROUPS = [
     controls: [
       { key: "inkColor", label: "Colour", type: "color" },
       { key: "strength", label: "Strength", min: 0.2, max: 2.5, step: 0.01 },
-      { key: "deepening", label: "Colour change", min: 0, max: 2, step: 0.01, hint: "Thin ink stays vivid and thick ink turns deeper. About 0.5 for most real inks" },
-      { key: "thickColor", label: "Thick ink leans to", type: "color", hint: "Grey for no lean. Many blues lean to red" },
+      { key: "deepening", label: "Colour change", min: 0, max: 2, step: 0.01, hint: "Thin ink stays vivid and thick ink turns deeper. 0 is a single dye, 1 is like most real inks" },
+      { key: "thickColor", label: "Thick ink leans to", type: "color", hint: "Needs some colour change. Grey for no lean. Many blues lean to red" },
       { key: "dryingTime", label: "Drying time", min: 1, max: 40, step: 0.5, unit: "s" },
       { key: "recedingAngle", label: "Draws back", min: 0, max: 12, step: 0.5, unit: "°", hint: "Drying ink lets go where it is thinnest and gathers further along, which leaves pale patches with sharp borders" },
       { key: "edgeDarkening", label: "Dark edges", min: 0, max: 1, step: 0.01 },
@@ -112,7 +112,7 @@ export const DEFAULT_SETTINGS = {
 
   inkColor: "#1d429c",
   strength: 0.95,
-  deepening: 0.5,
+  deepening: 0,
   thickColor: "#957971",
   dryingTime: 7,
   viscosity: 3.8,
