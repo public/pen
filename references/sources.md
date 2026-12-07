@@ -1,6 +1,6 @@
 # Reference photographs: ink on paper
 
-Compiled 7 December 2026. Nothing here has been downloaded into this project.
+Compiled 7 December 2026. Written before anything was downloaded. The ones since saved are in `photos/` and `data/`.
 
 ## Read this first
 
