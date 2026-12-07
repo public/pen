@@ -92,7 +92,15 @@ Each was judged by how far our fits were from the scans, against how far two par
 | Smooth white | 0.52 | 1.05 | 0.61 | 0.66 | 0.57 | 0.64 |
 | Copy paper | 0.60 | 0.96 | 0.73 | 0.75 | 0.72 | 0.78 |
 
-- **Why:** by eye, about nine strokes in our capitals start on dry paper, and each draws back about 1 mm. That is roughly a tenth of the line (an estimate, not measured). Pale ink covers far more of the scans. So this may explain the borders, but not most of the contrast.
+- **Why: too little ink moves, not settled further.** Share of the line more than 20% paler or darker than its own median, capitals:
+
+  | Paper | Real pale | Ours off | Ours on | Real dark | Ours off | Ours on |
+  |---|---|---|---|---|---|---|
+  | Cream | 17% | 8% | 11% | 19% | 10% | 10% |
+  | Smooth white | 16% | 5% | 8% | 13% | 2% | 4% |
+  | Copy paper | 16% | 6% | 9% | 11% | 8% | 8% |
+
+  It moves the right way, about a third of the distance in pale ink and less in dark. By eye only about nine of our strokes start on dry paper and draw back. Drawing back is not ruled out. The missing dark ink is the larger gap.
 - **It also looks worse:** near-white tips at low `stain`, dark specks along the edges at larger angles.
 - **Where the dye is:** on smooth paper about 95% still floats in the film after 1 s, so it can move. On more absorbent paper (0.29, as fitted for cream) half has soaked in by then.
 - **Drying time 20 instead of 7:** no more contrast at the same angle and stain. With `deepFlow` 60, 12 degrees and stain 0.3, smooth white capitals fell from 0.64 to 0.51.
