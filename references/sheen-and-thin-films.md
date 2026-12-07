@@ -88,3 +88,30 @@ Measured with `visual-tests/measure-sheen.py`, with the paper as 100%. These are
 
 Not read: Fourneau 2024 (login page),
 Huang 2020 (dead link), Wang's SPH paper and the Utrecht thesis (servers down), Gu 2024 (address not found).
+
+## Where sheen forms on real ink, against ours
+Measured with `visual-tests/measure-sheen-shapes.py` on 1,000 random Mountain of Ink inks; numbers in `visual-tests/library-sheen.json`. 384 could be judged.
+Sheen is light in the colour an ink absorbs most, brighter than thinner ink gives, where that colour is no longer the darkest. The plain colour comes from the ink's copy paper sheet.
+Below, "sheening" means over 5% of the inked area, and only blue, teal and green inks are counted.
+
+- **Ribbons, not patches.** Sheen runs along the outline and along the line where each pool dried, with plain ink in the middle. On swabs of 74 sheening inks it covers 42% of the strip
+  just inside the outline and 16% of the ink more than 0.5 mm in (medians). Ribbons are about 0.6 mm wide on swabs and 0.5 mm in brush lettering, and fade over about 0.5 mm.
+- **It follows the thickest ink.** On swabs, 76% of the thickest tenth sheens, 54% of the next and 4% of the thinnest. No fall at the heaviest ink, unlike Arney's print.
+- **Ordinary writing hardly shows it.** For the 33 inks whose swab is over 20% sheen, the usual share in pen writing is 3.6% on Tomoe River and 0 on Rhodia, Leuchtturm and copy paper.
+  One in ten reaches 16% on Rhodia and 52% on Tomoe River.
+
+| Teal look, 58 µm per pixel | Ours | Real |
+|---|---|---|
+| Share of pen writing with sheen, smooth paper | 21% | 0% on Rhodia, 3.6% on Tomoe River (strongly sheening inks) |
+| Share of broad strokes with sheen | 39%, 3 mm nib | 4%, brush lettering, 15 teal and green inks |
+| Speckle inside the sheen, against its strength | 0.41 | 0.21, same inks (0.19 to 0.26 for most) |
+| Strongest sheen, red/green/blue | 19/4/6% | 20/8/11%, same inks |
+| Ink beside it, red/green/blue | 4/6/8% | 2/24/25%, same inks |
+
+So our red is about right. The shape is wrong: `patchy` in `scene-renderer.js` breaks sheen up with invented noise, and the threshold lets whole strokes shine. Our teal is also much darker around it.
+
+**Limits**
+- 24 random results were checked by eye. About 4 were wrong: posts with two inks, and inks whose dyes separate. Yellow, orange, brown, grey and black inks are left out.
+- The outer 0.15 mm is not read, so thin rims are undercounted, in both.
+- The scanner's light is unknown and JPEG smooths speckle, so shape is firmer than strength. Our light was at its usual 46 degrees.
+- Brush lettering is not a 3 mm nib, and may carry less ink. Only one of our looks was measured.
