@@ -280,7 +280,7 @@ export async function filmRound(round, { only = Object.keys(CLIPS), extra = {} }
   return report.join("\n");
 }
 
-function keepOwnSettings(ownSettings) {
+export function keepOwnSettings(ownSettings) {
   function restoreSettings() {
     localStorage.clear();
     Object.assign(localStorage, ownSettings);
@@ -290,7 +290,7 @@ function keepOwnSettings(ownSettings) {
   addEventListener("pagehide", restoreSettings);
 }
 
-async function waitForRoom() {
+export async function waitForRoom() {
   const room = playground.renderer.reflectedRoom;
 
   for (let waited = 0; room && "photo" in room && !room.photo; waited += 50) {
@@ -322,6 +322,13 @@ function measureFrames() {
   times.sort((first, second) => first - second);
 
   return `median ${times[60].toFixed(1)} ms, p95 ${times[114].toFixed(1)} ms`;
+}
+
+/** One shot as a canvas, without saving it. */
+export function renderShot(name, extra = {}) {
+  setUpShot(SHOTS[name], extra);
+
+  return takePicture(SHOTS[name].crop, Boolean(SHOTS[name].micronsPerPixel));
 }
 
 /** The visitor's own settings are put back afterwards; reload the page to see them. */

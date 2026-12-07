@@ -1,4 +1,4 @@
-"""Saves captured pictures, films and blind-test votes sent by pages on the playground's own server."""
+"""Saves captured pictures, films, fitted settings and blind-test votes sent by pages on the playground's own server."""
 
 import http.server
 import pathlib
@@ -25,6 +25,7 @@ class Receiver(http.server.BaseHTTPRequestHandler):
         picture = re.fullmatch(r"/rounds/([a-z0-9-]+)/([a-z0-9-]+)", self.path)
         clip = re.fullmatch(r"/clips/([a-z0-9-]+)/([a-z0-9-]+)", self.path)
         votes = re.fullmatch(r"/votes/([a-z0-9-]+)", self.path)
+        fit = re.fullmatch(r"/fits/([a-z0-9-]+)", self.path)
         length = int(self.headers.get("Content-Length", 0))
 
         if self.headers.get("Origin") != PLAYGROUND or length > LARGEST_BYTES:
@@ -44,6 +45,9 @@ class Receiver(http.server.BaseHTTPRequestHandler):
 
         if picture:
             target = HERE / "rounds" / picture[1] / f"{picture[2]}.jpg"
+            target.parent.mkdir(parents=True, exist_ok=True)
+        elif fit:
+            target = HERE / "fits" / f"{fit[1]}.json"
             target.parent.mkdir(parents=True, exist_ok=True)
         elif votes and (HERE / "blind" / votes[1]).is_dir():
             target = HERE / "blind" / votes[1] / "votes.json"
