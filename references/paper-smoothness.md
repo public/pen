@@ -52,7 +52,7 @@ One repeating 16.4 mm square of drawn fibres at 8 µm, apart from the ink grid (
 | | Real | Ours, unpressed |
 |---|---|---|
 | Slope at 24 / 42 / 56 / 85 / 169 µm | 0.205 / 0.14 / 0.11 / 0.078 / 0.04 | 0.19 / 0.146 / 0.115 / 0.077 / 0.039 |
-| Roughness Sq | 2.9 to 3.2 µm (another copy paper) | 5.8 µm, so about twice too high |
+| Roughness Sq | 2.9 to 3.2 µm (another, smoother copy paper) | 5.8 µm; 2.9 fully pressed, 4.3 by default |
 | Tone at 0.3 to 1.9 mm, copy | 1.13% | 1.12% at High, 0.90% at Low, 1.15% at Ultra |
 
 - **Pressing** flattens the smallest bumps most, by the ratio of Rhodia to copy paper from the same scanner.
@@ -61,3 +61,13 @@ One repeating 16.4 mm square of drawn fibres at 8 µm, apart from the ink grid (
 
 **Guesses:** light scattering of 0.05 m²/g, used for light through the sheet; how height grows with grain size above 0.12 mm; how far a shiny crust of dye fills the grain (half).
 **Not done:** absorbency does not depend on weight or pressing yet. Ragged ink edges still follow the old invented fibres. How far light spreads inside the sheet is unmeasured.
+
+## Are the broad lumps too tall? No evidence that they are (7 December)
+Fable, judging pictures in 16° light, called the grain too coarse, "like plaster". We tried lowering bumps wider than 0.25 mm and left them alone. Fable agreed.
+- **The two rows above cannot describe one sheet.** The flattest surface with those slopes has an Sq of 4.8 µm (3.9 if every slope may be 20% too low) [I]. Do not fit both.
+- **The pressed sheet in those pictures already has an Sq of 2.9 µm.** Height was not what looked wrong.
+- **Paper001 has about twice our broad contrast** (1.85% against 0.96% at 0.2 to 0.4 mm). Its light is unknown and much of our broad contrast is tone, so this says nothing about height.
+- **Shadows are not the cause:** switching them off changes contrast by under 1% of itself.
+- **Pressing may flatten the finest bumps too much.** Its ratios come from a scanner, and 600 dpi cannot show waves under 85 µm, so the two finest bands are guesses. Keeping 60% instead of 30% of them looks crisper in low light. Not changed, because nothing here measures it.
+
+**What would settle it:** a close photo of smooth writing paper in low light with a ruler, or a height map of one.
