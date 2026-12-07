@@ -201,3 +201,35 @@ Checked on the word "wet", stopped while still wet, at High quality. Seconds a t
 - **A narrow range (0.06 to 0.09) gives clear wet islands**, as in video WWcag_bA_3U. The border is then too smooth, like a cut-out. Setting the liquid level against paper height, at a range of 0.06 to 0.12, was still soft.
 - **Ink dries too soon.** The setting is the time for a 55 µm film, but a typical line holds about half of that, and soaking takes more. Real letters still have wet and dry parts side by side after 3 seconds. Smearing for 30 seconds on Rhodia is the upper limit.
 - Only stills were looked at. Changing the drying time could also change the dry rims and pale patches, so check those again.
+
+## Second judging against the scans, 7 December (`r133`)
+Five fresh judges (Fable) each saw six shuffled pairs: writing on three papers, bare cream and smooth white paper, and one pair where both were real. Built with `visual-tests/judge-pairs.py` from round `judge-r133` (fit `rims-1`, High, light direction 112°, paper colour matched to the scan).
+
+**Nobody was fooled.** All five were right on all six pairs, including the one where both were real. They were 80 to 90% sure on writing and 65 to 85% on bare paper.
+
+| What gave ours away | Judges | Bead |
+|---|---|---|
+| Soft, even edges without a crisp darker rim. First thing seen for 4 | 5 | `pen-69` covers ragged edges only |
+| Tone too even inside strokes: no pale centres, sudden steps, or dark pools at turns and ends. First thing seen for the fifth | 5 | `pen-33` |
+| Crossings look like see-through layers, not one pool with its own edge | 5 | |
+| One hue; real ink turns violet or red where thickest | 5 | `pen-22`, `pen-24` |
+| Paper grain lacks the scans' faint vertical streaks | 5 | Mostly our light, see below |
+| Starts and ends of strokes are all the same round caps | 4 | `pen-33` |
+| No stray specks or fibres in the paper | 3 | |
+| Paper looks slightly embossed | 2 | |
+| Even, fuzzy fringe on copy paper | 1 | |
+
+Right: ink hue, how the ink sits on cream, and the strength of the paper grain.
+
+**Against `r119`:** nobody mentioned the pale stripe (5 judges then) or the blue halo (4). The spiky fringe went from 5 to 1. Edges, tone steps and single hue remain. The pictures were set up differently, so compare counts loosely.
+
+**Edges, measured.** Width in pixels, real and ours: cream 2.50 and 2.34, smooth white 1.78 and 2.23, copy 1.85 and 2.52. So ours are softer on two papers of three. The scans were sharpened, which explains part of it. Not tested: an ink cell on High (64 µm) is larger than a pixel here (about 57 µm).
+
+**Streaks, measured.** Strength of vertical streaks over level ones, for waves of 0.15 to 0.4, 0.4 to 1 and 1 to 3 mm:
+
+| Paper | Real | Ours, light at 112° (judged) | Ours, light at 0° | Ours, light at 180° |
+|---|---|---|---|---|
+| Cream | 3.35, 2.31, 1.51 | 0.25, 0.55, 1.28 | 3.01, 1.99, 1.41 | 3.05, 2.02, 1.61 |
+| Smooth white | 3.86, 4.07, 1.91 | 0.26, 0.45, 1.14 | 3.24, 2.38, 1.30 | 3.26, 2.17, 1.61 |
+
+Light from the side brings most of it back with no change to the paper, so the scanner's light probably came from the side. Light future comparisons that way. Smooth white still has stronger streaks at 0.4 to 1 mm than ours. Nobody has judged the side-lit version.

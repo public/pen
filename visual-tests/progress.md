@@ -258,3 +258,5 @@ and missing is in `references/paper-smoothness.md`. Also fixes the diagonal line
 New paper 7, old 0, can't tell 0. Repeats consistent 2 of 2, with the sides swapped. It won on cream, smooth white and copy paper at both sizes, and in low light.
 The old side already had the diagonal line fixed. Both sides had the ink from before thin dark rims (r132). The new paper is easy to spot, so this shows
 which Alex prefers, not whether it passes as real. Web pages were not in the test, as their background shows no paper. Kept on by default, as r133.
+
+**Judged against the scans again (`r133`):** five judges picked out ours every time, 80 to 90% sure on writing and 65 to 85% on bare paper. The pale stripe and blue halo from `r119` went unmentioned. What is left is mostly ink: soft edges, even tone, crossings, one hue. The missing vertical paper streaks were mostly our light direction. Details in `references/photo-targets.md`.
