@@ -130,3 +130,9 @@ like r119 and compare scores.
 line, Low to Ultra: 1.42 to 1.41 on default paper, 1.39 to 1.59 on smooth. The smooth one misses the 5% aim. Slowing thin films with depth
 cubed was tried and dropped: edges froze first, ink heaped in the middle and the levels disagreed again. Blotches in wide strokes were left
 alone: on cream and copy paper the scans are more uneven inside the ink than our fits. Measured with measure-strokes.js.
+
+## Blind A/B by the user (7 Dec): old film (r119) against new film (r126), both fitted to the scans, 60 fps films
+New film 4, old film 2, can't tell 0. Repeats consistent 2 of 2, with the sides swapped. The new film won cream and smooth white, close and at
+reading size. The old one won copy paper, close, at reading size and in the repeat: the new film's edges are too soft there. Merged into main
+as r127, with ink drawing back switched off. r127 matches r126 to 1 level in 255 with the fitted settings. The ready-made looks keep their old
+settings. Teal shows more red sheen along its edges. Next: rougher edges on copy paper.

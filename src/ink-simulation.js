@@ -265,7 +265,7 @@ void main() {
   bool besideReleased = max(max(right.a, left.a), max(above.a, below.a)) >= 1.0;
 
   if (released < 0.0) {
-    released = besideReleased || averages.x < 1.0 ? 1.0 : -1.0;
+    released = u_holdPressure > 0.0 && (besideReleased || averages.x < 1.0) ? 1.0 : -1.0;
   } else if (released < 1.0) {
     float speed = u_retreat * max(0.0, 1.0 - averages.x * averages.x * averages.x);
     released = besideReleased ? min(1.0, released + speed * u_dt / u_cell) : 0.0;
