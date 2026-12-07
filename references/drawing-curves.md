@@ -26,11 +26,32 @@
 
 Missed in the first reading. [Its gallery](https://github.com/ileivoivm/inkField/tree/main/gallery/recordings) has 77 paintings stored as strokes: time, x and y, and sometimes pressure [R].
 
-- 11 checked: a sample about every 17 ms in most, whole-pixel positions. 4 of the 11 have pressure [R].
-- 68 of the 77 are credited to one artist, "aluan", and at least one is tagged "ai" [R].
-- **Good for** natural speed, pressure and pauses in free strokes. **No good for** how far a hand strays, because nobody knows what curve was intended [I].
+- 40 of the 77 have pen pressure, 39 of them by one artist [R]. Most have a sample every 17 ms, to the nearest pixel.
+- **Trap:** some brushes shift each saved position at random. Those strokes are marked by `pathRotation` and left out here. Positions are not smoothed; pressure is the median of three readings [R].
+- **No good for** how far a hand strays, because nobody knows what curve was intended [I].
 - Copyright stays with each painter [R]. Measure only; do not copy into the project.
 - **Look:** four of its pictures show broad, broken brush and blotted ink. Striking, but not fountain pen [I]. The live demo would not open in the built-in browser, so it has not been seen moving.
+
+### Their strokes against ours (`pen-58`)
+
+`checks/recorded_strokes.py`: 1,028 strokes from 29 paintings with pressure, nearly all by one artist painting freely. Our pen, with default settings, ran along the same curves and was sampled the same way. Medians over paintings, with the middle half of theirs in brackets.
+
+| | Theirs | Ours |
+|---|---|---|
+| Speed spread ÷ mean, without stroke ends | 0.59 (0.56 to 0.66) | **0.74** |
+| Speed change at 4 to 8 times a second | 0.37 (0.33 to 0.43) | **0.47** |
+| Same, 14 to 25 times a second | 0.049 (0.033 to 0.056) | 0.024, or 0.045 if samples are up to 4 ms early or late |
+| Speed grows with bend radius to the power | 0.37 (0.35 to 0.39) | 0.39 |
+| Time for pressure to reach 80% after landing | 150 ms (133 to 175) | **33 ms** |
+| Pressure against moving down (correlation) | −0.05 (−0.14 to 0.02) | **0.64** |
+| Pressure against speed | 0.04 (0.01 to 0.14) | −0.06 |
+| Pressure against time within a stroke | 0.34 (0.14 to 0.43) | −0.03 |
+
+- **Our speed is not too smooth here; it pulses too much**, speeding up and slowing down too strongly from bend to bend. The finest roughness could be sampling error alone. This goes against the guess above from Leiva 2020, which was about writing.
+- **Slowing at bends is right**, without any rule for it.
+- **In drawing, this artist does not press harder on downstrokes.** Pressure builds through the stroke. Our downstroke rule won a blind test for writing, so it may belong to writing only [I].
+- Looseness 0.8 changes none of this much. The size of a pixel is a guess (0.19 mm); 0.12 and 0.28 give the same answers for every point above.
+- **Limits:** one artist, a tablet, broad brushes, pressure in device units. Nothing here is a fountain pen.
 
 ## Still missing
 
