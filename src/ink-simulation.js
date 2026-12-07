@@ -171,8 +171,12 @@ void main() {
   float streak = 1.0 - u_streaks * (0.6 * streakNoise(local.x * 2.7 + 40.0) + 0.4 * streakNoise(local.x * 9.0 + 80.0));
   float seconds = v_amount.x * touch * streak;
 
+  // A rounded tip sinks deepest in the middle, and the sheet bends down towards it. The power gives the width at half depth
+  // of three grooves measured in paper, 0.35 to 0.46 of the whole.
+  float pressed = pow(max(0.0, 1.0 - distance * distance), 3.0);
+
   // Seconds of contact, the same weighted by pressure, the hardest squeeze, and the share of the cell touched.
-  o_contact = vec4(seconds, seconds * v_amount.y, v_amount.y * touch * max(0.0, 1.0 - 0.9 * distance * distance), covered);
+  o_contact = vec4(seconds, seconds * v_amount.y, v_amount.y * pressed, covered);
 }`;
 
 /**
@@ -319,6 +323,8 @@ uniform float u_pressureFlow;
 uniform float u_liquidShare;
 uniform float u_skipping;
 uniform float u_impression;
+// A guess: no source measured how depth varies along a groove.
+const float UNEVEN_GIVE = 1.2;
 uniform float u_softness;
 
 uniform float u_levelling;
@@ -533,8 +539,11 @@ void main() {
     fixedDye.rgb += dye * (1.0 - u_liquidShare);
 
     // Fibres crush under the nib and stay crushed, whether or not any ink comes out. Damp paper gives more.
-    float squeeze = contact.z * u_impression * u_softness * (1.0 + 0.4 * min(saturation, 1.0));
-    water.z = max(water.z, min(squeeze, 1.0));
+    // Thick clumps of pulp give way less than the thin places between them, so a groove is uneven along its length.
+    float give = clamp(1.0 + UNEVEN_GIVE * (paper.a - 0.5), 0.5, 1.5);
+    float squeeze = contact.z * u_impression * u_softness * give * (1.0 + 0.4 * min(saturation, 1.0));
+    // Pulp gets harder to press the flatter it is, so the deepest grooves level off instead of stopping at a flat floor.
+    water.z = max(water.z, squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25));
   }
 
   if (film > 0.0) {

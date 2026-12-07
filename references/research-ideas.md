@@ -199,6 +199,9 @@ Ranked by the judges' tells in `photo-targets.md`, then by gain against effort. 
 - **Evidence:** the Bruegel file has measured profiles of three lines pressed into paper: 31, 34 and 39 µm deep. Two were measured over 0.44 and 0.68 mm. Tool and paper differ from ours.
 - **Change:** `DEEPEST_DENT_MM` is fixed at 0.07. Make it a paper softness in mm, reached by hard ballpoint pressure. A fountain pen should leave much less; gel and pencil fall between.
 - **Check:** depth and width of the "dents" shot against those profiles.
+- **Done, 7 December 2026 (`pen-81`):** depth was already right (37 µm pressed hard) but the dents looked like a bevel effect. Switching off each part of the shading showed the main cause: grain was faded by 60% inside a groove. In the Bruegel panels it runs straight through. Now only high points are flattened.
+  - Those profiles are narrow in the middle: the width at half depth is about 0.35 to 0.46 of the whole, read off the figure by eye. Ours was 0.75 and is now 0.45.
+  - Guesses: how much depth varies along a groove, and the share of high points flattened. No open paper we could read gives a pen groove's width or shape. Dellavalle and Frontini 2017 (doi 10.69525/jasqde.242) measured depth for three pens, but only the abstract was open to us.
 - **Cost:** none.
 
 ## 2. Important constants

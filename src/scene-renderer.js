@@ -36,6 +36,8 @@ uniform sampler2D u_paperSurface;
 uniform float u_laidRelief;
 uniform float u_bumpiness;
 uniform float u_mottle;
+// The usual height of a bump, as a share of u_bumpiness: 3.9 microns on office paper.
+const float GRAIN_SPREAD = 0.28;
 uniform float u_deepestDent;
 uniform float u_lightThrough;
 uniform float u_edgeRoughness;
@@ -204,13 +206,21 @@ vec4 paperSurface(vec2 point, float width) {
   return bumps;
 }
 
+// Share of the grain's slope left where a nib pressed. Only the high points touch the nib and are flattened, so hollows
+// and the edges of fibres still show inside a groove.
+float grainLeft(float height, float dent) {
+  float spread = u_bumpiness * GRAIN_SPREAD + 1e-4;
+  return 1.0 - 0.8 * dent * smoothstep(-0.5, 1.5, height / spread);
+}
+
 float paperHeight(vec2 point) {
   if (!INKED) {
     return paperSurface(point, max(u_pixelSize, 0.02)).x;
   }
 
   float dent = textureLod(u_extent, point / u_page + 0.5, 0.0).a * (1.0 - u_fade);
-  return paperSurface(point, max(u_pixelSize, 0.02)).x * (1.0 - 0.6 * dent) - dent * u_deepestDent;
+  float height = paperSurface(point, max(u_pixelSize, 0.02)).x;
+  return height - 0.8 * dent * max(height, 0.0) - dent * u_deepestDent;
 }
 
 vec2 dentSlope(vec2 uv, float reach, float level) {
@@ -369,7 +379,7 @@ vec3 shadePaper(vec2 point) {
   float middlePatches = smoothSample(u_paper, uv, int(round(max(baseLevel, log2(0.4 / cellSize))))).a;
   float widePatches = smoothSample(u_paper, uv, int(round(log2(1.2 / cellSize)))).a;
   paper *= 1.0 + ((smallPatches - middlePatches) * 2.2 + (middlePatches - widePatches)) * u_mottle;
-  paper = pow(paper, vec3(1.0 + damp * 0.5 + dent * 0.3));
+  paper = pow(paper, vec3(1.0 + damp * 0.5 + dent * 0.1));
 
   // A web page brings its own colour, so treat it as plain white and let the browser multiply.
   if (u_layer > 0) {
@@ -403,9 +413,8 @@ vec3 shadePaper(vec2 point) {
 
   // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
   // Water fills in around the fibres and softens that relief.
-  // Where a nib has pressed, the grain is flattened into a groove, and the sheet around it sags a little.
-  vec2 groove = dentSlope(uv, max(cellSize, u_pixelSize), baseLevel) * 0.8 + dentSlope(uv, 0.3, max(baseLevel, 3.0)) * 0.35;
-  vec2 paperSlope = bumps.yz * (1.0 - 0.6 * dent) + groove * u_deepestDent * (1.0 - u_fade);
+  vec2 groove = dentSlope(uv, max(cellSize, u_pixelSize), baseLevel);
+  vec2 paperSlope = bumps.yz * grainLeft(bumps.x, dent) + groove * u_deepestDent * (1.0 - u_fade);
   float showing = exp(-film * FILM_THICKNESS_MM / (u_bumpiness + 0.004));
   float filled = wet * (1.0 - showing);
   vec3 paperNormal = normalize(vec3(-paperSlope * (1.0 - 0.5 * filled), 1.0));
@@ -421,8 +430,9 @@ vec3 shadePaper(vec2 point) {
 
     for (int channel = 0; channel < 3; channel++) {
       float level = max(baseLevel, log2(max(reach[channel] * 2.5 / cellSize, 1.0)));
-      vec2 grain = paperSurface(point, max(u_pixelSize, reach[channel] * 2.5)).yz * (1.0 - 0.6 * dent);
-      vec2 sunk = dentSlope(uv, max(cellSize, reach[channel] * 1.5), level) * 1.1 * u_deepestDent * (1.0 - u_fade);
+      vec4 broadBumps = paperSurface(point, max(u_pixelSize, reach[channel] * 2.5));
+      vec2 grain = broadBumps.yz * grainLeft(broadBumps.x, dent);
+      vec2 sunk = dentSlope(uv, max(cellSize, reach[channel] * 1.5), level) * u_deepestDent * (1.0 - u_fade);
       vec3 evened = normalize(vec3(-(grain + sunk) * (1.0 - 0.5 * filled), 1.0));
       spreadLight[channel] = max(dot(evened, lightDirection), 0.0) * shadows.y;
     }
