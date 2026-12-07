@@ -434,8 +434,12 @@ vec3 shadePaper(vec2 point) {
 
   // Reflectance head-on: 2% for a water film, 4% for paper fibres and dried dye.
   // Dye crusted on the surface reflects its own colour, like a thin metal, once the film has gone.
-  float patchy = surface.z * (0.8 + 0.28 * valueNoise(point * 3.1) + 0.12 * valueNoise(point * 11.0));
-  float crust = smoothstep(0.75, 1.45, patchy * (0.7 + 0.6 * texture(u_paper, uv).r)) * u_sheen * (1.0 - wet) * sharp;
+  // It takes a thick deposit, as left along the rim of a drying line and where ink pools, so pale strokes have none.
+  // Divided by the share of inked cells read, or the bare paper next to the line would thin out its rim.
+  int sheenLevel = int(round(baseLevel));
+  float deposit = smoothSample(u_surface, uv, sheenLevel).z / max(smoothSample(u_extent, uv, sheenLevel).r, 0.3);
+  deposit *= 0.93 + 0.08 * valueNoise(point * 5.0) + 0.06 * valueNoise(point * 14.0);
+  float crust = smoothstep(0.92, 1.12, deposit) * u_sheen * (1.0 - wet) * sharp;
 
   // Crystals in the crust lie at slightly different angles.
   vec2 facet = vec2(valueNoise(point * 18.0), valueNoise(point * 18.0 + 50.0)) - 0.5;
