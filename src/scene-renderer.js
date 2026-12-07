@@ -1,4 +1,5 @@
 import { FULLSCREEN_VERTEX, createProgram, setUniforms } from "./gl.js";
+import { ReflectedRoom, SHARPEST_ROUGHNESS } from "./reflected-room.js";
 
 const SCENE_FRAGMENT = `#version 300 es
 precision highp float;
@@ -34,6 +35,8 @@ uniform vec3 u_lightDirection;
 uniform vec3 u_lightColor;
 uniform float u_lightSize;
 uniform float u_fill;
+uniform int u_room;
+uniform samplerCube u_reflectedRoom;
 uniform float u_backlight;
 
 // 0: ink and paper together. Over a web page: 1 is what the ink lets through, 2 is the light it reflects.
@@ -393,12 +396,24 @@ vec3 shadePaper(vec2 point) {
   vec3 bounce = reflect(-VIEW, normal);
   vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.36, crust);
   float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
-  float roughness = mix(mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust), mix(0.05, 0.09, showing), wet);
+  // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
+  float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
+  float roughness = mix(mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust), liquid, wet);
   vec3 mirrored = fresnel(base, facing);
 
   color *= 1.0 - mirrored;
   vec3 shine = roomLight(bounce) * mirrored * mix(0.4, 1.0, max(wet, u_gloss));
   shine += u_lightColor * falloff * shadow * reflectLight(normal, lightDirection, roughness, base);
+
+  // Smooth surfaces mirror the room, window included. On rough ones its shape is lost, and the single
+  // light above is more accurate when it is low.
+  float mirrors = u_room > 0 ? smoothstep(0.45, 0.25, roughness) : 0.0;
+
+  if (mirrors > 0.0) {
+    vec3 seen = normalize(bounce * LIGHT_DISTANCE_MM + vec3(point, 0.0));
+    float level = log2(max(roughness / ${SHARPEST_ROUGHNESS}, 1.0));
+    shine = mix(shine, textureLod(u_reflectedRoom, seen, level).rgb * mirrored * shadow, mirrors);
+  }
 
   if (u_shimmer > 0.0) {
     vec2 flake = floor(point / 0.06);
@@ -454,10 +469,11 @@ const LAYERS = ["everything", "ink", "light"];
 
 /** Draws the sheet from directly above. Zoom 1 shows all of it. */
 export class SceneRenderer {
-  constructor(gl) {
+  constructor(gl, onRoomLoaded) {
     this.gl = gl;
     this.program = createProgram(gl, FULLSCREEN_VERTEX, SCENE_FRAGMENT);
     this.emptyArray = gl.createVertexArray();
+    this.reflectedRoom = new ReflectedRoom(gl, onRoomLoaded);
   }
 
   draw(simulation, { view, uniforms }, layer) {
@@ -465,6 +481,8 @@ export class SceneRenderer {
     const { page } = simulation;
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
+
+    this.reflectedRoom.update(uniforms);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, height);
@@ -479,6 +497,7 @@ export class SceneRenderer {
       u_extent: simulation.opticsTarget.textures[2],
       u_paper: simulation.paperTarget.textures[0],
       u_page: [page.width, page.height],
+      u_reflectedRoom: this.reflectedRoom.texture,
       ...uniforms,
     });
     gl.bindVertexArray(this.emptyArray);

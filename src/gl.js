@@ -51,9 +51,9 @@ export function setUniforms(gl, { uniforms }, values) {
       continue;
     }
 
-    if (uniform.type === gl.SAMPLER_2D) {
+    if (uniform.type === gl.SAMPLER_2D || uniform.type === gl.SAMPLER_CUBE) {
       gl.activeTexture(gl.TEXTURE0 + unit);
-      gl.bindTexture(gl.TEXTURE_2D, value);
+      gl.bindTexture(uniform.type === gl.SAMPLER_2D ? gl.TEXTURE_2D : gl.TEXTURE_CUBE_MAP, value);
       gl.uniform1i(uniform.location, unit);
       unit += 1;
     } else if (uniform.type === gl.INT) {

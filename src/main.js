@@ -8,6 +8,7 @@ import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
 import { SAMPLES_PER_SECOND, createTremor, joinPerformances, performPaths } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
+import { ROOMS } from "./reflected-room.js";
 import { SceneRenderer } from "./scene-renderer.js";
 import {
   DEFAULT_SETTINGS,
@@ -50,7 +51,9 @@ class Playground {
     this.settings = loadSettings();
     this.medium = fountainPen;
     this.simulation = new InkSimulation(gl);
-    this.renderer = new SceneRenderer(gl);
+    this.renderer = new SceneRenderer(gl, () => {
+      this.needsDrawing = true;
+    });
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
     this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
@@ -451,6 +454,7 @@ class Playground {
         ],
         u_lightColor: [brightness, brightness * (1 - warmth * 0.1), brightness * (1 - warmth * 0.28)],
         u_lightSize: settings.lightSize,
+        u_room: ROOMS.indexOf(settings.room),
         u_fill: settings.fill,
         u_backlight: settings.backlight,
       },
