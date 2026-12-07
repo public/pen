@@ -23,6 +23,7 @@ uniform float u_feathering;
 
 uniform vec3 u_paperColor;
 uniform float u_scatterLength;
+uniform float u_gloss;
 uniform int u_scatterTaps;
 uniform int u_ruling;
 uniform vec3 u_sheenColor;
@@ -40,10 +41,13 @@ uniform int u_layer;
 
 const float INTERNAL_REFLECTION = 0.55;
 const float LIGHT_DISTANCE_MM = 800.0;
-const float FILM_RELIEF_MM = 0.09;
+const float FILM_RELIEF_MM = 0.04;
 const float FILM_THICKNESS_MM = 0.055;
-const float CONTACT_SLOPE = 0.45;
-const float FLUORESCENT_YIELD = 1.3;
+const float CONTACT_SLOPE = 0.4;
+
+// About half the light comes back from the first fibres it meets; the rest spreads through the sheet.
+const float SPREADING_SHARE = 0.5;
+const float FLUORESCENT_YIELD = 0.95;
 const float DEEPEST_DENT_MM = 0.07;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
 
@@ -134,10 +138,12 @@ float valueNoise(vec2 p) {
 
 // Fibre detail finer than the ink grid: thin random ridges lying in three directions.
 float fineFibres(vec2 p) {
-  vec2 bend = vec2(valueNoise(p * 2.3), valueNoise(p * 2.3 + 40.0)) * 3.2;
-  float first = valueNoise(vec2(dot(p, vec2(0.83, 0.56)) * 1.4, dot(p, vec2(-0.56, 0.83)) * 24.0) + bend);
-  float second = valueNoise(vec2(dot(p, vec2(-0.42, 0.91)) * 1.4, dot(p, vec2(0.91, 0.42)) * 21.0) + bend.yx + 9.0);
-  float third = valueNoise(vec2(dot(p, vec2(0.17, -0.98)) * 1.7, dot(p, vec2(0.98, 0.17)) * 27.0) + bend + 23.0);
+  float turn = 6.2832 * valueNoise(p * 0.8);
+  p += vec2(cos(turn), sin(turn)) * 0.35;
+  vec2 bend = vec2(valueNoise(p * 2.3), valueNoise(p * 2.3 + 40.0)) * 6.0;
+  float first = valueNoise(vec2(dot(p, vec2(0.83, 0.56)) * 3.5, dot(p, vec2(-0.56, 0.83)) * 24.0) + bend);
+  float second = valueNoise(vec2(dot(p, vec2(-0.42, 0.91)) * 3.5, dot(p, vec2(0.91, 0.42)) * 21.0) + bend.yx + 9.0);
+  float third = valueNoise(vec2(dot(p, vec2(0.17, -0.98)) * 3.9, dot(p, vec2(0.98, 0.17)) * 27.0) + bend + 23.0);
   float nearest = max(max(first, second), third);
   return nearest * nearest;
 }
@@ -160,12 +166,13 @@ vec2 dentSlope(vec2 uv, float reach, float level) {
 }
 
 // Bumps and grooves in the paper block low light. Walks a short way towards the light looking for a higher one.
-float reliefShadow(vec2 point, vec3 lightDirection) {
+// Returns how much light arrives: x where it lands, y once it has spread inside the sheet.
+vec2 reliefShadow(vec2 point, vec3 lightDirection) {
   float across = length(lightDirection.xy);
   float rise = lightDirection.z / max(across, 1e-3);
 
   if (rise > 1.0) {
-    return 1.0;
+    return vec2(1.0);
   }
 
   vec2 along = lightDirection.xy / across;
@@ -178,7 +185,12 @@ float reliefShadow(vec2 point, vec3 lightDirection) {
     blocked = max(blocked, there - here - distance * rise);
   }
 
-  return 1.0 - 0.85 * smoothstep(-0.005, 0.012, blocked);
+  float soften = u_scatterLength * max(rise, 0.1);
+
+  return 1.0 - 0.65 * vec2(
+    smoothstep(-0.005, 0.012 + 0.05 * u_lightSize, blocked),
+    smoothstep(-0.005 - soften, 0.012 + 0.05 * u_lightSize + soften, blocked)
+  );
 }
 
 // Fluorescent dye soaks up blue and ultraviolet and gives it back as its own colour, so it can be
@@ -226,7 +238,7 @@ vec3 shadePaper(vec2 point) {
     float halfWidth = clamp(u_pixelSize / cellSize * 0.4 + u_feathering * 0.4, 0.03, 0.5);
     float bump = texture(u_paper, uv).r - 0.5;
     float cut = inked + (fineHeight - 0.5) * u_edgeRoughness * detail - bump * u_paperRelief * 8.0;
-    cut += (valueNoise(point * 14.0) - 0.5) * 0.2 * detail;
+    cut += ((valueNoise(point * 23.0) - 0.5) * 0.12 + (valueNoise(point * 6.0) - 0.5) * 0.12) * detail;
     sharp = mix(inked, smoothstep(0.5 - halfWidth, 0.5 + halfWidth, cut), closeUp);
     vec3 fullInk = clamp(1.0 - (1.0 - transmission.rgb) / max(inked, 0.03), 0.0, 1.0);
 
@@ -247,7 +259,8 @@ vec3 shadePaper(vec2 point) {
   transmission.rgb = pow(max(transmission.rgb, 1e-3), vec3(clamp(1.0 + hollow, 0.35, 1.8)));
 
   float film = transmission.a;
-  float wet = smoothstep(0.01, 0.3, film);
+  // The last of the liquid sits in the hollows, so the drying front follows the grain.
+  float wet = smoothstep(0.01, 0.14, film - (texture(u_paper, uv).r - 0.5) * u_paperRelief * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
   float dent = extent.a * (1.0 - u_fade);
   vec3 ink = transmission.rgb;
@@ -273,9 +286,9 @@ vec3 shadePaper(vec2 point) {
       density += u_backlight > 0.0 ? texture(u_paper, uv + offset).a : 0.0;
     }
 
-    formation = mix(formation, density / float(u_scatterTaps), 0.25);
+    formation = mix(formation, density / float(u_scatterTaps), 0.5);
 
-    entering = mix(total / float(u_scatterTaps), vec3(1.0), u_fade);
+    entering = mix(ink, mix(total / float(u_scatterTaps), vec3(1.0), u_fade), SPREADING_SHARE);
   }
 
   vec3 paper = u_paperColor * mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
@@ -286,7 +299,6 @@ vec3 shadePaper(vec2 point) {
   if (u_layer > 0) {
     paper = vec3(1.0);
   }
-
 
   vec3 bothWays = ink * entering;
   vec3 reflectance = paper * bothWays * (1.0 - INTERNAL_REFLECTION * paper) / (1.0 - INTERNAL_REFLECTION * paper * bothWays);
@@ -301,14 +313,37 @@ vec3 shadePaper(vec2 point) {
   // Where a nib has pressed, the grain is flattened into a groove, and the sheet around it sags a little.
   vec2 groove = dentSlope(uv, max(cellSize, u_pixelSize), baseLevel) * 0.8 + dentSlope(uv, 0.3, max(baseLevel, 3.0)) * 0.35;
   vec2 paperSlope = surface.xy * (1.0 - 0.6 * dent) + fineSlope * u_fineRelief * (1.0 - 0.5 * dent) + groove * DEEPEST_DENT_MM * (1.0 - u_fade);
-  vec3 paperNormal = normalize(vec3(-paperSlope * mix(1.0, 0.5, wet), 1.0));
-  float shadow = mix(reliefShadow(point, lightDirection), 1.0, wet * 0.5);
-  float light = max(dot(paperNormal, lightDirection), 0.0) * falloff * shadow;
+  float showing = exp(-film * FILM_THICKNESS_MM / (u_paperRelief * 0.4 + 0.004));
+  float filled = wet * (1.0 - showing);
+  vec3 paperNormal = normalize(vec3(-paperSlope * (1.0 - 0.5 * filled), 1.0));
+  vec2 shadows = mix(reliefShadow(point, lightDirection), vec2(1.0), 0.5 * filled);
+  float shadow = shadows.x;
+  vec3 light = vec3(max(dot(paperNormal, lightDirection), 0.0) * shadow);
+
+  // Light spreading inside the sheet also evens out the shading of grain and grooves. Red travels
+  // farthest because paper absorbs blue most.
+  if (u_scatterLength > 0.0) {
+    vec3 reach = u_scatterLength * vec3(1.35, 1.0, 0.75);
+    vec3 spreadLight;
+
+    for (int channel = 0; channel < 3; channel++) {
+      float level = max(baseLevel, log2(max(reach[channel] * 2.5 / cellSize, 1.0)));
+      vec2 grain = textureLod(u_surface, uv, level).xy * (1.0 - 0.6 * dent);
+      vec2 sunk = dentSlope(uv, max(cellSize, reach[channel] * 1.5), level) * 1.1 * DEEPEST_DENT_MM * (1.0 - u_fade);
+      vec2 fine = fineSlope * u_fineRelief * exp(-reach[channel] * 30.0);
+      vec3 evened = normalize(vec3(-(grain + sunk + fine) * (1.0 - 0.5 * filled), 1.0));
+      spreadLight[channel] = max(dot(evened, lightDirection), 0.0) * shadows.y;
+    }
+
+    light = mix(light, spreadLight, SPREADING_SHARE);
+  }
+
+  light *= falloff;
 
   // Only reflections follow the surface of the liquid. A deep film is smooth, bending down at its
   // edge; a thin one still shows the paper's bumps.
-  float showing = exp(-film * FILM_THICKNESS_MM / (u_paperRelief * 0.4 + 0.004));
-  vec2 slope = paperSlope * showing * mix(1.0, 0.5, wet);
+  // A coating fills the grain, so glossy paper reflects from a flatter surface than it is lit on.
+  vec2 slope = (paperSlope - fineSlope * u_fineRelief * 0.8 * u_gloss) * (1.0 - 0.6 * u_gloss) * showing * mix(1.0, 0.5, wet);
 
   if (film > 0.002) {
     int level = int(round(max(baseLevel, log2(0.06 / cellSize))));
@@ -317,6 +352,9 @@ vec3 shadePaper(vec2 point) {
       filmDepth(uv + vec2(reach.x, 0.0), level) - filmDepth(uv - vec2(reach.x, 0.0), level),
       filmDepth(uv + vec2(0.0, reach.y), level) - filmDepth(uv - vec2(0.0, reach.y), level)
     ) / 0.14 * FILM_RELIEF_MM * (1.0 - u_fade);
+    // The middle of a full line is flat; only its pinned edge is steep.
+    dome *= mix(2.2, 0.35, smoothstep(0.35, 0.8, film / max(sharp, 0.2)));
+    dome *= length(dome) / (length(dome) + 0.12);
     slope += dome * min(1.0, CONTACT_SLOPE / max(length(dome), 1e-4));
   }
 
@@ -327,13 +365,13 @@ vec3 shadePaper(vec2 point) {
   vec3 color = reflectance * arriving;
 
   // Read from a blurrier copy, so the light that spreads into the paper tints it just outside the line.
-  vec4 around = textureLod(u_extent, uv, max(baseLevel, 2.0));
+  vec4 around = textureLod(u_extent, uv, max(baseLevel, 1.0));
   float glow = around.b / max(around.r, 0.02) * (1.0 - u_fade);
   float exciting = dot(arriving, vec3(0.1, 0.3, 0.6)) + u_backlight * 0.35;
   vec3 emitted = paper * mix(fluoresce(ink), fluoresce(entering) * ink, 0.35) * glow * FLUORESCENT_YIELD;
   color += emitted * exciting;
 
-  vec3 through = pow(u_paperColor, vec3(2.2)) * vec3(1.0, 0.86, 0.66) * mix(0.3, 1.15, clamp(formation - (fineHeight - 0.5) * 0.28 * detail, 0.0, 1.0));
+  vec3 through = pow(u_paperColor, vec3(2.2)) * vec3(1.0, 0.86, 0.66) * mix(0.3, 1.15, clamp(formation - (fineHeight - 0.5) * 0.12 * detail, 0.0, 1.0));
   through *= mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
   // Crushed fibres leave less air to scatter light, so a groove lets more through and shines slightly.
   through *= 1.0 + 0.35 * dent;
@@ -344,21 +382,22 @@ vec3 shadePaper(vec2 point) {
   // Reflectance head-on: 2% for a water film, 4% for paper fibres and dried dye.
   // Dye crusted on the surface reflects its own colour, like a thin metal, once the film has gone.
   float patchy = surface.z * (0.8 + 0.28 * valueNoise(point * 3.1) + 0.12 * valueNoise(point * 11.0));
-  float crust = smoothstep(0.65, 1.6, patchy * (0.7 + 0.6 * texture(u_paper, uv).r)) * u_sheen * (1.0 - wet) * sharp;
+  float crust = smoothstep(0.75, 1.45, patchy * (0.7 + 0.6 * texture(u_paper, uv).r)) * u_sheen * (1.0 - wet) * sharp;
 
   // Crystals in the crust lie at slightly different angles.
-  vec2 facet = vec2(valueNoise(point * 55.0), valueNoise(point * 55.0 + 50.0)) - 0.5;
-  slope += facet * 0.3 * crust;
+  vec2 facet = vec2(valueNoise(point * 18.0), valueNoise(point * 18.0 + 50.0)) - 0.5;
+  slope += facet * 0.1 * crust;
 
   vec3 normal = normalize(vec3(-slope, 1.0));
   float facing = max(dot(normal, VIEW), 0.0);
   vec3 bounce = reflect(-VIEW, normal);
-  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.26, crust);
-  float roughness = mix(mix(mix(mix(0.6, 0.4, dent), 0.35, dried), 0.28, crust), mix(0.05, 0.09, showing), wet);
+  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.36, crust);
+  float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
+  float roughness = mix(mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust), mix(0.05, 0.09, showing), wet);
   vec3 mirrored = fresnel(base, facing);
 
   color *= 1.0 - mirrored;
-  vec3 shine = roomLight(bounce) * mirrored * mix(0.4, 1.0, wet);
+  vec3 shine = roomLight(bounce) * mirrored * mix(0.4, 1.0, max(wet, u_gloss));
   shine += u_lightColor * falloff * shadow * reflectLight(normal, lightDirection, roughness, base);
 
   if (u_shimmer > 0.0) {

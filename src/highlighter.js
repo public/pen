@@ -55,9 +55,18 @@ export function layOutHighlights(words, settings, seed) {
 
     const from = { x: first.left - random.between(0.4, 1.4), y: first.baseline + first.xHeight * random.between(0.48, 0.6) };
     const to = { x: last.right + random.between(0.2, 1.6), y: last.baseline + last.xHeight * random.between(0.48, 0.6) };
-    const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + random.between(-0.25, 0.25) };
+    const points = [from];
 
-    sweeps.push(createPenPath([from, middle, to], { pressureSeed: seed + next, pauseBefore: 0.3, detail: settings.highlightWidth }));
+    for (const share of [0.25, 0.5, 0.75]) {
+      points.push({
+        x: from.x + (to.x - from.x) * share,
+        y: from.y + (to.y - from.y) * share + random.between(-0.05, 0.05) * settings.highlightWidth,
+      });
+    }
+
+    points.push(to);
+
+    sweeps.push(createPenPath(points, { pressureSeed: seed + next, pauseBefore: 0.3, detail: settings.highlightWidth }));
     next += taken + Math.round(words.length > 20 ? random.between(8, 16) : random.between(2, 4));
   }
 

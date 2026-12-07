@@ -432,12 +432,13 @@ class Playground {
       uniforms: {
         u_fade: progress * progress * (3 - 2 * progress),
         u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
-        u_fineRelief: settings.tooth * 0.0035,
+        u_fineRelief: settings.tooth * 0.002,
         u_edgeRoughness: 0.06 + settings.tooth * 0.25 + settings.feathering * 0.5,
         u_feathering: settings.feathering,
         u_rim: settings.edgeDarkening * 0.6,
         u_paperColor: toLinearColor(settings.paperColor),
         u_scatterLength: settings.scatter,
+        u_gloss: settings.gloss,
         u_scatterTaps: this.quality.scatterTaps,
         u_ruling: RULINGS.indexOf(settings.ruling),
         u_sheenColor: toLinearColor(settings.sheenColor),
@@ -920,7 +921,7 @@ function start() {
 const LOOK_KEYS = [
   "nibWidth", "stub", "nibAngle", "flex", "flow", "skipping", "inkColor", "strength", "dryingTime", "edgeDarkening",
   "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "tooth", "toothSize",
-  "fibres", "laid", "softness", "scatter", "pressure", "pressureVariation", "slant", "pace", "letterSize",
+  "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "slant", "pace", "letterSize",
 ];
 
 try {

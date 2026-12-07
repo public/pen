@@ -52,9 +52,10 @@ export const CONTROL_GROUPS = [
       { key: "tooth", label: "Roughness", min: 0, max: 1, step: 0.01 },
       { key: "toothSize", label: "Grain size", min: 0.12, max: 1.2, step: 0.01, unit: "mm" },
       { key: "fibres", label: "Visible fibres", min: 0, max: 1, step: 0.01 },
+      { key: "gloss", label: "Gloss", min: 0, max: 1, step: 0.01, hint: "From uncoated to coated paper. Raise the light to see the reflection" },
       { key: "softness", label: "Softness", min: 0, max: 1, step: 0.01, hint: "How easily the pen presses a groove into the sheet" },
       { key: "laid", label: "Laid lines", min: 0, max: 1, step: 0.01 },
-      { key: "scatter", label: "Light spread", min: 0, max: 0.5, step: 0.005, unit: "mm", hint: "How far light travels inside the sheet" },
+      { key: "scatter", label: "Light spread", min: 0, max: 0.5, step: 0.005, unit: "mm", hint: "How far light travels inside the sheet. Softens ink edges, grain and grooves" },
     ],
   },
   {
@@ -121,8 +122,9 @@ export const DEFAULT_SETTINGS = {
   toothSize: 0.28,
   fibres: 0.3,
   laid: 0,
+  gloss: 0,
   softness: 0.35,
-  scatter: 0.035,
+  scatter: 0.025,
 
   pace: 1,
   fluency: 0.42,

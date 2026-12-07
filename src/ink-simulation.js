@@ -76,7 +76,10 @@ float fibreLayer(vec2 p, float cellSize, float seed) {
 void main() {
   vec2 p = v_uv * u_page;
   vec2 tooth = p / u_toothSize;
-  float grain = valueNoise(tooth) * 0.5 + valueNoise(tooth * 2.1 + 7.0) * 0.3 + valueNoise(tooth * 4.3 + 3.0) * 0.2;
+  // Bending the grain by itself breaks up the round blobs that plain noise leaves.
+  tooth += (vec2(valueNoise(tooth * 1.7 + 31.0), valueNoise(tooth * 1.7 + 63.0)) - 0.5) * 0.9;
+  float grain = valueNoise(tooth) * 0.43 + valueNoise(tooth * 2.1 + 7.0) * 0.26 + valueNoise(tooth * 4.3 + 3.0) * 0.17 +
+    valueNoise(tooth * 9.1 + 5.0) * 0.09 + valueNoise(tooth * 19.0 + 11.0) * 0.05;
 
   float fibres = fibreLayer(p, 0.9, 11.0);
   fibres = max(fibres, fibreLayer(p + 3.1, 0.62, 37.0) * 0.9);
@@ -117,7 +120,7 @@ void main() {
 
   // The mould's wires leave the sheet thinner, so laid and chain lines let more light through.
   float wires = laid * laid * laid * laid;
-  float translucency = 0.5 + (cloud - 0.5) * 0.55 - (pulp / 7.0 - 0.2) * 1.2 * (0.5 + 0.5 * u_fibres) + (wires - 0.15) * u_laid * 0.4;
+  float translucency = 0.5 + (cloud - 0.5) * 0.85 - (pulp / 7.0 - 0.2) * 0.65 * (0.5 + 0.5 * u_fibres) + (wires - 0.15) * u_laid * 0.4;
   o_paper = vec4(height, permeability, resistance, translucency);
 }`;
 
