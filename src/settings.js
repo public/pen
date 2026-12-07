@@ -167,7 +167,7 @@ export const LOOKS = [
   {
     name: "Teal, red sheen",
     values: {
-      inkColor: "#007583", strength: 1.05, sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.7,
+      inkColor: "#007583", strength: 1.05, sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.3,
       nibWidth: 0.95, flow: 0.85, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, tooth: 0.12, fibres: 0.1, letterSize: 6,
     },
   },
@@ -289,9 +289,9 @@ export function describeInkPhysics(settings) {
 
   return {
     softness: settings.softness,
-    levelling: 0.018,
-    edgeFlow: settings.edgeDarkening * 0.7,
-    dyeDiffusion: 0.05,
+    surfaceTension: 0.00018,
+    edgeFlow: settings.edgeDarkening * 0.55,
+    dyeDiffusion: 0.01,
     filmDrying: 1 / settings.dryingTime,
     paperDrying: 0.8 / settings.dryingTime,
     absorption: 0.01 + 3.2 * settings.absorbency * settings.absorbency,
