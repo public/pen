@@ -1,5 +1,6 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { FINE_FIBRES, NOISE } from "./paper-fibres.js";
+import { describeThickInk } from "./settings.js";
 
 /**
  * Ink on a grid covering the sheet. Each cell stores:
@@ -551,6 +552,26 @@ uniform sampler2D u_fixed;
 uniform sampler2D u_paper;
 uniform float u_cell;
 uniform float u_paperRelief;
+uniform float u_usualDye;
+uniform float u_deepening;
+uniform vec3 u_thickLean;
+
+/**
+ * Real inks are not one dye. As ink gets thicker, the colours it absorbs least catch up with those it absorbs most,
+ * so thin ink is vivid and thick ink is deeper and greyer. Fitted to scans of 58 inks.
+ */
+vec3 deepen(vec3 dye, float share) {
+  float amount = dot(dye, vec3(1.0 / 3.0));
+
+  if (amount < 1e-4) {
+    return dye;
+  }
+
+  vec3 strength = max(dye / amount, 0.05);
+  vec3 growth = clamp(1.0 + u_deepening * (inversesqrt(strength) - 1.0) - u_thickLean, 0.1, 2.5) - 1.0;
+
+  return dye * pow(vec3(clamp(amount / u_usualDye, 0.1, 4.0)), growth * share);
+}
 
 float surfaceHeight(ivec2 cell) {
   ivec2 limit = textureSize(u_water, 0) - 1;
@@ -574,8 +595,8 @@ void main() {
     surfaceHeight(here + ivec2(0, 1)) - surfaceHeight(here - ivec2(0, 1))
   ) / (2.0 * u_cell);
 
-  // A half-covered cell is half ink and half bare paper, not a paler ink all over.
-  o_transmission = vec4(mix(vec3(1.0), exp(-dye / inked), inked), water.x);
+  // A half-covered cell is half ink and half bare paper, not a paler ink all over. Fluorescent dye keeps its colour.
+  o_transmission = vec4(mix(vec3(1.0), exp(-deepen(dye / inked, 1.0 - clamp(suspended.a, 0.0, 1.0))), inked), water.x);
 
   // Fresh ink merges with damp ink but stands on dry ink as it does on paper, so only damp ink counts towards its outline.
   float damp = clamp(mobile.a, 0.0, 1.0) * smoothstep(0.0, 0.02, water.x + water.y);
@@ -1032,6 +1053,7 @@ export class InkSimulation {
       u_paper: this.paperTarget.textures[0],
       u_cell: this.cell,
       u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
+      ...describeThickInk(settings),
     });
 
     for (const texture of this.opticsTarget.textures) {

@@ -236,6 +236,11 @@ class Playground {
       this.redrawAll = true;
     }
 
+    // These colour the whole sheet, so drawing only what changed would leave patches.
+    if (key === "inkColor" || key === "deepening" || key === "thickColor") {
+      this.redrawAll = true;
+    }
+
     if (key === "quality") {
       this.automaticQuality = new AutomaticQuality();
       this.applyQuality();
@@ -930,7 +935,7 @@ function start() {
 }
 
 const LOOK_KEYS = [
-  "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "dryingTime", "recedingAngle", "edgeDarkening",
+  "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening",
   "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "tooth", "toothSize",
   "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
 ];

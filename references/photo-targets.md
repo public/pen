@@ -144,3 +144,23 @@ Measured with `visual-tests/measure-borders.py` on 201 Mountain of Ink sheets. I
 Letting single cells tear gave specks along the paper's grain, twice. With `recedingAngle` 10 and `stain` 0.45, joined writing has 1.7 borders per 100 widths on smooth white and 1.0 on cream; capitals on smooth white 1.3.
 Tops are -0.16 and bottoms +0.06 on smooth white (real -0.16 and +0.03). One picture each.
 **Still off:** too few borders on cream, bottoms on cream +0.12 (real +0.06), rising lines only 0 to 6% thinner (real 6 to 14%, but real sheets mix in broad nibs), and width varies too much inside letters on smooth white (0.57 against 0.32).
+
+## Colour changes with thickness (7 December)
+Measured with `visual-tests/measure-colours.py` on 201 Mountain of Ink sheets: 58 inks, 4 papers. Each channel's absorption is fitted as thickness to a power. A single dye has power 1 in every channel.
+
+| Rule | Median colour miss at the palest and darkest parts | Worst tenth |
+|---|---|---|
+| One dye | 4.1 | 11.3 |
+| Weakly absorbed colours grow faster, same rule for every ink | 2.8 | 7.4 |
+| Powers taken from the same ink's other papers | 2.2 | 5.7 |
+| Each sheet's own powers | 1.2 | 3.6 |
+
+Misses are Lab distances: 2 is just visible, 10 is obvious.
+
+- **It belongs to the ink, not the paper:** powers differ by 0.05 to 0.07 between papers for one ink, and far more between inks. Many blues have about 0.65, 0.8 and 1.5 for red, green and blue.
+- A few inks reflect more red where thick, probably sheen. This rule leaves that out.
+- Scanner limits and JPEG colour blur may exaggerate the weakest channels.
+
+**Change:** "Colour change" (`deepening`) is the general rule, and "Thick ink leans to" (`thickColor`) is what is particular to an ink.
+Over 12 inks our pictures missed the real powers by 0.16 on average with neither, 0.12 with `deepening` 0.5, and 0.03 with each ink's own lean too.
+The leans were worked out from the same 12 inks (`visual-tests/ink-leans.json`), so the last number shows the setting can match an ink, not that it predicts new ones.

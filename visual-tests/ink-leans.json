@@ -1,0 +1,14 @@
+{
+  "waterman-serenity-blue": {"color": "#6e6edc", "exponents": [0.65, 0.77, 1.59], "lean": "#957971"},
+  "iwi-slight-cold": {"color": "#9c6ddd", "exponents": [0.66, 0.86, 1.48], "lean": "#b75572"},
+  "taccia-coral-pink": {"color": "#d5829d", "exponents": [1.75, 0.74, 0.5], "lean": "#0590ea"},
+  "rohrer-klingner-alt-bordeaux": {"color": "#91507f", "exponents": [1.21, 0.82, 1.05], "lean": "#7c748f"},
+  "diamine-peacock-flare": {"color": "#1ca0a2", "exponents": [0.39, 1.36, 1.25], "lean": "#4f86a9"},
+  "twsbi-blue-black": {"color": "#6c7c97", "exponents": [0.69, 1.12, 1.19], "lean": "#ae5d73"},
+  "organics-studio-oscars-copper": {"color": "#ba6167", "exponents": [1.44, 0.69, 0.87], "lean": "#679e79"},
+  "j-herbin-ambre-de-baltique": {"color": "#f1c15f", "exponents": [1.69, 0.79, 0.52], "lean": "#778b7d"},
+  "robert-oster-morning-shine": {"color": "#3bb9c5", "exponents": [0.71, 1.12, 1.18], "lean": "#4099a6"},
+  "vinta-piloncitos": {"color": "#8c9295", "exponents": [1.05, 1.02, 0.91], "lean": "#69789d"},
+  "diamine-deep-magenta": {"color": "#c359c3", "exponents": [0.97, 0.71, 1.31], "lean": "#b06e60"},
+  "private-reserve-fast-tanzanite": {"color": "#6a49cb", "exponents": [0.83, 0.88, 1.29], "lean": "#8041be"}
+}
