@@ -9,6 +9,7 @@ import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
 import { putPenDown } from "./pen-contact.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
+import { describeHeights } from "./paper-surface.js";
 import { createPenPath } from "./pen-path.js";
 import { ROOMS } from "./reflected-room.js";
 import { SceneRenderer } from "./scene-renderer.js";
@@ -460,6 +461,9 @@ class Playground {
         u_fade: progress * progress * (3 - 2 * progress),
         u_laidRelief: settings.laid * settings.tooth * LAID_RELIEF_MM,
         u_bumpiness: roughness * 0.028,
+        ...describeHeights(settings),
+        // Half a line's width, so that a broad line does not dry from its edges in either.
+        u_evenedWidth: settings.nibWidth / 2,
         u_mottle: settings.mottle / 100 / FORMATION_SPREAD,
         u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
         u_lightThrough: lightThroughSheet(settings.paperWeight) / lightThroughSheet(OFFICE_WEIGHT),

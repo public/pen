@@ -5,6 +5,10 @@ import { NOISE } from "./paper-fibres.js";
 export const SURFACE_TILE_MM = 16.384;
 const TILE_TEXELS = 2048;
 const TEXEL_MM = SURFACE_TILE_MM / TILE_TEXELS;
+const SMALLEST_WAVE_MM = 0.032;
+/** Averaged copies of the surface, as the liquid meets it: one of about 0.5 mm for where it stays wet, and one of 0.13 mm for how its surface bends. */
+export const WET_PATCH_LEVEL = 6;
+export const LIQUID_SURFACE_LEVEL = 4;
 const SEGMENTS = 10;
 const LAYERS_OF_FIBRES = 7;
 
@@ -156,6 +160,23 @@ function chooseHeights({ tooth, toothSize, pressing }) {
   }
 
   return heights;
+}
+
+/** How far the surface usually lies above or below its average height, in mm: in the copy that shapes wet patches, and what that copy leaves out. */
+export function describeHeights(settings) {
+  const texel = TEXEL_MM * 2 ** WET_PATCH_LEVEL;
+  const wide = [];
+  const fine = [];
+
+  for (const [band, height] of chooseHeights(settings).entries()) {
+    // Averaged copies read with cubic filtering blur by about 0.65 of a texel.
+    const kept = Math.exp(-2 * ((Math.PI * 0.65 * texel) / (SMALLEST_WAVE_MM * 2 ** band)) ** 2);
+
+    wide.push(height * kept);
+    fine.push(height * Math.sqrt(1 - kept ** 2));
+  }
+
+  return { u_heightSpread: Math.max(Math.hypot(...wide), 0.0003), u_fineHeight: Math.hypot(...fine) };
 }
 
 /** Shares each band between the pile of fibres and those lying on top, keeping its height. */

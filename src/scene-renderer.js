@@ -1,6 +1,6 @@
 import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
-import { SURFACE_TILE_MM } from "./paper-surface.js";
+import { LIQUID_SURFACE_LEVEL, SURFACE_TILE_MM, WET_PATCH_LEVEL } from "./paper-surface.js";
 import { ReflectedRoom, SHARPEST_ROUGHNESS } from "./reflected-room.js";
 
 /** Rows of tiles, in mm from the middle of the sheet. */
@@ -35,6 +35,9 @@ uniform float u_fade;
 uniform sampler2D u_paperSurface;
 uniform float u_laidRelief;
 uniform float u_bumpiness;
+uniform float u_heightSpread;
+uniform float u_fineHeight;
+uniform float u_evenedWidth;
 uniform float u_mottle;
 uniform float u_deepestDent;
 uniform float u_lightThrough;
@@ -116,18 +119,37 @@ vec3 reflectLight(vec3 normal, vec3 lightDirection, float roughness, vec3 reflec
   return fresnel(reflectance, dot(VIEW, halfway)) * distribution * visibility * facingLight;
 }
 
+struct Shine {
+  // The share of light that bounces off and never reaches the dye.
+  vec3 mirrored;
+  vec3 light;
+};
+
 // Smooth surfaces mirror the room, window included. On rough ones its shape is lost, and the single light is more
 // accurate when it is low.
-vec3 surfaceShine(vec3 normal, vec3 lightDirection, vec3 seen, float roughness, vec3 base, vec3 mirrored, vec3 soft, vec3 sun, float shadow) {
-  vec3 shine = soft + sun * reflectLight(normal, lightDirection, roughness, base);
+Shine surfaceShine(vec2 slope, vec2 point, vec3 lightDirection, float roughness, vec3 base, float softShare, vec3 sun, float shadow) {
+  vec3 normal = normalize(vec3(-slope, 1.0));
+  vec3 bounce = reflect(-VIEW, normal);
+  vec3 mirrored = fresnel(base, max(dot(normal, VIEW), 0.0));
+  vec3 shine = roomLight(bounce) * mirrored * softShare + sun * reflectLight(normal, lightDirection, roughness, base);
   float mirrors = u_room > 0 ? smoothstep(0.45, 0.25, roughness) : 0.0;
 
   if (mirrors > 0.0) {
+    vec3 seen = normalize(bounce * LIGHT_DISTANCE_MM + vec3(point, 0.0));
     float level = log2(max(roughness / ${SHARPEST_ROUGHNESS}, 1.0));
     shine = mix(shine, textureLod(u_reflectedRoom, seen, level).rgb * mirrored * shadow, mirrors);
   }
 
-  return shine;
+  return Shine(mirrored, shine);
+}
+
+// Light that goes through the dye into the paper and comes back out, from 0 with air above the dye to 1 with liquid.
+vec3 throughDye(vec3 paper, vec3 ink, vec3 entering, float slantedPath, float submerged) {
+  float turnedBack = mix(DRY_INTERNAL_REFLECTION, WET_INTERNAL_REFLECTION, submerged);
+  vec3 trapped = pow(max(ink * entering, 1e-5), vec3(0.5 * DRY_COLOR_DYE * mix(2.0, TRAPPED_PATH, submerged)));
+  vec3 bothWays = pow(max(ink, 1e-5), vec3(DRY_COLOR_DYE)) * pow(max(entering, 1e-5), vec3(DRY_COLOR_DYE * mix(1.0, slantedPath, submerged)));
+
+  return paper * bothWays * (1.0 - turnedBack * paper) / (1.0 - turnedBack * paper * trapped);
 }
 
 float rulingLines(vec2 p, float pixelSize) {
@@ -199,6 +221,28 @@ vec4 paperSurface(vec2 point, float width) {
       laidLines(corner + vec2(step, 0.0)) - laidLines(corner - vec2(step, 0.0)),
       laidLines(corner + vec2(0.0, step)) - laidLines(corner - vec2(0.0, step))
     ) / (2.0 * step) * u_laidRelief * exp(-width * width * 4.0);
+  }
+
+  return bumps;
+}
+
+/**
+ * Where the surface of the liquid stands against the average height of the paper, in mm. A thin film fills the hollows first.
+ * Solves for the level at which the hollows of a normally spread surface hold this much, to about 1% of the spread.
+ */
+float liquidLevel(float depth) {
+  float sharpness = 1.737 / u_heightSpread;
+
+  return log(max(exp(min(depth * sharpness, 40.0)) - 1.0, 1e-9)) / sharpness;
+}
+
+// Height and slope of the paper without its small bumps. Surface tension carries liquid across those.
+vec3 bridgedSurface(vec2 point, int level) {
+  vec2 corner = point + 0.5 * u_page;
+  vec3 bumps = smoothSample(u_paperSurface, corner / ${SURFACE_TILE_MM}, level).xyz;
+
+  if (u_laidRelief > 0.0) {
+    bumps.x += (laidLines(corner) - 0.37) * u_laidRelief;
   }
 
   return bumps;
@@ -329,10 +373,19 @@ vec3 shadePaper(vec2 point) {
   }
 
   float film = transmission.a;
-  // The last of the liquid sits in the hollows, so the drying front follows the grain.
-  float wet = smoothstep(0.01, 0.14, film - bumps.x * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
   float dent = extent.a * (1.0 - u_fade);
+  float wet = 0.0;
+
+  if (INKED) {
+    // Surface tension holds a drying line at its outline and evens out the liquid inside, so it dries along the line and not from the edges in.
+    int level = int(round(max(baseLevel, log2(u_evenedWidth / cellSize))));
+    float held = smoothSample(u_transmission, uv, level).a / max(dampShare(uv, level), 0.2) * sharp * (1.0 - u_fade);
+    float covered = liquidLevel(held * FILM_THICKNESS_MM) - u_fineHeight - bridgedSurface(point, ${WET_PATCH_LEVEL}).x * (1.0 - 0.6 * dent);
+    float border = max(u_heightSpread, fwidth(covered));
+    wet = smoothstep(-border, border, covered);
+  }
+
   vec3 ink = transmission.rgb;
 
   // Light enters the paper in one place and leaves in another. Measured paper spreads it as
@@ -381,19 +434,23 @@ vec3 shadePaper(vec2 point) {
   float falloff = LIGHT_DISTANCE_MM * LIGHT_DISTANCE_MM / dot(toLight, toLight);
   vec3 lightDirection = normalize(toLight);
 
-  // Damp paper still has liquid between its fibres, so the surface goes gradually.
-  float submerged = max(wet, smoothstep(0.1, 0.8, damp));
-
   // Low light crosses the liquid at a slant, though never more than 49 degrees from straight down.
   float direct = u_lightColor.g * lightDirection.z;
   float directShare = direct / max(direct + 0.405 * u_fill, 1e-4);
   float bentCosine = sqrt(1.0 - (1.0 - lightDirection.z * lightDirection.z) / (WATER_REFRACTION * WATER_REFRACTION));
-  float pathIn = mix(1.0, mix(1.2, 1.0 / bentCosine, directShare), submerged);
+  float slantedPath = mix(1.2, 1.0 / bentCosine, directShare);
 
-  float turnedBack = mix(DRY_INTERNAL_REFLECTION, WET_INTERNAL_REFLECTION, submerged);
-  vec3 trapped = pow(max(ink * entering, 1e-5), vec3(0.5 * DRY_COLOR_DYE * mix(2.0, TRAPPED_PATH, submerged)));
-  vec3 bothWays = pow(max(ink, 1e-5), vec3(DRY_COLOR_DYE)) * pow(max(entering, 1e-5), vec3(DRY_COLOR_DYE * pathIn));
-  vec3 reflectance = paper * bothWays * (1.0 - turnedBack * paper) / (1.0 - turnedBack * paper * trapped);
+  // A half-dry spot is part wet and part dry. Shading one surface that is something in between draws a line around every wet patch.
+  vec3 reflectance = vec3(0.0);
+
+  if (wet < 1.0) {
+    // Damp paper still has liquid between its fibres, so the surface goes gradually.
+    reflectance += (1.0 - wet) * throughDye(paper, ink, entering, slantedPath, smoothstep(0.1, 0.8, damp));
+  }
+
+  if (wet > 0.0) {
+    reflectance += wet * throughDye(paper, ink, entering, slantedPath, 1.0);
+  }
 
   // Pigment sends light back itself, so it hides what is under it.
   float opaqueShare = clamp(surface.y / max(extent.r, 0.05), 0.0, 1.0);
@@ -436,7 +493,8 @@ vec3 shadePaper(vec2 point) {
   // Only reflections follow the surface of the liquid. A deep film is smooth, bending down at its
   // edge; a thin one still shows the paper's bumps.
   // A coating fills the grain, so glossy paper reflects from a flatter surface than it is lit on.
-  vec2 slope = paperSlope * (1.0 - 0.6 * u_gloss) * showing * mix(1.0, 0.5, wet);
+  vec2 drySlope = paperSlope * (1.0 - 0.6 * u_gloss) * showing;
+  vec2 wetSlope = INKED && wet > 0.0 ? bridgedSurface(point, ${LIQUID_SURFACE_LEVEL}).yz * (1.0 - 0.6 * dent) * showing : vec2(0.0);
 
   if (INKED && film > 0.002) {
     // Surface tension rounds wet ink down to its outline on dry paper, more so the more of it there is. Where it meets
@@ -457,7 +515,7 @@ vec3 shadePaper(vec2 point) {
     float step = max(u_pixelSize, 0.01);
     float height = ripples(point);
     vec2 ripple = vec2(ripples(point + vec2(step, 0.0)) - height, ripples(point + vec2(0.0, step)) - height) / step;
-    slope += (bulge + ripple * RIPPLE_SLOPE * smoothstep(0.05, 0.35, steepness) * smoothstep(0.09, 0.04, u_pixelSize)) * wet;
+    wetSlope += bulge + ripple * RIPPLE_SLOPE * smoothstep(0.05, 0.35, steepness) * smoothstep(0.09, 0.04, u_pixelSize);
   }
 
   // Less of the room reaches the bottom of a hollow.
@@ -479,41 +537,36 @@ vec3 shadePaper(vec2 point) {
   through *= (1.0 + 0.35 * dent) * u_lightThrough;
   color += u_backlight * through * mix(entering, ink, 0.5);
 
-  float dried = smoothstep(0.02, 0.5, surface.z) * (1.0 - wet);
-
-  // Reflectance head-on: 2% for a water film, 4% for paper fibres and dried dye.
-  // Dye crusted on the surface reflects its own colour, like a thin metal, once the film has gone.
-  float crust = clamp(surface.x / max(extent.r, 0.05), 0.0, 1.0) * u_sheen * (1.0 - wet) * sharp;
-  // A crust thick enough to shine fills some of the grain. How much is a guess.
-  slope *= 1.0 - 0.5 * crust;
-
-  vec3 normal = normalize(vec3(-slope, 1.0));
-  float facing = max(dot(normal, VIEW), 0.0);
-  vec3 bounce = reflect(-VIEW, normal);
-  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.36, crust);
-  float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
-  // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
-  float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
-  float matt = mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust);
-  // Bumps too small to see at this size still spread the reflection.
-  float hidden = max(bumps.w - dot(bumps.yz, bumps.yz), 0.0) * pow((1.0 - 0.6 * u_gloss) * showing, 2.0);
-  matt = sqrt(min(matt * matt + hidden, 1.0));
-  vec3 mirrored = fresnel(base, facing);
-
-  color *= 1.0 - mirrored;
   vec3 sun = u_lightColor * falloff * shadow;
-  vec3 soft = roomLight(bounce) * mirrored * mix(0.4, 1.0, max(wet, u_gloss));
-  vec3 seen = normalize(bounce * LIGHT_DISTANCE_MM + vec3(point, 0.0));
+  vec3 mirrored = vec3(0.0);
   vec3 shine = vec3(0.0);
 
-  // A half-dry spot is part mirror and part matt. One surface of middling roughness would draw a pale line around every wet patch.
   if (wet < 1.0) {
-    shine += (1.0 - wet) * surfaceShine(normal, lightDirection, seen, matt, base, mirrored, soft, sun, shadow);
+    float dried = smoothstep(0.02, 0.5, surface.z);
+    // Dye crusted on the surface reflects its own colour, like a thin metal, once the film has gone.
+    float crust = clamp(surface.x / max(extent.r, 0.05), 0.0, 1.0) * u_sheen * sharp;
+    // Reflectance head-on: 4% for paper fibres and dried dye.
+    vec3 base = mix(vec3(0.04), u_sheenColor * 0.36, crust);
+    float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
+    float matt = mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust);
+    // Bumps too small to see at this size still spread the reflection.
+    float hidden = max(bumps.w - dot(bumps.yz, bumps.yz), 0.0) * pow((1.0 - 0.6 * u_gloss) * showing, 2.0);
+    matt = sqrt(min(matt * matt + hidden, 1.0));
+    // A crust thick enough to shine fills some of the grain. How much is a guess.
+    Shine dry = surfaceShine(drySlope * (1.0 - 0.5 * crust), point, lightDirection, matt, base, mix(0.4, 1.0, u_gloss), sun, shadow);
+    mirrored += (1.0 - wet) * dry.mirrored;
+    shine += (1.0 - wet) * dry.light;
   }
 
   if (wet > 0.0) {
-    shine += wet * surfaceShine(normal, lightDirection, seen, liquid, base, mirrored, soft, sun, shadow);
+    // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
+    float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
+    Shine film = surfaceShine(wetSlope, point, lightDirection, liquid, vec3(WATER_REFLECTANCE), 1.0, sun, shadow);
+    mirrored += wet * film.mirrored;
+    shine += wet * film.light;
   }
+
+  color *= 1.0 - mirrored;
 
   if (INKED && u_shimmer > 0.0) {
     vec2 flake = floor(point / 0.06);
