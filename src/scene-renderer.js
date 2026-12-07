@@ -39,7 +39,12 @@ uniform float u_mottle;
 // The usual height of a bump, as a share of u_bumpiness: 3.9 microns on office paper.
 const float GRAIN_SPREAD = 0.28;
 uniform float u_deepestDent;
-uniform float u_lightThrough;
+uniform sampler2D u_pile;
+// Average pulp in the sheet, as its power to scatter light, and how much each half of it varies from fibre to fibre.
+uniform float u_sheetScattering;
+uniform float u_pileVariation;
+uniform float u_laidThinning;
+uniform float u_inkFromBehind;
 uniform float u_edgeRoughness;
 uniform float u_wicking;
 uniform float u_rim;
@@ -86,6 +91,13 @@ const float RIPPLE_SLOPE = 0.17;
 
 // About half the light comes back from the first fibres it meets; the rest spreads through the sheet.
 const float SPREADING_SHARE = 0.5;
+// Light crossing an office sheet comes out 0.08 mm to the side on average, in a simulation of its path.
+const float SPREAD_THROUGH_MM = 0.17;
+// How much pulp is in the clumps. A guess: well-made paper is only a little less even than fibres dropped at random.
+const float CLUMPING = 0.2;
+// Share of light that crosses a white office sheet. The lamp behind is as bright as leaves room above that sheet for thin spots.
+const float OFFICE_LIGHT_THROUGH = 0.2;
+const float BACKLIT_WHITE = 0.72;
 const float FLUORESCENT_YIELD = 0.95;
 const float NEAREST_SHADOW_MM = 0.0465;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
@@ -206,6 +218,34 @@ vec4 paperSurface(vec2 point, float width) {
   return bumps;
 }
 
+// How much more or less pulp than usual lies here, averaged over a width in mm. Takes mm on the tile of fibres.
+float pileExcess(vec2 place, float width) {
+  float level = log2(max(width * float(textureSize(u_pile, 0).x) / ${SURFACE_TILE_MM}, 1.0));
+  float average = textureLod(u_pile, vec2(0.5), 20.0).r;
+
+  return (smoothSample(u_pile, place / ${SURFACE_TILE_MM}, int(round(level))).r / average - 1.0) * u_pileVariation;
+}
+
+// The half of the sheet that faces us, made of the same fibres as its bumps.
+float nearPulp(vec2 point, float width) {
+  return pileExcess(point + 0.5 * u_page, width);
+}
+
+// The half behind it has fibres of its own. Turning them also keeps the repeating tile from showing.
+float farPulp(vec2 point, float width) {
+  return pileExcess(mat2(0.943, 0.333, -0.333, 0.943) * point + vec2(5.3, 9.1), width);
+}
+
+// Kubelka and Munk's share of light that crosses a sheet. Its colour tells how much of each the pulp absorbs.
+vec3 lightThrough(float scattering) {
+  vec3 color = clamp(u_paperColor, 0.01, 0.995);
+  vec3 a = 0.5 * (1.0 / color + color);
+  vec3 b = 0.5 * (1.0 / color - color);
+  vec3 depth = min(b * scattering, 20.0);
+
+  return b / (a * sinh(depth) + b * cosh(depth));
+}
+
 // Share of the grain's slope left where a nib pressed. Only the high points touch the nib and are flattened, so hollows
 // and the edges of fibres still show inside a groove.
 float grainLeft(float height, float dent) {
@@ -283,7 +323,7 @@ vec3 shadePaper(vec2 point) {
   float detail = smoothstep(0.05, 0.015, u_pixelSize);
   float fineHeight = 0.5;
 
-  if (detail > 0.0 && (INKED || u_backlight > 0.0)) {
+  if (INKED && detail > 0.0) {
     fineHeight = fineFibres(point);
   }
 
@@ -349,11 +389,9 @@ vec3 shadePaper(vec2 point) {
   // exp(-r/d)/r, which is sampled exactly by r = -d ln(1 - u). Farther samples read blurrier
   // copies, so a few of them cover the whole ring without leaving ghost outlines.
   vec3 entering = ink;
-  float formation = texture(u_paper, uv).a;
 
-  if ((INKED || u_backlight > 0.0) && u_scatterTaps > 0 && u_scatterLength > u_pixelSize * 0.35) {
+  if (INKED && u_scatterTaps > 0 && u_scatterLength > u_pixelSize * 0.35) {
     vec3 total = vec3(0.0);
-    float density = 0.0;
     float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
 
     for (int tap = 0; tap < u_scatterTaps; tap++) {
@@ -363,10 +401,7 @@ vec3 shadePaper(vec2 point) {
       float level = max(baseLevel, log2(max(radius * 0.9 / cellSize, 1.0)));
       vec2 offset = vec2(cos(angle), sin(angle)) * radius / u_page;
       total += textureLod(u_transmission, uv + offset, level).rgb;
-      density += u_backlight > 0.0 ? texture(u_paper, uv + offset).a : 0.0;
     }
-
-    formation = mix(formation, density / float(u_scatterTaps), 0.5);
 
     entering = mix(ink, mix(total / float(u_scatterTaps), vec3(1.0), u_fade), SPREADING_SHARE);
   }
@@ -374,11 +409,7 @@ vec3 shadePaper(vec2 point) {
   vec3 paper = u_paperColor * mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
   // Pulp lies unevenly in a sheet, and less light comes back where it is thin.
   // Only patches up to about 2 mm were measured, so wider ones are left out.
-  // In the scans the small patches are as strong as the wide ones, so they count for more here than they do in the pulp.
-  float smallPatches = smoothSample(u_paper, uv, int(round(max(baseLevel, log2(0.13 / cellSize))))).a;
-  float middlePatches = smoothSample(u_paper, uv, int(round(max(baseLevel, log2(0.4 / cellSize))))).a;
-  float widePatches = smoothSample(u_paper, uv, int(round(log2(1.2 / cellSize)))).a;
-  paper *= 1.0 + ((smallPatches - middlePatches) * 2.2 + (middlePatches - widePatches)) * u_mottle;
+  paper *= 1.0 + (nearPulp(point, max(u_pixelSize, 0.13)) - nearPulp(point, 1.2)) * u_mottle;
   paper = pow(paper, vec3(1.0 + damp * 0.5 + dent * 0.1));
 
   // A web page brings its own colour, so treat it as plain white and let the browser multiply.
@@ -483,11 +514,19 @@ vec3 shadePaper(vec2 point) {
   vec3 emitted = paper * mix(fluoresce(ink), fluoresce(entering) * ink, 0.35) * glow * FLUORESCENT_YIELD * (1.0 - hiding);
   color += emitted * exciting;
 
-  vec3 through = pow(u_paperColor, vec3(2.2)) * vec3(1.0, 0.86, 0.66) * mix(0.3, 1.15, clamp(formation - (fineHeight - 0.5) * 0.12 * detail, 0.0, 1.0));
-  through *= mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
-  // Crushed fibres leave less air to scatter light, so a groove lets more through and shines slightly.
-  through *= (1.0 + 0.35 * dent) * u_lightThrough;
-  color += u_backlight * through * mix(entering, ink, 0.5);
+  if (u_backlight > 0.0) {
+    // The near half of the sheet shades the light sharply. What the far half did has blurred by the time it comes out.
+    float pulp = 1.0 + 0.5 * (nearPulp(point, max(u_pixelSize, 0.03)) + farPulp(point, max(u_pixelSize, SPREAD_THROUGH_MM)));
+    pulp += textureLod(u_paper, uv, baseLevel).a * CLUMPING;
+    // The mould's wires leave the sheet thinner.
+    pulp -= (pow(laidLines(point + 0.5 * u_page), 4.0) - 0.2) * u_laidThinning;
+
+    vec3 through = lightThrough(u_sheetScattering * max(pulp, 0.1)) / OFFICE_LIGHT_THROUGH * BACKLIT_WHITE;
+    through *= mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
+    // Crushed fibres leave less air to scatter light, so a groove lets more through and shines slightly.
+    through *= 1.0 + 0.35 * dent;
+    color += u_backlight * through * pow(clamp(reflectance / max(paper, 1e-3), 1e-4, 1.0), vec3(u_inkFromBehind));
+  }
 
   float dried = smoothstep(0.02, 0.5, surface.z) * (1.0 - wet);
 
@@ -687,6 +726,7 @@ export class SceneRenderer {
         u_extent: simulation.opticsTarget.textures[2],
         u_paper: simulation.paperTarget.textures[0],
         u_paperSurface: simulation.paperSurface.texture,
+        u_pile: simulation.paperSurface.pile,
         u_page: [page.width, page.height],
         u_reflectedRoom: this.reflectedRoom.texture,
         ...uniforms,

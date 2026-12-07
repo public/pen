@@ -61,7 +61,7 @@ export async function capturePaper(round, sheets, micronsPerPixel) {
   return report.join("\n");
 }
 
-/** Mean tilt at several pixel sizes and roughness Sq, to compare with measured papers. Also the spread of the sheet's density. */
+/** Mean tilt at several pixel sizes and roughness Sq, to compare with measured papers. Also the spread of the clumps in its pulp. */
 export function measureSurface(changes = {}) {
   const { playground } = window.penPlayground;
   const { gl, simulation } = playground;
@@ -125,5 +125,5 @@ export function measureSurface(changes = {}) {
   const count = sheet.length / 4;
   const spread = [0, 1].map((slot) => Math.sqrt(sumSquares[slot] / count - (sum[slot] / count) ** 2).toFixed(3));
 
-  return { tilts, roughnessMicrons: (Math.sqrt(squares / (pixels.length / 4)) * 1000).toFixed(2), grid: { heightSpread: spread[0], density: (sum[1] / count).toFixed(3), densitySpread: spread[1] } };
+  return { tilts, roughnessMicrons: (Math.sqrt(squares / (pixels.length / 4)) * 1000).toFixed(2), grid: { heightSpread: spread[0], clumps: (sum[1] / count).toFixed(3), clumpSpread: spread[1] } };
 }
