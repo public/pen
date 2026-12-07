@@ -76,3 +76,8 @@ r81 preferred 5, r80 1 (rough glancing dry), can't tell 2 (burgundy stub wet, re
 Trapped light preferred 7, before 1 (royal blue overhead), can't tell 0. It won both reading-size shots (plain and web page).
 Repeats consistent 1 of 2: royal blue overhead went to trapped light the second time, so the one vote against isn't firm.
 Merged into main.
+
+## Blind A/B by the user (7 Dec): before (r91) against new shine (r104)
+3 each, can't tell 0, repeats consistent 2 of 2. New shine won at normal light height (royal blue, burgundy, reading size).
+The old one won with the light at 76, 18 and 12 degrees. Not merged. r107 flattens thin films, removes dark squiggles
+reflected from the room photo's walls and steepens the very edge. Next test: edge-shine-2, r91 against r107.

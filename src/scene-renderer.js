@@ -56,7 +56,7 @@ const float WATER_REFLECTANCE = 0.02;
 const float LIGHT_DISTANCE_MM = 800.0;
 const float BULGE_MM = 0.2;
 const float FILM_THICKNESS_MM = 0.055;
-const float CONTACT_SLOPE = 0.7;
+const float CONTACT_SLOPE = 1.0;
 const float RIPPLE_SLOPE = 0.17;
 
 // About half the light comes back from the first fibres it meets; the rest spreads through the sheet.
@@ -383,8 +383,11 @@ vec3 shadePaper(vec2 point) {
       filmDepth(uv + vec2(reach.x, 0.0), level) - filmDepth(uv - vec2(reach.x, 0.0), level),
       filmDepth(uv + vec2(0.0, reach.y), level) - filmDepth(uv - vec2(0.0, reach.y), level)
     ) / 0.2 * BULGE_MM * (1.0 - u_fade);
+    bulge *= smoothstep(0.05, 0.4, film / max(sharp, 0.2));
     float steepness = length(bulge);
-    bulge *= min(1.0, CONTACT_SLOPE / max(steepness, 1e-4));
+    // Right at its edge the liquid meets the paper steeply enough to catch a low light.
+    float edgeSlope = steepness + 6.0 * pow(max(steepness - 0.38, 0.0), 2.0);
+    bulge *= min(edgeSlope, CONTACT_SLOPE) / max(steepness, 1e-4);
 
     float step = max(u_pixelSize, 0.01);
     float height = ripples(point);

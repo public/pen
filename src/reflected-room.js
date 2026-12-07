@@ -130,8 +130,9 @@ void main() {
   // The window gives as much light as the drawn one, and the rest of the room as much as the plain room.
   vec3 window = u_lightColor * (1.0 - LAMP_SHARE) * PI / u_windowLight;
   vec3 room = vec3(0.40, 0.405, 0.42) * u_fill / u_roomLight;
-  // Other bright things in the photo would outline the side of a wet line that faces away from the light.
-  vec3 color = mix(min(seen.rgb * room, vec3(0.35) * u_fill), seen.rgb * window, seen.a);
+  // Curved ink squeezes dark parts of the walls into squiggles and bright ones into outlines, so only their broad tone is kept.
+  vec3 walls = min(textureLod(u_photo, across, 8.0).rgb * room, vec3(0.25) * u_fill);
+  vec3 color = walls + seen.rgb * window * seen.a;
 
   float radius = (0.03 + u_lightSize * 0.55) * 0.8;
   float ahead = dot(direction, u_lightDirection);
