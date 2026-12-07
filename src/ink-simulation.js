@@ -554,6 +554,31 @@ uniform float u_usualDye;
 uniform float u_deepening;
 uniform vec3 u_thickLean;
 
+// Dried dye on the surface where sheen starts and where it is complete, against the dye in a normal line.
+const vec2 SHEEN_DEPOSIT = vec2(0.6, 0.85);
+// The last drops of a drying film leave specks smaller than any sheen in the scans, so the deposit is averaged this far.
+const float DEPOSIT_SPREAD_MM = 0.09;
+uniform float u_cell;
+
+// Dried dye on the surface per inked area, so bare paper beside a line does not thin its rim.
+float depositAround(ivec2 here) {
+  ivec2 limit = textureSize(u_fixed, 0) - 1;
+  float closeness = 0.5 * u_cell * u_cell / (DEPOSIT_SPREAD_MM * DEPOSIT_SPREAD_MM);
+  float dye = 0.0;
+  float area = 0.0;
+
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      ivec2 there = clamp(here + ivec2(x, y), ivec2(0), limit);
+      float weight = exp(-float(x * x + y * y) * closeness);
+      dye += weight * texelFetch(u_fixed, there, 0).a;
+      area += weight * clamp(texelFetch(u_mobile, there, 0).a, 0.0, 1.0);
+    }
+  }
+
+  return dye / max(area, 0.04);
+}
+
 /**
  * Real inks are not one dye. As ink gets thicker, the colours it absorbs least catch up with those it absorbs most,
  * so thin ink is vivid and thick ink is deeper and greyer. Fitted to scans of 58 inks.
@@ -585,7 +610,15 @@ void main() {
 
   // Fresh ink merges with damp ink but stands on dry ink as it does on paper, so only damp ink counts towards its outline.
   float damp = clamp(mobile.a, 0.0, 1.0) * smoothstep(0.0, 0.02, water.x + water.y);
-  o_surface = vec4(0.0, 0.0, fixedDye.a, damp);
+  // Only the thickest dried ink shines, so sheen forms ribbons along outlines. It is decided here, cell by cell, because
+  // averaging the dye first would lose them when the page is seen from further away.
+  float shining = 0.0;
+
+  if (fixedDye.a > 0.0) {
+    shining = smoothstep(SHEEN_DEPOSIT.x, SHEEN_DEPOSIT.y, depositAround(here) / u_usualDye) * clamp(mobile.a, 0.0, 1.0);
+  }
+
+  o_surface = vec4(shining, 0.0, fixedDye.a, damp);
   o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), water.z);
 }`;
 
@@ -1042,6 +1075,7 @@ export class InkSimulation {
       u_suspended: suspended,
       u_mobile: mobile,
       u_fixed: fixed,
+      u_cell: this.cell,
       ...describeThickInk(settings),
     });
 

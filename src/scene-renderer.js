@@ -444,12 +444,7 @@ vec3 shadePaper(vec2 point) {
 
   // Reflectance head-on: 2% for a water film, 4% for paper fibres and dried dye.
   // Dye crusted on the surface reflects its own colour, like a thin metal, once the film has gone.
-  float patchy = surface.z * (0.8 + 0.28 * valueNoise(point * 3.1) + 0.12 * valueNoise(point * 11.0));
-  float crust = smoothstep(0.75, 1.45, patchy * (0.7 + 0.6 * texture(u_paper, uv).r)) * u_sheen * (1.0 - wet) * sharp;
-
-  // Crystals in the crust lie at slightly different angles.
-  vec2 facet = vec2(valueNoise(point * 18.0), valueNoise(point * 18.0 + 50.0)) - 0.5;
-  slope += facet * 0.1 * crust;
+  float crust = clamp(surface.x / max(extent.r, 0.05), 0.0, 1.0) * u_sheen * (1.0 - wet) * sharp;
   // A crust thick enough to shine fills some of the grain. How much is a guess.
   slope *= 1.0 - 0.5 * crust;
 
