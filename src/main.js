@@ -6,7 +6,7 @@ import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation, PAPER_RELIEF_MM } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
-import { SAMPLES_PER_SECOND, createTremor, joinPerformances, performPaths } from "./pen-motion.js";
+import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
 import { ROOMS } from "./reflected-room.js";
 import { SceneRenderer } from "./scene-renderer.js";
@@ -330,7 +330,12 @@ class Playground {
       pen.velocityY += (stiffness * stiffness * (pen.targetY - pen.y) - 2 * stiffness * pen.velocityY) * span;
       pen.x += pen.velocityX * span;
       pen.y += pen.velocityY * span;
-      pen.pressure += (pen.targetPressure - pen.pressure) * Math.min(1, span * 45);
+      pen.bearing = bearDown(pen.bearing, pen.velocityY, span);
+
+      // A mouse or finger cannot say how hard it presses, so the hand is made up.
+      const targetPressure = pen.stylusPressure ?? pressWith(this.settings, pen.bearing * this.settings.downstrokes);
+
+      pen.pressure += (targetPressure - pen.pressure) * Math.min(1, span * 45);
 
       if (pen.down) {
         this.putPenDown(fromX, fromY, pen.x, pen.y, span, pen.pressure);
@@ -620,7 +625,7 @@ function connectPointer(playground, transport, viewControls) {
   }
 
   function readPressure(event) {
-    return event.pointerType === "pen" ? Math.max(0.05, event.pressure) : settings.pressure;
+    return event.pointerType === "pen" ? Math.max(0.05, event.pressure) : null;
   }
 
   function beginLine(event) {
@@ -644,7 +649,8 @@ function connectPointer(playground, transport, viewControls) {
       targetX: point.x,
       targetY: point.y,
       pressure: 0.1,
-      targetPressure: readPressure(event),
+      bearing: 0,
+      stylusPressure: readPressure(event),
       down: true,
     };
     playground.time = playground.performance.duration;
@@ -702,7 +708,7 @@ function connectPointer(playground, transport, viewControls) {
       const point = pagePoint(event);
       playground.freehand.targetX = point.x;
       playground.freehand.targetY = point.y;
-      playground.freehand.targetPressure = readPressure(event);
+      playground.freehand.stylusPressure = readPressure(event);
     }
   });
 
@@ -924,9 +930,9 @@ function start() {
 }
 
 const LOOK_KEYS = [
-  "nibWidth", "stub", "nibAngle", "flex", "flow", "skipping", "inkColor", "strength", "dryingTime", "edgeDarkening",
+  "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "dryingTime", "edgeDarkening",
   "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "tooth", "toothSize",
-  "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "slant", "pace", "letterSize",
+  "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
 ];
 
 try {

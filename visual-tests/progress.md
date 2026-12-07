@@ -171,8 +171,19 @@ Default 0.08 mm, the two smooth papers 0.04, none for the dry pen. Cheap notepad
 feathering 0.4 (was 0.5) with 0.06. The shift was stretched along broad nibs, which made the burgundy stub fuzzy: fixed. The judged
 settings measure the same as before. Looks other than Cheap notepad were checked by eye only.
 
-## Ink follows the hand (off by default, waiting for a blind test)
+## Ink follows the hand (first version, off by default)
 New sliders: Feed speed, Ink from pressure, Press on downstrokes. Measurements are in `references/photo-targets.md`.
 Blind test `hand-pressure`: the fitted settings against the same with `feedSpeed` 8, `pressureFlow` 1, `downstrokes` 0.8 and `strength` 0.87, which keeps
 median darkness within 7%. Life size and double, a different ink on each paper. Looks keep their old values, but their downstroke pressure now builds up over 0.1 s.
 Not checked yet: quality levels, frame rate, and mouse drawing, which has no downstroke pressure.
+
+## Blind A/B by the user (7 Dec): today's ink against ink that follows the hand, stills at life size and double
+Ink follows the hand 6, today 0, can't tell 0. Repeats consistent 2 of 2.
+
+## r130: ink follows the hand, in every look
+Defaults: feed speed 8, ink from pressure 1, press on downstrokes 0.8, ink flow 0.2 (was 0.55), strength 0.95. Each look's flow, and some strengths, were
+lowered so that total dye on the page stays within 2% of r129. A mouse or finger now presses on downstrokes too; a stylus keeps its own pressure.
+
+- Dye in one line agrees within 0.5% from Low to Ultra (1.7% with the old settings). Frame time is unchanged: median 5.3 ms against 5.4.
+- Looks were checked by eye and for total dye, not in a blind test.
+- Fits made before r130 do not set `pressureFlow` or `downstrokes`, so they now render with the new hand. To repeat an old result, set them to 0 and 0.16, or fit again.

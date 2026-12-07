@@ -101,13 +101,13 @@ export const DEFAULT_SETTINGS = {
   stub: 0,
   nibAngle: 40,
   flex: 0.4,
-  flow: 0.55,
-  feedSpeed: 1,
-  pressureFlow: 0,
+  flow: 0.2,
+  feedSpeed: 8,
+  pressureFlow: 1,
   skipping: 0.2,
 
   inkColor: "#1d429c",
-  strength: 1,
+  strength: 0.95,
   dryingTime: 7,
   viscosity: 3.8,
   surfaceTension: 63,
@@ -145,7 +145,7 @@ export const DEFAULT_SETTINGS = {
   tremor: 0.012,
   pressure: 0.5,
   pressureVariation: 0.55,
-  downstrokes: 0.16,
+  downstrokes: 0.8,
   hesitation: 0.8,
   slant: 9,
   letterSize: 5,
@@ -180,34 +180,34 @@ export const LOOKS = [
     name: "Teal, red sheen",
     values: {
       inkColor: "#007583", strength: 1.05, sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.45,
-      nibWidth: 0.95, flow: 0.85, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.12, fibres: 0.1, letterSize: 6,
+      nibWidth: 0.95, flow: 0.45, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.12, fibres: 0.1, letterSize: 6,
     },
   },
   {
     name: "Flex nib, iron gall",
     values: {
-      inkColor: "#2b2a33", strength: 1.05, sheen: 0, dyeSplit: 0.1, edgeDarkening: 0.75, nibWidth: 0.5, flex: 1.35, flow: 0.7,
+      inkColor: "#2b2a33", strength: 0.85, sheen: 0, dyeSplit: 0.1, edgeDarkening: 0.75, nibWidth: 0.5, flex: 1.35, flow: 0.2,
       pressureVariation: 1, slant: 24, pace: 0.8, paperColor: "#eee3c9", tooth: 0.55, fibres: 0.5, laid: 0.45, letterSize: 6,
     },
   },
   {
     name: "Broad stub, burgundy",
     values: {
-      inkColor: "#7c1233", strength: 0.75, sheen: 0.15, sheenColor: "#a88a2c", nibWidth: 1.6, stub: 1, nibAngle: 38, flex: 0.1, flow: 0.65,
+      inkColor: "#7c1233", strength: 0.75, sheen: 0.15, sheenColor: "#a88a2c", nibWidth: 1.6, stub: 1, nibAngle: 38, flex: 0.1, flow: 0.25,
       slant: 4, pace: 0.75, letterSize: 8, edgeDarkening: 0.65, paperColor: "#faf6ec", tooth: 0.3,
     },
   },
   {
     name: "Cheap notepad",
     values: {
-      inkColor: "#15307e", strength: 1, sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.9, paperColor: "#eceadf", ruling: "lines",
+      inkColor: "#15307e", strength: 1, sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
       absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, dryingTime: 4, scatter: 0.11, edgeDarkening: 0.15, pace: 1.25,
     },
   },
   {
     name: "Violet, gold shimmer",
     values: {
-      inkColor: "#4b2a86", strength: 1.15, sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, nibWidth: 1.2, stub: 0.6, flow: 0.8,
+      inkColor: "#4b2a86", strength: 1.15, sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, nibWidth: 1.2, stub: 0.6, flow: 0.38,
       paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, wicking: 0.04, tooth: 0.2, letterSize: 7, dryingTime: 10,
     },
   },
@@ -220,14 +220,14 @@ export const LOOKS = [
   {
     name: "Highlighter, yellow",
     values: {
-      highlight: true, inkColor: "#23242c", sheen: 0, dyeSplit: 0.1, nibWidth: 0.45, flow: 0.45, dryingTime: 3.5, edgeDarkening: 0.3,
+      highlight: true, inkColor: "#23242c", sheen: 0, dyeSplit: 0.1, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5, edgeDarkening: 0.3,
       paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15,
     },
   },
   {
     name: "Highlighter, pink",
     values: {
-      highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, nibWidth: 0.45, flow: 0.45, dryingTime: 3.5,
+      highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5,
       edgeDarkening: 0.3, paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15, ruling: "lines",
     },
   },

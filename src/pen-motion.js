@@ -152,6 +152,20 @@ function appendSample(track, x, y, height, pressure) {
   track.pressure.push(pressure);
 }
 
+/**
+ * How far the hand bears down, from -1 to 1. It follows downstrokes gradually, so it is still light over the top of a letter
+ * and heaviest near the bottom. Speed is in mm per second, upwards.
+ */
+export function bearDown(bearing, verticalSpeed, seconds) {
+  const downstroke = Math.max(-1, Math.min(1, -verticalSpeed / 60));
+
+  return bearing + (downstroke - bearing) * Math.min(1, seconds / BEARING_DOWN_SECONDS);
+}
+
+export function pressWith(settings, sway) {
+  return Math.max(0.04, Math.min(1, settings.pressure * (1 + sway * settings.pressureVariation * 1.6)));
+}
+
 function appendPenDown(track, path, settings, random, seed) {
   const strokes = planStrokes(path, settings, random);
   let moving = 0;
@@ -192,17 +206,14 @@ function appendPenDown(track, path, settings, random, seed) {
     const time = index / SAMPLES_PER_SECOND;
     const previous = Math.max(0, index - 3);
     const verticalSpeed = ((ys[index] - ys[previous]) / Math.max(1, index - previous)) * SAMPLES_PER_SECOND;
-    const downstroke = Math.max(-1, Math.min(1, -verticalSpeed / 60));
 
-    // The hand bears down gradually, so it is still light over the top of a letter and heaviest near the bottom.
-    bearing += (downstroke - bearing) / (BEARING_DOWN_SECONDS * SAMPLES_PER_SECOND);
+    bearing = bearDown(bearing, verticalSpeed, 1 / SAMPLES_PER_SECOND);
 
     const rampIn = Math.min(1, (time + 0.006) / 0.035);
     const rampOut = Math.min(1, (total - time + 0.004) / 0.03);
     const sway = habit(time * 5.1) * 0.3 + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes;
-    const pressure = settings.pressure * (1 + sway * settings.pressureVariation * 1.6);
 
-    appendSample(track, xs[index], ys[index], 0, Math.max(0.04, Math.min(1, pressure)) * rampIn * rampOut);
+    appendSample(track, xs[index], ys[index], 0, pressWith(settings, sway) * rampIn * rampOut);
   }
 }
 
