@@ -517,7 +517,7 @@ void main() {
   }
 
   // Dye left behind by a film that has dried stays on top of the paper, where it can sheen.
-  float settling = clamp((1.0 - smoothstep(0.0, 0.06, film / max(coverage, 0.04))) * 7.0 * u_dt, 0.0, 1.0);
+  float settling = clamp((1.0 - smoothstep(0.0, 0.06, film / max(coverage, 0.04))) * 1.55 * u_dt, 0.0, 1.0);
   vec3 settled = filmDye * settling;
   filmDye -= settled;
   fixedDye.rgb += settled;
@@ -525,7 +525,7 @@ void main() {
 
   saturation = max(0.0, saturation - u_paperDrying * (film > WET ? 0.15 : 1.0) * u_dt);
 
-  float binding = clamp((u_fixing + 6.0 * (1.0 - smoothstep(0.0, 0.12, saturation))) * u_dt, 0.0, 1.0);
+  float binding = clamp((u_fixing + 1.33 * (1.0 - smoothstep(0.0, 0.12, saturation))) * u_dt, 0.0, 1.0);
   vec3 bound = soakedDye * binding;
   soakedDye -= bound;
   fixedDye.rgb += bound;
