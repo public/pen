@@ -352,7 +352,12 @@ What changed and the measurements are in `references/photo-targets.md`, "How our
 | 6 s | 1.42, 1.77 | 1.53, 1.40 |
 | 30 s | 4.83, 5.50 | 5.33, 5.19 |
 
-**Blind test `drying`:** seven films and two repeats, waiting for votes. Merge only if it wins.
+**Blind test `drying` (7 Dec): lost, 1 to 6. Not merged.** The old drying won every film except royal blue under overhead light, and that vote went the other way on the repeat. Alex: "new drying has weird noise and ringing to it".
+
+- **Noise:** each pixel's paper height decides alone whether it is wet, so the border breaks into camouflage-like specks. Under overhead light every speck also glints.
+- **Ringing, probably:** burgundy dries in nested bands along the stroke: dark wet middle, brown sheen, pink edge. The black bead and line at the top of the "w" are still there too.
+- **Not separated:** the test changed the wet look and the pace together. It also lost at reading size and on the web page, where the specks hardly show, so the slower pace may be disliked by itself. Test the two apart next time.
+- **Idea, not tried:** surface tension stops real liquid following every small bump, so compare the liquid with paper height smoothed over a wider area.
 
 ## Rollerball, gel and highlighter (branch `other-pens`)
 First rough versions, for Alex to try. No blind test yet. What real samples show is in `references/ball-pens-and-highlighters.md`.
