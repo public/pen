@@ -17,7 +17,7 @@ These are photos in unknown light, so they are rough targets. The gel medians mi
 | Gel, blue | 2/7/27 | 6/12/48 |
 | Gel, pink | 52/6/21 | 85/12/36 |
 
-Ours were measured before gel coverage was stored separately. They have not been measured again since.
+Ours were measured before gel coverage was stored separately and before gel and rollerball were fixed to leave more ink. They have not been measured again since.
 
 ## What is guessed
 How much ink stays liquid, how much pressure matters, skipping and denting in `src/ball-pens.js`, and the opacity of the gel looks. None of these has been measured.

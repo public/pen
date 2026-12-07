@@ -494,7 +494,9 @@ void main() {
     // Easing off starves the line more than bearing down floods it.
     float bearing = pressure * 2.0 - 1.0;
     float opened = max(0.15, 1.0 + u_pressureFlow * (bearing > 0.0 ? 0.5 * bearing : bearing));
-    float taken = max(0.0, u_fullFilm * opened * reached - film) * (1.0 - exp(-contact.x * u_feedRate));
+    // Only the liquid part fills the film. Counting it exactly makes one long touch and two short ones leave the same ink,
+    // or each frame would start with a dark spot where the ball touches the same place again.
+    float taken = max(0.0, u_fullFilm * opened * reached - film) / u_liquidShare * (1.0 - exp(-contact.x * u_feedRate));
     vec3 dye = taken * u_inkAbsorbance;
     coverage = max(coverage, reached);
     dyeArriving += dot(dye, vec3(1.0));

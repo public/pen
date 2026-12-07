@@ -360,3 +360,5 @@ First rough versions, for Alex to try. No blind test yet. What real samples show
 - **Gel hides what is under it**, so white shows on navy paper and on dark parts of a web page. Where gel has been is stored apart from the dye. Working it out from the dye made gel see-through under highlighter.
 - **Highlighter:** paler yellow and pink, closer to real ones, over rollerball writing.
 - Checked: the royal blue capture is identical to the one taken when this work started. Gel under highlighter holds at all four quality levels. Redraw times were too noisy to show a small change; at Ultra gel took 4.5 ms and royal blue 4.6 ms.
+- **Dark dots along gel and rollerball lines, found by Alex and fixed.** There was one per frame, where the ball touched the same paper in two frames. Only the liquid part of the ink was counted as filling the film, so the second touch added too much. It was worst with gel, where 20% is liquid.
+  Both pens now leave more ink, so blue rollerball is darker. The fountain pen is all liquid and did not change. To check a new pen, draw it at 60 and 120 frames a second with opacity at 0: opaque ink hides most of the dots.
