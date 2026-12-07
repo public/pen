@@ -141,14 +141,11 @@ float valueNoise(vec2 p) {
 
 // Fibre detail finer than the ink grid: thin random ridges lying in three directions.
 float fineFibres(vec2 p) {
-  float turn = 6.2832 * valueNoise(p * 0.8);
-  p += vec2(cos(turn), sin(turn)) * 0.35;
-  vec2 bend = vec2(valueNoise(p * 2.3), valueNoise(p * 2.3 + 40.0)) * 6.0;
-  float first = valueNoise(vec2(dot(p, vec2(0.83, 0.56)) * 3.5, dot(p, vec2(-0.56, 0.83)) * 24.0) + bend);
-  float second = valueNoise(vec2(dot(p, vec2(-0.42, 0.91)) * 3.5, dot(p, vec2(0.91, 0.42)) * 21.0) + bend.yx + 9.0);
-  float third = valueNoise(vec2(dot(p, vec2(0.17, -0.98)) * 3.9, dot(p, vec2(0.98, 0.17)) * 27.0) + bend + 23.0);
-  float nearest = max(max(first, second), third);
-  return nearest * nearest;
+  vec2 bend = vec2(valueNoise(p * 2.3), valueNoise(p * 2.3 + 40.0)) * 1.4;
+  float first = valueNoise(vec2(dot(p, vec2(0.83, 0.56)) * 4.0, dot(p, vec2(-0.56, 0.83)) * 30.0) + bend * 1.5);
+  float second = valueNoise(vec2(dot(p, vec2(-0.42, 0.91)) * 4.0, dot(p, vec2(0.91, 0.42)) * 26.0) + bend.yx * 1.5 + 9.0);
+  float third = valueNoise(vec2(dot(p, vec2(0.17, -0.98)) * 5.0, dot(p, vec2(0.98, 0.17)) * 34.0) + bend * 1.5 + 23.0);
+  return max(max(first, second), third) * 0.7 + valueNoise(p * 48.0) * 0.3 - 0.1;
 }
 
 float filmDepth(vec2 uv, int level) {
@@ -239,9 +236,7 @@ vec3 shadePaper(vec2 point) {
     // cells. Fibres push the cut in or out a little, as they do to real ink.
     float inked = extent.r;
     float halfWidth = clamp(u_pixelSize / cellSize * 0.4 + u_feathering * 0.4, 0.03, 0.5);
-    float bump = texture(u_paper, uv).r - 0.5;
-    float cut = inked + (fineHeight - 0.5) * u_edgeRoughness * detail - bump * u_paperRelief * 8.0;
-    cut += ((valueNoise(point * 23.0) - 0.5) * 0.12 + (valueNoise(point * 6.0) - 0.5) * 0.12) * detail;
+    float cut = inked + (fineHeight - 0.5) * u_edgeRoughness * detail;
     sharp = mix(inked, smoothstep(0.5 - halfWidth, 0.5 + halfWidth, cut), closeUp);
     vec3 fullInk = clamp(1.0 - (1.0 - transmission.rgb) / max(inked, 0.03), 0.0, 1.0);
 

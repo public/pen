@@ -1,0 +1,73 @@
+# Pen playground: progress so far
+
+Goal: real-time ink on paper that could pass for a macro photograph taken from directly above. WebGL2, no dependencies, Apple M5 Pro. The ink also has to sit over a live web page.
+
+## How each round worked
+1. Capture fixed setups (same text, seed, light and zoom each time).
+2. A fresh Fable agent scores them, names five problems, then reads the code and suggests values. It has no memory of earlier rounds and does not run anything.
+3. Claude Opus applies most of the suggestions, looks at the result, tones down what looks worse, and recaptures.
+
+No reference photographs have been used at any point, by the judge or for tuning. Parameters are set by eye or from the judge's estimates.
+
+## Scores (single judge per round, out of 10)
+| Shot | r0 | r1 | r2 |
+|---|---|---|---|
+| 1 royal blue wet, light 46° | 4 | 6 | 5 |
+| 2 royal blue, light 76° | 3 | 3.5 | 3 |
+| 3 burgundy stub wet | 4 | 5 | 5 |
+| 4 teal with red sheen, dry | 3 | 3 | 3 |
+| 5 backlit laid paper | 4 | 4.5 | 5 |
+| 6 backlit notepad | 4.5 | 4 | 4 |
+| 7 rough paper, light 12°, dry | 5 | 4.5 | 4 |
+| 8 rough paper, light 12°, wet | 2.5 | 4 | 3 |
+| Average of these eight | 3.75 | 4.31 | 4.00 |
+| 9 yellow highlighter | | | 3 |
+| 10 pink highlighter | | | 4 |
+| 11 dry pen, dents only | | | 7 |
+
+r4, the current version, has no absolute scores from this process. Its blind comparison with r0 is at the end of this file.
+
+## Changelog
+**Before r0:** ink simulation (film, soaked, fixed dye; coffee ring; feathering; dye conserved to about 1e-6), GGX reflections, light scatter for dye, relief shadows, backlight.
+
+**r0 to r1:** dye lit as paper under the liquid, with only reflections following the film; lower film dome; ink edges follow bumps; many faint backlit fibres instead of a few dark hairs; sheen broken up with noise, then smoothed after it looked like camouflage.
+
+**r1 to r2:** fluorescent highlighter; compressible paper (grooves, crushed grain, less absorption); two-layer output for web pages; longer curved fibres; lens falloff and grain; sharper laid lines; less cloud and more fibre when backlit; weaker, patchier sheen; flatter film. The fibres first looked like scratched plaster and were toned down.
+
+**r2 to r4:** half the light returns without spreading, which removed a halo; fibre directions broken up; paper grain warped with two more octaves; softer relief shadows; relief kept under thin wet ink; film flat in the middle and steep only at the edge; drying front follows the grain; more cloud and less fibre when backlit; smoother sheen; wobblier, less blown-out highlighter; gloss setting; light scatter that softens grain and grooves, farthest in red.
+
+## Signs of going round in circles
+- Backlit paper: one review asked for less cloud and more fibre, the next for the reverse.
+- Sheen: reviews asked for finer grain, then coarser; weaker, then stronger. It has scored 3 every time.
+- Wet film roughness for thin film: 0.22 suggested, rejected because it looked grey, then 0.2 suggested again.
+- Scores moved by about 1 point either way on shots that had changed little, so some of the movement is judge noise.
+
+## Structure and limits
+- Ink grid cells are about 0.064 mm on High (A6 width / 2304 on the settings scale). At the macro zooms one cell covers several screen pixels, and detail below a cell is procedural noise added in the shader.
+- Paper is a height field from value noise and drawn fibre segments, not measured or simulated.
+- Letterforms are single-stroke skeletons with human-like speed and pressure. Every shot shows this handwriting.
+- RGB, not spectral. The room is a vertical gradient plus one light.
+- Frame times at 2224x1558 (median ms, paper / over a web page): high 3.3 / 6.5, ultra 4.1 / 7.3. A 60 fps frame allows 16.7, so there is a lot of unused budget.
+
+## Where things are
+- Images: rounds/r0, rounds/r1 (early) and rounds/r11 (the r1 set that was scored), rounds/r22 (the r2 set that was scored), rounds/r4 (current)
+- Code: rounds/src-r0, src-r1, src-r2, src-r4 (current)
+
+## Blind comparison, r0 against r4
+| Shot | r0 | r4 | Preferred | Sure |
+|---|---|---|---|---|
+| 1 | 6 | 4.5 | r0 | medium-high |
+| 2 | 4.5 | 3.5 | r0 | low-medium |
+| 3 | 5.5 | 4 | r0 | medium |
+| 4 | 4.5 | 5 | r4 | low |
+| 5 | 4 | 6 | r4 | medium-high |
+| 6 | 4.5 | 4 | r0 | low |
+| 7 | 6 | 4.5 | r0 | medium |
+| 8 | 5 | 4 | r0 | low-medium |
+| Average | 5.00 | 4.44 | r0 6, r4 2 | |
+
+The judge's reasons, by version, can be matched with the images. Remaining problems it named: wet ink looks like a raised solid; paper is visibly procedural at one scale, with no specks, stray fibres or uneven tone; ink edges and density are too uniform.
+
+## Blind A/B by the user (7 Dec): r80 (with noise) against r81 (fibre pattern, grain and edge cut back to r0)
+r81 preferred 5, r80 1 (rough glancing dry), can't tell 2 (burgundy stub wet, reading size). Repeats consistent 1 of 2
+(royal blue overhead: r81, then can't tell). Switched src to r81. Source before the switch: rounds/src-r80.

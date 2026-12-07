@@ -76,10 +76,7 @@ float fibreLayer(vec2 p, float cellSize, float seed) {
 void main() {
   vec2 p = v_uv * u_page;
   vec2 tooth = p / u_toothSize;
-  // Bending the grain by itself breaks up the round blobs that plain noise leaves.
-  tooth += (vec2(valueNoise(tooth * 1.7 + 31.0), valueNoise(tooth * 1.7 + 63.0)) - 0.5) * 0.9;
-  float grain = valueNoise(tooth) * 0.43 + valueNoise(tooth * 2.1 + 7.0) * 0.26 + valueNoise(tooth * 4.3 + 3.0) * 0.17 +
-    valueNoise(tooth * 9.1 + 5.0) * 0.09 + valueNoise(tooth * 19.0 + 11.0) * 0.05;
+  float grain = valueNoise(tooth) * 0.5 + valueNoise(tooth * 2.1 + 7.0) * 0.3 + valueNoise(tooth * 4.3 + 3.0) * 0.2;
 
   float fibres = fibreLayer(p, 0.9, 11.0);
   fibres = max(fibres, fibreLayer(p + 3.1, 0.62, 37.0) * 0.9);

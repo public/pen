@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pen playground</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="stage">
+      <article id="web-page" inert>
+        <h2>Why ink looks different once it dries</h2>
+        <p>A fresh line sits on the paper as a <a href="#web-page">thin film of water</a>, with the dye still floating inside it. The film is smooth, so it reflects the window like a mirror, and the colour underneath looks deep and even.</p>
+        <p>As the water leaves, the surface sinks into the fibres and the shine goes with it. Dye that was drifting towards the edge is stranded there, which is why many dried lines have a darker rim.</p>
+        <div class="web-samples"><b>Wet</b><b>Damp</b><b>Dry</b></div>
+        <div data-note></div>
+      </article>
+      <canvas id="scene" aria-label="Ink lines being drawn"></canvas>
+      <canvas id="light-layer" aria-hidden="true"></canvas>
+      <div id="problem" role="alert" hidden><p id="problem-text"></p></div>
+      <div class="light" title="Drag to move the light. The exact angles are under Light.">
+        <div id="light-pad" aria-hidden="true"><i></i></div>
+        <span>Light</span>
+      </div>
+      <div class="view-bar">
+        <button type="button" data-view="1 0">Page</button>
+        <button type="button" data-view="3.4 1">Close</button>
+        <button type="button" data-view="9 1">Macro</button>
+        <label>Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
+        <label class="check"><input id="follow" type="checkbox" /> Follow line</label>
+      </div>
+    </main>
+
+    <section class="transport" aria-label="Playback">
+      <div class="buttons">
+        <button type="button" id="play" class="primary">Pause</button>
+        <button type="button" id="restart">New sheet</button>
+      </div>
+      <div class="content">
+        <div class="tabs" role="group" aria-label="What to draw">
+          <button type="button" data-content="text">Write</button>
+          <button type="button" data-content="sketch">Sketch</button>
+          <button type="button" data-content="freehand">Yours</button>
+        </div>
+        <input id="text" type="text" aria-label="Text to write" maxlength="400" autocomplete="off" />
+        <select id="sketch" aria-label="Sketch to draw"></select>
+        <p id="freehand-hint" hidden>Draw on the page. New sheet replays your lines by hand.</p>
+      </div>
+      <div class="pace">
+        <label>Speed
+          <select id="speed">
+            <option value="0.25">¼×</option>
+            <option value="0.5">½×</option>
+            <option value="1">1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+            <option value="8">8×</option>
+          </select>
+        </label>
+        <label class="check"><input id="loop" type="checkbox" /> Repeat</label>
+      </div>
+      <div class="graph">
+        <canvas id="motion-graph" aria-hidden="true"></canvas>
+        <dl>
+          <div><dt>Speed</dt><dd id="speed-now">0 mm/s</dd></div>
+          <div><dt>Pressure</dt><dd id="pressure-now">0%</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Settings">
+      <h1>Pen playground</h1>
+      <p class="medium">Fountain pen</p>
+      <div id="looks" class="looks"></div>
+      <div id="groups"></div>
+      <details open>
+        <summary>Quality</summary>
+        <label class="control control-choice"><span class="control-name">Level</span><select id="quality"></select></label>
+        <p id="quality-report" class="note"></p>
+      </details>
+      <div class="actions">
+        <button type="button" id="save-image">Save image</button>
+        <button type="button" id="copy-settings">Copy settings</button>
+        <button type="button" id="reset">Reset</button>
+      </div>
+      <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
+    </aside>
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
