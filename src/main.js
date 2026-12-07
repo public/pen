@@ -930,7 +930,7 @@ function start() {
 }
 
 const LOOK_KEYS = [
-  "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "dryingTime", "edgeDarkening",
+  "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "dryingTime", "recedingAngle", "edgeDarkening",
   "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "tooth", "toothSize",
   "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
 ];

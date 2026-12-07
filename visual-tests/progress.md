@@ -187,3 +187,11 @@ lowered so that total dye on the page stays within 2% of r129. A mouse or finger
 - Dye in one line agrees within 0.5% from Low to Ultra (1.7% with the old settings). Frame time is unchanged: median 5.3 ms against 5.4.
 - Looks were checked by eye and for total dye, not in a blind test.
 - Fits made before r130 do not set `pressureFlow` or `downstrokes`, so they now render with the new hand. To repeat an old result, set them to 0 and 0.16, or fit again.
+
+## Ink draws back as it dries (after r130, waiting for a blind vote)
+New slider "Draws back", on by default at 10°. Pressing now builds up over 0.05 s (was 0.1), pressing hard adds half as much ink as before, and flex is 0.5 (was 0.4).
+Measurements are in `references/photo-targets.md`. Blind test `drawn-back`: r130 against this, life size and double, a different ink on each paper.
+
+- Frame time is unchanged: median 5.6 ms for both. A plain line leaves the same dye at every quality level; High and Ultra writing look alike, Low was not checked by eye.
+- Total dye in each look was within 4% of r130, 6% for the flex nib. Measured just before the last two small changes to weak spots and the bulge limit.
+- Crossing a line that is still wet adds only 7 to 17% dye (`measureCrossing`). Not compared with real crossings yet.

@@ -131,4 +131,16 @@ Measured with `visual-tests/measure-pooling.py` on 193 Mountain of Ink sheets (5
 - **Why more pressure did not help:** it changed width, not ink depth, and the downstroke term was zero at tops and bottoms.
 
 **Change tried:** pressure on downstrokes builds up over 0.1 s (`downstrokes`), and pressing leaves a deeper film (`pressureFlow`). With `feedSpeed` 8, `pressureFlow` 1, `downstrokes` 1, on cream and smooth white: top -0.14 to -0.28, bottom +0.14 to +0.19, tone range 0.49 to 0.60, width range 0.28 to 0.35. One picture per hand and paper. The values were chosen to fit these sheets, so the match does not prove the cause.
-**Still off:** bottoms too dark, rising lines not thinner, sharp pale-to-dark borders not explained.
+**Still off then:** bottoms too dark, rising lines not thinner, sharp pale-to-dark borders not explained. See the next section.
+
+## Sharp borders between pale and dark ink (7 December)
+Measured with `visual-tests/measure-borders.py` on 201 Mountain of Ink sheets. It sees nothing within about one line width of a join or an end.
+
+- Real ink has 1.7 to 2.0 borders per 100 line widths. Ours had 0 to 0.7, and sharpening does not create them.
+- By eye, in 36 crops: flat pale patches over arches, loops and stroke starts, ending in a clean border across the line. On smooth papers the dark side faces the nearest join about 70% of the time.
+- **Likely cause, not proven:** the thin film lets go of the paper and draws back into fuller ink beside it.
+
+**Change:** the film lets go at weak spots chosen per stroke: where it starts on dry paper, and from where the pen presses lightest until it bears down again.
+Letting single cells tear gave specks along the paper's grain, twice. With `recedingAngle` 10 and `stain` 0.45, joined writing has 1.7 borders per 100 widths on smooth white and 1.0 on cream; capitals on smooth white 1.3.
+Tops are -0.16 and bottoms +0.06 on smooth white (real -0.16 and +0.03). One picture each.
+**Still off:** too few borders on cream, bottoms on cream +0.12 (real +0.06), rising lines only 0 to 6% thinner (real 6 to 14%, but real sheets mix in broad nibs), and width varies too much inside letters on smooth white (0.57 against 0.32).

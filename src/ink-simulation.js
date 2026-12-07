@@ -186,15 +186,15 @@ float wettedShare(vec4 water, float inked) {
  * because surface tension does not let a film thin out in spots much smaller than the line. The third is the share of nearby liquid that still holds on,
  * which rises towards the ink that a released film draws back into.
  *
- * The last channel is -1 at a free end, where the pen first touched dry paper, and reaches 1 where the film has let go.
- * A free end lets go once it is thin enough. The edge then slows as it deepens the ink ahead of it, and waits while that ink is steep enough to hold on.
+ * The last channel is -1 at a weak spot, where the pen landed or pressed lightest, and reaches 1 where the film has let go.
+ * A weak spot lets go once it is thin enough. The edge then slows as it deepens the ink ahead of it, and waits while that ink is steep enough to hold on.
  */
 const SHAPE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_shape;
 uniform vec2 u_page;
-uniform vec3 u_landing;
+uniform vec3 u_weakSpot;
 uniform float u_dt;
 uniform float u_holdPressure;
 uniform float u_retreat;
@@ -230,10 +230,9 @@ void main() {
   vec4 below = shapeAt(here - ivec2(0, 1));
 
   if (wetted <= 0.0) {
-    float landed = distance(gl_FragCoord.xy * u_cell - u_page * 0.5, u_landing.xy) < u_landing.z ? -1.0 : 0.0;
     // A released cell that has dried still counts while the ink beside it is wet, or the edge would stop there.
     bool besideWet = max(max(right.r, left.r), max(above.r, below.r)) > 0.0;
-    o_shape = vec4(vec3(0.0), shapeAt(here).a >= 1.0 && besideWet ? 1.0 : landed);
+    o_shape = vec4(vec3(0.0), shapeAt(here).a >= 1.0 && besideWet ? 1.0 : 0.0);
     return;
   }
 
@@ -243,6 +242,11 @@ void main() {
   float near = u_cell * u_cell / (u_reach * u_reach);
   vec4 before = shapeAt(here);
   float released = before.a;
+
+  if (released == 0.0 && distance(gl_FragCoord.xy * u_cell - u_page * 0.5, u_weakSpot.xy) < u_weakSpot.z) {
+    released = -1.0;
+  }
+
   vec2 own = vec2(min(4.0, water.x / max(u_holdPressure * settled, 1e-6)), released < 1.0 ? 1.0 : 0.0);
 
   if (before.r <= 0.0) {
@@ -256,7 +260,9 @@ void main() {
   if (released < 0.0) {
     released = u_holdPressure > 0.0 && (besideReleased || averages.x < 1.0) ? 1.0 : -1.0;
   } else if (released < 1.0) {
-    float speed = u_retreat * max(0.0, 1.0 - averages.x * averages.x * averages.x);
+    // Surface tension pulls in slivers left behind at the sides. At a straight edge half the liquid nearby still holds on.
+    float sliver = 1.0 - smoothstep(0.2, 0.4, averages.y);
+    float speed = u_retreat * max(sliver, 1.0 - averages.x * averages.x * averages.x);
     released = besideReleased ? min(1.0, released + speed * u_dt / u_cell) : 0.0;
   }
 
@@ -419,9 +425,11 @@ void main() {
         // Along the line, not out over its edge.
         float along = smoothstep(0.5, 0.9, toShape / max(fromShape, 1e-7));
         float leaving = max(0.0, (leavingHere ? film : otherFilm) - u_stain * fromShape);
+        // A bulge pushes back, or a notch between two lines would collect a black bead.
+        float room = 1.0 - smoothstep(0.8, 1.2, (leavingHere ? otherFilm : film) / u_fullFilm);
 
         push = 0.0;
-        drawnBack = leavingHere || arrivingHere ? along * DRAWING_BACK * leaving * (leavingHere ? -1.0 : 1.0) : 0.0;
+        drawnBack = leavingHere || arrivingHere ? along * room * DRAWING_BACK * leaving * (leavingHere ? -1.0 : 1.0) : 0.0;
       }
 
       float running = min(0.24, levelling * (1.0 + u_deepFlow * pow(max(film, otherFilm), 3.0)));
@@ -474,7 +482,9 @@ void main() {
     float touching = mix(1.0, smoothstep(0.42, 0.78, reach), u_skipping);
     float reached = contact.a * touching;
     // Pressing opens the slit in the nib, which then leaves a deeper film.
-    float opened = max(0.15, 1.0 + u_pressureFlow * (pressure * 2.0 - 1.0));
+    // Easing off starves the line more than bearing down floods it.
+    float bearing = pressure * 2.0 - 1.0;
+    float opened = max(0.15, 1.0 + u_pressureFlow * (bearing > 0.0 ? 0.5 * bearing : bearing));
     float taken = max(0.0, u_fullFilm * opened * reached - film) * (1.0 - exp(-contact.x * u_feedRate));
     vec3 dye = taken * u_inkAbsorbance;
     coverage = max(coverage, reached);
@@ -602,6 +612,11 @@ function createStateTarget(gl, width, height, format) {
 
   return createTarget(gl, textures);
 }
+
+// The pen has eased off, or is pressing again, once its pressure changes by this share.
+const LIGHTENED = 0.85;
+// Longer than ink takes to dry.
+const REMEMBERED_SECONDS = 40;
 
 export class InkSimulation {
   constructor(gl) {
@@ -738,8 +753,77 @@ export class InkSimulation {
 
     this.wetAreas = [];
     this.stampCount = 0;
-    this.landing = [0, 0, 0];
+    this.weakSpots = [];
+    this.inkedPlaces = [];
+    this.stroke = null;
     this.lastStamp = { x: 0, y: 0, at: -Infinity };
+  }
+
+  /**
+   * Notes where a drying film would let go first: where a stroke starts, and where the pen pressed lightest on the way, such as over an arch.
+   * The line as a whole decides this. Left to single cells, the film tears in specks along the paper's grain.
+   */
+  findWeakSpots(x, y, footprint, pressure) {
+    const { lastStamp } = this;
+    const moved = Math.hypot(x - lastStamp.x, y - lastStamp.y);
+    // A little more than the nib, because ink creeps past it.
+    const spot = [x, y, footprint.across * 1.9];
+
+    if (!this.stroke || this.clock - lastStamp.at > 0.1 || moved > footprint.across * 2) {
+      this.inkedPlaces = this.inkedPlaces.filter((place) => this.clock - place.at < REMEMBERED_SECONDS);
+
+      // A stroke that starts on another line joins it, and has no free end.
+      const joins = this.inkedPlaces.some((place) => Math.hypot(x - place.x, y - place.y) < footprint.across * 2);
+
+      this.stroke = { waiting: joins ? [] : [{ spots: [spot], from: 0 }], travelled: 0, heaviest: pressure, lightest: null };
+      this.inkedPlaces.push({ x, y, at: this.clock });
+      return;
+    }
+
+    const { stroke } = this;
+
+    stroke.travelled += moved;
+
+    const lastPlace = this.inkedPlaces.at(-1);
+
+    if (Math.hypot(x - lastPlace.x, y - lastPlace.y) > footprint.across) {
+      this.inkedPlaces.push({ x, y, at: this.clock });
+    }
+
+    // Ink needs enough line to draw back into. Without this, dots would break up and short tails would end in a black bead.
+    if (stroke.waiting.length > 0 && stroke.travelled - stroke.waiting[0].from > footprint.across * 6) {
+      this.weakSpots.push(...stroke.waiting.shift().spots);
+    }
+
+    if (!stroke.lightest) {
+      stroke.heaviest = Math.max(stroke.heaviest, pressure);
+
+      if (pressure < stroke.heaviest * LIGHTENED) {
+        stroke.lightest = { pressure, spots: [spot] };
+      }
+
+      return;
+    }
+
+    const { lightest } = stroke;
+
+    if (pressure < lightest.pressure) {
+      stroke.lightest = { pressure, spots: [spot] };
+      return;
+    }
+
+    const [lastX, lastY] = lightest.spots.at(-1);
+
+    // The weak stretch lasts until the pen bears down again, so a tip just after the lightest point is not cut off from the line.
+    if (Math.hypot(x - lastX, y - lastY) > footprint.across) {
+      lightest.spots.push(spot);
+    }
+
+    if (pressure * LIGHTENED > lightest.pressure) {
+      stroke.waiting.push({ spots: lightest.spots, from: stroke.travelled });
+      stroke.lightest = null;
+      stroke.heaviest = pressure;
+    }
   }
 
   addStamp(x, y, footprint, seconds, pressure) {
@@ -747,14 +831,7 @@ export class InkSimulation {
       return;
     }
 
-    const { lastStamp } = this;
-
-    // The pen has landed if it was not already writing here.
-    if (this.clock - lastStamp.at > 0.1 || Math.hypot(x - lastStamp.x, y - lastStamp.y) > footprint.across * 2) {
-      // A little more than the nib, because ink creeps past it.
-      this.landing = [x, y, footprint.across * 1.4];
-    }
-
+    this.findWeakSpots(x, y, footprint, pressure);
     this.lastStamp = { x, y, at: this.clock };
 
     this.stampData.set(
@@ -879,6 +956,8 @@ export class InkSimulation {
       this.drawStamps(area, physics, delivery);
     }
 
+    const weakSpot = this.weakSpots.shift() ?? [0, 0, 0];
+
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
     const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
 
@@ -893,7 +972,7 @@ export class InkSimulation {
         u_rounding: physics.rounding,
         u_reach: physics.reach,
         u_page: [this.page.width, this.page.height],
-        u_landing: this.landing,
+        u_weakSpot: weakSpot,
         u_dt: seconds / evenSteps,
         u_holdPressure: physics.holdPressure,
         u_retreat: physics.retreat,
@@ -935,15 +1014,6 @@ export class InkSimulation {
       });
 
       [this.state, this.spare] = [this.spare, this.state];
-    }
-
-    // The end of the line is still being wetted until the pen has moved off it.
-    const [landingX, landingY, landingRadius] = this.landing;
-    const { lastStamp } = this;
-    const hasLeftLanding = this.clock - lastStamp.at > 0.1 || Math.hypot(lastStamp.x - landingX, lastStamp.y - landingY) > landingRadius * 2;
-
-    if (hasLeftLanding) {
-      this.landing = [0, 0, 0];
     }
 
     return area;

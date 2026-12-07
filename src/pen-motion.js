@@ -4,7 +4,7 @@ export const SAMPLES_PER_SECOND = 500;
 
 const REFERENCE_STROKE_MM = 4;
 const FASTEST_AVERAGE_MM_PER_SECOND = 170;
-const BEARING_DOWN_SECONDS = 0.1;
+const BEARING_DOWN_SECONDS = 0.05;
 
 /** Error function, accurate to about 1e-7 (Abramowitz and Stegun 7.1.26). */
 function erf(x) {
