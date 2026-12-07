@@ -76,6 +76,8 @@ IAM-OnDB, the data behind most Graves copies, is for non-commercial research onl
 | Input (`script.js`) | Brush follows the pointer on a damped spring. Pressure is the median of the last three samples | Planned path, or the pointer | Borrow the median |
 | Wet look | I found no film depth, drying, shine or paper light | Wet film, reflections and relief in `src/scene-renderer.js` | Ours |
 
+**Correction:** its gallery also holds recorded strokes, missed here. See [drawing-curves.md](drawing-curves.md).
+
 It is better at dry brush, drawn as extra thin strokes beside the main one. Take ideas only, never code.
 
 ## Recommendations, ranked
