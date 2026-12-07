@@ -1,0 +1,129 @@
+// Measures two faults of the drying film: ink running along a damp line from a fresh crossing, and blotches in a wide stroke.
+// Real fine lines cross with a small, slightly darker square and no blob: see references/papers-and-data.md.
+// Usage in the page, at 127.0.0.1: (await import("/visual-tests/measure-strokes.js")).measureCrossing({}, { levelling: 0.1 })
+// The first argument changes settings and the second changes what describeInkPhysics returns.
+
+const { DEFAULT_SETTINGS, QUALITY_LEVELS, describeInkPhysics } = await import(new URL("src/settings.js", document.baseURI));
+
+const { playground } = window.penPlayground;
+
+function setUp(changes) {
+  const settings = { ...DEFAULT_SETTINGS, skipping: 0, quality: "high", ...changes };
+
+  document.body.inert = true;
+  playground.playing = false;
+  Object.assign(playground.settings, settings);
+  playground.applyQuality();
+  playground.simulation.makePaper(settings);
+  playground.simulation.clear();
+
+  return settings;
+}
+
+function run(settings, physicsChanges, seconds, movePen) {
+  const { simulation, medium } = playground;
+  const physics = { ...describeInkPhysics(settings), ...physicsChanges };
+
+  for (let frame = 0; frame < seconds * 60; frame += 1) {
+    movePen?.(frame / 60, (frame + 1) / 60);
+    simulation.advance(1 / 60, QUALITY_LEVELS[settings.quality].steps, physics, medium.delivery(settings));
+  }
+}
+
+function drawStraight(settings, physicsChanges, from, to, speed) {
+  const length = Math.hypot(to.x - from.x, to.y - from.y);
+  const seconds = length / speed;
+
+  run(settings, physicsChanges, seconds, (start, end) => {
+    const first = Math.min(1, start / seconds);
+    const last = Math.min(1, end / seconds);
+
+    playground.putPenDown(
+      from.x + (to.x - from.x) * first,
+      from.y + (to.y - from.y) * first,
+      from.x + (to.x - from.x) * last,
+      from.y + (to.y - from.y) * last,
+      1 / 60,
+      0.5,
+    );
+  });
+}
+
+function readDye() {
+  const { gl, simulation } = playground;
+  const { width, height, state } = simulation;
+  const pixels = new Float32Array(width * height * 4);
+  const dye = new Float32Array(width * height);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, state.framebuffer);
+
+  for (let layer = 1; layer < 4; layer += 1) {
+    gl.readBuffer(gl.COLOR_ATTACHMENT0 + layer);
+    gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, pixels);
+
+    for (let index = 0; index < dye.length; index += 1) {
+      dye[index] += pixels[index * 4 + 1];
+    }
+  }
+
+  gl.readBuffer(gl.COLOR_ATTACHMENT0);
+
+  return dye;
+}
+
+/** Average dye in a box around a point, in mm. */
+function average(dye, x, y, halfWidth, halfHeight) {
+  const { width, height, cell, page } = playground.simulation;
+  let sum = 0;
+  let count = 0;
+
+  for (let row = Math.floor((y - halfHeight + page.height / 2) / cell); row * cell < y + halfHeight + page.height / 2; row += 1) {
+    for (let column = Math.floor((x - halfWidth + page.width / 2) / cell); column * cell < x + halfWidth + page.width / 2; column += 1) {
+      if (row >= 0 && row < height && column >= 0 && column < width) {
+        sum += dye[row * width + column];
+        count += 1;
+      }
+    }
+  }
+
+  return sum / count;
+}
+
+/** Dye along the first line, at distances in mm from the middle of the crossing, against its dye far away. */
+export function measureCrossing(changes = {}, physicsChanges = {}, { wait = 0.5 } = {}) {
+  const settings = setUp({ nibWidth: 0.45, ...changes });
+
+  drawStraight(settings, physicsChanges, { x: 0, y: 5 }, { x: 0, y: -5 }, 30);
+  run(settings, physicsChanges, wait);
+  drawStraight(settings, physicsChanges, { x: -4, y: 0 }, { x: 4, y: 0 }, 30);
+  run(settings, physicsChanges, 40);
+
+  const dye = readDye();
+  const plain = (average(dye, 0, 4, 0.1, 0.5) + average(dye, 0, -4, 0.1, 0.5)) / 2;
+
+  return [0, 0.4, 0.6, 0.8, 1, 1.3, 1.6, 2].map((distance) => {
+    const both = average(dye, 0, distance, 0.1, 0.05) + average(dye, 0, -distance, 0.1, 0.05);
+
+    return Number((both / 2 / plain).toFixed(2));
+  });
+}
+
+/** How much dye varies along the middle of a wide stroke, as a share of its average. */
+export function measureBlotches(changes = {}, physicsChanges = {}) {
+  const settings = setUp({ nibWidth: 1.6, ...changes });
+
+  drawStraight(settings, physicsChanges, { x: -15, y: 0 }, { x: 15, y: 0 }, 30);
+  run(settings, physicsChanges, 40);
+
+  const dye = readDye();
+  const values = [];
+
+  for (let x = -12; x <= 12; x += 0.2) {
+    values.push(average(dye, x, 0, 0.1, 0.15));
+  }
+
+  const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+  const spread = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+
+  return Number((spread / mean).toFixed(3));
+}

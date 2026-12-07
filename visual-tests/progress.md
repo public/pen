@@ -124,3 +124,9 @@ on default paper, 1.22 to 1.23 on smooth, against 0.97 to 1.45 and 0.96 to 1.68 
 1.45 to 1.50 across most of the line. Frame time and dye conservation unchanged. With the old settings the rim is too strong, so smooth paper
 still shows a pale stripe. Wet ink also runs further into damp crossings, and wide burgundy strokes dry slightly blotchy. Next: fit it
 like r119 and compare scores.
+
+## r126: gentler levelling (branch film-arc, not judged yet)
+0.045 mm2/s instead of 0.25. Extra dye on a line crossed after half a second, 0.8 mm away: 37% in r125, 2% now. Middle of a 0.45 mm
+line, Low to Ultra: 1.42 to 1.41 on default paper, 1.39 to 1.59 on smooth. The smooth one misses the 5% aim. Slowing thin films with depth
+cubed was tried and dropped: edges froze first, ink heaped in the middle and the levels disagreed again. Blotches in wide strokes were left
+alone: on cream and copy paper the scans are more uneven inside the ink than our fits. Measured with measure-strokes.js.

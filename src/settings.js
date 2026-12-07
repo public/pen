@@ -289,8 +289,9 @@ export function describeInkPhysics(settings) {
 
   return {
     softness: settings.softness,
-    // Real ink levels across a pen line in milliseconds. This is the fastest every quality level can follow.
-    levelling: 0.25,
+    // How fast liquid runs to even out the film, in mm² per second. Any faster, and fresh ink runs along the damp lines it crosses,
+    // which real pen lines do not show.
+    levelling: 0.045,
     rounding: 0.2,
     edgeDrying: settings.edgeDarkening,
     dyeDiffusion: 0.01,

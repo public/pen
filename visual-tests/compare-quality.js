@@ -14,9 +14,9 @@ const BANDS = 8;
 // Off the grid's own directions, so cells fall at every distance from the middle of the line.
 const DIRECTION = { x: Math.cos(0.15), y: Math.sin(0.15) };
 
-function drawLine(settings, steps) {
+function drawLine(settings, steps, physicsChanges) {
   const { simulation, medium } = playground;
-  const physics = describeInkPhysics(settings);
+  const physics = { ...describeInkPhysics(settings), ...physicsChanges };
   const delivery = medium.delivery(settings);
   const frames = Math.round((LINE_MM / PEN_SPEED) * 60);
 
@@ -70,7 +70,8 @@ function measureAcross() {
   return Array.from(sums, (sum, band) => sum / counts[band]);
 }
 
-export function compareQuality(changes = {}) {
+/** The second argument changes what describeInkPhysics returns. */
+export function compareQuality(changes = {}, physicsChanges = {}) {
   const found = {};
 
   playground.playing = false;
@@ -82,7 +83,7 @@ export function compareQuality(changes = {}) {
     playground.applyQuality();
     playground.simulation.makePaper(settings);
     playground.simulation.clear();
-    drawLine(settings, steps);
+    drawLine(settings, steps, physicsChanges);
 
     const across = measureAcross();
     const total = across.reduce((sum, value) => sum + value, 0);
