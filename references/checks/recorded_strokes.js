@@ -1,4 +1,4 @@
-// Runs our pen along curves read from standard input, in millimetres. Writes time-stamped strokes for recorded_strokes.py.
+// Runs our pen along curves read from standard input, in millimetres. Writes time-stamped strokes for recorded_strokes.py and stylus_speed.py.
 
 import { readFileSync } from "node:fs";
 import { SAMPLES_PER_SECOND, performPaths } from "../../src/pen-motion.js";
@@ -7,9 +7,9 @@ import { DEFAULT_SETTINGS } from "../../src/settings.js";
 
 const PAGE = { width: 400, height: 400 };
 
-function perform({ points, looseness, seed }) {
+function perform({ points, looseness, seed, settings = {} }) {
   const path = createPenPath(points.map(([x, y]) => ({ x, y })), { pressureSeed: seed, detail: 5 });
-  const { x, y, height, pressure } = performPaths([path], { ...DEFAULT_SETTINGS, looseness }, PAGE, seed);
+  const { x, y, height, pressure } = performPaths([path], { ...DEFAULT_SETTINGS, ...settings, looseness }, PAGE, seed);
   const samples = [];
 
   for (let index = 0; index < x.length; index += 1) {

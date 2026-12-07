@@ -104,6 +104,8 @@ def measure(stroke):
     speed = np.hypot(vx, vy)
     mean = speed.mean()
     smooth = blur(speed, 4)
+    moving = np.hypot(x - x[-1], y - y[-1]) > 2
+    travelled = np.cumsum(speed)[: len(moving) - moving[::-1].argmax()]
     turning = np.abs(vx * np.gradient(vy) - vy * np.gradient(vx)) * RATE
     bending = turning / np.maximum(speed, 0.05 * mean) ** 3
     middle = slice(6, -6)
@@ -124,6 +126,7 @@ def measure(stroke):
         "speed peaks a second": peaks.sum() / (len(stroke) / RATE),
         "share nearly still": (speed[middle] < 0.1 * mean).mean(),
         "speed ~ radius ^": slope,
+        "time in last 15%": (travelled > 0.85 * travelled[-1]).mean(),
     }
 
     figures |= share_by_frequency(stroke)
@@ -152,7 +155,7 @@ def summarise(strokes):
     return {name: np.nanmedian([found.get(name, np.nan) for found in figures]) for name in names}
 
 
-def perform(strokes, looseness):
+def perform(strokes, looseness, settings=None):
     requests = []
 
     for seed, stroke in enumerate(strokes):
@@ -163,7 +166,7 @@ def perform(strokes, looseness):
             if np.hypot(point[0] - points[-1][0], point[1] - points[-1][1]) > 0.8:
                 points.append(list(point))
 
-        requests.append({"points": points, "looseness": looseness, "seed": seed + 1})
+        requests.append({"points": points, "looseness": looseness, "seed": seed + 1, "settings": settings or {}})
 
     answer = subprocess.run(["node", HERE / "recorded_strokes.js"], input=json.dumps(requests), capture_output=True, text=True, check=True)
 
@@ -172,7 +175,7 @@ def perform(strokes, looseness):
 
 def main(folder):
     random = np.random.default_rng(1)
-    groups = {"theirs": [], "ours": [], "ours, uneven sampling": [], "ours, looseness 0.8": []}
+    groups = {"theirs": [], "ours": [], "ours, uneven sampling": [], "ours, looseness 0.8": [], "ours, fluency 0.6": []}
     count = 0
 
     for path in sorted(pathlib.Path(folder).glob("*.json"), key=lambda path: int(path.stem)):
@@ -188,6 +191,7 @@ def main(folder):
         groups["ours"].append(summarise([record(samples, random, 0) for samples in on_curve]))
         groups["ours, uneven sampling"].append(summarise([record(samples, random, 0.004) for samples in on_curve]))
         groups["ours, looseness 0.8"].append(summarise([record(samples, random, 0) for samples in loose]))
+        groups["ours, fluency 0.6"].append(summarise([record(samples, random, 0) for samples in perform(strokes, 0, {"fluency": 0.6})]))
 
     print(f"{len(groups['theirs'])} paintings, {count} strokes. Median painting, with the middle half of theirs")
 

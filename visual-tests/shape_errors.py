@@ -18,7 +18,8 @@ def even(points, count):
     return np.column_stack([np.interp(wanted, along[keep], points[keep, axis]) for axis in (0, 1)]), along[-1]
 
 
-def measure_circle(points):
+def trace_outline(points):
+    """The distance from the best centre at 360 angles, with the angle and offset of each point along the line."""
     line, _ = even(np.asarray(points, float), 400)
     centre = line.mean(0)
 
@@ -32,6 +33,11 @@ def measure_circle(points):
         shift = np.array([(radius * np.cos(turns)).mean(), (radius * np.sin(turns)).mean()]) * 2
         centre = centre + shift * 0.7
 
+    return radius, turns, angle, offset
+
+
+def measure_circle(points):
+    radius, _, angle, offset = trace_outline(points)
     mean = radius.mean()
     waves = np.abs(np.fft.rfft(radius / mean)) / len(radius) * 2
     turned = np.degrees(abs(angle[-1] - angle[0]))

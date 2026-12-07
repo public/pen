@@ -126,4 +126,5 @@ def shape_like(kind, found):
     return ellipse(size, size) if kind == "circle" else box(size, size / proportion)
 
 
-main(pathlib.Path(sys.argv[1]))
+if __name__ == "__main__":
+    main(pathlib.Path(sys.argv[1]))

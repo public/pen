@@ -110,6 +110,45 @@ Found by a helper from papers, listings and one example file. $1 and MMG are now
 - A finger did not bow lines more than a stylus.
 - **Limits:** 11 people for circles and boxes, 10 for stylus lines, on slippery screens. The Pocket PC's was 3 inches tall. Ink on paper may be neater. Lines drawn fast were often refused (33 of 100), mostly for being short, bent or too thinly sampled.
 
+### Speed in 11 people
+
+`checks/stylus_speed.py` and `checks/stylus_clean_circles.py`: $1 gestures against our pen on the same curves (looseness 0), taking as long as theirs. Speed spread ÷ mean over the middle 70% of each stroke's length.
+
+| | People: careful, normal, fast | Ours, fluency 0.42 (default) | 0.55 | 0.65 |
+|---|---|---|---|---|
+| Circles, ours on a perfect one | 0.15, 0.12, 0.15 | **0.45, 0.40, 0.31** | | 0.14, 0.12, 0.08 |
+| Smooth shapes | 0.25, 0.30, 0.35 | **0.51, 0.49, 0.44** | 0.34, 0.33, 0.41 | 0.22, 0.23, 0.36 |
+| Shapes with corners | 0.57, 0.53, 0.52 | 0.65, 0.62, 0.58 | 0.58, 0.54, 0.51 | 0.51, 0.49, 0.48 |
+| Share of time on the last 15%, smooth shapes | 0.16, 0.18, 0.15 | **0.26, 0.25, 0.22** | 0.27, 0.28, 0.24 | 0.29, 0.30, 0.25 |
+
+- **Our pen pulses too much in drawings, mostly on smooth curves.** People go round a circle at nearly constant speed. Ours slows in the middle, where one planned stroke hands over to the next.
+- **More overlap between strokes fixes it.** Fluency 0.55 to 0.65 suits these shapes. On inkField's strokes, 0.6 brings the spread without ends from 0.74 to 0.65 (theirs 0.59).
+- **Our strokes also crawl to a stop, and fluency does not help.** People are still moving when they lift. inkField agrees, less strongly: 0.14 of the time on the last 15%, ours 0.18. Our speed curve runs to the end of its long tail before the pen lifts [I]. This could also put too much ink at stroke ends [I, not tested].
+- **Trap:** counting stroke ends hides the effect of fluency, because the slow finish swamps it.
+- **Limits:** drawings only. Writing has not been checked, and fluency changes it too. Waiting within about a pixel of either end is left out for both, because their screen did not report a pen standing still.
+
+### Habit or chance?
+
+`checks/stylus_habits.py`. Habit is the part of the variation that comes from differences between people: 1 means a person makes the same error every time, 0 means it is all chance. The last column is how well a person's average error at one pace predicts theirs at another (correlation).
+
+| | Habit: careful, normal, fast | Across paces |
+|---|---|---|
+| Circle: stops short or runs past the start | 0.85, 0.91, 0.85 | 0.94 |
+| Circle: how oval, and which way | 0.64, 0.70, 0.72 | 0.65 |
+| Circle: 3 lumps a turn | 0.51, 0.47, 0.46 | 0.59 |
+| Circle: 4 and 5 lumps a turn | 0.24 to 0.48 | 0.41, 0.33 |
+| Box: where the end lands against the start | 0.73, 0.69, 0.65 | 0.89 |
+| Box: tilt of level sides | 0.68, 0.76, 0.65 | 0.77 |
+| Box: tilt of upright sides | 0.67, 0.69, 0.69 | 0.80 |
+| Line: which way it bows | 0.24, 0.36, 0.26 | 0.71 |
+| Line: tilt | 0.44, 0.46, 0.00 | 0.42 |
+
+- **The big errors are mostly habit.** Someone who leaves circles open does so nearly every time, and flattens them the same way round.
+- **The small ones are mostly chance:** fine lumps, and the bow of a line.
+- **So marks on one page should share a hand.** Ours draws every error afresh for each mark, so two circles look like two people's [I].
+- **No single slant explains it.** People who lean circles do not clearly lean boxes the same way (correlation −0.02, 0.23, 0.53 over 11 people). Habits seem to belong to each kind of shape.
+- **Limits:** 11 people, 8 to 10 for lines, about 10 drawings each at each pace. Everyone copied the same example shapes, so some of what people share may come from those.
+
 ## Still missing
 
 - Anything measured with ink on paper that we can simply download.
