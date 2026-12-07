@@ -22,6 +22,23 @@
 - **Our stroke timing already varies, but not the overlap's effect at looseness 0**, where the path is fixed.
 - **Speed is probably too smooth**, as in all lognormal models. This would show in the animation, not the dry line [I].
 
+## Published amounts (`pen-56`)
+
+Leiva, Martín-Albo and Plamondon, [2015](https://luis.leiva.name/web/docs/papers/g3-tist15-preprint.pdf) and [2017](https://luis.leiva.name/web/docs/papers/slm-gestures-iwc17-preprint.pdf), preprints read by a helper. They fit lognormal strokes to recorded gestures, then add noise.
+
+- **Noise in 2017, uniform, for each stroke [R]:** size ±0.15, start and end angles ±0.06, mu and sigma ±0.1, start time ±0.005. Units are not stated. The values come from [signatures by 400 people](https://biometrics.eps.uam.es/fierrez/files/2012_SSiGGe_PR_Galbally_PART-II_PublishedOnLine.pdf), not drawn shapes.
+- **236 people could not tell them apart:** 49.65% right, with up to 4 seconds a gesture [R]. But each was a real gesture plus noise, so this does not show that the amounts are right [I].
+
+Against ours at looseness 1, as a share of stroke length. All [I], taking angles as radians:
+
+| Ours | Published equivalent | Verdict |
+|---|---|---|
+| `MISSES_ACROSS`, 2.1% | 2.5% | Supported |
+| `BOW`, 1.9% | 0.6% | Ours is about 3 times bigger. Ours matches Quick, Draw! lines, and a long line may be several of their strokes, so measure pen lines before changing it |
+| `MISSES_ALONG`, 2.9% | 8.7%, only if size is a fraction | Unclear |
+| `KEPT_MISS`, 0.4 | 1: nothing corrects a miss | A different model, not evidence |
+| `CLOSING_*`, `S_SHAPE` | None | No source |
+
 ## inkField's recordings
 
 Missed in the first reading. [Its gallery](https://github.com/ileivoivm/inkField/tree/main/gallery/recordings) has 77 paintings stored as strokes: time, x and y, and sometimes pressure [R].
@@ -56,4 +73,3 @@ Missed in the first reading. [Its gallery](https://github.com/ileivoivm/inkField
 ## Still missing
 
 - **How far people stray from a circle, ring or box with a pen on paper.** One search found none for how circles close. Collecting our own is ruled out, so look for existing stylus recordings (`pen-54`).
-- **Not read:** "Gestures à Go Go" (2015) and "The Kinematic Theory Produces Human-Like Stroke Gestures" (2017), by Leiva, Martín-Albo and Plamondon. They compare generated gestures with people's [S], so may give the amounts. Their library pages came back empty.
