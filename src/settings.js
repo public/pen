@@ -289,8 +289,10 @@ export function describeInkPhysics(settings) {
 
   return {
     softness: settings.softness,
-    surfaceTension: 0.00018,
-    edgeFlow: settings.edgeDarkening * 0.55,
+    // Real ink levels across a pen line in milliseconds. This is the fastest every quality level can follow.
+    levelling: 0.25,
+    rounding: 0.2,
+    edgeDrying: settings.edgeDarkening,
     dyeDiffusion: 0.01,
     filmDrying: 1 / settings.dryingTime,
     paperDrying: 0.8 / settings.dryingTime,

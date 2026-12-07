@@ -183,6 +183,45 @@ void main() {
   o_contact = vec4(seconds, seconds * v_amount.y, v_amount.y * touch * max(0.0, 1.0 - 0.9 * distance * distance), covered);
 }`;
 
+// Share of a cell that liquid can spread over: where a film already lies, and ink still damp from an earlier stroke.
+const WETTED_SHARE = `
+float wettedShare(vec4 water, float inked) {
+  return max(water.w, inked * smoothstep(0.01, 0.05, water.y));
+}`;
+
+/**
+ * The height a film would settle to inside its outline, relaxed a little further each step: an arch across a pen line,
+ * flat further from the edge than the rounding distance.
+ */
+const SHAPE_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out float o_shape;
+uniform sampler2D u_shape;
+uniform sampler2D u_water;
+uniform sampler2D u_mobile;
+uniform float u_cell;
+uniform float u_rounding;
+${WETTED_SHARE}
+
+float shapeAt(ivec2 cell) {
+  return texelFetch(u_shape, clamp(cell, ivec2(0), textureSize(u_shape, 0) - 1), 0).r;
+}
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  float wetted = wettedShare(texelFetch(u_water, here, 0), texelFetch(u_mobile, here, 0).a);
+
+  if (wetted <= 0.0) {
+    o_shape = 0.0;
+    return;
+  }
+
+  float around = shapeAt(here + ivec2(1, 0)) + shapeAt(here - ivec2(1, 0)) + shapeAt(here + ivec2(0, 1)) + shapeAt(here - ivec2(0, 1));
+  float across = u_cell / u_rounding;
+  o_shape = wetted * (around + u_cell * u_cell) / (4.0 + across * across);
+}`;
+
 const STEP_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -197,6 +236,7 @@ uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
 uniform sampler2D u_paper;
 uniform sampler2D u_contact;
+uniform sampler2D u_shape;
 
 uniform int u_depositing;
 uniform float u_dt;
@@ -211,8 +251,8 @@ uniform float u_skipping;
 uniform float u_impression;
 uniform float u_softness;
 
-uniform float u_surfaceTension;
-uniform float u_edgeFlow;
+uniform float u_levelling;
+uniform float u_edgeDrying;
 uniform float u_filmDrying;
 uniform float u_paperDrying;
 uniform float u_absorption;
@@ -224,17 +264,13 @@ uniform vec3 u_dyeMobility;
 const float WET = 0.002;
 const float PINNED_DEPTH = 1.1;
 const float DAMP = 0.0015;
-const float RIM_DEPTH = 0.3;
-// Ink clings to its outline, so a film rounds off over this distance from the edge and is flatter inside.
-const float ROUNDING_MM = 0.035;
+// Width of the strip along the outline that dries faster.
+const float EDGE_MM = 0.1;
+${WETTED_SHARE}
 
-float filmAt(ivec2 cell, ivec2 limit) {
-  return texelFetch(u_water, clamp(cell, ivec2(0), limit), 0).x;
-}
-
-// Share of a cell that liquid can spread over: where a film already lies, and ink still damp from an earlier stroke.
-float wettedShare(vec4 water, float inked) {
-  return max(water.w, inked * smoothstep(0.01, 0.05, water.y));
+// How far the film stands above the height it would settle to. Liquid runs from where this is high to where it is low.
+float pressure(float film, float shape) {
+  return film / max(shape, 1e-7);
 }
 
 void main() {
@@ -285,9 +321,8 @@ void main() {
   float dyeArriving = 0.0;
   float glowArriving = 0.0;
 
-  // Surface tension presses hardest where the surface bulges most.
-  float flattening = u_cell * u_cell / (ROUNDING_MM * ROUNDING_MM);
-  float push = 4.0 * film - waters[0].x - waters[1].x - waters[2].x - waters[3].x + flattening * depth;
+  float shape = texelFetch(u_shape, here, 0).r;
+  float levelling = min(0.24, u_levelling * perCellArea);
 
   // Every flow below is equal and opposite for the two cells it joins, so no ink is created or lost.
   for (int i = 0; i < 4; i++) {
@@ -309,31 +344,25 @@ void main() {
       float otherDepth = otherFilm / max(otherCoverage, 0.04);
       float shared = min(coverage, otherCoverage);
       float pin = PINNED_DEPTH + 0.25 * (paper.r + otherPaper.r);
-      float open = max(shared, smoothstep(pin, pin + 0.4, max(depth, otherDepth)));
+      float spilling = (1.0 - shared) * smoothstep(pin, pin + 0.4, max(depth, otherDepth));
 
-      ivec2 sideways = offsets[i].yx;
-      float otherPush = 4.0 * otherFilm - film - filmAt(there + offsets[i], limit)
-        - filmAt(there + sideways, limit) - filmAt(there - sideways, limit) + flattening * otherDepth;
-      float giving = otherPush > push ? otherFilm : film;
-      float taking = otherPush > push ? film : otherFilm;
+      float otherShape = texelFetch(u_shape, there, 0).r;
+      float push = pressure(otherFilm, otherShape) - pressure(film, shape);
+      float giving = push > 0.0 ? otherFilm : film;
+      float taking = push > 0.0 ? film : otherFilm;
 
       // Fibres hold back the front of a film creeping over damp ink, so it stops along a ragged line.
       float grip = 0.5 * (paper.b + otherPaper.b);
-      open *= mix(smoothstep(grip, grip + 0.15, giving), 1.0, smoothstep(0.0, 0.04, taking));
+      float open = mix(smoothstep(grip, grip + 0.15, giving), 1.0, smoothstep(0.0, 0.04, taking));
 
-      float speed = min(0.24 / (8.0 + flattening), u_surfaceTension * perCellArea / (u_cell * u_cell)) * min(giving * giving, 1.0);
-      float flow = speed * (otherPush - push) * open;
-      flow = clamp(flow, -0.15 * film, 0.15 * otherFilm);
+      // Surface tension keeps the film arched, so what the thin edge loses is replaced from inside.
+      // That one flow also carries the dye outwards, which leaves a darker rim.
+      float flow = levelling * (min(shape, otherShape) * push * open * (1.0 - spilling) + (otherFilm - film) * spilling);
 
       filmChange += flow;
       filmDyeChange += flow > 0.0 ? flow / max(otherFilm, 1e-4) * otherFilmDye : flow / max(film, 1e-4) * filmDye;
 
-      // Faster drying at the thin rim draws liquid outwards and carries dye with it: the coffee ring.
-      // Diffusion pushes back, which sets how wide the ring is.
-      float drift = clamp(u_edgeFlow * u_dt / u_cell * (min(film, RIM_DEPTH) - min(otherFilm, RIM_DEPTH)) / RIM_DEPTH, -0.08, 0.08) * shared;
-      filmDyeChange += drift > 0.0 ? -drift * filmDye : -drift * otherFilmDye;
-
-      float arriving = (max(flow, 0.0) / max(otherFilm, 1e-4) + max(-drift, 0.0)) * dot(otherFilmDye, vec3(1.0));
+      float arriving = max(flow, 0.0) / max(otherFilm, 1e-4) * dot(otherFilmDye, vec3(1.0));
       dyeArriving += arriving;
       glowArriving += arriving * otherSuspended.a;
 
@@ -399,7 +428,9 @@ void main() {
     saturation += soaked * 0.9;
     soakedDye += filmDye * share;
     filmDye -= filmDye * share;
-    film = max(0.0, film - u_filmDrying * (1.0 + 0.6 * dryNeighbours) * coverage * u_dt);
+    // Air carries water away fastest at the edge: a set amount for each mm of outline, whatever the cell size.
+    float edgeDrying = u_edgeDrying * EDGE_MM / u_cell * min(dryNeighbours, 1.0);
+    film = max(0.0, film - u_filmDrying * (1.0 + edgeDrying) * coverage * u_dt);
   }
 
   // Dye left behind by a film that has dried stays on top of the paper, where it can sheen.
@@ -507,10 +538,12 @@ export class InkSimulation {
     this.gl = gl;
     this.page = null;
     this.stateFormat = gl.getExtension("EXT_color_buffer_float") ? gl.RGBA32F : gl.RGBA16F;
+    this.shapeFormat = this.stateFormat === gl.RGBA32F ? gl.R32F : gl.R16F;
     gl.getExtension("EXT_color_buffer_half_float");
 
     this.paperProgram = createProgram(gl, FULLSCREEN_VERTEX, PAPER_FRAGMENT);
     this.stampProgram = createProgram(gl, STAMP_VERTEX, STAMP_FRAGMENT);
+    this.shapeProgram = createProgram(gl, FULLSCREEN_VERTEX, SHAPE_FRAGMENT);
     this.stepProgram = createProgram(gl, FULLSCREEN_VERTEX, STEP_FRAGMENT);
     this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
     this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
@@ -573,13 +606,15 @@ export class InkSimulation {
         });
       }
 
-      for (const target of [previous, this.spare, this.paperTarget, this.contactTarget, this.opticsTarget]) {
+      for (const target of [previous, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
         deleteTarget(gl, target);
       }
     }
 
     this.state = next;
     this.spare = spare;
+    this.shape = createTarget(gl, [createTexture(gl, width, height, this.shapeFormat)]);
+    this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.shapeFormat)]);
     this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR })]);
     this.contactTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F)]);
 
@@ -626,7 +661,7 @@ export class InkSimulation {
   clear() {
     const { gl } = this;
 
-    for (const target of [this.state, this.spare]) {
+    for (const target of [this.state, this.spare, this.shape, this.spareShape]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -764,6 +799,16 @@ export class InkSimulation {
     for (let step = 0; step < evenSteps; step += 1) {
       const [water, suspended, mobile, fixed] = this.state.textures;
 
+      this.drawFullscreen(this.shapeProgram, this.spareShape, area, {
+        u_shape: this.shape.textures[0],
+        u_water: water,
+        u_mobile: mobile,
+        u_cell: this.cell,
+        u_rounding: physics.rounding,
+      });
+
+      [this.shape, this.spareShape] = [this.spareShape, this.shape];
+
       this.drawFullscreen(this.stepProgram, this.spare, area, {
         u_water: water,
         u_suspended: suspended,
@@ -771,6 +816,7 @@ export class InkSimulation {
         u_fixed: fixed,
         u_paper: this.paperTarget.textures[0],
         u_contact: this.contactTarget.textures[0],
+        u_shape: this.shape.textures[0],
         u_depositing: depositing && step === 0 ? 1 : 0,
         u_dt: seconds / evenSteps,
         u_cell: this.cell,
@@ -782,8 +828,8 @@ export class InkSimulation {
         u_skipping: delivery.skipping,
         u_impression: delivery.impression,
         u_softness: physics.softness,
-        u_surfaceTension: physics.surfaceTension,
-        u_edgeFlow: physics.edgeFlow,
+        u_levelling: physics.levelling,
+        u_edgeDrying: physics.edgeDrying,
         u_filmDrying: physics.filmDrying,
         u_paperDrying: physics.paperDrying,
         u_absorption: physics.absorption,
