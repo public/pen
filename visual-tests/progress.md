@@ -249,3 +249,12 @@ Blind test `dark-rims`: `new-film-1-ragged` with the old dye spread and stain, a
 ## Blind A/B by the user (7 Dec): r131 against thin dark rims, stills at life size and double
 Thin dark rims 4, r131 1, can't tell 1. Repeats consistent 2 of 2, with the sides swapped. Counting repeats, it won 4 of 4 at double size and 2 of 4 at life size
 (lost copy paper, could not tell on smooth white). Crisper edges and the rim were tested together, so this does not show which one helped. Kept on by default, as r132.
+
+## Paper built from measurements: bumps, uneven tone and weight
+Drawn fibres with bumps scaled to measured office paper, soft patches matched to scans, and new sliders for weight and pressing. What is measured, guessed
+and missing is in `references/paper-smoothness.md`. Also fixes the diagonal line across rough paper where the light passed 45 degrees.
+
+## Blind A/B by the user (7 Dec): old paper against the new, stills at life size and double
+New paper 7, old 0, can't tell 0. Repeats consistent 2 of 2, with the sides swapped. It won on cream, smooth white and copy paper at both sizes, and in low light.
+The old side already had the diagonal line fixed. Both sides had the ink from before thin dark rims (r132). The new paper is easy to spot, so this shows
+which Alex prefers, not whether it passes as real. Web pages were not in the test, as their background shows no paper. Kept on by default, as r133.
