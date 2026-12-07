@@ -22,6 +22,27 @@ Mirror reflection of solid Reflex Blue on coated paper, against our teal look at
 Pen inks known for sheen may well be stronger than a print. But the print never falls below about 2.5% at any colour, and our green does, which makes our red look neon.
 A thick varnish removes bronzing, which fits our sheen appearing only once the film has dried.
 
+## How strong a dye's own reflection can be
+Worked out from the Fresnel equations, head-on, for a surface of refractive index n that absorbs with strength k. The n and k values are examples, not measurements.
+
+| Surface | Reflects |
+|---|---|
+| Clear resin, n 1.5 | 4% |
+| Index dips just outside the absorbed colours, n 1.3 to 1.4, k 0.1 to 0.2 | 2 to 3% |
+| Moderate dye, n 1.8, k 0.5 | 11% |
+| Strong dye, n 2, k 1 | 20% |
+| Needed for about our 27% red | a little above n 2, k 1.3 (25%) |
+
+So our red is what a very strong, nearly pure dye surface would give, and our 0.6% green needs an index near 1.17, which is unlikely.
+First trial for `pen-22`: about 10 to 15% red, 2.5 to 3% green, 4% blue.
+
+## Belcour and Barla 2017, from Alex's download
+- Assumes a flat, clear film parallel to the surface under it. Uneven films wash the colours out; ours lies on paper fibres.
+- Films thicker than a few µm stop showing colours, and absorption takes over. Wet ink is thicker than that.
+- The authors name a liquid drying on a rough surface as an open problem, so there is no ready answer here for drying ink.
+- Their real-time version oversaturates on rougher surfaces.
+- Their code includes a GLSL shader, limited to a grey base. The glTF version takes a coloured base, so it suits us better.
+
 ## The sources
 | Source | Use to us |
 |---|---|
@@ -33,6 +54,6 @@ A thick varnish removes bronzing, which fits our sheen appearing only once the f
 | [Deng and others 2022](https://history.siggraph.org/experience/a-moving-eulerian-lagrangian-particle-method-for-thin-films-and-foam-simulation-by-deng-wang-kong-xiong-xian-et-al/), [Wu and Zheng 2015](https://scitepress.org/Documents/2015/52614) | Abstracts only. Foam, and multilayer films in a ray tracer: none |
 | [RIT glossary](https://www.rit.edu/ipi/dp3/illustrated-glossary-bronzing) | Bronzing is strongest on glossy paper, from ink built up above the surface |
 
-Not read: Belcour and Barla's paper on HAL and Arney 2008 (bot checks; only a search summary of Arney's abstract seen), Fourneau 2024 (login page),
+Not read: Arney 2008 (bot check; only a search summary of its abstract seen), Fourneau 2024 (login page),
 Huang 2020 (dead link), Wang's SPH paper and the Utrecht thesis (servers down), Gu 2024 (address not found).
 Arney 2008 is the one worth getting: it measures the colour of ink gloss in red, green and blue.
