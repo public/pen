@@ -443,3 +443,9 @@ Light from behind used to be noise of its own with a fixed orange tint. It looke
 - **Guesses:** how deep ink soaks in (8 to 30% of the sheet), how thin laid lines are, how much pulp clumps.
 
 **Blind test `paper-light` (7 Dec): won, 8 to 0, and both repeats agreed. Merged.**
+
+## Light spreads as far as in a simulated sheet (branch `light-spread`)
+
+Light from the front now comes back out 0.04 mm away on average, for all of it. Before, half of it travelled 0.025 mm and the rest none. A simulated 80 g/m² sheet gives 0.039 mm and the same exponential shape. Scattering strength is a typical figure, not measured. The notepad keeps its old average, 0.055 mm.
+
+Pictures differ by 0.3 to 1.1 levels of 255 on average, and 2.5 close up in low light. No slower. **Merged without a blind test, with Alex's agreement, because it hardly shows.**
