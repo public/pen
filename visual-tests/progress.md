@@ -71,3 +71,8 @@ The judge's reasons, by version, can be matched with the images. Remaining probl
 ## Blind A/B by the user (7 Dec): r80 (with noise) against r81 (fibre pattern, grain and edge cut back to r0)
 r81 preferred 5, r80 1 (rough glancing dry), can't tell 2 (burgundy stub wet, reading size). Repeats consistent 1 of 2
 (royal blue overhead: r81, then can't tell). Switched src to r81. Source before the switch: rounds/src-r80.
+
+## Blind A/B by the user (7 Dec): before (r81) against trapped light (r91)
+Trapped light preferred 7, before 1 (royal blue overhead), can't tell 0. It won both reading-size shots (plain and web page).
+Repeats consistent 1 of 2: royal blue overhead went to trapped light the second time, so the one vote against isn't firm.
+Merged into main.
