@@ -282,3 +282,21 @@ Real teal and green brush lettering: share 4% (2 to 15%), speckle 0.21 (0.19 to 
 Ribbons 6, patchy 3, can't tell 0. Repeats consistent 1 of 2. Ribbons won the close-up, both wide-nib stills at double size, both films with the light moving and the web page.
 They lost ordinary handwriting at life size and double, and the 1.2 mm nib at life size. The life-size handwriting repeat went the other way.
 In those three the amount of red is nearly the same on both sides, so there is little to tell them apart. This shows a gain close up and with wide nibs, and none in small still writing.
+
+Ribbon sheen is kept on by default, as r134.
+
+## Lighter teal (branch `teal`)
+The teal look's ink colour went from #007583 to #00aabf. Nothing else changed. Real numbers come from `measure-teal.py`: pen writing on Rhodia, away from sheen.
+Blind test `lighter-teal`: r134 against this. The nine ribbon sheen shots, with one line of text reworded for both, and wet ink in low light.
+
+| Pen writing, red/green/blue % | Ours before | Ours now | Five closest inks | All 20 sheening teals |
+|---|---|---|---|---|
+| Dark | 3/5/6 | 3/12/20 | 2/10/20 | 1/15/13 |
+| Middle | 3/6/8 | 3/18/27 | 6/17/27 | 2/21/21 |
+| Pale | 6/13/16 | 6/28/39 | 19/32/40 | 11/41/38 |
+
+- The five are strongly sheening blue-teals, picked by hand as closest to our look: Bisperas, Old Man and the Sea, Bluish Green, Marine Green and Ku-jaku.
+- The sheen adds the same red as before, but on lighter ink it looks mauve: 21/9/17 with a 3 mm nib. Bisperas lettering is 23/10/17, the usual sheening teal 16/6/10.
+- Measured sheen share fell from 15% to 1% in writing and from 14% to 3% with a 3 mm nib. That is the detector: it only counts places where red is no longer the darkest colour.
+  Real inks are read the same way: 0% is usual in writing for these teals, and 2.5% in brush lettering.
+- Still off: our palest ink lets back too little red. The look's button now shows a brighter colour than the ink dries to.
