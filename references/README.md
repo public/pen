@@ -11,6 +11,7 @@ Start here. Anything new we find or download goes in this folder, with a line in
 | [videos-and-blogs.md](videos-and-blogs.md) | Macro videos and pen blogs showing real wet and dry ink |
 | [sources.md](sources.md) | Reference photographs found online, by the shot they would match |
 | [papers-and-data.md](papers-and-data.md) | Paper fibres, texture and gloss, and what the Mountain of Ink pictures show |
+| [painting-apps-and-fluids.md](painting-apps-and-fluids.md) | What Krita, Rebelle, Fresco, fluid demos and watercolour papers offer us, ranked, and what not to copy |
 | [writing-ink-and-light-in-paper.md](writing-ink-and-light-in-paper.md) | Measured fountain pen ink, why its film should be solved as one smooth arc, light spread in paper, bump filtering |
 | [sheen-and-thin-films.md](sheen-and-thin-films.md) | Why dried ink shines in another colour, with measured strengths |
 | [../visual-tests/progress.md](../visual-tests/progress.md) | Every version tried and every blind test result |
@@ -24,6 +25,7 @@ Each PDF has its searchable text beside it as `.txt`.
 | `papers/films/` | Ishida 2020, soap film thickness. Kim 2011, writing with ink |
 | `papers/paper/` | Paper surface, fibres and texture. `nc-state-office-paper.pdf` is Liu and Wong, arXiv 2008.13000. Happel 2010, light in paper |
 | `papers/appearance/` | Dupuy and Jakob 2018, measuring how materials reflect light, with supplements. Olano and Baker 2010, LEAN mapping |
+| `papers/fluids/` | Curtis 1997 watercolour, Chu and Tai 2005 MoXi with supplement, Chu 2007 thesis, IMPaSTo, WetBrush, RealPigment, Stam 2003 |
 | `photos/` | Ink and paper photographs listed in `sources.md`, and six pictures from Goulet's "Why Ink Matters" |
 | `data/` | Gloss and roughness of 6,898 photographic papers, a Bruegel drawing lit from many sides (1.5 GB), a script for the fibre scans |
 
