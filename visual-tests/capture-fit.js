@@ -3,7 +3,7 @@
 // (await import("/visual-tests/capture-fit.js")).captureFit("serenity-2-refined"). Pictures go to rounds/<fit name>/,
 // or to another round when settings are changed: captureFit("serenity-2-refined", { joined: false }, "serenity-2-unjoined").
 
-import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
+import { filmFitShot, keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
 import { describeSettings } from "./fit-to-scan.js";
 
 const RECEIVER = "http://localhost:4748";
@@ -21,6 +21,22 @@ export async function captureFit(name, changes = {}, roundName = name) {
 
     if (!ok) {
       throw new Error(`The receiver did not save ${paper}`);
+    }
+  }
+
+  keepOwnSettings(ownSettings);
+}
+
+/** Films each paper close up and at reading size, for a blind test. */
+export async function filmFit(name, roundName, views = ["close", "reading"]) {
+  const ownSettings = { ...localStorage };
+  const { shared, papers } = await (await fetch(`/visual-tests/fits/${name}.json`, { cache: "no-store" })).json();
+
+  await waitForRoom();
+
+  for (const [paper, values] of Object.entries(papers)) {
+    for (const view of views) {
+      await filmFitShot(roundName, paper, view, describeSettings(shared, values));
     }
   }
 

@@ -55,6 +55,11 @@ const CLIPS = {
   "clip-reading": { look: "Royal blue", changes: { zoom: 1.6 }, from: 0, seconds: 9, focusAt: 5, back: 7, up: 1 },
 };
 const CLIP_SIZE = [1200, 1100];
+// For films of a fit. The camera stays still, because fits write at different paces. Both go on until most of the ink has dried.
+const FIT_VIEWS = {
+  close: { zoom: 6.5, from: 1, seconds: 8, middle: { x: 2, y: 0 } },
+  reading: { zoom: 2.2, from: 0, seconds: 10, middle: { x: 0, y: 0 } },
+};
 
 const { playground, jumpTo } = window.penPlayground;
 
@@ -232,9 +237,13 @@ function filmClip(clip, extra) {
   const frames = [];
 
   setUpPlayground(clip, extra);
-  jumpTo(clip.focusAt);
 
-  const middle = { x: playground.tip.x - clip.back, y: playground.tip.y + clip.up };
+  let { middle } = clip;
+
+  if (!middle) {
+    jumpTo(clip.focusAt);
+    middle = { x: playground.tip.x - clip.back, y: playground.tip.y + clip.up };
+  }
 
   jumpTo(clip.light ? playground.performance.duration + 0.1 : clip.from);
 
@@ -278,6 +287,18 @@ export async function filmRound(round, { only = Object.keys(CLIPS), extra = {} }
   keepOwnSettings(ownSettings);
 
   return report.join("\n");
+}
+
+/** Films a scan's paper with a fit's settings. view is a name in FIT_VIEWS. */
+export async function filmFitShot(round, paper, view, extra) {
+  const { look, changes } = SHOTS[paper];
+  const { zoom, ...timing } = FIT_VIEWS[view];
+  const film = filmClip({ look, changes: { ...changes, zoom }, ...timing }, extra);
+  const { ok } = await fetch(`${RECEIVER}/clips/${round}/${paper}-${view}`, { method: "POST", body: film });
+
+  if (!ok) {
+    throw new Error(`The receiver did not save ${paper} ${view}`);
+  }
 }
 
 export function keepOwnSettings(ownSettings) {
