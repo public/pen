@@ -7,7 +7,7 @@ export const CONTROL_GROUPS = [
       { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Flattens a round nib into a broad edge" },
       { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°" },
       { key: "flex", label: "Flex", min: 0, max: 1.5, step: 0.01, hint: "How far the tines spread under pressure" },
-      { key: "flow", label: "Ink flow", min: 0, max: 1, step: 0.01 },
+      { key: "flow", label: "Ink flow", min: 0, max: 1, step: 0.01, hint: "At zero the pen is dry and only dents the paper" },
       { key: "skipping", label: "Skipping", min: 0, max: 1, step: 0.01, hint: "Misses hollows in rough paper when light or fast" },
     ],
   },
@@ -26,9 +26,20 @@ export const CONTROL_GROUPS = [
     ],
   },
   {
+    title: "Highlighter",
+    open: true,
+    controls: [
+      { key: "highlight", label: "Use highlighter", type: "toggle" },
+      { key: "highlightColor", label: "Colour", type: "color" },
+      { key: "highlightWidth", label: "Tip width", min: 1, max: 10, step: 0.1, unit: "mm" },
+      { key: "fluorescence", label: "Fluorescence", min: 0, max: 1, step: 0.01, hint: "Turns absorbed blue and ultraviolet light into a glow" },
+    ],
+  },
+  {
     title: "Paper",
     open: true,
     controls: [
+      { key: "surface", label: "Draw on", type: "choice", options: [["paper", "Paper"], ["web", "A web page"]] },
       { key: "paperColor", label: "Colour", type: "color" },
       {
         key: "ruling",
@@ -41,6 +52,7 @@ export const CONTROL_GROUPS = [
       { key: "tooth", label: "Roughness", min: 0, max: 1, step: 0.01 },
       { key: "toothSize", label: "Grain size", min: 0.12, max: 1.2, step: 0.01, unit: "mm" },
       { key: "fibres", label: "Visible fibres", min: 0, max: 1, step: 0.01 },
+      { key: "softness", label: "Softness", min: 0, max: 1, step: 0.01, hint: "How easily the pen presses a groove into the sheet" },
       { key: "laid", label: "Laid lines", min: 0, max: 1, step: 0.01 },
       { key: "scatter", label: "Light spread", min: 0, max: 0.5, step: 0.005, unit: "mm", hint: "How far light travels inside the sheet" },
     ],
@@ -95,6 +107,12 @@ export const DEFAULT_SETTINGS = {
   sheenColor: "#c8324e",
   shimmer: 0,
 
+  highlight: false,
+  highlightColor: "#f4f626",
+  highlightWidth: 5,
+  fluorescence: 0.8,
+
+  surface: "paper",
   paperColor: "#f5f0e3",
   ruling: "none",
   absorbency: 0.17,
@@ -103,6 +121,7 @@ export const DEFAULT_SETTINGS = {
   toothSize: 0.28,
   fibres: 0.3,
   laid: 0,
+  softness: 0.35,
   scatter: 0.035,
 
   pace: 1,
@@ -176,6 +195,26 @@ export const LOOKS = [
       paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, tooth: 0.2, letterSize: 7, dryingTime: 10,
     },
   },
+  {
+    name: "Dry pen, dents only",
+    values: {
+      flow: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, pressure: 0.85, softness: 0.85, skipping: 0, tooth: 0.25, letterSize: 6,
+    },
+  },
+  {
+    name: "Highlighter, yellow",
+    values: {
+      highlight: true, inkColor: "#23242c", sheen: 0, dyeSplit: 0.1, nibWidth: 0.45, flow: 0.45, dryingTime: 3.5, edgeDarkening: 0.3,
+      paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15,
+    },
+  },
+  {
+    name: "Highlighter, pink",
+    values: {
+      highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, nibWidth: 0.45, flow: 0.45, dryingTime: 3.5,
+      edgeDarkening: 0.3, paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15, ruling: "lines",
+    },
+  },
 ];
 
 export const SKETCH_OPTIONS = [["sprig", "Sprig"], ["sphere", "Hatched sphere"], ["mountains", "Mountains"], ["rosette", "Rosette"]];
@@ -229,8 +268,7 @@ export function toLinearColor(hex) {
   return channels;
 }
 
-/** Turns the 0 to 1 sliders into rates per second and millimetres for the simulation. */
-export function describeInkPhysics(settings) {
+export function describeInkAbsorbance(settings) {
   const inkAbsorbance = [];
 
   for (const channel of toLinearColor(settings.inkColor)) {
@@ -238,10 +276,15 @@ export function describeInkPhysics(settings) {
     inkAbsorbance.push((-Math.log(Math.max(channel, 0.004)) / 0.95) * settings.strength);
   }
 
+  return inkAbsorbance;
+}
+
+/** Turns the 0 to 1 sliders into rates per second and millimetres for the simulation. */
+export function describeInkPhysics(settings) {
   const split = settings.dyeSplit;
 
   return {
-    inkAbsorbance,
+    softness: settings.softness,
     levelling: 0.018,
     edgeFlow: settings.edgeDarkening * 0.7,
     dyeDiffusion: 0.05,

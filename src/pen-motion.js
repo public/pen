@@ -254,6 +254,21 @@ export function performPaths(paths, settings, page, seed) {
   };
 }
 
+/** Plays the highlighter after the writing. `highlightFrom` is when the pens change over. */
+export function joinPerformances(writing, highlighting) {
+  const joined = { highlightFrom: writing.duration };
+
+  for (const channel of ["x", "y", "height", "pressure"]) {
+    joined[channel] = new Float32Array(writing[channel].length + highlighting[channel].length);
+    joined[channel].set(writing[channel]);
+    joined[channel].set(highlighting[channel], writing[channel].length);
+  }
+
+  joined.duration = (joined.x.length - 1) / SAMPLES_PER_SECOND;
+
+  return joined;
+}
+
 /** Adds the small involuntary shake of a hand, centred on about 8 Hz. */
 export function createTremor(seed) {
   const drift = createSmoothNoise(seed + 301);

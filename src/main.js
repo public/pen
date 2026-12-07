@@ -1,11 +1,12 @@
 import { createControlPanel } from "./control-panel.js";
 import { fountainPen } from "./fountain-pen.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
-import { layOutHandwriting } from "./handwriting.js";
+import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriting.js";
+import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation, PAPER_RELIEF_MM } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
-import { SAMPLES_PER_SECOND, createTremor, performPaths } from "./pen-motion.js";
+import { SAMPLES_PER_SECOND, createTremor, joinPerformances, performPaths } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
 import { SceneRenderer } from "./scene-renderer.js";
 import {
@@ -18,16 +19,18 @@ import {
   toLinearColor,
 } from "./settings.js";
 import { layOutSketch } from "./sketches.js";
+import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
 const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
 const HOLD_FINISHED_PAGE_SECONDS = 4;
+const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const RULINGS = ["none", "lines", "dots", "grid"];
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "pressure", "pressureVariation", "hesitation",
-  "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content",
+  "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
 const PAPER_KEYS = new Set(["fibres", "laid", "toothSize", "tooth"]);
 
@@ -48,6 +51,7 @@ class Playground {
     this.medium = fountainPen;
     this.simulation = new InkSimulation(gl);
     this.renderer = new SceneRenderer(gl);
+    this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
     this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
     this.graph = new MotionGraph(byId("motion-graph"));
@@ -69,6 +73,7 @@ class Playground {
     this.needsDrawing = true;
 
     this.applyQuality();
+    this.applySurface();
     this.planPerformance();
   }
 
@@ -76,6 +81,11 @@ class Playground {
     const name = this.settings.quality === "auto" ? this.automaticQuality.level : this.settings.quality;
 
     return QUALITY_LEVELS[name];
+  }
+
+  /** The highlighter's part is always planned, so it can be switched on after the writing is done. */
+  get playedDuration() {
+    return this.settings.highlight ? this.performance.duration : this.performance.highlightFrom;
   }
 
   measurePage() {
@@ -133,9 +143,41 @@ class Playground {
     }
   }
 
+  get overWebPage() {
+    return this.settings.surface === "web";
+  }
+
+  applySurface() {
+    this.webPage.show(this.overWebPage);
+
+    if (this.overWebPage) {
+      this.webPage.follow(this.shownView, this.page);
+      this.settings.highlightWidth = Math.min(this.settings.highlightWidth, WIDEST_WEB_HIGHLIGHT_MM);
+    }
+  }
+
+  writeInNoteArea() {
+    const area = this.webPage.findNoteArea(this.page);
+    const size = {
+      width: area.right - area.left + HANDWRITING_MARGIN_MM * 2,
+      height: area.top - area.bottom + HANDWRITING_MARGIN_MM * 2,
+    };
+    const paths = layOutHandwriting(this.settings.text, this.settings, size, this.seed);
+
+    for (const path of paths) {
+      for (let index = 0; index < path.xs.length; index += 1) {
+        path.xs[index] += (area.left + area.right) / 2;
+        path.ys[index] += (area.top + area.bottom) / 2;
+      }
+    }
+
+    return paths;
+  }
+
   planPerformance() {
     const { settings } = this;
     let paths;
+    let sweeps = [];
 
     if (settings.content === "sketch") {
       paths = layOutSketch(settings.sketch, this.seed);
@@ -143,13 +185,20 @@ class Playground {
       paths = [];
 
       for (const line of this.drawnLines) {
-        paths.push(createPenPath(line, { pressureSeed: 5 + paths.length, detail: 5 }));
+        const group = line.highlighter ? sweeps : paths;
+        group.push(createPenPath(line.points, { pressureSeed: 5 + group.length, detail: 5 }));
       }
+    } else if (this.overWebPage) {
+      paths = this.writeInNoteArea();
+      sweeps = layOutHighlights(this.webPage.findWords(this.page), settings, this.seed);
     } else {
       paths = layOutHandwriting(settings.text, settings, this.page, this.seed);
+      sweeps = layOutHighlights(listWords(paths), settings, this.seed);
     }
 
-    this.performance = performPaths(paths, settings, this.page, this.seed);
+    const writing = performPaths(paths, settings, this.page, this.seed);
+    const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0 };
+    this.performance = joinPerformances(writing, performPaths(sweeps, steadyHand, this.page, this.seed + 1));
     this.tremor = createTremor(this.seed);
   }
 
@@ -187,6 +236,14 @@ class Playground {
     if (key === "quality") {
       this.automaticQuality = new AutomaticQuality();
       this.applyQuality();
+    }
+
+    if (key === "surface") {
+      this.applySurface();
+    }
+
+    if (key === "highlight") {
+      this.finishedFor = 0;
     }
 
     if (REPLAN_KEYS.has(key)) {
@@ -228,7 +285,10 @@ class Playground {
   }
 
   movePerformedPen(seconds) {
-    const end = Math.min(this.performance.duration, this.time + seconds);
+    const highlighting = this.time >= this.performance.highlightFrom;
+    const end = Math.min(highlighting ? this.performance.duration : this.performance.highlightFrom, this.time + seconds);
+    this.medium = highlighting ? highlighter : fountainPen;
+
     const step = 1 / SAMPLES_PER_SECOND;
     let previous = this.readPerformance(this.time);
     let travelled = 0;
@@ -272,11 +332,11 @@ class Playground {
       if (pen.down) {
         this.putPenDown(fromX, fromY, pen.x, pen.y, span, pen.pressure);
 
-        const line = this.drawnLines[this.drawnLines.length - 1];
-        const last = line[line.length - 1];
+        const { points } = this.drawnLines[this.drawnLines.length - 1];
+        const last = points[points.length - 1];
 
         if (!last || Math.hypot(pen.x - last.x, pen.y - last.y) > 0.35) {
-          line.push({ x: pen.x, y: pen.y });
+          points.push({ x: pen.x, y: pen.y });
         }
       }
 
@@ -309,7 +369,7 @@ class Playground {
     if (this.freehand) {
       this.moveFreehandPen(scaled);
       this.needsDrawing = true;
-    } else if (this.time < this.performance.duration) {
+    } else if (this.time < this.playedDuration) {
       this.movePerformedPen(scaled);
       this.needsDrawing = true;
     } else {
@@ -331,7 +391,7 @@ class Playground {
     if (changed) {
       this.changedArea = changed;
       this.needsDrawing = true;
-    } else if (!this.freehand && settings.loop && this.performance.duration > 0.5 && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
+    } else if (!this.freehand && settings.loop && this.playedDuration > 0.5 && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
       this.restart({ newVariation: true });
     }
   }
@@ -372,8 +432,9 @@ class Playground {
       uniforms: {
         u_fade: progress * progress * (3 - 2 * progress),
         u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
-        u_fineRelief: settings.tooth * 0.01,
-        u_edgeRoughness: 0.06 + settings.tooth * 0.25 + settings.feathering * 0.9,
+        u_fineRelief: settings.tooth * 0.0035,
+        u_edgeRoughness: 0.06 + settings.tooth * 0.25 + settings.feathering * 0.5,
+        u_feathering: settings.feathering,
         u_rim: settings.edgeDarkening * 0.6,
         u_paperColor: toLinearColor(settings.paperColor),
         u_scatterLength: settings.scatter,
@@ -402,7 +463,17 @@ class Playground {
       this.changedArea = null;
     }
 
-    this.renderer.draw(this.simulation, this.describeScene());
+    const scene = this.describeScene();
+
+    if (this.overWebPage) {
+      this.webPage.follow(this.shownView, this.page);
+      this.renderer.draw(this.simulation, scene, "light");
+      this.webPage.keepLight(this.canvas);
+      this.renderer.draw(this.simulation, scene, "ink");
+    } else {
+      this.renderer.draw(this.simulation, scene, "everything");
+    }
+
     this.needsDrawing = false;
   }
 
@@ -557,7 +628,8 @@ function connectPointer(playground, transport, viewControls) {
 
     playground.freshSheet = null;
     playground.playing = true;
-    playground.drawnLines.push([]);
+    playground.drawnLines.push({ points: [], highlighter: settings.highlight });
+    playground.medium = settings.highlight ? highlighter : fountainPen;
     playground.freehand = {
       x: point.x,
       y: point.y,
@@ -720,6 +792,7 @@ function connectActions(playground, refreshAll) {
   byId("reset").addEventListener("click", () => {
     Object.assign(playground.settings, DEFAULT_SETTINGS);
     playground.view = { x: 0, y: 0 };
+    playground.applySurface();
     playground.simulation.makePaper(playground.settings);
     playground.change("quality", "auto");
     playground.restart();
@@ -759,6 +832,7 @@ function start() {
         settings[key] = look.values[key] ?? DEFAULT_SETTINGS[key];
       }
 
+      playground.applySurface();
       playground.simulation.makePaper(settings);
       playground.restart();
       saveSettings(settings);
@@ -845,8 +919,8 @@ function start() {
 
 const LOOK_KEYS = [
   "nibWidth", "stub", "nibAngle", "flex", "flow", "skipping", "inkColor", "strength", "dryingTime", "edgeDarkening",
-  "dyeSplit", "sheen", "sheenColor", "shimmer", "paperColor", "ruling", "absorbency", "feathering", "tooth", "toothSize",
-  "fibres", "laid", "scatter", "pressureVariation", "slant", "pace", "letterSize",
+  "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "tooth", "toothSize",
+  "fibres", "laid", "softness", "scatter", "pressure", "pressureVariation", "slant", "pace", "letterSize",
 ];
 
 try {

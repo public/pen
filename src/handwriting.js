@@ -3,6 +3,7 @@ import { createPenPath } from "./pen-path.js";
 import { createRandom, createSmoothNoise, hashText } from "./random.js";
 
 const WORD_GAP = 0.78;
+export const HANDWRITING_MARGIN_MM = 12;
 
 function measureWord(word) {
   let width = 0;
@@ -40,6 +41,16 @@ function breakIntoLines(text, maxWidth) {
   return lines;
 }
 
+export function listWords(paths) {
+  const words = new Set();
+
+  for (const path of paths) {
+    words.add(path.word);
+  }
+
+  return [...words];
+}
+
 /** Turns text into pen paths laid out on the page, with no two letters quite alike. */
 export function layOutHandwriting(text, settings, page, seed) {
   const random = createRandom(seed);
@@ -48,9 +59,8 @@ export function layOutHandwriting(text, settings, page, seed) {
   const variation = settings.variation;
   const slant = Math.tan((settings.slant * Math.PI) / 180);
 
-  const margin = 12;
-  const usableWidth = page.width - margin * 2;
-  const usableHeight = page.height - margin * 2;
+  const usableWidth = page.width - HANDWRITING_MARGIN_MM * 2;
+  const usableHeight = page.height - HANDWRITING_MARGIN_MM * 2;
 
   // Shrink long text until it fits on the sheet.
   let xHeight = settings.letterSize;
@@ -78,6 +88,7 @@ export function layOutHandwriting(text, settings, page, seed) {
     let penX = left + random.normal() * 0.6 * variation;
 
     for (const word of line.words) {
+      const wordLeft = penX;
       const wordPaths = [];
       const latePaths = [];
       let joined = [];
@@ -154,17 +165,25 @@ export function layOutHandwriting(text, settings, page, seed) {
 
       finishJoinedRun();
 
+      const placedWord = {
+        line: lineIndex,
+        left: wordLeft,
+        right: penX,
+        baseline: baseline + ((wordLeft + penX) / 2 - left) * lineSlope,
+        xHeight,
+      };
       let pathIndex = 0;
 
       for (const points of [...wordPaths, ...latePaths]) {
         // Seeding pressure from the word makes a writer press the same word the same way each time.
-        paths.push(
-          createPenPath(points, {
-            pressureSeed: hashText(`${word}:${pathIndex}`),
-            pauseBefore: pathIndex === 0 ? 0.12 + Math.abs(random.normal()) * 0.22 * settings.hesitation : 0,
-            detail: xHeight,
-          }),
-        );
+        const path = createPenPath(points, {
+          pressureSeed: hashText(`${word}:${pathIndex}`),
+          pauseBefore: pathIndex === 0 ? 0.12 + Math.abs(random.normal()) * 0.22 * settings.hesitation : 0,
+          detail: xHeight,
+        });
+
+        path.word = placedWord;
+        paths.push(path);
         pathIndex += 1;
       }
 

@@ -116,8 +116,8 @@ void main() {
   }
 
   // The mould's wires leave the sheet thinner, so laid and chain lines let more light through.
-  float wires = laid * laid;
-  float translucency = 0.5 + (cloud - 0.5) * 0.95 - (pulp / 7.0 - 0.2) * 0.7 * (0.5 + 0.5 * u_fibres) + (wires - 0.25) * u_laid * 0.3;
+  float wires = laid * laid * laid * laid;
+  float translucency = 0.5 + (cloud - 0.5) * 0.55 - (pulp / 7.0 - 0.2) * 1.2 * (0.5 + 0.5 * u_fibres) + (wires - 0.15) * u_laid * 0.4;
   o_paper = vec4(height, permeability, resistance, translucency);
 }`;
 
@@ -146,7 +146,14 @@ in vec2 v_offset;
 flat in vec4 v_shape;
 flat in vec2 v_amount;
 uniform float u_cell;
+uniform float u_streaks;
 out vec4 o_contact;
+
+float streakNoise(float x) {
+  float cell = floor(x);
+  float f = fract(x);
+  return mix(fract(sin(cell * 91.7) * 4375.5), fract(sin((cell + 1.0) * 91.7) * 4375.5), f * f * (3.0 - 2.0 * f));
+}
 
 void main() {
   vec2 local = vec2(
@@ -155,7 +162,11 @@ void main() {
   );
   vec2 radii = max(v_shape.xy, vec2(u_cell * 0.7));
   vec2 scaled = local / radii;
-  float distance = length(scaled);
+
+  // A broad edge has square corners; a round nib does not.
+  float squareness = mix(2.0, 7.0, smoothstep(0.6, 0.22, min(radii.x, radii.y) / max(radii.x, radii.y)));
+  vec2 raised = pow(abs(scaled), vec2(squareness));
+  float distance = pow(raised.x + raised.y, 1.0 / squareness);
   float edge = u_cell / min(radii.x, radii.y);
   float touch = smoothstep(1.0 + edge, 0.82 - edge, distance);
   float covered = smoothstep(1.0 + edge * 0.75, 1.0 - edge * 0.75, distance);
@@ -164,8 +175,12 @@ void main() {
     discard;
   }
 
-  // Seconds of contact, the same weighted by pressure, how hard the paper is dented, and the share of the cell touched.
-  o_contact = vec4(v_amount.x * touch, v_amount.x * v_amount.y * touch, v_amount.x * v_amount.y * touch * touch, covered);
+  // Parts of a worn felt tip hold less ink, which leaves streaks along the line.
+  float streak = 1.0 - u_streaks * (0.6 * streakNoise(local.x * 2.7 + 40.0) + 0.4 * streakNoise(local.x * 9.0 + 80.0));
+  float seconds = v_amount.x * touch * streak;
+
+  // Seconds of contact, the same weighted by pressure, the hardest squeeze, and the share of the cell touched.
+  o_contact = vec4(seconds, seconds * v_amount.y, v_amount.y * touch * max(0.0, 1.0 - 0.9 * distance * distance), covered);
 }`;
 
 const STEP_FRAGMENT = `#version 300 es
@@ -188,11 +203,13 @@ uniform float u_dt;
 uniform float u_cell;
 
 uniform vec3 u_inkAbsorbance;
+uniform float u_fluorescence;
 uniform float u_fullFilm;
 uniform float u_feedRate;
 uniform float u_liquidShare;
 uniform float u_skipping;
 uniform float u_impression;
+uniform float u_softness;
 
 uniform float u_levelling;
 uniform float u_edgeFlow;
@@ -251,6 +268,11 @@ void main() {
   vec3 soakedDyeChange = vec3(0.0);
   float dryNeighbours = 0.0;
 
+  // Share of the dye here that fluoresces, kept up to date as dye arrives from elsewhere.
+  float dyeHere = dot(suspended.rgb + mobile.rgb + fixedDye.rgb, vec3(1.0));
+  float dyeArriving = 0.0;
+  float glowArriving = 0.0;
+
   // Every flow below is equal and opposite for the two cells it joins, so no ink is created or lost.
   for (int i = 0; i < 4; i++) {
     ivec2 there = clamp(here + offsets[i], ivec2(0), limit);
@@ -262,7 +284,8 @@ void main() {
     float thin = min(film, otherFilm);
 
     if (thick > WET) {
-      vec3 otherFilmDye = texelFetch(u_suspended, there, 0).rgb;
+      vec4 otherSuspended = texelFetch(u_suspended, there, 0);
+      vec3 otherFilmDye = otherSuspended.rgb;
 
       // Cells at the rim are only partly covered. Comparing depth rather than amount keeps them that way,
       // so the edge stays where the nib left it until the film bulges enough to spill over.
@@ -282,6 +305,10 @@ void main() {
       float drift = clamp(u_edgeFlow * u_dt / u_cell * (film - otherFilm) / thick, -0.08, 0.08) * shared;
       filmDyeChange += drift > 0.0 ? -drift * filmDye : -drift * otherFilmDye;
 
+      float arriving = (max(flow, 0.0) / max(otherFilm, 1e-4) + max(-drift, 0.0)) * dot(otherFilmDye, vec3(1.0));
+      dyeArriving += arriving;
+      glowArriving += arriving * otherSuspended.a;
+
       float mixing = min(0.12, u_dyeDiffusion * perCellArea) * thin;
       filmDyeChange += mixing * (otherFilmDye / max(otherFilm, 1e-4) - filmDye / max(film, 1e-4));
       dryNeighbours += otherFilm < film ? 1.0 - shared : 0.0;
@@ -291,13 +318,20 @@ void main() {
 
     if (damper > DAMP) {
       vec3 otherSoakedDye = texelFetch(u_mobile, there, 0).rgb;
-      float channel = sqrt(paper.g * otherPaper.g);
+      float channel = sqrt(paper.g * otherPaper.g) * (1.0 - 0.3 * (water.z + waters[i].z));
       float resistance = 0.5 * (paper.b + otherPaper.b);
       float open = smoothstep(resistance, resistance + 0.15, damper);
       float flow = min(0.2, u_spread * perCellArea * channel) * (otherSaturation - saturation) * open;
       float share = clamp(abs(flow) / max(damper, 1e-4), 0.0, 0.2);
 
       saturationChange += flow;
+
+      if (flow > 0.0) {
+        float arriving = share * dot(u_dyeMobility, otherSoakedDye);
+        dyeArriving += arriving;
+        glowArriving += arriving * texelFetch(u_suspended, there, 0).a;
+      }
+
       soakedDyeChange += u_dyeMobility * (flow > 0.0 ? share * otherSoakedDye : -share * soakedDye);
     }
   }
@@ -317,15 +351,20 @@ void main() {
     float taken = max(0.0, u_fullFilm * reached - film) * (1.0 - exp(-contact.x * u_feedRate));
     vec3 dye = taken * u_inkAbsorbance;
     coverage = max(coverage, reached);
+    dyeArriving += dot(dye, vec3(1.0));
+    glowArriving += dot(dye, vec3(1.0)) * u_fluorescence;
 
     film += taken * u_liquidShare;
     filmDye += dye * u_liquidShare;
     fixedDye.rgb += dye * (1.0 - u_liquidShare);
-    water.z = max(water.z, u_impression * (1.0 - exp(-contact.z * 90.0)));
+
+    // Fibres crush under the nib and stay crushed, whether or not any ink comes out. Damp paper gives more.
+    float squeeze = contact.z * u_impression * u_softness * (1.0 + 0.4 * min(saturation, 1.0));
+    water.z = max(water.z, min(squeeze, 1.0));
   }
 
   if (film > 0.0) {
-    float soaked = min(film, u_absorption * (0.5 + 0.5 * paper.g) * max(0.0, coverage - saturation) * u_dt);
+    float soaked = min(film, u_absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * water.z) * max(0.0, coverage - saturation) * u_dt);
     float share = soaked / film;
 
     film -= soaked;
@@ -354,7 +393,7 @@ void main() {
   float inked = min(1.0, max(mobile.a, coverage) + max(saturationChange, 0.0) * 6.0);
 
   o_water = vec4(film, saturation, water.z, coverage);
-  o_suspended = vec4(filmDye, 0.0);
+  o_suspended = vec4(filmDye, (dyeHere * suspended.a + glowArriving) / max(dyeHere + dyeArriving, 1e-5));
   o_mobile = vec4(soakedDye, inked);
   o_fixed = fixedDye;
 }`;
@@ -377,10 +416,9 @@ uniform float u_paperRelief;
 float surfaceHeight(ivec2 cell) {
   ivec2 limit = textureSize(u_water, 0) - 1;
   ivec2 inside = clamp(cell, ivec2(0), limit);
-  vec4 water = texelFetch(u_water, inside, 0);
   float grain = texelFetch(u_paper, inside, 0).r;
 
-  return u_paperRelief * grain - water.z * 0.03;
+  return u_paperRelief * grain;
 }
 
 void main() {
@@ -388,7 +426,8 @@ void main() {
   vec4 water = texelFetch(u_water, here, 0);
   vec4 fixedDye = texelFetch(u_fixed, here, 0);
   vec4 mobile = texelFetch(u_mobile, here, 0);
-  vec3 dye = texelFetch(u_suspended, here, 0).rgb + mobile.rgb + fixedDye.rgb;
+  vec4 suspended = texelFetch(u_suspended, here, 0);
+  vec3 dye = suspended.rgb + mobile.rgb + fixedDye.rgb;
   float inked = clamp(mobile.a, 0.04, 1.0);
 
   vec2 slope = vec2(
@@ -399,7 +438,7 @@ void main() {
   // A half-covered cell is half ink and half bare paper, not a paler ink all over.
   o_transmission = vec4(mix(vec3(1.0), exp(-dye / inked), inked), water.x);
   o_surface = vec4(slope, fixedDye.a, 1.0);
-  o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), 0.0, 1.0);
+  o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), water.z);
 }`;
 
 const COPY_FRAGMENT = `#version 300 es
@@ -637,7 +676,7 @@ export class InkSimulation {
     return { x, y, width: endX - x, height: endY - y };
   }
 
-  drawStamps(area) {
+  drawStamps(area, delivery) {
     const { gl } = this;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.contactTarget.framebuffer);
@@ -654,9 +693,16 @@ export class InkSimulation {
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX);
     gl.useProgram(this.stampProgram.program);
-    setUniforms(gl, this.stampProgram, { u_page: [this.page.width, this.page.height], u_cell: this.cell });
+    setUniforms(gl, this.stampProgram, { u_page: [this.page.width, this.page.height], u_cell: this.cell, u_streaks: delivery.streaks });
     gl.bindVertexArray(this.stampArray);
+    gl.colorMask(true, true, false, true);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.stampCount);
+
+    // Contact time adds up, but a dent is only as deep as the hardest squeeze.
+    gl.blendEquation(gl.MAX);
+    gl.colorMask(false, false, true, false);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.stampCount);
+    gl.colorMask(true, true, true, true);
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
     gl.disable(gl.SCISSOR_TEST);
@@ -678,7 +724,7 @@ export class InkSimulation {
     const depositing = this.stampCount > 0;
 
     if (depositing) {
-      this.drawStamps(area);
+      this.drawStamps(area, delivery);
     }
 
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
@@ -697,12 +743,14 @@ export class InkSimulation {
         u_depositing: depositing && step === 0 ? 1 : 0,
         u_dt: seconds / evenSteps,
         u_cell: this.cell,
-        u_inkAbsorbance: physics.inkAbsorbance,
+        u_inkAbsorbance: delivery.inkAbsorbance,
+        u_fluorescence: delivery.fluorescence,
         u_fullFilm: delivery.fullFilm,
         u_feedRate: delivery.feedRate,
         u_liquidShare: delivery.liquidShare,
         u_skipping: delivery.skipping,
         u_impression: delivery.impression,
+        u_softness: physics.softness,
         u_levelling: physics.levelling,
         u_edgeFlow: physics.edgeFlow,
         u_filmDrying: physics.filmDrying,
@@ -720,7 +768,7 @@ export class InkSimulation {
     return area;
   }
 
-  /** Turns the ink state into what the renderer needs: transmission, film, slope, sheen, inked share and damp. */
+  /** Turns the ink state into what the renderer needs: transmission, film, slope, sheen, inked share, damp, glow and dents. */
   updateOptics(area, settings) {
     const { gl } = this;
     const [water, suspended, mobile, fixed] = this.state.textures;

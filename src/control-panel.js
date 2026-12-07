@@ -1,4 +1,4 @@
-import { CONTROL_GROUPS, LOOKS } from "./settings.js";
+import { CONTROL_GROUPS, DEFAULT_SETTINGS, LOOKS } from "./settings.js";
 
 function formatValue(control, value) {
   const decimals = control.step >= 1 ? 0 : control.step >= 0.1 ? 1 : control.step >= 0.01 ? 2 : 3;
@@ -94,7 +94,7 @@ export function createControlPanel({ looksElement, groupsElement, settings, onCh
     const button = createElement("button", "look");
     const swatch = createElement("i");
     button.type = "button";
-    swatch.style.background = look.values.inkColor ?? "#1d429c";
+    swatch.style.background = look.values.highlight ? (look.values.highlightColor ?? DEFAULT_SETTINGS.highlightColor) : (look.values.inkColor ?? DEFAULT_SETTINGS.inkColor);
     swatch.style.borderColor = look.values.sheen > 0.5 ? look.values.sheenColor : "transparent";
     button.append(swatch, look.name);
     button.addEventListener("click", () => onLook(look));

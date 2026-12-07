@@ -1,3 +1,5 @@
+import { describeInkAbsorbance } from "./settings.js";
+
 /**
  * A medium says how one kind of pen puts colour on paper. The simulation and
  * renderer only use what is returned here, so gel, ballpoint, watercolour,
@@ -22,14 +24,19 @@ export const fountainPen = {
   /** How the ink behaves once it leaves the nib. Rates are per second. */
   delivery(settings) {
     return {
+      inkAbsorbance: describeInkAbsorbance(settings),
+      fluorescence: 0,
+      streaks: 0,
       // The nib keeps feeding until the film on the paper is as thick as this.
-      fullFilm: 0.35 + settings.flow * 0.75,
+      // With the flow at zero it has run dry and only presses.
+      fullFilm: (0.35 + settings.flow * 0.75) * Math.min(1, settings.flow / 0.08),
       feedRate: 70 + settings.flow * 90,
       // All of the ink arrives as liquid. A gel or wax would put part of it straight onto the fibres.
       liquidShare: 1,
       // Smooth paper has no hollows to miss.
       skipping: settings.skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
-      impression: 0.25 + settings.flex * 0.15,
+      // The same force on a finer point presses harder on each fibre.
+      impression: Math.min(1.5, Math.pow(0.6 / (settings.nibWidth * (1 - settings.stub * 0.5)), 0.8)),
     };
   },
 };
