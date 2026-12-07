@@ -382,3 +382,29 @@ Alex said the dents look bad, but the new ones look worse to him. The new versio
 - Of the two repeats, inked strokes at double size went the same way and inked strokes close up did not.
 - All the changes were tested together, so this does not show which one was worse.
 - The shape was copied from stylus lines on Bruegel's old rough paper. That may be the wrong model for a pen on smooth modern paper.
+
+## Ink on other quality levels (7 December)
+
+Low, Medium and Ultra gave different ink from High, on which the looks were chosen. Paper grain and time steps were not the cause. The film's settled shape came down to nothing half a cell outside the line, so the edge moved with the grid:
+
+- **Resting pen:** liquid is pushed inwards from the edge, harder the closer the shape there is to nothing, and the pen refills the edge. With that flow off while the pen touches, a drop holds the same dye on every grid to 1%. With it on, the dye kept growing as cells shrank.
+- **Rim:** the same error, and dye blurring by half a cell as it is carried, weakened rims on coarse grids.
+
+Both distances are now fixed at High's cell size on every grid. Difference from High in %, before and after:
+
+| | Low | Medium | Ultra |
+|---|---|---|---|
+| Royal blue, dye in a drop | -6.8, now -5.6 | -6.5, now -5.0 | +5.6, now +2.8 |
+| Royal blue, rim | -13.7, now -8.5 | -4.8, now -1.1 | -0.2, now -2.3 |
+| Teal, dye in a drop | -8.3, now -7.1 | -5.0, now -3.6 | +3.8, now +1.6 |
+| Teal, rim | -14.2, now -8.2 | -4.4, now -1.6 | +2.8, now +1.3 |
+| Iron gall, dye in a drop | -6.6, now -5.5 | -7.0, now -5.2 | +7.4, now +4.2 |
+| Iron gall, rim | -15.6, now -7.1 | -2.2, now +4.6 | +1.6, now -3.0 |
+
+The cheap notepad was within 4% and hardly changes. With cells twice as fine as High's, a drop in royal blue is 5% from High, where it was 16%.
+
+High itself is the same: at most 377 of 5 million colour values in a picture differ by more than 2 levels. The ink step on High takes 0.83 ms, from 0.81. Dye drifts by up to 7 parts in 100,000 while drying, from under 1.
+
+**By eye the gain is small.** In teal writing at zoom 4, the average difference from High goes from 8.2 to 7.3 levels on Low, 5.6 to 5.1 on Medium and 4.5 to 4.3 on Ultra. What is left is mostly the thin red sheen along edges, which is narrower than Low's and Medium's cells.
+
+The bench's rim only means something for round nibs.

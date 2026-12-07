@@ -175,6 +175,13 @@ void main() {
   o_contact = vec4(seconds, seconds * v_amount.y, v_amount.y * touch * max(0.0, 1.0 - 0.9 * distance * distance), covered);
 }`;
 
+/**
+ * The ink was matched to real ink with cells of this size, on High. How far the edge of a film blurs is kept at that size on every grid,
+ * or a resting pen would leave more ink, and lines darker rims, the finer the grid.
+ */
+const MATCHED_CELL = `
+const float MATCHED_CELL_MM = ${A6_WIDTH_MM / 2304};`;
+
 // Share of a cell that liquid can spread over: where a film already lies, and ink still damp from an earlier stroke.
 const WETTED_SHARE = `
 float wettedShare(vec4 water, float inked) {
@@ -207,6 +214,7 @@ uniform sampler2D u_mobile;
 uniform float u_cell;
 uniform float u_rounding;
 uniform float u_reach;
+${MATCHED_CELL}
 ${WETTED_SHARE}
 
 vec4 shapeAt(ivec2 cell) {
@@ -241,7 +249,10 @@ void main() {
 
   vec4 around = right + left + above + below;
   float across = u_cell / u_rounding;
-  float settled = wetted * (around.r + u_cell * u_cell) / (4.0 + across * across);
+  // The arch comes down to nothing half a matched cell beyond the last wet cell.
+  float drySides = dot(vec4(lessThanEqual(vec4(right.r, left.r, above.r, below.r), vec4(0.0))), vec4(1.0));
+  float beyond = (MATCHED_CELL_MM - u_cell) / (MATCHED_CELL_MM + u_cell);
+  float settled = wetted * (around.r + u_cell * u_cell) / (4.0 + across * across - beyond * drySides * wetted);
   float near = u_cell * u_cell / (u_reach * u_reach);
   vec4 before = shapeAt(here);
   float released = before.a;
@@ -329,8 +340,18 @@ const float DAMP = 0.0015;
 const float DRAWING_BACK = 0.2;
 // Width of the strip along the outline that dries faster.
 const float EDGE_MM = 0.1;
+${MATCHED_CELL}
 ${WETTED_SHARE}
 ${TOUCHING}
+
+// Height of the settled film where liquid crosses between two cells: the lower of the two on the matched grid.
+float shapeBetween(float shape, float otherShape) {
+  if (min(shape, otherShape) <= 0.0) {
+    return 0.0;
+  }
+
+  return max(0.0, 0.5 * (shape + otherShape - abs(shape - otherShape) * MATCHED_CELL_MM / u_cell));
+}
 
 // How far the film stands above the height it would settle to. Liquid runs from where this is high to where it is low.
 float pressure(float film, float shape) {
@@ -445,17 +466,22 @@ void main() {
       }
 
       float running = min(0.24, levelling * (1.0 + u_deepFlow * pow(max(film, otherFilm), 3.0)));
-      float flow = running * min(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
+      float flow = running * shapeBetween(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
 
       filmChange += flow;
-      filmDyeChange += flow > 0.0 ? flow / max(otherFilm, 1e-4) * otherFilmDye : flow / max(film, 1e-4) * filmDye;
+
+      // Liquid carries the dye of the cell it leaves, which blurs the dye by half a cell. The other cell's share makes up the difference.
+      vec3 dyeInFilm = filmDye / max(film, 1e-4);
+      vec3 otherDyeInFilm = otherFilmDye / max(otherFilm, 1e-4);
+      float blur = thin > WET ? clamp(MATCHED_CELL_MM / u_cell, 0.5, 2.0) : 1.0;
+      filmDyeChange += 0.5 * (flow * (dyeInFilm + otherDyeInFilm) + abs(flow) * blur * (otherDyeInFilm - dyeInFilm));
 
       float arriving = max(flow, 0.0) / max(otherFilm, 1e-4) * dot(otherFilmDye, vec3(1.0));
       dyeArriving += arriving;
       glowArriving += arriving * otherSuspended.a;
 
       float mixing = min(0.12, u_dyeDiffusion * perCellArea) * thin;
-      filmDyeChange += mixing * (otherFilmDye / max(otherFilm, 1e-4) - filmDye / max(film, 1e-4));
+      filmDyeChange += mixing * (otherDyeInFilm - dyeInFilm);
       dryNeighbours += otherFilm < film ? 1.0 - shared : 0.0;
     }
 
