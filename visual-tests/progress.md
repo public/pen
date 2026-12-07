@@ -374,7 +374,8 @@ First rough versions, for Alex to try. No blind test yet. What real samples show
 
 ## Dents pressed like creases (7 December, `pen-81`)
 
-**Blind test `dents`: lost, 1 to 6. Not merged.** It is on the branch `dents` (73af1fc), with `visual-tests/capture-dents.js`, which draws the same strokes every time.
+**Blind test `dents`: lost, 1 to 6, but merged.** Alex then said he may not be a good judge of dents and was happy to go by Fable. Fable, also judging blind, picked the new dents in all five dry sets (60 to 75% sure) and could not choose in the two inked ones. It ranked the new ones first, then the old ones with only the grain kept, then the old ones. Neither had a photo of a real pen dent to compare with.
+`visual-tests/capture-dents.js` draws the same strokes every time.
 
 Alex said the dents look bad, but the new ones look worse to him. The new version kept the paper's grain inside the groove, made the groove narrower and deepest in the middle, varied its depth and took away most of the darker tint.
 
