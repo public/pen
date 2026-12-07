@@ -87,3 +87,7 @@ New shine 4, before 2, repeats consistent 2 of 2. The old one won royal blue ove
 Not merged: the user pointed out that a wet loop ends in a raised blob where it meets the k's stem. In r109 the rounding
 follows the outline of all the damp ink together, so strokes join. Dry ink is left out, so wet ink over it keeps its edge.
 The user also finds the flow and surface tension slightly wrong. Next test: edge-shine-3, r91 against r109, in 60 fps films.
+
+## Blind A/B by the user (7 Dec): before (r91) against new shine (r109), 60 fps films
+New shine 5, before 1, can't tell 0. Repeats consistent 1 of 2: the vote for the old one (overlap in low light) went to the
+new shine the second time. Merged into main. Next: ink flow and surface tension, against the Parker Blue pictures.
