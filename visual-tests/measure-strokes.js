@@ -7,7 +7,7 @@ const { DEFAULT_SETTINGS, QUALITY_LEVELS, describeInkPhysics } = await import(ne
 
 const { playground } = window.penPlayground;
 
-function setUp(changes) {
+export function setUp(changes) {
   const settings = { ...DEFAULT_SETTINGS, skipping: 0, quality: "high", ...changes };
 
   document.body.inert = true;
@@ -20,7 +20,7 @@ function setUp(changes) {
   return settings;
 }
 
-function run(settings, physicsChanges, seconds, movePen) {
+export function run(settings, physicsChanges, seconds, movePen) {
   const { simulation, medium } = playground;
   const physics = { ...describeInkPhysics(settings), ...physicsChanges };
 
@@ -30,7 +30,7 @@ function run(settings, physicsChanges, seconds, movePen) {
   }
 }
 
-function drawStraight(settings, physicsChanges, from, to, speed, pressure = 0.5) {
+export function drawStraight(settings, physicsChanges, from, to, speed, pressure = 0.5) {
   const length = Math.hypot(to.x - from.x, to.y - from.y);
   const seconds = length / speed;
 
@@ -87,6 +87,18 @@ function average(dye, x, y, halfWidth, halfHeight) {
   }
 
   return sum / count;
+}
+
+/** Dye along the middle of an upright line, from its top. */
+export function readAlong(length, spacing) {
+  const dye = readDye();
+  const values = [];
+
+  for (let y = length / 2; y >= -length / 2; y -= spacing) {
+    values.push(Number(average(dye, 0, y, 0.08, spacing / 2).toFixed(2)));
+  }
+
+  return values;
 }
 
 /** Dye along the first line, at distances in mm from the middle of the crossing, against its dye far away. */
@@ -171,4 +183,22 @@ export function measureWritingSpeeds(changes = {}) {
   }
 
   return { speed: readShares("speed"), pressure: readShares("pressure") };
+}
+
+/** Dye along a line drawn at 60 mm/s that pauses in its middle and again before lifting, against its dye elsewhere. */
+export function measurePauses(changes = {}, physicsChanges = {}, { pause = 0.3 } = {}) {
+  const settings = setUp({ nibWidth: 0.45, ...changes });
+  const wait = (x) => run(settings, physicsChanges, pause, () => playground.putPenDown(x, 0, x, 0, 1 / 60, 0.5));
+
+  drawStraight(settings, physicsChanges, { x: -8, y: 0 }, { x: 0, y: 0 }, 60);
+  wait(0);
+  drawStraight(settings, physicsChanges, { x: 0, y: 0 }, { x: 8, y: 0 }, 60);
+  wait(8);
+  run(settings, physicsChanges, 40);
+
+  const dye = readDye();
+  const plain = average(dye, -4, 0, 1, 0.06);
+  const readAt = (x) => Number((average(dye, x, 0, 0.05, 0.06) / plain).toFixed(2));
+
+  return { plain, start: [-7.9, -7.6, -7.2].map(readAt), middle: [0, 0.3, 0.6, 1].map(readAt), end: [7.9, 7.6, 7.2].map(readAt) };
 }

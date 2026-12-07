@@ -191,35 +191,65 @@ float wettedShare(vec4 water, float inked) {
 
 /**
  * The height a film would settle to inside its outline, relaxed a little further each step: an arch across a pen line,
- * flat further from the edge than the rounding distance.
+ * flat further from the edge than the rounding distance. Also the film and that height averaged over nearby liquid,
+ * because surface tension does not let a film thin out in spots much smaller than the line.
+ *
+ * The last channel is -1 at a free end, where the pen first touched dry paper, and reaches 1 where the film has let go.
+ * A free end lets go once it is thin enough. From there the edge keeps moving, however much ink it pushes ahead of it, until that ink has dried.
  */
 const SHAPE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-layout(location = 0) out float o_shape;
+layout(location = 0) out vec4 o_shape;
+uniform vec2 u_page;
+uniform vec3 u_landing;
+uniform float u_dt;
+uniform float u_holdPressure;
+uniform float u_retreat;
 uniform sampler2D u_shape;
 uniform sampler2D u_water;
 uniform sampler2D u_mobile;
 uniform float u_cell;
 uniform float u_rounding;
+uniform float u_reach;
 ${WETTED_SHARE}
 
-float shapeAt(ivec2 cell) {
-  return texelFetch(u_shape, clamp(cell, ivec2(0), textureSize(u_shape, 0) - 1), 0).r;
+vec4 shapeAt(ivec2 cell) {
+  return texelFetch(u_shape, clamp(cell, ivec2(0), textureSize(u_shape, 0) - 1), 0);
 }
 
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
-  float wetted = wettedShare(texelFetch(u_water, here, 0), texelFetch(u_mobile, here, 0).a);
+  vec4 water = texelFetch(u_water, here, 0);
+  float wetted = wettedShare(water, texelFetch(u_mobile, here, 0).a);
 
   if (wetted <= 0.0) {
-    o_shape = 0.0;
+    float landed = distance(gl_FragCoord.xy * u_cell - u_page * 0.5, u_landing.xy) < u_landing.z ? -1.0 : 0.0;
+    o_shape = vec4(vec3(0.0), landed);
     return;
   }
 
-  float around = shapeAt(here + ivec2(1, 0)) + shapeAt(here - ivec2(1, 0)) + shapeAt(here + ivec2(0, 1)) + shapeAt(here - ivec2(0, 1));
+  vec4 right = shapeAt(here + ivec2(1, 0));
+  vec4 left = shapeAt(here - ivec2(1, 0));
+  vec4 above = shapeAt(here + ivec2(0, 1));
+  vec4 below = shapeAt(here - ivec2(0, 1));
+  vec4 around = right + left + above + below;
   float across = u_cell / u_rounding;
-  o_shape = wetted * (around + u_cell * u_cell) / (4.0 + across * across);
+  float settled = wetted * (around.r + u_cell * u_cell) / (4.0 + across * across);
+  float near = u_cell * u_cell / (u_reach * u_reach);
+
+  vec2 averages = wetted * (around.gb + near * vec2(water.x, settled)) / (4.0 + near);
+
+  float released = shapeAt(here).a;
+  bool besideReleased = max(max(right.a, left.a), max(above.a, below.a)) >= 1.0;
+
+  if (released < 0.0) {
+    released = besideReleased || averages.x < u_holdPressure * averages.y ? 1.0 : -1.0;
+  } else if (released < 1.0) {
+    released = besideReleased ? min(1.0, released + u_retreat * u_dt / u_cell) : 0.0;
+  }
+
+  o_shape = vec4(settled, averages, released);
 }`;
 
 const STEP_FRAGMENT = `#version 300 es
@@ -252,6 +282,8 @@ uniform float u_impression;
 uniform float u_softness;
 
 uniform float u_levelling;
+uniform float u_deepFlow;
+uniform float u_stain;
 uniform float u_edgeDrying;
 uniform float u_filmDrying;
 uniform float u_paperDrying;
@@ -264,6 +296,8 @@ uniform vec3 u_dyeMobility;
 const float WET = 0.002;
 const float PINNED_DEPTH = 1.1;
 const float DAMP = 0.0015;
+// Share of a released film that moves on in one step. The border itself sets the pace.
+const float DRAWING_BACK = 0.2;
 // Width of the strip along the outline that dries faster.
 const float EDGE_MM = 0.1;
 ${WETTED_SHARE}
@@ -321,7 +355,9 @@ void main() {
   float dyeArriving = 0.0;
   float glowArriving = 0.0;
 
-  float shape = texelFetch(u_shape, here, 0).r;
+  vec4 shapes = texelFetch(u_shape, here, 0);
+  float shape = shapes.r;
+  bool released = shapes.a >= 1.0;
   float levelling = min(0.24, u_levelling * perCellArea);
 
   // Every flow below is equal and opposite for the two cells it joins, so no ink is created or lost.
@@ -346,7 +382,8 @@ void main() {
       float pin = PINNED_DEPTH + 0.25 * (paper.r + otherPaper.r);
       float spilling = (1.0 - shared) * smoothstep(pin, pin + 0.4, max(depth, otherDepth));
 
-      float otherShape = texelFetch(u_shape, there, 0).r;
+      vec4 otherShapes = texelFetch(u_shape, there, 0);
+      float otherShape = otherShapes.r;
       float push = pressure(otherFilm, otherShape) - pressure(film, shape);
       float giving = push > 0.0 ? otherFilm : film;
       float taking = push > 0.0 ? film : otherFilm;
@@ -357,7 +394,23 @@ void main() {
 
       // Surface tension keeps the film arched, so what the thin edge loses is replaced from inside.
       // That one flow also carries the dye outwards, which leaves a darker rim.
-      float flow = levelling * (min(shape, otherShape) * push * open * (1.0 - spilling) + (otherFilm - film) * spilling);
+      // A film that has let go draws back into the ink beside it that still holds on, and is not refilled from there.
+      // It leaves a stain, with a sharp border where it stopped.
+      bool otherReleased = otherShapes.a >= 1.0;
+      bool atBorder = released != otherReleased;
+      float drawnBack = 0.0;
+
+      if (atBorder) {
+        vec4 releasedShapes = released ? shapes : otherShapes;
+        float leaving = (released ? film : otherFilm) - u_stain * releasedShapes.r;
+        push = 0.0;
+        // Along the line, not out over its edge.
+        float along = smoothstep(0.5, 0.9, (released ? otherShape : shape) / max(releasedShapes.r, 1e-7));
+        drawnBack = along * DRAWING_BACK * max(0.0, leaving) * (released ? -1.0 : 1.0);
+      }
+
+      float running = min(0.24, levelling * (1.0 + u_deepFlow * pow(max(film, otherFilm), 3.0)));
+      float flow = running * min(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
 
       filmChange += flow;
       filmDyeChange += flow > 0.0 ? flow / max(otherFilm, 1e-4) * otherFilmDye : flow / max(film, 1e-4) * filmDye;
@@ -538,7 +591,6 @@ export class InkSimulation {
     this.gl = gl;
     this.page = null;
     this.stateFormat = gl.getExtension("EXT_color_buffer_float") ? gl.RGBA32F : gl.RGBA16F;
-    this.shapeFormat = this.stateFormat === gl.RGBA32F ? gl.R32F : gl.R16F;
     gl.getExtension("EXT_color_buffer_half_float");
 
     this.paperProgram = createProgram(gl, FULLSCREEN_VERTEX, PAPER_FRAGMENT);
@@ -613,8 +665,8 @@ export class InkSimulation {
 
     this.state = next;
     this.spare = spare;
-    this.shape = createTarget(gl, [createTexture(gl, width, height, this.shapeFormat)]);
-    this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.shapeFormat)]);
+    this.shape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
+    this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR })]);
     this.contactTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F)]);
 
@@ -669,12 +721,24 @@ export class InkSimulation {
 
     this.wetAreas = [];
     this.stampCount = 0;
+    this.landing = [0, 0, 0];
+    this.lastStamp = { x: 0, y: 0, at: -Infinity };
   }
 
   addStamp(x, y, footprint, seconds, pressure) {
     if (this.stampCount >= MAX_STAMPS) {
       return;
     }
+
+    const { lastStamp } = this;
+
+    // The pen has landed if it was not already writing here.
+    if (this.clock - lastStamp.at > 0.1 || Math.hypot(x - lastStamp.x, y - lastStamp.y) > footprint.across * 2) {
+      // A little more than the nib, because ink creeps past it.
+      this.landing = [x, y, footprint.across * 1.4];
+    }
+
+    this.lastStamp = { x, y, at: this.clock };
 
     this.stampData.set(
       [x, y, footprint.across, footprint.along, footprint.angle, seconds, pressure],
@@ -796,6 +860,15 @@ export class InkSimulation {
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
     const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
 
+    // The end of the line is still being wetted until the pen has moved off it.
+    const [landingX, landingY, landingRadius] = this.landing;
+    const { lastStamp } = this;
+    const hasLeftLanding = this.clock - lastStamp.at > 0.1 || Math.hypot(lastStamp.x - landingX, lastStamp.y - landingY) > landingRadius * 2;
+
+    if (hasLeftLanding) {
+      this.landing = [0, 0, 0];
+    }
+
     for (let step = 0; step < evenSteps; step += 1) {
       const [water, suspended, mobile, fixed] = this.state.textures;
 
@@ -805,6 +878,12 @@ export class InkSimulation {
         u_mobile: mobile,
         u_cell: this.cell,
         u_rounding: physics.rounding,
+        u_reach: physics.reach,
+        u_page: [this.page.width, this.page.height],
+        u_landing: this.landing,
+        u_dt: seconds / evenSteps,
+        u_holdPressure: physics.holdPressure,
+        u_retreat: physics.retreat,
       });
 
       [this.shape, this.spareShape] = [this.spareShape, this.shape];
@@ -829,6 +908,8 @@ export class InkSimulation {
         u_impression: delivery.impression,
         u_softness: physics.softness,
         u_levelling: physics.levelling,
+        u_deepFlow: physics.deepFlow,
+        u_stain: physics.stain,
         u_edgeDrying: physics.edgeDrying,
         u_filmDrying: physics.filmDrying,
         u_paperDrying: physics.paperDrying,

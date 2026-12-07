@@ -76,3 +76,26 @@ Each was judged by how far our fits were from the scans, against how far two par
 | Hue as the ink gets darker | 1.5 to 4.1 | Added as "violet shift" |
 | Tone change over 8 to 16 pixels, 0.5 to 1 mm | 4 to 14 | Added. Ours changes 1.5 to 1.7 times too much |
 | Slope between neighbouring pixels | 7 to 14 | Left out: sharpening moves it too much |
+
+### Pale starts and dark borders along a stroke: first model, 7 December
+**What the scans show:** pale areas sit where strokes start, at full line width, with one hard border and dark ink after it. A thin, darker, redder line lies at the border. So the liquid probably drew back from the free end and left a stain.
+
+**Model:** the film lets go at the end where the pen landed, once its edge is flatter than the receding angle. The edge then moves at a speed set by surface tension, viscosity and that angle. Off by default (`recedingAngle` 0).
+
+**One straight stroke:** it works. The border travels 1.2 mm at 8 degrees and about 2.2 mm at 10, and the start is evenly pale.
+
+**Writing:** it fails. Light-to-dark range, with the `new-film-1-refined` settings:
+
+| Paper | Real joined | Real capitals | Joined, off | Joined, 10 degrees | Capitals, off | Capitals, 10 degrees |
+|---|---|---|---|---|---|---|
+| Cream | 0.80 | 1.19 | 0.74 | 0.76 | 0.73 | 0.74 |
+| Smooth white | 0.52 | 1.05 | 0.61 | 0.65 | 0.57 | 0.68 |
+| Copy paper | 0.60 | 0.96 | 0.73 | 0.76 | 0.72 | 0.77 |
+
+By eye, the ink it moves gathers in isolated dark dots. Real ink has long pale and long dark stretches.
+
+- **The pale part is too dark:** it keeps about 70% of its dye. Not yet known whether that dye had already soaked in or is in the stain.
+- **The moved ink does not spread:** levelling at 0.2 instead of 0.045 mm² per second spreads it, but lowers the range on cream and copy paper.
+- **Our ink may dry too soon:** the film is gone in 2 to 4 s. Two inks on Rhodia still smeared at about 30 s (`papers-and-data.md`). A longer wet time would give ink time to travel and spread. Not tested.
+
+Tried and dropped: letting go cell by cell (speckles), letting go anywhere (breaks in the line), and an edge that only enters thin ink (it blocks itself with the ink it pushes).

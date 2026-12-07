@@ -98,11 +98,16 @@ export const DEFAULT_SETTINGS = {
   nibAngle: 40,
   flex: 0.4,
   flow: 0.55,
+  feedSpeed: 1,
   skipping: 0.2,
 
   inkColor: "#1d429c",
   strength: 1,
   dryingTime: 7,
+  viscosity: 3.8,
+  surfaceTension: 63,
+  recedingAngle: 0,
+  stain: 0.2,
   edgeDarkening: 0.5,
   dyeSplit: 0.3,
   sheen: 0.25,
@@ -283,6 +288,24 @@ export function describeInkAbsorbance(settings) {
   return inkAbsorbance;
 }
 
+const ROUNDING_MM = 0.2;
+const FILM_UNIT_MM = 0.055;
+
+/**
+ * When a film lets go of the paper, and how fast it then draws back in mm per second. Its edge gets flatter as it thins,
+ * and it lets go once the edge is flatter than the receding angle. Viscosity in mPa·s, surface tension in mN/m.
+ */
+function describeRetreat({ recedingAngle, viscosity, surfaceTension, nibWidth }) {
+  const angle = (recedingAngle * Math.PI) / 180;
+  const edgeSlope = FILM_UNIT_MM * ROUNDING_MM * Math.tanh(nibWidth / 2 / ROUNDING_MM);
+
+  return {
+    holdPressure: angle / edgeSlope,
+    // Cox and Voinov's law for a moving edge, with the usual 10 for the log of the sizes involved.
+    retreat: ((surfaceTension / viscosity) * 1000 * angle ** 3) / 90,
+  };
+}
+
 /** Turns the 0 to 1 sliders into rates per second and millimetres for the simulation. */
 export function describeInkPhysics(settings) {
   const split = settings.dyeSplit;
@@ -291,8 +314,13 @@ export function describeInkPhysics(settings) {
     softness: settings.softness,
     // How fast liquid runs to even out the film, in mm² per second. Any faster, and fresh ink runs along the damp lines it crosses,
     // which real pen lines do not show.
-    levelling: 0.045,
-    rounding: 0.2,
+    levelling: settings.levelling ?? 0.045,
+    rounding: ROUNDING_MM,
+    ...describeRetreat(settings),
+    // Half a line's width.
+    reach: settings.nibWidth / 2,
+    stain: settings.stain / ROUNDING_MM ** 2,
+    deepFlow: settings.deepFlow ?? 0,
     edgeDrying: settings.edgeDarkening,
     dyeDiffusion: 0.01,
     filmDrying: 1 / settings.dryingTime,

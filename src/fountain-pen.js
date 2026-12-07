@@ -30,7 +30,7 @@ export const fountainPen = {
       // The nib keeps feeding until the film on the paper is as thick as this.
       // With the flow at zero it has run dry and only presses.
       fullFilm: (0.35 + settings.flow * 0.75) * Math.min(1, settings.flow / 0.08),
-      feedRate: 70 + settings.flow * 90,
+      feedRate: (70 + settings.flow * 90) * settings.feedSpeed,
       // All of the ink arrives as liquid. A gel or wax would put part of it straight onto the fibres.
       liquidShare: 1,
       // Smooth paper has no hollows to miss.

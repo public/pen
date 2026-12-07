@@ -9,15 +9,19 @@ import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
 
 const RECEIVER = "http://localhost:4748";
 
+const { DEFAULT_SETTINGS } = await import(new URL("src/settings.js", document.baseURI));
+
 // Added from outside, so that frozen versions without this setting can be fitted with it too.
-const { medium } = window.penPlayground.playground;
-const describeDelivery = medium.delivery;
+if (!("feedSpeed" in DEFAULT_SETTINGS)) {
+  const { medium } = window.penPlayground.playground;
+  const describeDelivery = medium.delivery;
 
-medium.delivery = (settings) => {
-  const delivery = describeDelivery.call(medium, settings);
+  medium.delivery = (settings) => {
+    const delivery = describeDelivery.call(medium, settings);
 
-  return { ...delivery, feedRate: delivery.feedRate * (settings.feedSpeed ?? 1) };
-};
+    return { ...delivery, feedRate: delivery.feedRate * (settings.feedSpeed ?? 1) };
+  };
+}
 
 const TONES = [0.1, 0.25, 0.5, 0.75, 0.9];
 // The scanner sharpened the scans. That only reaches about 2 pixels, so pictures are softened by about as much
