@@ -885,15 +885,6 @@ export class InkSimulation {
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
     const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
 
-    // The end of the line is still being wetted until the pen has moved off it.
-    const [landingX, landingY, landingRadius] = this.landing;
-    const { lastStamp } = this;
-    const hasLeftLanding = this.clock - lastStamp.at > 0.1 || Math.hypot(lastStamp.x - landingX, lastStamp.y - landingY) > landingRadius * 2;
-
-    if (hasLeftLanding) {
-      this.landing = [0, 0, 0];
-    }
-
     for (let step = 0; step < evenSteps; step += 1) {
       const [water, suspended, mobile, fixed] = this.state.textures;
 
@@ -946,6 +937,15 @@ export class InkSimulation {
       });
 
       [this.state, this.spare] = [this.spare, this.state];
+    }
+
+    // The end of the line is still being wetted until the pen has moved off it.
+    const [landingX, landingY, landingRadius] = this.landing;
+    const { lastStamp } = this;
+    const hasLeftLanding = this.clock - lastStamp.at > 0.1 || Math.hypot(lastStamp.x - landingX, lastStamp.y - landingY) > landingRadius * 2;
+
+    if (hasLeftLanding) {
+      this.landing = [0, 0, 0];
     }
 
     return area;

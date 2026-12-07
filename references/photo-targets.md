@@ -77,25 +77,29 @@ Each was judged by how far our fits were from the scans, against how far two par
 | Tone change over 8 to 16 pixels, 0.5 to 1 mm | 4 to 14 | Added. Ours changes 1.5 to 1.7 times too much |
 | Slope between neighbouring pixels | 7 to 14 | Left out: sharpening moves it too much |
 
-### Pale starts and dark borders along a stroke: first model, 7 December
-**What the scans show:** pale areas sit where strokes start, at full line width, with one hard border and dark ink after it. A thin, darker, redder line lies at the border. So the liquid probably drew back from the free end and left a stain.
+### Pale starts and dark borders along a stroke: ink drawing back, 7 December
+**What the scans show:** pale areas sit where strokes start, at full line width, with one hard border and dark ink after it. A thin, darker, redder line lies at the border. So the liquid may have drawn back from the free end and left a stain.
 
-**Model:** the film lets go at the end where the pen landed, once its edge is flatter than the receding angle. The edge then moves at a speed set by surface tension, viscosity and that angle. Off by default (`recedingAngle` 0).
+**Model, off by default (`recedingAngle` 0):** the film lets go at the end where the pen landed on dry paper, once its edge is flatter than the receding angle. Its speed follows surface tension, viscosity and how steep the ink ahead is. What it leaves is set by `stain`.
 
-**One straight stroke:** it works. The border travels 1.2 mm at 8 degrees and about 2.2 mm at 10, and the start is evenly pale.
+**One straight stroke: works.** 8 degrees, stain 0.1, `deepFlow` 600, tone every 0.2 mm: 0.5 0.5 0.6 1.0 2.0 2.0 1.8 1.7 1.6, easing to 1.4.
 
-**Writing:** it fails. Light-to-dark range, with the `new-film-1-refined` settings:
+**Writing: fails.** Light-to-dark range with the `new-film-1-refined` settings. "On" is 12 degrees, stain 0.3, `deepFlow` 60:
 
-| Paper | Real joined | Real capitals | Joined, off | Joined, 10 degrees | Capitals, off | Capitals, 10 degrees |
+| Paper | Real joined | Real capitals | Joined, off | Joined, on | Capitals, off | Capitals, on |
 |---|---|---|---|---|---|---|
-| Cream | 0.80 | 1.19 | 0.74 | 0.76 | 0.73 | 0.74 |
-| Smooth white | 0.52 | 1.05 | 0.61 | 0.65 | 0.57 | 0.68 |
-| Copy paper | 0.60 | 0.96 | 0.73 | 0.76 | 0.72 | 0.77 |
+| Cream | 0.80 | 1.19 | 0.74 | 0.75 | 0.73 | 0.78 |
+| Smooth white | 0.52 | 1.05 | 0.61 | 0.66 | 0.57 | 0.64 |
+| Copy paper | 0.60 | 0.96 | 0.73 | 0.75 | 0.72 | 0.78 |
 
-By eye, the ink it moves gathers in isolated dark dots. Real ink has long pale and long dark stretches.
+- **Why:** by eye, about nine strokes in our capitals start on dry paper, and each draws back about 1 mm. That is roughly a tenth of the line (an estimate, not measured). Pale ink covers far more of the scans. So this may explain the borders, but not most of the contrast.
+- **It also looks worse:** near-white tips at low `stain`, dark specks along the edges at larger angles.
+- **Where the dye is:** on smooth paper about 95% still floats in the film after 1 s, so it can move. On more absorbent paper (0.29, as fitted for cream) half has soaked in by then.
+- **Drying time 20 instead of 7:** no more contrast at the same angle and stain. With `deepFlow` 60, 12 degrees and stain 0.3, smooth white capitals fell from 0.64 to 0.51.
+- **`deepFlow`** makes deep ink level faster, as the physics says it should. It stops ink heaping at the border, but evens out tone (0.57 to 0.47 in capitals at 600, pull-back off) and runs along crossed lines. 0.8 and 1 mm from a crossing, dye against a plain line: 1.02 and 1.02 at 0, 1.14 and 1.09 at 60, 1.25 and 1.21 at 600.
+- **Not run:** `compareQuality` and the stripe check.
 
-- **The pale part is too dark:** it keeps about 70% of its dye. Not yet known whether that dye had already soaked in or is in the stain.
-- **The moved ink does not spread:** levelling at 0.2 instead of 0.045 mm² per second spreads it, but lowers the range on cream and copy paper.
-- **Our ink may dry too soon:** the film is gone in 2 to 4 s. Two inks on Rhodia still smeared at about 30 s (`papers-and-data.md`). A longer wet time would give ink time to travel and spread. Not tested.
+Tried and dropped: letting go cell by cell (speckles), letting go anywhere (breaks in the line), an edge that only enters thin ink (blocks itself with the ink it pushes), an edge at full speed whatever is ahead (heaps up to 46 times normal tone).
 
-Tried and dropped: letting go cell by cell (speckles), letting go anywhere (breaks in the line), and an edge that only enters thin ink (it blocks itself with the ink it pushes).
+### Fits depend on page size
+The same settings scored 7.55 in a page 1024 wide and 7.22 at 1597 by 1518. Fit, refine and capture at 1597 by 1518. The app resets a size Claude sets when its turn ends.
