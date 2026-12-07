@@ -111,3 +111,24 @@ Tried and dropped: letting go cell by cell (speckles), letting go anywhere (brea
 
 ### Fits depend on page size
 The same settings scored 7.55 in a page 1024 wide and 7.22 at 1597 by 1518. Fit, refine and capture at 1597 by 1518. The app resets a size Claude sets when its turn ends.
+
+## Where ink is pale and dark inside letters (7 December)
+Measured with `visual-tests/measure-pooling.py` on 193 Mountain of Ink sheets (58 inks, 4 papers, probably one hand). Tone is log density against the picture's median: 0.1 is about 10% denser.
+
+| | Real, range of paper medians | Ours, r129 |
+|---|---|---|
+| Top eighth of a letter | -0.12 to -0.17 | +0.04 to +0.16 |
+| Bottom eighth | +0.03 to +0.09 | +0.04 to +0.19 |
+| Line width, top eighth | -0.10 to -0.11 | -0.02 to +0.04 |
+| Tone range inside a letter, 10% to 90% | 0.42 to 0.53 | 0.24 to 0.42 |
+| Width range inside a letter | 0.32 to 0.40 | 0.21 to 0.29 |
+| Rising lines against upright ones, mid-height | 4-9% paler, 6-14% thinner | about the same |
+
+- **Earlier ranges were inflated:** each sheet mixes five nibs. Compare inside letters.
+- **Other writers**, from pen-blog photos with the lighting evened out, sharp or not, pens not checked: bottoms darker than tops on 39 of 39 Inkxplorations sheets (top -0.26), 66 of 86 at UK Fountain Pens (-0.11), 12 of 22 at The Serial Doodler (-0.05), 5 of 9 at Spilling Hazard. So it is common but depends on the hand: a setting, not a rule.
+- **Not ink running downhill:** the lower side of a level line is not darker.
+- **Why our tops were dark:** the nib feeds too slowly, so ink builds up wherever the pen slows. `feedSpeed` 8 instead of 2.6 takes the tops of capitals on cream from 0.16 to 0.06, but also evens out the tone too much (range 0.40 to 0.27).
+- **Why more pressure did not help:** it changed width, not ink depth, and the downstroke term was zero at tops and bottoms.
+
+**Change tried:** pressure on downstrokes builds up over 0.1 s (`downstrokes`), and pressing leaves a deeper film (`pressureFlow`). With `feedSpeed` 8, `pressureFlow` 1, `downstrokes` 1, on cream and smooth white: top -0.14 to -0.28, bottom +0.14 to +0.19, tone range 0.49 to 0.60, width range 0.28 to 0.35. One picture per hand and paper. The values were chosen to fit these sheets, so the match does not prove the cause.
+**Still off:** bottoms too dark, rising lines not thinner, sharp pale-to-dark borders not explained.

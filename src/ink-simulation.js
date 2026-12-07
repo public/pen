@@ -287,6 +287,7 @@ uniform vec3 u_inkAbsorbance;
 uniform float u_fluorescence;
 uniform float u_fullFilm;
 uniform float u_feedRate;
+uniform float u_pressureFlow;
 uniform float u_liquidShare;
 uniform float u_skipping;
 uniform float u_impression;
@@ -472,7 +473,9 @@ void main() {
     float reach = paper.r + pressure * 0.5 + contact.x * 14.0;
     float touching = mix(1.0, smoothstep(0.42, 0.78, reach), u_skipping);
     float reached = contact.a * touching;
-    float taken = max(0.0, u_fullFilm * reached - film) * (1.0 - exp(-contact.x * u_feedRate));
+    // Pressing opens the slit in the nib, which then leaves a deeper film.
+    float opened = max(0.15, 1.0 + u_pressureFlow * (pressure * 2.0 - 1.0));
+    float taken = max(0.0, u_fullFilm * opened * reached - film) * (1.0 - exp(-contact.x * u_feedRate));
     vec3 dye = taken * u_inkAbsorbance;
     coverage = max(coverage, reached);
     dyeArriving += dot(dye, vec3(1.0));
@@ -913,6 +916,7 @@ export class InkSimulation {
         u_fluorescence: delivery.fluorescence,
         u_fullFilm: delivery.fullFilm,
         u_feedRate: delivery.feedRate,
+        u_pressureFlow: delivery.pressureFlow,
         u_liquidShare: delivery.liquidShare,
         u_skipping: delivery.skipping,
         u_impression: delivery.impression,

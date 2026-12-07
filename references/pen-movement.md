@@ -1,0 +1,229 @@
+# How a hand moves and presses a pen
+
+7 December 2026. Research only: no code changed, no renders run, no datasets downloaded. Our code is described as it was that day.
+
+**How sure is each claim?**
+- **[R]** read in the source, or in our own code, notes and measurements.
+- **[S]** taken from an abstract, a search summary, or an automatic summary of a page. Check before relying on it.
+- **[I]** my own inference or arithmetic. Table cells giving reasons, verdicts or advice are [I] unless marked.
+
+## Summary
+
+1. **Force that follows height is not enough.** It is the best measured link between force and movement, but it is weak and differs hugely between writers: 3 of 16 show it clearly, 5 show none or the reverse [R].
+2. **Our own scans count against height alone.** Arches are pale (−0.14), but free line ends at the top of letters are not (+0.04) [R]. Both are high up.
+3. **The scans point to stroke direction too.** At the same middle height, lines rising to the right are paler (−0.03 against +0.04) and about 10% thinner than upright ones [R]. The first are mostly upstrokes and the second mostly downstrokes [I].
+4. **Three causes are still open:** flow or force that remembers the last stroke's direction, force that follows height, and a real hand being faster round arches than round bowls.
+5. **Our renders cannot show any of them yet.** Our downstroke term fades to nothing at the top and bottom of a letter, because vertical speed is zero there. Force hardly changes tone in our code. Slow turns get more ink, at tops and bottoms alike [I, from the code].
+
+**The scans are all from one blog.** The 193 sheets cover 58 inks, all from Mountain of Ink, with the same words on each paper [R]. They are probably one person's hand [I]. They tell us about many inks, but not about how writers differ.
+
+## What to change, in order of effect at reading size
+
+| # | Change | Why | Sure? |
+|---|---|---|---|
+| 1 | **Make ink depend less on speed.** Finish fitting `feedSpeed` (`pen-42`) | Probably why our tops are dark. Our notes say real ink varies about 1.5x with speed and ours 3.2x [R] | Fair. Check it: render at constant speed and see whether the dark tops go. An older note says film depth hardly follows speed |
+| 2 | **Give the downstroke term a short memory, and let it change ink depth** | Fits arches, bowls, top ends and mid-height lines together. Speed might too, but nobody has measured it | Fits the scans. No outside measurement found |
+| 3 | **Add a height term to force**, with its strength as a setting per writer | Measured in some writers | Good for the form, weak for the size. Keep it small |
+| 4 | **Let force drift up through a word** | Measured: about +7% a second in cursive [R] | Fair. One word, arm clamped, no lifts |
+| 5 | **Make repeats of a word less alike in force** | Ours are about 93% the same. Real ones correlate at 0.45 [R] | Fair. Part of the 0.45 is timing, not force |
+| 6 | **Give a mouse the same force model** | It writes at constant force today [R] | Sensible default, not measured |
+
+Do not add tilt changes, barrel rotation, or force that follows speed. Nothing found supports them.
+
+### What the scans already say
+
+Medians over the 193 sheets, read from `visual-tests/library-pooling.json` [R]. Tone is log density: −0.14 is about 13% paler.
+
+| Measured | Value | What it means |
+|---|---|---|
+| Arches, away from line ends | −0.14 | Pale |
+| Bowls, away from line ends | +0.05 | Slightly dark |
+| Free ends at the top | +0.04 | Against height alone. But a landing pen may pool ink and hide paleness |
+| Free ends at the bottom | +0.09 | Dark, as expected where a pen stops |
+| Mid-height: upright, and rising lines | +0.04, −0.03 | Direction matters. Broad nibs could also do this |
+| Lower half against upper half of one level line | −0.04 | Ink does **not** run downhill |
+| Tone by height, at equal line width | −0.08 at the top to +0.10 at the bottom | Width alone does not explain tone |
+
+### Tests that would separate the causes
+
+| Test | Memory of direction | Height | Speed |
+|---|---|---|---|
+| Arches reached by an upstroke (n, m, h) against tops drawn sideways (c, a, o), leaving out the first millimetre | Only n, m, h pale | Both pale | Depends on bend |
+| Tall letters against short ones | About the same | Taller is paler | About the same |
+| Bend radius of arches against bowls in the scans. Wider usually means faster | No link | No link | Arches wider |
+| Narrow round nibs only, mid-height lines | Upstrokes still pale | No difference | Depends on speed |
+
+## Recommended force model
+
+```
+u(t)  = clamp((y − baseline) / xHeight − 0.5, −1, 1.5)     0 at mid x-height, +0.5 at its top
+d(t)  = −(vertical speed / 60 mm/s), clamped to −1..1       our downstroke term, as now
+m(t)  : dm/dt = (d − m) / τ                                 the same with a short memory
+f(t)  = 1 − k·u + a·m + drift·(t − T/2) + habit(t) + mood(t)
+force = base · max(0.2, f) · landing ramp · lifting ramp
+```
+
+`t` runs from the start of the word and `T` is how long the word takes. Use the planned path's own `y`, before slant and line slope tilt it.
+
+| Value | Start with | Range | Where it comes from |
+|---|---|---|---|
+| `base` | 1.0 N | 0.56 to 2.1 N between writers | Mean 110 g, writers' means 57 to 212 g [R]. Map 1 N to our 0.5 [I] |
+| `k`, height | 0.1 | −0.1 to 0.25 for most writers | Worked out from tables 4a and 4b [I] |
+| `k`, strongly coupled writer | 0.4 | 0.35 to 0.5 | The same tables, the three most coupled writers [I] |
+| `a`, direction | 0.15 | 0.1 to 0.3 | About today's value (0.14) [R]. **No measured source** |
+| `τ`, memory | 0.05 s | 0.02 to 0.1 | About half a stroke. **Guess** |
+| `drift` | 0.07 per second, at most ±0.16 in all | 0 to 0.07 | +8 g a second on a mean of 110 g [R], as a ratio [I] |
+| `habit` + `mood`, standard deviation | 0.17 in all | 0.1 to 0.3 | Force varies by 12 to 35% of its mean within a word, median 20% [R, ratio I] |
+| Share that repeats (`habit`) | about 70% of the variance | 45 to 90% | Inside one letter, force repeats at 0.48 and height at 0.68. 0.48 ÷ 0.68 ≈ 0.7 [I] |
+| Speed of the noise | 2 to 5 Hz | | Force changes at the same rate as the strokes [R] |
+| Landing and lifting ramps | keep 35 and 30 ms | | **No source found** |
+
+**Force or flow?** `a·m` may really be ink flow, not the hand. The page looks much the same either way, so one term can stand for both [I].
+
+**What memory does [I].** At 5 up-and-down cycles a second with `τ` = 0.05 s, the remembered value at an arch is about −0.45 of its peak, and +0.45 at a bowl. So `a` = 0.15 gives about −7% and +7% there. With `k` = 0.1, arches get about −12% and bowls +12%.
+
+**How `k` was worked out [I].** For height moving like a sine wave over one x-height, `k` = −(correlation) × (variation ÷ mean) ÷ 0.354. That gives a mean of 0.11 for the whole word and 0.09 inside one "a". The word figure includes tall letters, so it is rough. A writer's mean force also differs oddly between the two tables (writer 1: 57 g and 154 g), so trust the range, not any one writer.
+
+**Height alone in our nib [I].** At `flex` 0.4 and force 0.5, in the middle of the top eighth:
+
+| | Force | Width | Scans |
+|---|---|---|---|
+| `k` = 0.1 | −4% | −2% | about −10% |
+| `k` = 0.4 | −18% | −8% | about −10% |
+
+**Ink depth from force [I, a starting guess, not physics].** Multiply `fullFilm` by `f` when `f` is below 1, and by `f^0.4` above it. The values above then give about −12% at arches and +5% at bowls, against −13% and +5% in the scans. The two sides differ because the scans do. This is tuned to the scans, so agreeing with them proves nothing. Do change 1 first, or speed will be counted twice. The stamp already carries force (`contact.y`), so this can live in `STEP_FRAGMENT`.
+
+## What was measured
+
+### Force (Schomaker and Plamondon 1990)
+[Preprint](https://www.ai.rug.nl/~lambert/papers/pen-pressure.pdf), read in full. 16 right-handed students, a ballpoint with a force gauge, 105 Hz, the Dutch word "gestaakt" ten times in cursive. The arm was clamped and lifting the pen was not allowed. All [R] unless marked.
+
+| Question | Answer |
+|---|---|
+| How hard? | Mean 110 g (1.08 N) in cursive |
+| Up against down, arch against bowl | Not reported as such. Correlation of force with height: mean −0.19 over the word and −0.24 inside "a" [I, averaged from the tables]. Minus means lighter when higher |
+| How much do writers differ? | From −0.70 to +0.21 over the word |
+| Types of writer | 10 of 16: a personal force pattern that repeats, with a changing link to height. 2 of 16, and one calligrapher: a clear link to height. 4 of 16: noisy |
+| Tied to speed or bend? | No. Shared variation with speed or turning rate never passed 0.3, in any task |
+| Tied to finger or wrist movement? | At most 0.49 for straight finger strokes, 0.25 for wrist movement in cursive |
+| Tied to downward speed? | **Not tested directly.** Their method cannot tell a link to height from a link to speed up or down [I] |
+| Fixed lag? | A pilot with two people found none |
+| Their conclusion | Force is mostly its own plan, learned with each letter, not a by-product of movement |
+
+Averaged over all 16 writers, force through an "a" is nearly flat (their figure 10). That is the strongest evidence *against* one height rule for everybody.
+
+### Other force findings
+- Slower copying is slightly heavier: 181 g at 51 mm/s and 188 g at 35 mm/s, while tracing signatures ([Phillips 2000](https://jfde.org/index.php/jfde/article/download/257/129)) [R]. That is 4%, between whole trials, not inside letters.
+- Adults on a digitising tablet: about 1.4 to 1.7 N ([van Drempt thesis](https://ses.library.usyd.edu.au/bitstream/handle/2123/6623/NA_van_Drempt_2010_Thesis.pdf)) [S]. It is also said to describe younger writers as lighter on upstrokes, without numbers [S].
+- Writers seem to adjust overall force a little to keep the pen steady as speed changes ([Wann and Nimmo-Smith 1991](https://www.mrc-cbu.cam.ac.uk/bibliography/articles/2502), 11 adults) [S].
+- **Cursive, print and capitals:** on a tablet, 18 adults pressed almost the same for capitals (0.359) and cursive words (0.373), with no unit ([2023 study](https://www.mdpi.com/2227-9067/10/4/748)) [S]. Nothing found on force *inside* print or capital letters.
+- **Stroke starts and ends:** nothing measured was found.
+
+### Speed
+- The same 18 adults: 85 mm/s for capitals, 70 for cursive words [S]. The table was hard to read automatically.
+- Adult cursive runs at 8 to 12 strokes a second [R, Schomaker].
+- Speed falls where the line bends, roughly as the cube root of the radius. Wann 1988 found that the average fit is partly an artefact, and that lopsided speed curves depart from it [S]. Our lognormal strokes are lopsided, so do not force a power law on top [I].
+- **Up against down, arch against bowl: no usable numbers for adults.** One study of 27 adults found that direction changed peak speed only, but not which way [S]. This keeps the speed cause open.
+
+### Tilt and rotation
+- Mean 50° to the paper. It varied by about 2.5° (4 people, sensor good to 3°, ballpoint, clamped arm) and seldom by more than 10° [R, Schomaker].
+- Force along the pen and force into the paper correlated at 0.96 or more, so tilt hardly matters for force [R].
+- The authors assume no barrel rotation in normal cursive [R]. I found no measurement of it.
+- ±2.5° would change the length of the contact patch by about 4% [I]. That is no evidence for a tilt effect, rather than proof of none. Keep the angle fixed for now.
+
+## Evidence for and against each cause
+
+| Cause | For | Against | Verdict |
+|---|---|---|---|
+| **Direction, with a short memory** (force or flow) | Right sign at arches and bowls. Fits pale rising lines and top ends that are not pale | No outside measurement, only pen-shop and calligraphy advice [S]. Broad nibs could explain the rising lines | Best fit. Not proven |
+| **Force following height** | Right sign. Measured in some writers [R]. Thins the line too | Nearly flat averaged over writers [R]. Top ends are not pale [R]. Ballpoint, not fountain pen | Plausible as a part |
+| **Speed: arches faster than bowls** | Faster means thinner lines (`writing-ink-and-light-in-paper.md`). A hand may sweep arches and slow at the baseline | Not measured. Our planner slows equally at both, so it cannot show this | Open. Test bend radius |
+| **Force following speed or bend** | Common in software | Weak link in every task measured [R] | Rejected |
+| **Nib shape and angle** | Broad nibs thin some directions. Each sheet uses five nibs [R] | A nib at one angle draws the same width at a level top and a level bottom | Not the arch and bowl cause. May explain rising lines |
+| **Pen tilt** | Linked to pen position [R] | About 2.5° in the one test found [R] | No evidence for it |
+| **Stroke order and landings** | Many strokes land at the top | Top ends are not pale [R], and arches away from ends are | Not the cause |
+| **Ink running downhill** | Upright lines get slightly darker downwards [R] | The lower half of a level line is slightly paler, not darker [R] | Rejected |
+| **The ink itself** | Shading inks vary more | Seen over 58 inks and 4 papers [R] | Changes the strength, not the direction |
+
+Before making any of this the default for every hand, measure the same things on the other blogs in `pen-blogs.md`.
+
+## Data we could measure ourselves
+
+No set passes every test. No pressure below is calibrated in newtons. Tablet pressure is not a straight line against force, so ratios in it are not force ratios [I].
+
+| Data | Who and what | Rate | Channels | Licence and size | Falls short on |
+|---|---|---|---|---|---|
+| **[EMOTHAW](https://arxiv.org/abs/2202.12245)**, the closest fit | 129 people. Ink pen on real paper. Words in capitals, one cursive sentence [R] | 100 Hz [R] | Position, time, pressure, altitude, azimuth [R] | [On request, non-commercial research only](https://www.psicologia.unicampania.it/the-lab/our-activities) [S]. Size not given | Licence |
+| **[BiosecurID](https://arxiv.org/abs/2111.03472)**, the most useful if we can get it | 400 people. Spanish text in lower case, 16 words in capitals, **and scans of the same ink** [R] | Not found | SVC format, 1,024 pressure levels [R] | Sister sets need a signed research licence [S] | Access unclear. Probably ballpoint |
+| **[Korean smartpen](https://huggingface.co/datasets/jbaudanza/korean-handwriting-strokes)**, the easiest to get | One person, 39 hours, 3.9 million samples, on paper [S] | About 50 Hz [S] | Position, time, raw force 0 to 1,000, tilt, twist [S] | CC BY-SA 4.0 [S] | One writer, Korean letters, only 4 to 6 samples a stroke |
+| [DiaGraMo](https://zenodo.org/records/18299327) | 276 children aged 8 to 12, 161 with dysgraphia [S] | 167 Hz [S] | Position, pressure, tilt [S] | CC BY 4.0, but files are marked restricted. Two sources give 1.4 and 78.7 GB [S] | Children, access |
+| [SVC2004](https://cse.hkust.edu.hk/svc2004/download.html), task 2 | Signatures [S] | Not confirmed | Adds pressure and pen angle [S] | Research, not commercial [S] | Signatures, not writing |
+| [POH-Db](https://github.com/SLTLabAUT/POH-Db) | Persian, written in a web page [S] | Not given | Pressure, tilt, twist, if the device had them [S] | AGPL-3.0 [S] | Mixed devices |
+| [UCI spirals](https://archive.ics.uci.edu/dataset/395/parkinson+disease+spiral+drawings+using+digitized+graphics+tablet) | 62 people with Parkinson's, 15 without [S] | Not given | Not listed on the page | CC BY 4.0, 3.5 MB [S] | Spirals, not letters |
+
+- **What to measure first:** speed at arches against bowls. It needs no pressure at all, so calibration does not matter.
+- **Then:** force against height and against vertical speed, separately for arches reached by an upstroke, other tops, and bowls. Tilt against height. Force in the first and last 50 ms of each stroke, for the ramps we have no source for.
+- **Dropped from search summaries [S]:** CASIA-OLHWDB (position only, 30 Hz), IAM-OnDB and BRUSH (no reliable source for pressure), OnHW (a motion-sensor pen), PaHaW (Parkinson's patients and controls, access terms not found), a 480 Hz set of 485 Japanese pupils (no sign that it is public).
+- **Units trap:** the EMOTHAW paper scales altitude by 90/1023. [BDALab's reader](https://github.com/BDALab/handwriting-sample) (MIT) uses 90/900 for similar files [S]. Check which is right before using the angles.
+- **Cheapest good data:** record a few people ourselves with a pressure stylus, and weigh the stylus on a kitchen scale to calibrate it [I].
+
+## Live drawing with a mouse or stylus
+
+**What we do now [R]:** a critically damped spring (stiffness 75 a second) follows the pointer, and pressure follows with a 22 ms time constant. At steady speed the line trails by 2 ÷ 75 = 27 ms, or about 2 mm at 70 mm/s [I].
+
+| Idea | Who does it | For us |
+|---|---|---|
+| Smooth more when slow, less when fast | Krita's stabiliser [S], the 1€ filter [S], Clip Studio's "adjust by speed" [S] | **Yes.** Jitter shows when slow, lag shows when fast |
+| Smooth pressure and tilt too | Krita, Hej Stylus [S] | Pressure: we do |
+| A dead zone or pulled string, for sharp corners | Krita, Lazy Nezumi, Hej Stylus [S] | Optional. Good for lettering, feels unlike a pen |
+| Finish the line when the pen lifts | Krita [S] | Check that a fast flick reaches the pointer |
+| Tidy the line after it is drawn | Clip Studio [S] | No. Our ink is already wet on the page |
+| A pressure curve per user | Clip Studio, Hej Stylus [S] | **Yes**, one curve, because pens differ |
+| All pointer samples between frames (`getCoalescedEvents`) | A browser feature [I] | **Yes.** Not used in `src/` today [R] |
+
+**1€ filter** ([code](https://github.com/casiez/OneEuroFilter), BSD) [S]: a low-pass filter whose cutoff rises with speed.
+```
+cutoff = minCutoff + beta · |smoothed speed|
+alpha  = 1 / (1 + sampleRate / (2π · cutoff))
+```
+Its authors tune from 1 Hz and `beta` 0: lower `minCutoff` until slow lines stop shaking, then raise `beta` until fast lines stop lagging. The same idea fits our spring: raise its stiffness with speed, say from 50 to 150 a second [I].
+
+**Invented pressure for a mouse.** [perfect-freehand](https://github.com/steveruizok/perfect-freehand) (MIT) makes fast lines light [S]:
+```
+s = min(1, distance / size);   pressure += (1 − s − pressure) · s · 0.275
+```
+It looks lively, but measured force does not follow speed, and our ink already reacts to speed. Use the model above instead [I]: direction works as it is. A mouse has no baseline, so take height against its own recent average: `dh/dt = vertical speed − h / 0.3 s`, then `u = h / letterSize`. Add `habit` and `mood` as for planned writing.
+
+## What looks human, and what looks mechanical
+
+- **Still pictures hide a lot, movement does not.** Classifiers told lognormal handwriting from real with at most about 75% accuracy from pictures, and about 95% from movement ([Leiva 2020](https://arxiv.org/abs/2010.13231)) [R]. Real speed curves are rougher than the model's [R]. This matters for our animation more than for the dry page [I].
+- **Robot writing gives itself away** by even pressure, constant force at stroke starts and ends, and letters that match exactly when overlaid ([Dumitra 2019](https://onlinelibrary.wiley.com/doi/10.1111/1556-4029.13886), [writing-robot study](https://www.xsjs-cifs.com/EN/10.16467/j.1008-3650.2021.0012)) [S]. We already vary letters, so force and ends are the gap [I].
+- **Believable variation comes from timing.** Martín-Albo 2014 changes each stroke's two lognormal timing values (μ and σ) by up to 15% and gets realistic words [R]. This lets stroke overlap change the *shape*. We fix the path first, so timing changes our ink but not our letters [I].
+- **Force from speed is a common shortcut.** A 2026 renderer does it because its data has no pressure, and offers no force measurements in support ([paper](https://arxiv.org/abs/2608.03198)) [S]. Do not copy it as fact.
+
+## The links, one line each
+
+| Link | Result |
+|---|---|
+| [Expresii](https://www.expresii.com/) | Summary read. Brush and watercolour app by MoXi's author. Nothing on force or smoothing |
+| [Expresii blog](https://www.expresii.com/blog.html) | Summary read. One post lets you set pressure and wetness along a generated stroke, with no values. Others test tablets |
+| [Virtual Chinese Brush](https://cse.hkust.edu.hk/VCB/) | Summary of the project page only. Bending brush hairs. Useful for a brush later, not for a nib |
+| [Xu brush paper](https://www.uni-weimar.de/~caw/papers/xu_brush.pdf) | Sections 2 to 5 read. Brush hairs that bend and split. Nothing on how hands press. It learns each user's habit and corrects their input |
+| [Lazy Nezumi](https://lazynezumi.com/) | **Could not be read**: it returned one joke line. From video summaries: moving average, pulled string and others, trading lag for smoothness |
+| [Hej Stylus](https://hej-stylus.com/) | **Address does not resolve.** Read a summary of [its older site](https://hejstylus.squarespace.com/features-in-detail): three position smoothers, pressure smoothing, pressure curves. No numbers |
+| [Clip Studio](https://www.clipstudio.net/) | Summary read. Marketing page: stabiliser and tapered line ends. Details came from its help articles |
+| [arXiv 2102.07459](https://arxiv.org/pdf/2102.07459) | Read. Minimum-jerk curves for 20 to 60 cm arm movements. Our pen-up travel already uses the same curve. Nothing on force |
+| [UPV paper](https://riunet.upv.es/bitstreams/11bd6c15-9126-45e0-bcd8-6ae89e8e373b/download) | Method and results read. Martín-Albo 2014, lognormal words with ±15% timing noise. The minus sign was lost in extraction. No force |
+| [PubMed 2974873](https://pubmed.ncbi.nlm.nih.gov/2974873/) | **Page blocked**; abstract read through Europe PMC. Wann 1988, speed and bend in drawn ellipses. No force |
+| [vpype](https://github.com/abey79/vpype) | Summary read. MIT. Prepares plotter files. Has a "squiggles" shaky-hand filter. No force |
+| [AxiDraw](https://github.com/evil-mad/axidraw) | Summary read, plus part of its [manual](https://axidraw.com/doc/py_api/). GPL-2.0, so ideas only. Sets speed, acceleration and pen height |
+| [sketch_rnn](https://github.com/magenta/magenta/tree/main/magenta/models/sketch_rnn) | Summary read. Apache 2.0. Stores steps and pen lifts only: no time, no pressure. Not useful here |
+| [arXiv 2211.11312](https://arxiv.org/abs/2211.11312) | **Irrelevant.** Attacks on software that recognises human actions from skeletons |
+
+## Gaps
+
+- **No measurement of speed or force at arches against bowls.** This is the question that matters most. "Anisotropic Kinematics of Upright Manuscript Handwriting" ([Springer](https://link.springer.com/chapter/10.1007/978-981-95-7155-0_23)) sounds close, but would not open.
+- **No source measured force with a fountain pen**, or fountain pen ink against force or direction. The ink-depth exponents are only a fit to our scans.
+- **Not read in full:** Wann and Nimmo-Smith 1991, the most relevant paper we lack (*Human Movement Science* 10, 223–246). The van Drempt thesis refused access. Franke's robot papers on ballpoint ink against force did not load. Also closed to us: a [2026 Nature Communications paper](https://www.nature.com/articles/s41467-026-70536-7) that recorded pen pressure, a [study of robot against natural writing](https://pmc.ncbi.nlm.nih.gov/articles/PMC13534941/), and most Europe PMC searches.
+- **Nothing found** on force ramps at landing and lifting, barrel rotation, or force inside print and capital letters.
+- The main force study is from 1990, with 16 students, one word and a clamped arm.

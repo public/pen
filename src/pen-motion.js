@@ -4,6 +4,7 @@ export const SAMPLES_PER_SECOND = 500;
 
 const REFERENCE_STROKE_MM = 4;
 const FASTEST_AVERAGE_MM_PER_SECOND = 170;
+const BEARING_DOWN_SECONDS = 0.1;
 
 /** Error function, accurate to about 1e-7 (Abramowitz and Stegun 7.1.26). */
 function erf(x) {
@@ -185,15 +186,20 @@ function appendPenDown(track, path, settings, random, seed) {
 
   const habit = createSmoothNoise(path.pressureSeed);
   const mood = createSmoothNoise(seed);
+  let bearing = 0;
 
   for (let index = 0; index < count; index += 1) {
     const time = index / SAMPLES_PER_SECOND;
     const previous = Math.max(0, index - 3);
     const verticalSpeed = ((ys[index] - ys[previous]) / Math.max(1, index - previous)) * SAMPLES_PER_SECOND;
     const downstroke = Math.max(-1, Math.min(1, -verticalSpeed / 60));
+
+    // The hand bears down gradually, so it is still light over the top of a letter and heaviest near the bottom.
+    bearing += (downstroke - bearing) / (BEARING_DOWN_SECONDS * SAMPLES_PER_SECOND);
+
     const rampIn = Math.min(1, (time + 0.006) / 0.035);
     const rampOut = Math.min(1, (total - time + 0.004) / 0.03);
-    const sway = habit(time * 5.1) * 0.3 + mood(time * 2.3) * 0.08 + downstroke * 0.16;
+    const sway = habit(time * 5.1) * 0.3 + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes;
     const pressure = settings.pressure * (1 + sway * settings.pressureVariation * 1.6);
 
     appendSample(track, xs[index], ys[index], 0, Math.max(0.04, Math.min(1, pressure)) * rampIn * rampOut);

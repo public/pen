@@ -404,6 +404,15 @@ export function renderHandwriting(paper, size, extra = {}) {
   return drawRuler(takePicture(shot.crop, true));
 }
 
+/** Several lines of writing at a scan's size, to be measured. */
+export function renderLines(paper, extra = {}) {
+  const shot = { ...SHOTS[paper], crop: [1500, 1100] };
+
+  setUpShot(shot, extra);
+
+  return takePicture(shot.crop, true);
+}
+
 /** The visitor's own settings are put back afterwards; reload the page to see them. */
 export async function captureRound(round, { only = Object.keys(SHOTS), extra = {} } = {}) {
   const ownSettings = { ...localStorage };

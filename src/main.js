@@ -30,7 +30,7 @@ const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const RULINGS = ["none", "lines", "dots", "grid"];
 
 const REPLAN_KEYS = new Set([
-  "pace", "fluency", "cornerCutting", "variation", "pressure", "pressureVariation", "hesitation",
+  "pace", "fluency", "cornerCutting", "variation", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
 const PAPER_KEYS = new Set(["fibres", "laid", "toothSize", "tooth"]);

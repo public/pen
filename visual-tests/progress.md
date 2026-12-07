@@ -170,3 +170,9 @@ Ragged 6, smooth 0, can't tell 0. Repeats consistent 2 of 2. Ragged edges are on
 Default 0.08 mm, the two smooth papers 0.04, none for the dry pen. Cheap notepad was already as rough as copy paper from feathering, so it now has
 feathering 0.4 (was 0.5) with 0.06. The shift was stretched along broad nibs, which made the burgundy stub fuzzy: fixed. The judged
 settings measure the same as before. Looks other than Cheap notepad were checked by eye only.
+
+## Ink follows the hand (off by default, waiting for a blind test)
+New sliders: Feed speed, Ink from pressure, Press on downstrokes. Measurements are in `references/photo-targets.md`.
+Blind test `hand-pressure`: the fitted settings against the same with `feedSpeed` 8, `pressureFlow` 1, `downstrokes` 0.8 and `strength` 0.87, which keeps
+median darkness within 7%. Life size and double, a different ink on each paper. Looks keep their old values, but their downstroke pressure now builds up over 0.1 s.
+Not checked yet: quality levels, frame rate, and mouse drawing, which has no downstroke pressure.
