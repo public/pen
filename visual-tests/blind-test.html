@@ -10,6 +10,7 @@
   header { justify-content: space-between; }
   h1 { font-size: 17px; margin: 0; }
   #pair { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #pair.stacked { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; }
   @media (max-aspect-ratio: 1/1) { #pair { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
   .view { background: #777 center / contain no-repeat; cursor: zoom-in; }
   .view.near { background-size: var(--full) auto; cursor: zoom-out; }
@@ -31,6 +32,8 @@ const pairs = await (await fetch(`${folder}/pairs.json`, { cache: "no-store" }))
 const storageName = `blind-test-${pairs[0].pictures[0]}`;
 const votes = JSON.parse(localStorage.getItem(storageName) ?? "[]");
 const views = [...document.querySelectorAll(".view")];
+
+document.querySelector("#pair").classList.toggle("stacked", pairs[0].stacked ?? false);
 
 if (pairs[0].question) {
   document.querySelector("h1").textContent = pairs[0].question;

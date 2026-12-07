@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw
 HERE = pathlib.Path(__file__).resolve().parent
 X_HEIGHT_MM = 2.6
 LINE_MM = 0.45
-PICTURE_MM = np.array([82, 44])
+PICTURE_MM = np.array([82, 32])
 # Joined-up hands whose sample phrase was easy to read and about as wide as ours. Each passage is written once, with PenGPT's default settings, and never redone.
 PASSAGES = [
     ("sam", "I meant to write to you\nsooner, but the weather\nhas been so lovely here"),
