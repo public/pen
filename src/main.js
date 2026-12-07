@@ -374,7 +374,7 @@ class Playground {
         u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
         u_fineRelief: settings.tooth * 0.01,
         u_edgeRoughness: 0.06 + settings.tooth * 0.25 + settings.feathering * 0.9,
-        u_rim: settings.edgeDarkening * 0.9,
+        u_rim: settings.edgeDarkening * 0.6,
         u_paperColor: toLinearColor(settings.paperColor),
         u_scatterLength: settings.scatter,
         u_scatterTaps: this.quality.scatterTaps,

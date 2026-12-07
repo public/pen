@@ -103,7 +103,7 @@ export const DEFAULT_SETTINGS = {
   toothSize: 0.28,
   fibres: 0.3,
   laid: 0,
-  scatter: 0.05,
+  scatter: 0.035,
 
   pace: 1,
   fluency: 0.42,

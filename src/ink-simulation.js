@@ -107,7 +107,17 @@ void main() {
     weight *= 0.62;
   }
 
-  float translucency = 0.5 + (cloud - 0.5) * 0.7 - (fibres - 0.35) * 0.3 * (0.4 + u_fibres) - (laid - 0.3) * u_laid * 0.35;
+  // Many faint overlapping fibres through the depth of the sheet, not a few dark hairs on top.
+  float pulp = 0.0;
+
+  for (int layer = 0; layer < 7; layer++) {
+    pulp += fibreLayer(turn * p + float(layer) * 5.7, 0.55 + 0.13 * float(layer), 101.0 + float(layer) * 17.0);
+    p = turn * p;
+  }
+
+  // The mould's wires leave the sheet thinner, so laid and chain lines let more light through.
+  float wires = laid * laid;
+  float translucency = 0.5 + (cloud - 0.5) * 0.95 - (pulp / 7.0 - 0.2) * 0.7 * (0.5 + 0.5 * u_fibres) + (wires - 0.25) * u_laid * 0.3;
   o_paper = vec4(height, permeability, resistance, translucency);
 }`;
 
@@ -303,9 +313,10 @@ void main() {
     // A light, fast nib rides over the high points and misses the hollows.
     float reach = paper.r + pressure * 0.5 + contact.x * 14.0;
     float touching = mix(1.0, smoothstep(0.42, 0.78, reach), u_skipping);
-    float taken = max(0.0, u_fullFilm * contact.a - film) * (1.0 - exp(-contact.x * u_feedRate * touching));
+    float reached = contact.a * touching;
+    float taken = max(0.0, u_fullFilm * reached - film) * (1.0 - exp(-contact.x * u_feedRate));
     vec3 dye = taken * u_inkAbsorbance;
-    coverage = max(coverage, contact.a);
+    coverage = max(coverage, reached);
 
     film += taken * u_liquidShare;
     filmDye += dye * u_liquidShare;
@@ -369,9 +380,7 @@ float surfaceHeight(ivec2 cell) {
   vec4 water = texelFetch(u_water, inside, 0);
   float grain = texelFetch(u_paper, inside, 0).r;
 
-  // Liquid fills the hollows first, so wet ink looks smooth and the grain returns as it dries.
-  float filled = smoothstep(0.02, 0.45, water.x);
-  return u_paperRelief * mix(grain, 0.75, filled) - water.z * 0.03;
+  return u_paperRelief * grain - water.z * 0.03;
 }
 
 void main() {

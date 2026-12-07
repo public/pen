@@ -27,7 +27,8 @@ export const fountainPen = {
       feedRate: 70 + settings.flow * 90,
       // All of the ink arrives as liquid. A gel or wax would put part of it straight onto the fibres.
       liquidShare: 1,
-      skipping: settings.skipping,
+      // Smooth paper has no hollows to miss.
+      skipping: settings.skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
       impression: 0.25 + settings.flex * 0.15,
     };
   },

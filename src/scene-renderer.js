@@ -36,7 +36,9 @@ uniform float u_backlight;
 
 const float INTERNAL_REFLECTION = 0.55;
 const float LIGHT_DISTANCE_MM = 800.0;
-const float FILM_RELIEF_MM = 0.3;
+const float FILM_RELIEF_MM = 0.2;
+const float FILM_THICKNESS_MM = 0.055;
+const float CONTACT_SLOPE = 0.55;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
 
 float hash12(vec2 p) {
@@ -189,7 +191,8 @@ vec3 shadePaper(vec2 point) {
     // cells. Fibres push the cut in or out a little, as they do to real ink.
     float inked = extent.r;
     float halfWidth = clamp(u_pixelSize / cellSize * 0.4, 0.03, 0.5);
-    float cut = inked + (fineHeight - 0.5) * u_edgeRoughness * detail;
+    float bump = texture(u_paper, uv).r - 0.5;
+    float cut = inked + (fineHeight - 0.5) * u_edgeRoughness * detail - bump * u_paperRelief * 8.0;
     sharp = mix(inked, smoothstep(0.5 - halfWidth, 0.5 + halfWidth, cut), closeUp);
     vec3 fullInk = clamp(1.0 - (1.0 - transmission.rgb) / max(inked, 0.03), 0.0, 1.0);
 
@@ -218,9 +221,11 @@ vec3 shadePaper(vec2 point) {
   // exp(-r/d)/r, which is sampled exactly by r = -d ln(1 - u). Farther samples read blurrier
   // copies, so a few of them cover the whole ring without leaving ghost outlines.
   vec3 entering = ink;
+  float formation = texture(u_paper, uv).a;
 
   if (u_scatterTaps > 0 && u_scatterLength > u_pixelSize * 0.35) {
     vec3 total = vec3(0.0);
+    float density = 0.0;
     float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
 
     for (int tap = 0; tap < u_scatterTaps; tap++) {
@@ -230,7 +235,10 @@ vec3 shadePaper(vec2 point) {
       float level = max(baseLevel, log2(max(radius * 0.9 / cellSize, 1.0)));
       vec2 offset = vec2(cos(angle), sin(angle)) * radius / u_page;
       total += textureLod(u_transmission, uv + offset, level).rgb;
+      density += u_backlight > 0.0 ? texture(u_paper, uv + offset).a : 0.0;
     }
+
+    formation = mix(formation, density / float(u_scatterTaps), 0.6);
 
     entering = mix(total / float(u_scatterTaps), vec3(1.0), u_fade);
   }
@@ -246,45 +254,56 @@ vec3 shadePaper(vec2 point) {
   vec3 toLight = u_lightDirection * LIGHT_DISTANCE_MM - vec3(point, 0.0);
   float falloff = LIGHT_DISTANCE_MM * LIGHT_DISTANCE_MM / dot(toLight, toLight);
   vec3 lightDirection = normalize(toLight);
-  vec2 slope = surface.xy + fineSlope * u_fineRelief * (1.0 - wet);
 
-  // Wet ink stands up in a smooth dome, so its slope is read from a blurred copy of the film.
+  // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
+  // Water fills in around the fibres and softens that relief.
+  vec2 paperSlope = surface.xy + fineSlope * u_fineRelief;
+  vec3 paperNormal = normalize(vec3(-paperSlope * mix(1.0, 0.5, wet), 1.0));
+  float shadow = mix(reliefShadow(point, lightDirection), 1.0, wet * 0.5);
+  float light = max(dot(paperNormal, lightDirection), 0.0) * falloff * shadow;
+
+  // Only reflections follow the surface of the liquid. A deep film is smooth, bending down at its
+  // edge; a thin one still shows the paper's bumps.
+  float showing = exp(-film * FILM_THICKNESS_MM / (u_paperRelief * 0.4 + 0.004));
+  vec2 slope = paperSlope * showing;
+
   if (film > 0.002) {
-    int level = int(round(max(baseLevel, log2(0.17 / cellSize))));
-    vec2 reach = vec2(0.2) / u_page;
+    int level = int(round(max(baseLevel, log2(0.11 / cellSize))));
+    vec2 reach = vec2(0.13) / u_page;
     vec2 dome = vec2(
       filmDepth(uv + vec2(reach.x, 0.0), level) - filmDepth(uv - vec2(reach.x, 0.0), level),
       filmDepth(uv + vec2(0.0, reach.y), level) - filmDepth(uv - vec2(0.0, reach.y), level)
-    ) / 0.4;
-    slope += dome * FILM_RELIEF_MM * (1.0 - u_fade);
+    ) / 0.26 * FILM_RELIEF_MM * (1.0 - u_fade);
+    slope += dome * min(1.0, CONTACT_SLOPE / max(length(dome), 1e-4));
   }
 
-  vec3 normal = normalize(vec3(-slope, 1.0));
-  float light = max(dot(normal, lightDirection), 0.0) * falloff;
-  float shadow = mix(reliefShadow(point, lightDirection), 1.0, wet);
-  light *= shadow;
   vec3 ambient = vec3(0.40, 0.405, 0.42) * u_fill;
   vec3 color = reflectance * (u_lightColor * light * 1.05 + ambient);
 
-  float formation = texture(u_paper, uv).a;
   vec3 through = pow(u_paperColor, vec3(2.2)) * vec3(1.0, 0.86, 0.66) * mix(0.3, 1.15, clamp(formation - (fineHeight - 0.6) * 0.3 * detail, 0.0, 1.0));
   through *= mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
   color += u_backlight * through * mix(entering, ink, 0.5);
 
-  float facing = max(dot(normal, VIEW), 0.0);
-  vec3 bounce = reflect(-VIEW, normal);
   float dried = smoothstep(0.02, 0.5, surface.z) * (1.0 - wet);
 
   // Reflectance head-on: 2% for a water film, 4% for paper fibres and dried dye.
   // Dye crusted on the surface reflects its own colour, like a thin metal, once the film has gone.
-  float patchy = surface.z * (1.0 + (fineHeight - 0.6) * 0.3 * detail);
-  float crust = smoothstep(0.6, 1.7, patchy) * u_sheen * (1.0 - wet) * sharp;
-  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.3, crust);
-  float roughness = mix(mix(mix(0.6, 0.35, dried), 0.26, crust), 0.05, wet);
+  float patchy = surface.z * (0.8 + 0.28 * valueNoise(point * 3.1) + 0.12 * valueNoise(point * 11.0));
+  float crust = smoothstep(0.5, 1.7, patchy) * u_sheen * (1.0 - wet) * sharp;
+
+  // Crystals in the crust lie at slightly different angles.
+  vec2 facet = vec2(valueNoise(point * 31.0), valueNoise(point * 31.0 + 50.0)) - 0.5;
+  slope += facet * 0.16 * crust;
+
+  vec3 normal = normalize(vec3(-slope, 1.0));
+  float facing = max(dot(normal, VIEW), 0.0);
+  vec3 bounce = reflect(-VIEW, normal);
+  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.55, crust);
+  float roughness = mix(mix(mix(0.6, 0.35, dried), 0.28, crust), 0.05, wet);
   vec3 mirrored = fresnel(base, facing);
 
   color *= 1.0 - mirrored;
-  color += roomLight(bounce) * mirrored * mix(0.5, 1.0, wet);
+  color += roomLight(bounce) * mirrored * mix(0.4, 1.0, wet);
   color += u_lightColor * falloff * shadow * reflectLight(normal, lightDirection, roughness, base);
 
   if (u_shimmer > 0.0) {
