@@ -32,6 +32,7 @@ const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const PENS = { [fountainPen.id]: fountainPen, [rollerball.id]: rollerball, [gelPen.id]: gelPen };
 const RULINGS = ["none", "lines", "dots", "grid"];
+const UNDERNEATH = ["paper", "desk", "edge"];
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -477,6 +478,7 @@ class Playground {
         u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
         u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
         u_pileVariation: pileVariation,
+        u_underneath: UNDERNEATH.indexOf(settings.underneath),
         u_laidThinning: settings.laid * LAID_THINNING,
         u_inkFromBehind: darknessFromBehind(settings.absorbency),
         u_edgeRoughness: 0.06 + roughness * 0.25 + settings.feathering * 0.5,
