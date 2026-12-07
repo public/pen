@@ -191,11 +191,14 @@ float wettedShare(vec4 water, float inked) {
 
 /**
  * The height a film would settle to inside its outline, relaxed a little further each step: an arch across a pen line,
- * flat further from the edge than the rounding distance. Also the film and that height averaged over nearby liquid,
- * because surface tension does not let a film thin out in spots much smaller than the line.
+ * flat further from the edge than the rounding distance.
+ *
+ * The second channel is how steep the film's edge is, as a share of the angle at which it lets go. It is averaged over nearby liquid,
+ * because surface tension does not let a film thin out in spots much smaller than the line. The third is the share of nearby liquid that still holds on,
+ * which rises towards the ink that a released film draws back into.
  *
  * The last channel is -1 at a free end, where the pen first touched dry paper, and reaches 1 where the film has let go.
- * A free end lets go once it is thin enough. From there the edge keeps moving, however much ink it pushes ahead of it, until that ink has dried.
+ * A free end lets go once it is thin enough. The edge then slows as it deepens the ink ahead of it, and waits while that ink is steep enough to hold on.
  */
 const SHAPE_FRAGMENT = `#version 300 es
 precision highp float;
@@ -218,35 +221,54 @@ vec4 shapeAt(ivec2 cell) {
   return texelFetch(u_shape, clamp(cell, ivec2(0), textureSize(u_shape, 0) - 1), 0);
 }
 
+// What a neighbour adds to the averages. Dry cells add nothing, and ink that has let go says nothing about the steepness of ink that has not.
+vec2 averagesBeside(vec4 other, vec4 own) {
+  if (other.r <= 0.0) {
+    return own.gb;
+  }
+
+  return vec2((other.a >= 1.0) == (own.a >= 1.0) ? other.g : own.g, other.b);
+}
+
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
   vec4 water = texelFetch(u_water, here, 0);
   float wetted = wettedShare(water, texelFetch(u_mobile, here, 0).a);
 
-  if (wetted <= 0.0) {
-    float landed = distance(gl_FragCoord.xy * u_cell - u_page * 0.5, u_landing.xy) < u_landing.z ? -1.0 : 0.0;
-    o_shape = vec4(vec3(0.0), landed);
-    return;
-  }
-
   vec4 right = shapeAt(here + ivec2(1, 0));
   vec4 left = shapeAt(here - ivec2(1, 0));
   vec4 above = shapeAt(here + ivec2(0, 1));
   vec4 below = shapeAt(here - ivec2(0, 1));
+
+  if (wetted <= 0.0) {
+    float landed = distance(gl_FragCoord.xy * u_cell - u_page * 0.5, u_landing.xy) < u_landing.z ? -1.0 : 0.0;
+    // A released cell that has dried still counts while the ink beside it is wet, or the edge would stop there.
+    bool besideWet = max(max(right.r, left.r), max(above.r, below.r)) > 0.0;
+    o_shape = vec4(vec3(0.0), shapeAt(here).a >= 1.0 && besideWet ? 1.0 : landed);
+    return;
+  }
+
   vec4 around = right + left + above + below;
   float across = u_cell / u_rounding;
   float settled = wetted * (around.r + u_cell * u_cell) / (4.0 + across * across);
   float near = u_cell * u_cell / (u_reach * u_reach);
+  vec4 before = shapeAt(here);
+  float released = before.a;
+  vec2 own = vec2(min(4.0, water.x / max(u_holdPressure * settled, 1e-6)), released < 1.0 ? 1.0 : 0.0);
 
-  vec2 averages = wetted * (around.gb + near * vec2(water.x, settled)) / (4.0 + near);
+  if (before.r <= 0.0) {
+    before.gb = own;
+  }
 
-  float released = shapeAt(here).a;
+  vec2 beside = averagesBeside(right, before) + averagesBeside(left, before) + averagesBeside(above, before) + averagesBeside(below, before);
+  vec2 averages = (beside + near * own) / (4.0 + near);
   bool besideReleased = max(max(right.a, left.a), max(above.a, below.a)) >= 1.0;
 
   if (released < 0.0) {
-    released = besideReleased || averages.x < u_holdPressure * averages.y ? 1.0 : -1.0;
+    released = besideReleased || averages.x < 1.0 ? 1.0 : -1.0;
   } else if (released < 1.0) {
-    released = besideReleased ? min(1.0, released + u_retreat * u_dt / u_cell) : 0.0;
+    float speed = u_retreat * max(0.0, 1.0 - averages.x * averages.x * averages.x);
+    released = besideReleased ? min(1.0, released + speed * u_dt / u_cell) : 0.0;
   }
 
   o_shape = vec4(settled, averages, released);
@@ -394,19 +416,22 @@ void main() {
 
       // Surface tension keeps the film arched, so what the thin edge loses is replaced from inside.
       // That one flow also carries the dye outwards, which leaves a darker rim.
-      // A film that has let go draws back into the ink beside it that still holds on, and is not refilled from there.
+      // A film that has let go draws back towards the ink that still holds on, and is not refilled from there.
       // It leaves a stain, with a sharp border where it stopped.
       bool otherReleased = otherShapes.a >= 1.0;
-      bool atBorder = released != otherReleased;
       float drawnBack = 0.0;
 
-      if (atBorder) {
-        vec4 releasedShapes = released ? shapes : otherShapes;
-        float leaving = (released ? film : otherFilm) - u_stain * releasedShapes.r;
-        push = 0.0;
+      if (released || otherReleased) {
+        bool leavingHere = released && (!otherReleased || otherShapes.b > shapes.b);
+        bool arrivingHere = otherReleased && (!released || shapes.b > otherShapes.b);
+        float fromShape = leavingHere ? shape : otherShape;
+        float toShape = leavingHere ? otherShape : shape;
         // Along the line, not out over its edge.
-        float along = smoothstep(0.5, 0.9, (released ? otherShape : shape) / max(releasedShapes.r, 1e-7));
-        drawnBack = along * DRAWING_BACK * max(0.0, leaving) * (released ? -1.0 : 1.0);
+        float along = smoothstep(0.5, 0.9, toShape / max(fromShape, 1e-7));
+        float leaving = max(0.0, (leavingHere ? film : otherFilm) - u_stain * fromShape);
+
+        push = 0.0;
+        drawnBack = leavingHere || arrivingHere ? along * DRAWING_BACK * leaving * (leavingHere ? -1.0 : 1.0) : 0.0;
       }
 
       float running = min(0.24, levelling * (1.0 + u_deepFlow * pow(max(film, otherFilm), 3.0)));
