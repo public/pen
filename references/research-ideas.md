@@ -91,6 +91,16 @@ Ranked by the judges' tells in `photo-targets.md`, then by gain against effort. 
   - **Airbrush look:** with the ring off, ink heaps in the middle. The trials in `photo-targets.md` saw the same in real renders.
   - **Grid:** on smooth paper, the middle gets 70% more dye on Ultra than on Low. A setting fitted at one level will be wrong at another.
   - Suspects are the speed cap (line 324), the ring drift (333) and the mixing cap (340). The copy has no grain or pen movement, so confirm it in the real simulation.
+- **Confirmed in the real simulation** (r119, `visual-tests/compare-quality.js`, 0.45 mm line). Dye within 0.05 mm of the middle of the line:
+
+| | Low | Medium | High | Ultra | Ultra against Low |
+|---|---|---|---|---|---|
+| Default paper | 0.97 | 1.14 | 1.34 | 1.45 | +49% |
+| Smooth paper | 0.96 | 1.17 | 1.46 | 1.68 | +75% |
+| Smooth paper, ring off | 1.68 | 1.80 | 1.99 | 2.28 | +36% |
+| Absorbent paper | 1.25 | 1.30 | 1.37 | 1.42 | +14% |
+
+  The total dye for default paper agrees within about 1%, so the ink is only arranged differently. Which of the three suspects causes it is not tested yet.
 - **Change:**
   1. Make the film flow independent of cell size. Use more small steps, or an implicit step, instead of the cap.
   2. Replace the separate ring drift with one rule: liquid lost at the edge is replaced by liquid from inside, which carries its dye.
