@@ -6,6 +6,7 @@ const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await import(new URL("sr
 
 const BACKLIT = { backlight: 1, brightness: 0.08, fill: 0.2 };
 const ROUGH = { tooth: 1, toothSize: 0.5, fibres: 0.45, lightElevation: 12 };
+const SCAN = { text: "Serenity", nibWidth: 0.45, letterSize: 2.9, slant: 4, inkColor: "#5650b8", strength: 1 };
 
 // look: name in LOOKS. seconds: how much is written. back: mm from the pen tip to the middle of the picture.
 // drying: seconds left to dry afterwards. crop: pixels kept, for pictures meant to be seen at their real size.
@@ -29,6 +30,10 @@ const SHOTS = {
   "dents": { look: "Dry pen, dents only", changes: { zoom: 5, lightElevation: 16 }, seconds: 5, back: 4, drying: 0 },
   "reading-wet": { look: "Royal blue", changes: { zoom: 1.6 }, seconds: 5, back: 12, drying: 0, crop: [1200, 800] },
   "reading-dry": { look: "Royal blue", changes: { zoom: 1.6 }, seconds: 5, back: 12, drying: 40, crop: [1200, 800] },
+  // Matched to flat scans of Waterman Serenity Blue, to be judged against them: see references/photo-targets.md.
+  "scan-cream": { look: "Royal blue", changes: { ...SCAN, paperColor: "#f5f0e1" }, micronsPerPixel: 58, seconds: Infinity, drying: 60, crop: [560, 320] },
+  "scan-smooth-white": { look: "Royal blue", changes: { ...SCAN, paperColor: "#f2f2f3", tooth: 0.12, absorbency: 0.08, feathering: 0.02 }, micronsPerPixel: 58, seconds: Infinity, drying: 60, crop: [560, 320] },
+  "scan-copy-paper": { look: "Cheap notepad", changes: { ...SCAN, paperColor: "#eeedf3", ruling: "none" }, micronsPerPixel: 55, seconds: Infinity, drying: 60, crop: [560, 320] },
   "web-wet": { look: "Royal blue", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 0, crop: [1200, 800] },
   "web-dry": { look: "Broad stub, burgundy", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 40, crop: [1200, 800] },
 };
@@ -119,7 +124,7 @@ function findInk(canvas) {
   return { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 };
 }
 
-function takePicture(crop) {
+function takePicture(crop, aroundInk) {
   const { canvas } = playground;
   const picture = createCanvas(canvas.width, canvas.height);
   const context = picture.getContext("2d");
@@ -127,8 +132,11 @@ function takePicture(crop) {
 
   context.drawImage(canvas, 0, 0);
 
-  if (playground.overWebPage) {
+  if (aroundInk || playground.overWebPage) {
     middle = findInk(picture);
+  }
+
+  if (playground.overWebPage) {
     paintWebPage(context, canvas.width / canvas.clientWidth);
     context.globalCompositeOperation = "multiply";
     context.drawImage(canvas, 0, 0);
@@ -183,9 +191,14 @@ function letDry(seconds) {
 }
 
 function setUpShot(shot, extra) {
-  const { seconds, back = 0, middle, drying, over, overSeconds } = shot;
+  const { seconds, back = 0, middle, drying, over, overSeconds, micronsPerPixel } = shot;
 
   setUpPlayground(shot, extra);
+
+  if (micronsPerPixel) {
+    playground.settings.zoom = (playground.page.width * 1000) / (playground.canvas.width * micronsPerPixel);
+  }
+
   jumpTo(Math.min(seconds, playground.performance.duration + 0.1));
 
   const { simulation } = playground;
@@ -320,7 +333,7 @@ export async function captureRound(round, { only = Object.keys(SHOTS), extra = {
 
   for (const name of only) {
     const drift = setUpShot(SHOTS[name], extra);
-    const picture = takePicture(SHOTS[name].crop);
+    const picture = takePicture(SHOTS[name].crop, Boolean(SHOTS[name].micronsPerPixel));
     const blob = await new Promise((resolve) => picture.toBlob(resolve, "image/jpeg", 0.95));
     const { ok } = await fetch(`${RECEIVER}/rounds/${round}/${name}`, { method: "POST", body: blob });
 

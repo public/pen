@@ -5,6 +5,7 @@ Start here. Anything new we find or download goes in this folder, with a line in
 | Notes | About |
 |---|---|
 | [plateau-advice.md](plateau-advice.md) | **The plan:** Fable's review of how to get past the plateau, in three moves |
+| [photo-targets.md](photo-targets.md) | Real pictures to judge renders against, at the same scale, with the first results |
 | [videos-and-blogs.md](videos-and-blogs.md) | Macro videos and pen blogs showing real wet and dry ink |
 | [sources.md](sources.md) | Reference photographs found online, by the shot they would match |
 | [papers-and-data.md](papers-and-data.md) | Paper fibres, texture and gloss, and what the Mountain of Ink pictures show |
