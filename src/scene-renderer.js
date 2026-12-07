@@ -43,6 +43,8 @@ uniform sampler2D u_pile;
 // Average pulp in the sheet, as its power to scatter light, and how much each half of it varies from fibre to fibre.
 uniform float u_sheetScattering;
 uniform float u_pileVariation;
+// The share of light that would cross an office sheet if its pulp absorbed none.
+uniform float u_officeLightThrough;
 uniform float u_laidThinning;
 // 0: more of the same paper. 1: a dark desk.
 uniform int u_underneath;
@@ -101,12 +103,11 @@ const float EVENED_SHARE = 0.5;
 const float SPREAD_THROUGH_MM = 0.17;
 // How much pulp is in the clumps. A guess: well-made paper is only a little less even than fibres dropped at random.
 const float CLUMPING = 0.2;
-// Share of light that crosses a white office sheet. The lamp behind is as bright as leaves room above that sheet for thin spots.
-const float OFFICE_LIGHT_THROUGH = 0.2;
 // Dark varnished wood. A guess.
 const vec3 DESK = vec3(0.05, 0.035, 0.026);
 // Light that comes back from under the sheet has crossed it twice, so it has spread farther.
 const float SPREAD_THERE_AND_BACK_MM = 0.24;
+// The lamp behind is as bright as leaves room above an office sheet for thin spots.
 const float BACKLIT_WHITE = 0.72;
 const float FLUORESCENT_YIELD = 0.95;
 const float NEAREST_SHADOW_MM = 0.0465;
@@ -578,7 +579,7 @@ vec3 shadePaper(vec2 point) {
 
   if (u_backlight > 0.0) {
     // The near half of the sheet shades the light sharply. What the far half did has blurred by the time it comes out.
-    vec3 through = lightThrough(u_sheetScattering * sheetPulp(point, 0.03, SPREAD_THROUGH_MM)) / OFFICE_LIGHT_THROUGH * BACKLIT_WHITE;
+    vec3 through = lightThrough(u_sheetScattering * sheetPulp(point, 0.03, SPREAD_THROUGH_MM)) / u_officeLightThrough * BACKLIT_WHITE;
     through *= mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
     through *= pow(mix(vec3(1.0), u_backInk, behind), vec3(u_inkFromBehind));
     // Crushed fibres leave less air to scatter light, so a groove lets more through and shines slightly.

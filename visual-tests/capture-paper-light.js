@@ -37,6 +37,7 @@ const PICTURES = {
     "reading-royal-blue": () => renderHandwriting("royal-blue-dry", "double", { writtenBehind: true }),
     "reading-teal": () => renderHandwriting("teal-sheen-dry", "double", { writtenBehind: true }),
     "reading-notepad": () => renderHandwriting("backlit-notepad", "double", { ...FROM_THE_FRONT, writtenBehind: true }),
+    "reading-burgundy": () => renderHandwriting("burgundy-dry", "double", { writtenBehind: true }),
   },
   front: {
     "royal-blue": () => renderClose("royal-blue-dry"),
