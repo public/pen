@@ -203,3 +203,7 @@ Blind test `letters-pengpt`, made by `compare-letters.py`. Three passages, each 
 movement, with the same text, letter height, slant, word gaps and line weight, so only shapes and joins differ. The hands were picked by eye from 300
 for being joined up, readable and about as wide as ours. Each passage was written once with PenGPT's default settings. The two styles are easy to tell
 apart, so this shows which Alex prefers, not whether either passes as real.
+
+## Blind A/B by the user (7 Dec): r130 against ink that draws back, stills at life size and double
+Ink draws back 5, r130 1, can't tell 0. Repeats consistent 1 of 2. Counting repeats, it won 4 of 4 at double size and 2 of 4 at life size
+(lost cream once, and smooth white split), so the gain is clear up close and not shown at life size. Kept on by default, as r131.
