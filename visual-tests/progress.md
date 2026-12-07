@@ -459,4 +459,8 @@ Paper passes about a fifth of the light, so what is under it should show. Nothin
 - **Writing on the back:** mirrored, blurred over 0.24 mm, and stronger on thin or absorbent paper. Drawn once as plain lines, not simulated ink.
 - **Guesses:** the desk's colour and how deep ink soaks in.
 
-Blind test `back-of-page` waits for Alex.
+Blind test `back-of-page` was stopped: one page had writing on its back and the other did not, so it was not blind. Alex also found the writing too strong.
+
+**Opacity:** datasheets give 80 g/m² office paper 90 to 94%. With an assumed scattering of 0.05 m²/g, our white papers had only 84 to 89%. Scattering is now solved from the paper's colour so that an 80 g/m² sheet has 93%. Held up to the light, the writing is as strong as before, since all the light then comes through the back.
+
+Blind test `show-through` has writing on the back in both pictures and compares only the strength. It waits for Alex.
