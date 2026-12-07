@@ -5,6 +5,8 @@ Start here. Anything new we find or download goes in this folder, with a line in
 | Notes | About |
 |---|---|
 | [plateau-advice.md](plateau-advice.md) | **The plan:** Fable's review of how to get past the plateau, in three moves |
+| [research-ideas.md](research-ideas.md) | Ten ranked ideas from reading everything here, which of our constants are guesses, and mistakes in our notes |
+| [checks/](checks/) | Scripts behind those ideas: a copy of our drying film across one line, at each quality level |
 | [photo-targets.md](photo-targets.md) | Real pictures to judge renders against, at the same scale, with the first results |
 | [videos-and-blogs.md](videos-and-blogs.md) | Macro videos and pen blogs showing real wet and dry ink |
 | [sources.md](sources.md) | Reference photographs found online, by the shot they would match |
