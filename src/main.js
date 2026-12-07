@@ -1,5 +1,6 @@
 import { gelPen, rollerball } from "./ball-pens.js";
 import { createControlPanel } from "./control-panel.js";
+import { EXAMPLE_GROUPS, findExample, layOutExample } from "./examples.js";
 import { fountainPen } from "./fountain-pen.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriting.js";
@@ -16,13 +17,11 @@ import { SceneRenderer } from "./scene-renderer.js";
 import {
   DEFAULT_SETTINGS,
   QUALITY_LEVELS,
-  SKETCH_OPTIONS,
   describeInkPhysics,
   loadSettings,
   saveSettings,
   toLinearColor,
 } from "./settings.js";
-import { layOutSketch } from "./sketches.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -76,6 +75,7 @@ class Playground {
     this.gl = gl;
     this.canvas = canvas;
     this.settings = loadSettings();
+    this.toolSettings = this.settings;
     this.medium = PENS[this.settings.pen];
     this.simulation = new InkSimulation(gl);
     this.renderer = new SceneRenderer(gl, () => {
@@ -211,7 +211,7 @@ class Playground {
     let sweeps = [];
 
     if (settings.content === "sketch") {
-      paths = layOutSketch(settings.sketch, this.seed);
+      paths = layOutExample(settings.sketch, this.seed);
     } else if (settings.content === "freehand") {
       paths = [];
 
@@ -239,7 +239,9 @@ class Playground {
       this.seed += 1;
     }
 
+    clearTimeout(this.replanTimer);
     this.planPerformance();
+    this.toolSettings = this.settings;
     this.time = 0;
     this.finishedFor = 0;
     this.playing = true;
@@ -254,6 +256,23 @@ class Playground {
 
     this.redrawAll = true;
     this.needsDrawing = true;
+  }
+
+  /** Gives a calligraphy piece the nib it needs, and gives you your own back afterwards. */
+  pickUpPen() {
+    const { settings } = this;
+    const examplePen = settings.content === "sketch" ? (findExample(settings.sketch).pen ?? {}) : {};
+
+    Object.assign(settings, settings.ownPen);
+    settings.ownPen = {};
+
+    for (const [key, value] of Object.entries(examplePen)) {
+      settings.ownPen[key] = settings[key];
+      settings[key] = value;
+    }
+
+    this.needsDrawing = true;
+    saveSettings(settings);
   }
 
   change(key, value) {
@@ -292,8 +311,23 @@ class Playground {
     saveSettings(this.settings);
   }
 
+  /** The settings for the line being drawn, and when the hand next changes ink or nib. */
+  findTool(time) {
+    let held = null;
+
+    for (const { from, tool } of this.performance.tools) {
+      if (from > time) {
+        return { tool: held, until: from };
+      }
+
+      held = tool;
+    }
+
+    return { tool: held, until: Infinity };
+  }
+
   putPenDown(fromX, fromY, toX, toY, seconds, pressure) {
-    const footprint = this.medium.footprint(this.settings, pressure);
+    const footprint = this.medium.footprint(this.toolSettings, pressure);
 
     putPenDown(this.simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
   }
@@ -316,8 +350,11 @@ class Playground {
 
   movePerformedPen(seconds) {
     const highlighting = this.time >= this.performance.highlightFrom;
-    const end = Math.min(highlighting ? this.performance.duration : this.performance.highlightFrom, this.time + seconds);
-    this.medium = highlighting ? highlighter : PENS[this.settings.pen];
+    const { tool, until } = this.findTool(this.time);
+    const end = Math.min(highlighting ? this.performance.duration : this.performance.highlightFrom, until, this.time + seconds);
+
+    this.toolSettings = tool && !highlighting ? { ...this.settings, ...tool } : this.settings;
+    this.medium = highlighting ? highlighter : PENS[this.toolSettings.pen];
 
     const step = 1 / SAMPLES_PER_SECOND;
     let previous = this.readPerformance(this.time);
@@ -342,6 +379,8 @@ class Playground {
   }
 
   moveFreehandPen(seconds) {
+    this.toolSettings = this.settings;
+
     const pen = this.freehand;
     const steps = Math.max(1, Math.ceil(seconds * SAMPLES_PER_SECOND));
     const span = seconds / steps;
@@ -420,7 +459,7 @@ class Playground {
       scaled,
       steps,
       describeInkPhysics(settings),
-      this.medium.delivery(settings),
+      this.medium.delivery(this.toolSettings),
     );
 
     if (changed) {
@@ -555,7 +594,7 @@ class Playground {
   }
 }
 
-function connectTransport(playground) {
+function connectTransport(playground, onPenChange) {
   const { settings } = playground;
   const playButton = byId("play");
   const textInput = byId("text");
@@ -564,14 +603,21 @@ function connectTransport(playground) {
   const speedSelect = byId("speed");
   const loopInput = byId("loop");
 
-  for (const [value, label] of SKETCH_OPTIONS) {
-    sketchSelect.append(new Option(label, value));
+  for (const { label, examples } of EXAMPLE_GROUPS) {
+    const group = document.createElement("optgroup");
+    group.label = label;
+
+    for (const example of examples) {
+      group.append(new Option(example.label, example.id));
+    }
+
+    sketchSelect.append(group);
   }
 
   function refresh() {
     playButton.textContent = playground.playing ? "Pause" : "Play";
     textInput.value = settings.text;
-    sketchSelect.value = settings.sketch;
+    sketchSelect.value = findExample(settings.sketch).id;
     speedSelect.value = String(settings.speed);
     loopInput.checked = settings.loop;
     textInput.hidden = settings.content !== "text";
@@ -593,14 +639,25 @@ function connectTransport(playground) {
     refresh();
   });
 
+  // Starts at once, so the new nib never touches the old drawing.
+  function startWithItsPen() {
+    playground.pickUpPen();
+    playground.restart();
+    onPenChange();
+  }
+
   textInput.addEventListener("input", () => playground.change("text", textInput.value));
-  sketchSelect.addEventListener("change", () => playground.change("sketch", sketchSelect.value));
+  sketchSelect.addEventListener("change", () => {
+    playground.change("sketch", sketchSelect.value);
+    startWithItsPen();
+  });
   speedSelect.addEventListener("change", () => playground.change("speed", Number(speedSelect.value)));
   loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
 
   for (const button of contentButtons) {
     button.addEventListener("click", () => {
       playground.change("content", button.dataset.content);
+      startWithItsPen();
       refresh();
     });
   }
@@ -869,7 +926,7 @@ function start() {
 
   const playground = new Playground(gl, canvas);
   const { settings } = playground;
-  const transport = connectTransport(playground);
+  const transport = connectTransport(playground, () => panel.refresh());
   const quality = connectQuality(playground);
 
   const panel = createControlPanel({
@@ -886,6 +943,8 @@ function start() {
         settings[key] = look.values[key] ?? DEFAULT_SETTINGS[key];
       }
 
+      settings.ownPen = {};
+      playground.pickUpPen();
       playground.applySurface();
       playground.simulation.makePaper(settings);
       playground.restart();

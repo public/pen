@@ -124,5 +124,7 @@ function resamplePath(dense, options) {
     pauseBefore: options.pauseBefore ?? 0,
     pressureSeed: options.pressureSeed ?? 1,
     detail: options.detail ?? 3,
+    // Settings for this line alone, such as another ink or nib.
+    tool: options.tool ?? null,
   };
 }

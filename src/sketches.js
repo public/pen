@@ -1,17 +1,8 @@
+import { pathFromCurve } from "./examples/pen-lines.js";
 import { createPenPath } from "./pen-path.js";
-import { createRandom, createSmoothNoise } from "./random.js";
+import { createSmoothNoise } from "./random.js";
 
-function pathFromCurve(curve, steps, options) {
-  const points = [];
-
-  for (let step = 0; step <= steps; step += 1) {
-    points.push(curve(step / steps));
-  }
-
-  return createPenPath(points, options);
-}
-
-function drawSprig(random) {
+export function drawSprig(random) {
   const paths = [];
 
   function stem(t) {
@@ -58,7 +49,7 @@ function drawSprig(random) {
   return paths;
 }
 
-function drawRosette() {
+export function drawRosette() {
   const outer = 60;
   const inner = 23;
   const reach = 30;
@@ -76,7 +67,7 @@ function drawRosette() {
   return [pathFromCurve(curve, 1150, { pressureSeed: 8, detail: 14 })];
 }
 
-function drawSphere(random) {
+export function drawSphere(random) {
   const paths = [];
   const radius = 32;
 
@@ -135,7 +126,7 @@ function drawSphere(random) {
   return paths;
 }
 
-function drawMountains(random, seed) {
+export function drawMountains(random, seed) {
   const paths = [];
   const skyline = new Float32Array(241).fill(-100);
 
@@ -177,15 +168,4 @@ function drawMountains(random, seed) {
   );
 
   return paths;
-}
-
-const SKETCHES = {
-  sprig: drawSprig,
-  rosette: drawRosette,
-  sphere: drawSphere,
-  mountains: drawMountains,
-};
-
-export function layOutSketch(name, seed) {
-  return SKETCHES[name](createRandom(seed), seed);
 }

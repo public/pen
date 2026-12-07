@@ -190,6 +190,8 @@ export const DEFAULT_SETTINGS = {
   content: "text",
   text: "The ink is still wet where the pen slowed down.",
   sketch: "sprig",
+  // Your own nib and hand, kept while an example uses its own.
+  ownPen: {},
   speed: 1,
   loop: true,
 
@@ -293,8 +295,6 @@ export const LOOKS = [
     },
   },
 ];
-
-export const SKETCH_OPTIONS = [["sprig", "Sprig"], ["sphere", "Hatched sphere"], ["mountains", "Mountains"], ["rosette", "Rosette"]];
 
 /**
  * detail: ink cells across the width of an A6 sheet. steps: ink steps per frame.

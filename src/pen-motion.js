@@ -287,13 +287,21 @@ export function performPaths(paths, settings, page, seed) {
   const track = createTrack();
   const rest = { x: page.width * 0.4, y: -page.height * 0.36, height: 24 };
 
+  const tools = [];
+  let tool = null;
+
   appendSample(track, rest.x, rest.y, rest.height, 0);
 
   for (const path of paths) {
+    if (path.tool !== tool) {
+      tool = path.tool;
+      tools.push({ from: (track.x.length - 1) / SAMPLES_PER_SECOND, tool });
+    }
+
     const start = { x: path.xs[0], y: path.ys[0], height: 0 };
 
     appendPenUp(track, start, path.pauseBefore, settings);
-    appendPenDown(track, path, settings, random, seed + Math.round(path.xs[0] * 100));
+    appendPenDown(track, path, { ...settings, ...path.tool }, random, seed + Math.round(path.xs[0] * 100));
   }
 
   appendPenUp(track, rest, 0.25, settings);
@@ -303,13 +311,14 @@ export function performPaths(paths, settings, page, seed) {
     y: Float32Array.from(track.y),
     height: Float32Array.from(track.height),
     pressure: Float32Array.from(track.pressure),
+    tools,
     duration: (track.x.length - 1) / SAMPLES_PER_SECOND,
   };
 }
 
 /** Plays the highlighter after the writing. `highlightFrom` is when the pens change over. */
 export function joinPerformances(writing, highlighting) {
-  const joined = { highlightFrom: writing.duration };
+  const joined = { highlightFrom: writing.duration, tools: writing.tools };
 
   for (const channel of ["x", "y", "height", "pressure"]) {
     joined[channel] = new Float32Array(writing[channel].length + highlighting[channel].length);
