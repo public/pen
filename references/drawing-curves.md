@@ -34,5 +34,5 @@ Missed in the first reading. [Its gallery](https://github.com/ileivoivm/inkField
 
 ## Still missing
 
-- **How far people stray from a circle, ring or box with a pen on paper.** One search found none for how circles close. The cheapest source is a few people drawing over printed shapes, then a scan.
+- **How far people stray from a circle, ring or box with a pen on paper.** One search found none for how circles close. Collecting our own is ruled out, so look for existing stylus recordings (`pen-54`).
 - **Not read:** "Gestures à Go Go" (2015) and "The Kinematic Theory Produces Human-Like Stroke Gestures" (2017), by Leiva, Martín-Albo and Plamondon. They compare generated gestures with people's [S], so may give the amounts. Their library pages came back empty.
