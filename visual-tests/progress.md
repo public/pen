@@ -116,3 +116,11 @@ Next test: sheen-strength, r119 against r122, teal only, dry ink under a moving 
 ## Blind A/B by the user (7 Dec): old sheen (r119) against sheen matched to pen inks (r122), films with a moving light
 Inconclusive. All five votes went to the film on the left, so both repeats flipped (0 of 2 consistent) and the 2 to 1 count means nothing.
 Not merged. The colour match to the swatches still stands. Next: the sheen's shape (pen-24), a much more visible difference.
+
+## r125: the film settles to one shape (branch film-arc, not judged yet)
+Liquid runs from where the film stands above its settled shape to where it stands below, and carries the dye. The separate ring rule is
+gone. `edgeDarkening` is now extra drying at the edge, per mm of outline. Dye in the middle of a 0.45 mm line, Low to Ultra: 1.28 to 1.22
+on default paper, 1.22 to 1.23 on smooth, against 0.97 to 1.45 and 0.96 to 1.68 in r119. With `edgeDarkening` 0 and absorbency 0.4 it is
+1.45 to 1.50 across most of the line. Frame time and dye conservation unchanged. With the old settings the rim is too strong, so smooth paper
+still shows a pale stripe. Wet ink also runs further into damp crossings, and wide burgundy strokes dry slightly blotchy. Next: fit it
+like r119 and compare scores.
