@@ -33,6 +33,7 @@ export const highlighter = {
       liquidShare: 1,
       skipping: settings.tooth * 0.35,
       impression: 0.05,
+      opaque: false,
     };
   },
 };

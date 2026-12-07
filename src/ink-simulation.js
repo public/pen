@@ -272,6 +272,14 @@ void main() {
   o_shape = vec4(settled, averages, released);
 }`;
 
+// A light, fast nib rides over the high points and misses the hollows.
+const TOUCHING = `
+float touchingShare(vec4 contact, float height, float skipping) {
+  float reach = height + contact.y / contact.x * 0.5 + contact.x * 14.0;
+
+  return mix(1.0, smoothstep(0.42, 0.78, reach), skipping);
+}`;
+
 const STEP_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
@@ -322,6 +330,7 @@ const float DRAWING_BACK = 0.2;
 // Width of the strip along the outline that dries faster.
 const float EDGE_MM = 0.1;
 ${WETTED_SHARE}
+${TOUCHING}
 
 // How far the film stands above the height it would settle to. Liquid runs from where this is high to where it is low.
 float pressure(float film, float shape) {
@@ -480,10 +489,7 @@ void main() {
   if (contact.x > 0.0) {
     float pressure = contact.y / contact.x;
 
-    // A light, fast nib rides over the high points and misses the hollows.
-    float reach = paper.r + pressure * 0.5 + contact.x * 14.0;
-    float touching = mix(1.0, smoothstep(0.42, 0.78, reach), u_skipping);
-    float reached = contact.a * touching;
+    float reached = contact.a * touchingShare(contact, paper.r, u_skipping);
     // Pressing opens the slit in the nib, which then leaves a deeper film.
     // Easing off starves the line more than bearing down floods it.
     float bearing = pressure * 2.0 - 1.0;
@@ -551,6 +557,7 @@ uniform sampler2D u_water;
 uniform sampler2D u_suspended;
 uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
+uniform sampler2D u_opaque;
 uniform float u_usualDye;
 uniform float u_deepening;
 uniform vec3 u_thickLean;
@@ -619,8 +626,30 @@ void main() {
     shining = smoothstep(SHEEN_DEPOSIT.x, SHEEN_DEPOSIT.y, depositAround(here) / u_usualDye) * clamp(mobile.a, 0.0, 1.0);
   }
 
-  o_surface = vec4(shining, 0.0, fixedDye.a, damp);
+  o_surface = vec4(shining, texelFetch(u_opaque, here, 0).r, fixedDye.a, damp);
   o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), water.z);
+}`;
+
+// Opaque ink is recorded apart from the dye, so highlighter over it can't change how much it hides.
+const OPAQUE_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+out vec4 o_opaque;
+
+uniform sampler2D u_contact;
+uniform sampler2D u_paper;
+uniform float u_skipping;
+${TOUCHING}
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 contact = texelFetch(u_contact, here, 0);
+
+  if (contact.x <= 0.0) {
+    discard;
+  }
+
+  o_opaque = vec4(contact.a * touchingShare(contact, texelFetch(u_paper, here, 0).r, u_skipping));
 }`;
 
 const COPY_FRAGMENT = `#version 300 es
@@ -673,6 +702,7 @@ export class InkSimulation {
     this.stepProgram = createProgram(gl, FULLSCREEN_VERTEX, STEP_FRAGMENT);
     this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
     this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
+    this.opaqueProgram = createProgram(gl, FULLSCREEN_VERTEX, OPAQUE_FRAGMENT);
 
     this.paperSurface = new PaperSurface(gl);
     this.emptyArray = gl.createVertexArray();
@@ -718,6 +748,7 @@ export class InkSimulation {
     const previous = this.state;
     const next = createStateTarget(gl, width, height, this.stateFormat);
     const spare = createStateTarget(gl, width, height, this.stateFormat);
+    const opaque = createTarget(gl, [createTexture(gl, width, height, gl.R8)]);
 
     this.width = width;
     this.height = height;
@@ -733,13 +764,16 @@ export class InkSimulation {
         });
       }
 
-      for (const target of [previous, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
+      this.drawFullscreen(this.copyProgram, opaque, null, { u_water: this.opaqueTarget.textures[0] });
+
+      for (const target of [previous, this.opaqueTarget, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
         deleteTarget(gl, target);
       }
     }
 
     this.state = next;
     this.spare = spare;
+    this.opaqueTarget = opaque;
     this.shape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR, mipmaps: true })]);
@@ -795,7 +829,7 @@ export class InkSimulation {
   clear() {
     const { gl } = this;
 
-    for (const target of [this.state, this.spare, this.shape, this.spareShape]) {
+    for (const target of [this.state, this.spare, this.opaqueTarget, this.shape, this.spareShape]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1027,6 +1061,20 @@ export class InkSimulation {
     this.stampCount = 0;
   }
 
+  recordOpaqueInk(area, delivery) {
+    const { gl } = this;
+
+    gl.enable(gl.BLEND);
+    gl.blendEquation(gl.MAX);
+    this.drawFullscreen(this.opaqueProgram, this.opaqueTarget, area, {
+      u_contact: this.contactTarget.textures[0],
+      u_paper: this.paperTarget.textures[0],
+      u_skipping: delivery.skipping,
+    });
+    gl.blendEquation(gl.FUNC_ADD);
+    gl.disable(gl.BLEND);
+  }
+
   /** Moves the ink on by `seconds`. Returns the area that changed, or null. */
   advance(seconds, steps, physics, delivery) {
     this.clock += seconds;
@@ -1044,6 +1092,10 @@ export class InkSimulation {
 
     if (depositing) {
       this.drawStamps(area, physics, delivery);
+
+      if (delivery.opaque) {
+        this.recordOpaqueInk(area, delivery);
+      }
     }
 
     const weakSpot = this.weakSpots.shift() ?? [0, 0, 0];
@@ -1119,6 +1171,7 @@ export class InkSimulation {
       u_suspended: suspended,
       u_mobile: mobile,
       u_fixed: fixed,
+      u_opaque: this.opaqueTarget.textures[0],
       u_cell: this.cell,
       ...describeThickInk(settings),
     });

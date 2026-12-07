@@ -353,3 +353,10 @@ What changed and the measurements are in `references/photo-targets.md`, "How our
 | 30 s | 4.83, 5.50 | 5.33, 5.19 |
 
 **Blind test `drying`:** seven films and two repeats, waiting for votes. Merge only if it wins.
+
+## Rollerball, gel and highlighter (branch `other-pens`)
+First rough versions, for Alex to try. No blind test yet. What real samples show is in `references/ball-pens-and-highlighters.md`.
+- **Rollerball and gel:** one even width. Less of the ink arrives as liquid: 60% for rollerball, 20% for gel. These shares are guesses.
+- **Gel hides what is under it**, so white shows on navy paper and on dark parts of a web page. Where gel has been is stored apart from the dye. Working it out from the dye made gel see-through under highlighter.
+- **Highlighter:** paler yellow and pink, closer to real ones, over rollerball writing.
+- Checked: the royal blue capture is identical to the one taken when this work started. Gel under highlighter holds at all four quality levels. Redraw times were too noisy to show a small change; at Ultra gel took 4.5 ms and royal blue 4.6 ms.

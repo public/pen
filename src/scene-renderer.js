@@ -50,6 +50,8 @@ uniform int u_scatterTaps;
 uniform int u_ruling;
 uniform vec3 u_sheenColor;
 uniform float u_sheen;
+uniform float u_opacity;
+uniform vec3 u_pigmentColor;
 uniform float u_shimmer;
 
 uniform vec3 u_lightDirection;
@@ -393,6 +395,11 @@ vec3 shadePaper(vec2 point) {
   vec3 bothWays = pow(max(ink, 1e-5), vec3(DRY_COLOR_DYE)) * pow(max(entering, 1e-5), vec3(DRY_COLOR_DYE * pathIn));
   vec3 reflectance = paper * bothWays * (1.0 - turnedBack * paper) / (1.0 - turnedBack * paper * trapped);
 
+  // Pigment sends light back itself, so it hides what is under it.
+  float opaqueShare = clamp(surface.y / max(extent.r, 0.05), 0.0, 1.0);
+  float hiding = u_opacity * sharp * opaqueShare * (1.0 - u_fade);
+  reflectance *= 1.0 - hiding;
+  vec3 pigment = u_pigmentColor * hiding;
 
   // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
   // Water fills in around the fibres and softens that relief.
@@ -457,13 +464,13 @@ vec3 shadePaper(vec2 point) {
   float openness = 1.0 + bumps.x * 7.0;
   vec3 ambient = vec3(0.40, 0.405, 0.42) * u_fill * openness;
   vec3 arriving = u_lightColor * light * 1.05 + ambient;
-  vec3 color = reflectance * arriving;
+  vec3 color = (reflectance + pigment) * arriving;
 
   // Read from a blurrier copy, so the light that spreads into the paper tints it just outside the line.
   vec4 around = INKED ? textureLod(u_extent, uv, max(baseLevel, 1.0)) : vec4(0.0);
   float glow = around.b / max(around.r, 0.02) * (1.0 - u_fade);
   float exciting = dot(arriving, vec3(0.1, 0.3, 0.6)) + u_backlight * 0.35;
-  vec3 emitted = paper * mix(fluoresce(ink), fluoresce(entering) * ink, 0.35) * glow * FLUORESCENT_YIELD;
+  vec3 emitted = paper * mix(fluoresce(ink), fluoresce(entering) * ink, 0.35) * glow * FLUORESCENT_YIELD * (1.0 - hiding);
   color += emitted * exciting;
 
   vec3 through = pow(u_paperColor, vec3(2.2)) * vec3(1.0, 0.86, 0.66) * mix(0.3, 1.15, clamp(formation - (fineHeight - 0.5) * 0.12 * detail, 0.0, 1.0));
@@ -539,7 +546,7 @@ vec3 shadePaper(vec2 point) {
     return encode(passed);
   }
 
-  vec3 reflected = shine / max(bare.r, max(bare.g, bare.b)) * sharp * (1.0 - u_fade);
+  vec3 reflected = shine / max(bare.r, max(bare.g, bare.b)) * sharp * (1.0 - u_fade) + pigment * shade;
   return encode(min(passed + reflected, 1.0)) - encode(passed);
 }
 

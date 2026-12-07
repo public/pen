@@ -8,6 +8,7 @@ Start here. Anything new we find or download goes in this folder, with a line in
 | [research-ideas.md](research-ideas.md) | Ten ranked ideas from reading everything here, which of our constants are guesses, and mistakes in our notes |
 | [checks/](checks/) | Scripts behind those ideas: a copy of our drying film across one line, at each quality level |
 | [photo-targets.md](photo-targets.md) | Real pictures to judge renders against, at the same scale, with the first results |
+| [ball-pens-and-highlighters.md](ball-pens-and-highlighters.md) | What real rollerball, gel and highlighter lines look like, measured colours, and what is still guessed |
 | [videos-and-blogs.md](videos-and-blogs.md) | Macro videos and pen blogs showing real wet and dry ink |
 | [sources.md](sources.md) | Reference photographs found online, by the shot they would match |
 | [papers-and-data.md](papers-and-data.md) | Paper fibres, texture and gloss, and what the Mountain of Ink pictures show |

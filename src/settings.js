@@ -3,6 +3,7 @@ export const CONTROL_GROUPS = [
     title: "Nib",
     open: true,
     controls: [
+      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"]] },
       { key: "nibWidth", label: "Width", min: 0.15, max: 3, step: 0.05, unit: "mm" },
       { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Flattens a round nib into a broad edge" },
       { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°" },
@@ -19,6 +20,7 @@ export const CONTROL_GROUPS = [
     controls: [
       { key: "inkColor", label: "Colour", type: "color" },
       { key: "strength", label: "Strength", min: 0.2, max: 2.5, step: 0.01 },
+      { key: "opacity", label: "Opacity", min: 0, max: 1, step: 0.01, hint: "Gel pen only. How well the ink hides what is under it, so it also shows on dark paper" },
       { key: "deepening", label: "Colour change", min: 0, max: 2, step: 0.01, hint: "Thin ink stays vivid and thick ink turns deeper. 0 is a single dye, 1 is like most real inks" },
       { key: "thickColor", label: "Thick ink leans to", type: "color", hint: "Needs some colour change. Grey for no lean. Many blues lean to red" },
       { key: "dryingTime", label: "Drying time", min: 1, max: 40, step: 0.5, unit: "s" },
@@ -107,6 +109,7 @@ export const CONTROL_GROUPS = [
 ];
 
 export const DEFAULT_SETTINGS = {
+  pen: "fountain-pen",
   nibWidth: 0.6,
   stub: 0,
   nibAngle: 40,
@@ -118,6 +121,7 @@ export const DEFAULT_SETTINGS = {
 
   inkColor: "#1d429c",
   strength: 0.95,
+  opacity: 0,
   deepening: 0,
   thickColor: "#957971",
   dryingTime: 7,
@@ -134,7 +138,7 @@ export const DEFAULT_SETTINGS = {
   shimmer: 0,
 
   highlight: false,
-  highlightColor: "#f4f626",
+  highlightColor: "#f3f768",
   highlightWidth: 5,
   fluorescence: 0.8,
 
@@ -239,17 +243,52 @@ export const LOOKS = [
     },
   },
   {
+    name: "Rollerball, black",
+    values: {
+      pen: "rollerball", inkColor: "#17171c", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, nibWidth: 0.5, flow: 0.4,
+      paperColor: "#faf9f5", absorbency: 0.2, feathering: 0.03, wicking: 0.06, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
+    },
+  },
+  {
+    name: "Rollerball, blue",
+    values: {
+      pen: "rollerball", inkColor: "#1b2f9a", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, nibWidth: 0.5, flow: 0.4,
+      paperColor: "#faf9f5", absorbency: 0.2, feathering: 0.03, wicking: 0.06, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
+    },
+  },
+  {
+    name: "Gel, blue",
+    values: {
+      pen: "gel", inkColor: "#2146a6", opacity: 0.92, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.45, flow: 0.3,
+      paperColor: "#faf9f5", absorbency: 0.1, feathering: 0, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
+    },
+  },
+  {
+    name: "Gel, pink",
+    values: {
+      pen: "gel", inkColor: "#e0478f", opacity: 0.92, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.45, flow: 0.3,
+      paperColor: "#faf9f5", absorbency: 0.1, feathering: 0, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
+    },
+  },
+  {
+    name: "Gel, white on navy",
+    values: {
+      pen: "gel", inkColor: "#f6f5f0", opacity: 0.9, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.7, flow: 0.4,
+      paperColor: "#1d2a44", absorbency: 0.1, feathering: 0, wicking: 0.04, tooth: 0.5, pressing: 0.6, mottle: 0.75, fibres: 0.15,
+    },
+  },
+  {
     name: "Highlighter, yellow",
     values: {
-      highlight: true, inkColor: "#23242c", thickColor: "#808080", sheen: 0, dyeSplit: 0.1, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5, edgeDarkening: 0.1,
-      paperColor: "#faf9f5", tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
+      highlight: true, pen: "rollerball", inkColor: "#17171c", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, nibWidth: 0.5, flow: 0.4, dryingTime: 3.5,
+      paperColor: "#faf9f5", wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
     },
   },
   {
     name: "Highlighter, pink",
     values: {
-      highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5,
-      edgeDarkening: 0.1, paperColor: "#faf9f5", tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15, ruling: "lines",
+      highlight: true, highlightColor: "#ff9ccb", pen: "rollerball", inkColor: "#1b2f9a", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, nibWidth: 0.5, flow: 0.4, dryingTime: 3.5,
+      paperColor: "#faf9f5", wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15, ruling: "lines",
     },
   },
 ];

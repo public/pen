@@ -1,3 +1,4 @@
+import { gelPen, rollerball } from "./ball-pens.js";
 import { createControlPanel } from "./control-panel.js";
 import { fountainPen } from "./fountain-pen.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
@@ -28,6 +29,7 @@ const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
 const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
+const PENS = { [fountainPen.id]: fountainPen, [rollerball.id]: rollerball, [gelPen.id]: gelPen };
 const RULINGS = ["none", "lines", "dots", "grid"];
 
 const REPLAN_KEYS = new Set([
@@ -64,7 +66,7 @@ class Playground {
     this.gl = gl;
     this.canvas = canvas;
     this.settings = loadSettings();
-    this.medium = fountainPen;
+    this.medium = PENS[this.settings.pen];
     this.simulation = new InkSimulation(gl);
     this.renderer = new SceneRenderer(gl, () => {
       this.redrawAll = true;
@@ -305,7 +307,7 @@ class Playground {
   movePerformedPen(seconds) {
     const highlighting = this.time >= this.performance.highlightFrom;
     const end = Math.min(highlighting ? this.performance.duration : this.performance.highlightFrom, this.time + seconds);
-    this.medium = highlighting ? highlighter : fountainPen;
+    this.medium = highlighting ? highlighter : PENS[this.settings.pen];
 
     const step = 1 / SAMPLES_PER_SECOND;
     let previous = this.readPerformance(this.time);
@@ -471,6 +473,8 @@ class Playground {
         u_scatterTaps: this.quality.scatterTaps,
         u_ruling: RULINGS.indexOf(settings.ruling),
         u_sheenColor: toLinearColor(settings.sheenColor),
+        u_opacity: settings.opacity,
+        u_pigmentColor: toLinearColor(settings.inkColor),
         u_sheen: settings.sheen,
         u_shimmer: settings.shimmer,
         u_lightDirection: [
@@ -662,7 +666,7 @@ function connectPointer(playground, transport, viewControls) {
     playground.freshSheet = null;
     playground.playing = true;
     playground.drawnLines.push({ points: [], highlighter: settings.highlight });
-    playground.medium = settings.highlight ? highlighter : fountainPen;
+    playground.medium = settings.highlight ? highlighter : PENS[settings.pen];
     playground.freehand = {
       x: point.x,
       y: point.y,
@@ -952,7 +956,7 @@ function start() {
 }
 
 const LOOK_KEYS = [
-  "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening",
+  "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening",
   "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "tooth", "toothSize",
   "paperWeight", "pressing", "mottle", "fibreLength", "fibreWidth", "fibreAlignment",
   "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
