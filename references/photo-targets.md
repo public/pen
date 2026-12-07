@@ -198,9 +198,25 @@ Checked on the word "wet", stopped while still wet, at High quality. Seconds a t
 
 - **The soft clouds are still there.** Burgundy and teal dry as blurred dark smudges that shrink along the middle of the stroke. Royal blue does it less.
 - **Cause: the wet look fades over too wide a range of film depth**, 0.01 to 0.14 units (0.5 to 8 µm), in `scene-renderer.js`. With the wet look off, the same moment has no clouds, so the dye is fine. Damp paper is not the cause either.
-- **A narrow range (0.06 to 0.09) gives clear wet islands**, as in video WWcag_bA_3U. The border is then too smooth, like a cut-out. Setting the liquid level against paper height, at a range of 0.06 to 0.12, was still soft.
+- **A narrow range (0.06 to 0.09) gives clear wet islands**, as in video WWcag_bA_3U. The border is then too smooth, like a cut-out. (Corrected: a first try at setting the liquid level against paper height looked soft, but that page had an old, flatter paper in its cache. It does work, and the fix below uses it.)
 - **Ink dries too soon.** The setting is the time for a 55 µm film, but a typical line holds about half of that, and soaking takes more. Real letters still have wet and dry parts side by side after 3 seconds. Smearing for 30 seconds on Rhodia is the upper limit.
 - Only stills were looked at. Changing the drying time could also change the dry rims and pale patches, so check those again.
+
+### The fix (branch `drying`)
+
+A spot now looks wet when the liquid stands higher than the paper there, so wet patches have clear borders shaped by the paper. Drying time now means a normal line, and everything tied to drying runs about 4.5 times slower.
+
+Seconds a typical spot (and the slowest tenth) stays wet: royal blue 7.8 (11), burgundy 9.1 (13.3), teal 26.3 (33.7), cheap notepad 1.7 (2.6). Captions on 27 Mountain of Ink pages give middle values of 20 to 30 s until ink stops smearing, which is an upper limit for looking wet.
+
+| Once dry | Smooth white | Cream | Copy |
+|---|---|---|---|
+| Dark rim, before | +0.16 | +0.13 | -0.05 |
+| Dark rim, after | +0.19 | +0.14 | -0.04 |
+| Pale borders per 100 line widths, after, three texts | 2.12, 1.74, 1.55 | 1.68, 1.32, 1.27 | 2.18, 1.54, 1.57 |
+
+Real rims: Leuchtturm +0.17, Rhodia +0.09, copy paper -0.11. Real borders: 1.7 to 2.0. Ink that stays wet longer lets go of the paper at more weak spots, so "Draws back" went from 10 to 7 degrees to keep the borders in range.
+
+**Left over:** burgundy shows a small black bead and line at the top of the "w" for several seconds while it dries. Teal already had similar beads before. A lower limit on how far a bead can shrink did not help.
 
 ## Second judging against the scans, 7 December (`r133`)
 Five fresh judges (Fable) each saw six shuffled pairs: writing on three papers, bare cream and smooth white paper, and one pair where both were real. Built with `visual-tests/judge-pairs.py` from round `judge-r133` (fit `rims-1`, High, light direction 112°, paper colour matched to the scan).

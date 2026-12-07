@@ -340,3 +340,16 @@ Milliseconds on an M5 Pro, canvas 2335x2570 (Medium 1537x1692, Ultra 2538x2794),
 - **Frame rate:** a resting pen leaves 4% more dye at 120 frames a second than at 30. A moving one differs by 0.6%.
 
 Films have one frame of ink to each picture, at an even 60 a second, however long drawing takes.
+
+## Slower drying with clear wet patches (branch `drying`)
+
+What changed and the measurements are in `references/photo-targets.md`, "How our ink dries". `capture-drying.js` films and times a drying word; `capture-dried.js` makes the pictures for measuring rims and borders.
+
+**Speed is unchanged.** High, zoom 4, milliseconds for a whole frame, two readings each, versions taken in turn:
+
+| Written for | Before (fb64c67) | After |
+|---|---|---|
+| 6 s | 1.42, 1.77 | 1.53, 1.40 |
+| 30 s | 4.83, 5.50 | 5.33, 5.19 |
+
+**Blind test `drying`:** seven films and two repeats, waiting for votes. Merge only if it wins.

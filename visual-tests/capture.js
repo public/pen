@@ -54,6 +54,14 @@ const CLIPS = {
   "sheen-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 6 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
   "sheen-royal-blue": { look: "Royal blue", changes: { zoom: 6 }, seconds: 5, focusAt: 4.7, back: 2.5, up: 2.2, drying: 40, light: [48, 86] },
   "sheen-violet": { look: "Violet, gold shimmer", changes: { zoom: 5, shimmer: 0 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
+  // Long enough to see the ink dry. The reading ones are twice as big as life on Alex's monitor.
+  "drying-royal-blue": { look: "Royal blue", changes: { text: "wet", zoom: 7.5 }, from: 1, seconds: 13, middle: { x: 0, y: 0 } },
+  "drying-royal-blue-overhead": { look: "Royal blue", changes: { text: "wet", zoom: 7.5, lightElevation: 76 }, from: 1, seconds: 13, middle: { x: 0, y: 0 } },
+  "drying-burgundy": { look: "Broad stub, burgundy", changes: { text: "wet", zoom: 5 }, from: 1, seconds: 15, middle: { x: 0, y: 0 } },
+  "drying-notepad": { look: "Cheap notepad", changes: { text: "wet", zoom: 7.5 }, from: 1, seconds: 8, middle: { x: 0, y: 0 } },
+  "reading-drying-royal-blue": { look: "Royal blue", changes: { text: "still wet", zoom: 1.13 }, from: 0, seconds: 16, middle: { x: 0, y: 0 } },
+  "reading-drying-burgundy": { look: "Broad stub, burgundy", changes: { text: "still wet", zoom: 1.13 }, from: 0, seconds: 18, middle: { x: 0, y: 0 } },
+  "web-drying-royal-blue": { look: "Royal blue", changes: { text: "still wet", zoom: 1, surface: "web" }, from: 0, seconds: 16, middle: { x: 0, y: 0 } },
   "clip-reading": { look: "Royal blue", changes: { zoom: 1.6 }, from: 0, seconds: 9, focusAt: 5, back: 7, up: 1 },
 };
 const CLIP_SIZE = [1200, 1100];
@@ -144,15 +152,16 @@ function addRuler(picture) {
   return drawRuler(picture, (canvas.width * shownView.zoom) / page.width);
 }
 
-function takePicture(crop, aroundInk) {
+/** Crops around the ink, the middle of the view, or a fixed point in pixels. */
+function takePicture(crop, aroundInk, fixedMiddle) {
   const { canvas } = playground;
   const picture = createCanvas(canvas.width, canvas.height);
   const context = picture.getContext("2d");
-  let middle = { x: canvas.width / 2, y: canvas.height / 2 };
+  let middle = fixedMiddle ?? { x: canvas.width / 2, y: canvas.height / 2 };
 
   context.drawImage(canvas, 0, 0);
 
-  if (aroundInk || playground.overWebPage) {
+  if (!fixedMiddle && (aroundInk || playground.overWebPage)) {
     middle = findInk(picture);
   }
 
@@ -269,6 +278,19 @@ function filmClip(clip, extra) {
     middle = { x: playground.tip.x - clip.back, y: playground.tip.y + clip.up };
   }
 
+  let inkMiddle;
+
+  // The demo page puts the writing where its form is, not in the middle.
+  if (playground.overWebPage) {
+    const { canvas } = playground;
+    const finished = createCanvas(canvas.width, canvas.height);
+
+    jumpTo(playground.performance.duration + 0.1);
+    lookAt(middle);
+    finished.getContext("2d").drawImage(canvas, 0, 0);
+    inkMiddle = findInk(finished);
+  }
+
   jumpTo(clip.light ? playground.performance.duration + 0.1 : clip.from);
 
   if (clip.light) {
@@ -287,7 +309,7 @@ function filmClip(clip, extra) {
     lookAt(middle);
 
     // toBlob waits for idle time, which a hidden page hardly gets.
-    const encoded = addRuler(takePicture(CLIP_SIZE)).toDataURL("image/jpeg", 0.95);
+    const encoded = addRuler(takePicture(CLIP_SIZE, false, inkMiddle)).toDataURL("image/jpeg", 0.95);
 
     frames.push(Uint8Array.from(atob(encoded.slice(encoded.indexOf(",") + 1)), (character) => character.charCodeAt(0)));
   }
