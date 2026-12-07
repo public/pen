@@ -1,3 +1,4 @@
+import { BackOfPage } from "./back-of-page.js";
 import { gelPen, rollerball } from "./ball-pens.js";
 import { createControlPanel } from "./control-panel.js";
 import { fountainPen } from "./fountain-pen.js";
@@ -32,7 +33,7 @@ const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const PENS = { [fountainPen.id]: fountainPen, [rollerball.id]: rollerball, [gelPen.id]: gelPen };
 const RULINGS = ["none", "lines", "dots", "grid"];
-const UNDERNEATH = ["paper", "desk", "edge"];
+const UNDERNEATH = ["paper", "desk"];
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -58,9 +59,12 @@ const LAID_THINNING = 0.35;
  * layers, with ink 8% to 30% of the way into the sheet. Those depths are a guess.
  */
 function darknessFromBehind(absorbency) {
-  const depth = 0.08 + 0.22 * absorbency;
+  return 0.5 + 2.4 * inkDepth(absorbency);
+}
 
-  return 0.5 + 2.4 * depth;
+/** How far into the sheet ink soaks, as a share of its thickness. */
+function inkDepth(absorbency) {
+  return 0.08 + 0.22 * absorbency;
 }
 
 function byId(id) {
@@ -83,6 +87,7 @@ class Playground {
       this.redrawAll = true;
       this.needsDrawing = true;
     });
+    this.backOfPage = new BackOfPage(gl);
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
     this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
@@ -479,6 +484,10 @@ class Playground {
         u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
         u_pileVariation: pileVariation,
         u_underneath: UNDERNEATH.indexOf(settings.underneath),
+        u_writtenBehind: Number(settings.writtenBehind),
+        u_backOfPage: this.backOfPage.texture,
+        u_backInk: toLinearColor(settings.inkColor),
+        u_inkDepth: inkDepth(settings.absorbency),
         u_laidThinning: settings.laid * LAID_THINNING,
         u_inkFromBehind: darknessFromBehind(settings.absorbency),
         u_edgeRoughness: 0.06 + roughness * 0.25 + settings.feathering * 0.5,
@@ -516,6 +525,10 @@ class Playground {
       this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.settings);
       this.redrawAll = false;
       this.changedArea = null;
+    }
+
+    if (this.settings.writtenBehind) {
+      this.backOfPage.write(this.page, this.settings);
     }
 
     const scene = this.describeScene();
