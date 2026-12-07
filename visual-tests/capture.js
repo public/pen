@@ -6,6 +6,7 @@ const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await import(new URL("sr
 
 const BACKLIT = { backlight: 1, brightness: 0.08, fill: 0.2 };
 const ROUGH = { tooth: 1, toothSize: 0.5, fibres: 0.45, lightElevation: 12 };
+const SCAN = { text: "Serenity", nibWidth: 0.45, letterSize: 2.9, slant: 4, inkColor: "#5650b8", strength: 1 };
 
 // look: name in LOOKS. seconds: how much is written. back: mm from the pen tip to the middle of the picture.
 // drying: seconds left to dry afterwards. crop: pixels kept, for pictures meant to be seen at their real size.
@@ -29,18 +30,28 @@ const SHOTS = {
   "dents": { look: "Dry pen, dents only", changes: { zoom: 5, lightElevation: 16 }, seconds: 5, back: 4, drying: 0 },
   "reading-wet": { look: "Royal blue", changes: { zoom: 1.6 }, seconds: 5, back: 12, drying: 0, crop: [1200, 800] },
   "reading-dry": { look: "Royal blue", changes: { zoom: 1.6 }, seconds: 5, back: 12, drying: 40, crop: [1200, 800] },
+  // Matched to flat scans of Waterman Serenity Blue, to be judged against them: see references/photo-targets.md.
+  "scan-cream": { look: "Royal blue", changes: { ...SCAN, paperColor: "#f5f0e1" }, micronsPerPixel: 58, seconds: Infinity, drying: 60, crop: [560, 320] },
+  "scan-smooth-white": { look: "Royal blue", changes: { ...SCAN, paperColor: "#f2f2f3", tooth: 0.12, absorbency: 0.08, feathering: 0.02 }, micronsPerPixel: 58, seconds: Infinity, drying: 60, crop: [560, 320] },
+  "scan-copy-paper": { look: "Cheap notepad", changes: { ...SCAN, paperColor: "#eeedf3", ruling: "none" }, micronsPerPixel: 55, seconds: Infinity, drying: 60, crop: [560, 320] },
   "web-wet": { look: "Royal blue", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 0, crop: [1200, 800] },
   "web-dry": { look: "Broad stub, burgundy", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 40, crop: [1200, 800] },
 };
 
 // Films, 60 frames a second. from and seconds: the part of the writing filmed. focusAt: when the pen is near the middle, which is then moved
-// back and up by that many mm.
+// back and up by that many mm. drying and light: films finished writing after that many seconds, while the light rises
+// between the two heights in degrees and sinks again.
 const CLIPS = {
   "clip-overlap": { look: "Royal blue", changes: { zoom: 9 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
   "clip-overlap-overhead": { look: "Royal blue", changes: { zoom: 9, lightElevation: 76 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
   "clip-overlap-low-light": { look: "Royal blue", changes: { zoom: 9, lightElevation: 18 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
   "clip-burgundy": { look: "Broad stub, burgundy", changes: { zoom: 5 }, from: 3.2, seconds: 7, focusAt: 5, back: 1, up: -3 },
   "clip-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 8 }, from: 3.9, seconds: 6, focusAt: 5, back: 3, up: 3 },
+  "sheen-teal": { look: "Teal, red sheen", changes: { zoom: 6 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
+  "sheen-teal-reading": { look: "Teal, red sheen", changes: { zoom: 1.6 }, seconds: 5, focusAt: 5, back: 7, up: 1, drying: 45, light: [48, 86] },
+  "sheen-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 6 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
+  "sheen-royal-blue": { look: "Royal blue", changes: { zoom: 6 }, seconds: 5, focusAt: 4.7, back: 2.5, up: 2.2, drying: 40, light: [48, 86] },
+  "sheen-violet": { look: "Violet, gold shimmer", changes: { zoom: 5, shimmer: 0 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
   "clip-reading": { look: "Royal blue", changes: { zoom: 1.6 }, from: 0, seconds: 9, focusAt: 5, back: 7, up: 1 },
 };
 const CLIP_SIZE = [1200, 1100];
@@ -113,7 +124,7 @@ function findInk(canvas) {
   return { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 };
 }
 
-function takePicture(crop) {
+function takePicture(crop, aroundInk) {
   const { canvas } = playground;
   const picture = createCanvas(canvas.width, canvas.height);
   const context = picture.getContext("2d");
@@ -121,8 +132,11 @@ function takePicture(crop) {
 
   context.drawImage(canvas, 0, 0);
 
-  if (playground.overWebPage) {
+  if (aroundInk || playground.overWebPage) {
     middle = findInk(picture);
+  }
+
+  if (playground.overWebPage) {
     paintWebPage(context, canvas.width / canvas.clientWidth);
     context.globalCompositeOperation = "multiply";
     context.drawImage(canvas, 0, 0);
@@ -168,18 +182,29 @@ function writeOver(text, seconds) {
   }
 }
 
-function setUpShot(shot, extra) {
-  const { seconds, back = 0, middle, drying, over, overSeconds } = shot;
-
-  setUpPlayground(shot, extra);
-  jumpTo(Math.min(seconds, playground.performance.duration + 0.1));
-
+function letDry(seconds) {
   const { settings, simulation } = playground;
-  const before = simulation.measureDye();
 
-  for (let step = 0; step < drying * 60; step += 1) {
+  for (let step = 0; step < seconds * 60; step += 1) {
     simulation.advance(1 / 60, 6, describeInkPhysics(settings), playground.medium.delivery(settings));
   }
+}
+
+function setUpShot(shot, extra) {
+  const { seconds, back = 0, middle, drying, over, overSeconds, micronsPerPixel } = shot;
+
+  setUpPlayground(shot, extra);
+
+  if (micronsPerPixel) {
+    playground.settings.zoom = (playground.page.width * 1000) / (playground.canvas.width * micronsPerPixel);
+  }
+
+  jumpTo(Math.min(seconds, playground.performance.duration + 0.1));
+
+  const { simulation } = playground;
+  const before = simulation.measureDye();
+
+  letDry(drying);
 
   const drift = simulation.measureDye() / before - 1;
 
@@ -211,10 +236,21 @@ function filmClip(clip, extra) {
 
   const middle = { x: playground.tip.x - clip.back, y: playground.tip.y + clip.up };
 
-  jumpTo(clip.from);
+  jumpTo(clip.light ? playground.performance.duration + 0.1 : clip.from);
+
+  if (clip.light) {
+    letDry(clip.drying);
+  }
 
   for (let frame = 0; frame < clip.seconds * 60; frame += 1) {
-    playground.advance(1 / 60);
+    if (clip.light) {
+      const [low, high] = clip.light;
+
+      playground.settings.lightElevation = low + (high - low) * (0.5 - 0.5 * Math.cos((2 * Math.PI * frame) / (clip.seconds * 60)));
+    } else {
+      playground.advance(1 / 60);
+    }
+
     lookAt(middle);
 
     // toBlob waits for idle time, which a hidden page hardly gets.
@@ -244,7 +280,7 @@ export async function filmRound(round, { only = Object.keys(CLIPS), extra = {} }
   return report.join("\n");
 }
 
-function keepOwnSettings(ownSettings) {
+export function keepOwnSettings(ownSettings) {
   function restoreSettings() {
     localStorage.clear();
     Object.assign(localStorage, ownSettings);
@@ -254,7 +290,7 @@ function keepOwnSettings(ownSettings) {
   addEventListener("pagehide", restoreSettings);
 }
 
-async function waitForRoom() {
+export async function waitForRoom() {
   const room = playground.renderer.reflectedRoom;
 
   for (let waited = 0; room && "photo" in room && !room.photo; waited += 50) {
@@ -288,6 +324,13 @@ function measureFrames() {
   return `median ${times[60].toFixed(1)} ms, p95 ${times[114].toFixed(1)} ms`;
 }
 
+/** One shot as a canvas, without saving it. */
+export function renderShot(name, extra = {}) {
+  setUpShot(SHOTS[name], extra);
+
+  return takePicture(SHOTS[name].crop, Boolean(SHOTS[name].micronsPerPixel));
+}
+
 /** The visitor's own settings are put back afterwards; reload the page to see them. */
 export async function captureRound(round, { only = Object.keys(SHOTS), extra = {} } = {}) {
   const ownSettings = { ...localStorage };
@@ -297,7 +340,7 @@ export async function captureRound(round, { only = Object.keys(SHOTS), extra = {
 
   for (const name of only) {
     const drift = setUpShot(SHOTS[name], extra);
-    const picture = takePicture(SHOTS[name].crop);
+    const picture = takePicture(SHOTS[name].crop, Boolean(SHOTS[name].micronsPerPixel));
     const blob = await new Promise((resolve) => picture.toBlob(resolve, "image/jpeg", 0.95));
     const { ok } = await fetch(`${RECEIVER}/rounds/${round}/${name}`, { method: "POST", body: blob });
 

@@ -51,6 +51,23 @@ Mirror reflection of two experimental inkjet inks with very high bronzing, on gl
 - **More ink did not mean more sheen.** It peaked before or soon after the ink covered the paper, then fell. They offer no reason. Ours only ever rises with dye.
 - Sheen was easier to see on darker ink: strength times darkness matched what people saw better than strength alone.
 
+## Sheen in swatches of pen inks, from the Mountain of Ink pictures
+Measured with `visual-tests/measure-sheen.py`, with the paper as 100%. These are the brightest tenth of the sheen, including the ink under it.
+
+| Ink | Red | Green | Blue |
+|---|---|---|---|
+| Ferris Wheel Press Edwards Gardens | 28% | 4% | 12% |
+| Taccia Navy Blue Jeans | 26% | 4% | 6% |
+| Teranishi Lady Emerald | 24% | 4% | 10% |
+| Teranishi Night Time Soda | 23% | 4% | 8% |
+| Colorverse Bluish Green | 21% | 5% | 12% |
+
+- Much stronger and redder than Arney's inkjet ink: deep crimson, not a pink tint. With Arney's values our sheen nearly vanished at reading size.
+- The lighting and camera processing are unknown, so the hue is more certain than the strength.
+- The sheen forms smooth bands along edges and where ink pooled, not cloudy patches like ours.
+- In Edwards Gardens the heaviest ink goes nearly black inside the crimson bands, which fits Arney's fall with more ink.
+- Ordinary handwriting with these inks shows little or no sheen. It needs pooled ink.
+
 ## Belcour and Barla 2017, from Alex's download
 - Assumes a flat, clear film parallel to the surface under it. Uneven films wash the colours out; ours lies on paper fibres.
 - Films thicker than a few µm stop showing colours, and absorption takes over. Wet ink is thicker than that.

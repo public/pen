@@ -1,4 +1,4 @@
-"""Saves captured pictures, films and blind-test votes sent by pages on the playground's own server."""
+"""Saves captured pictures, films, fitted settings and blind-test votes sent by pages on the playground's own server."""
 
 import http.server
 import pathlib
@@ -6,14 +6,18 @@ import re
 import subprocess
 
 HERE = pathlib.Path(__file__).resolve().parent
-PLAYGROUND = "http://localhost:4747"
+# Long jobs run at 127.0.0.1, which keeps them away from the settings saved for localhost.
+PLAYGROUNDS = ["http://localhost:4747", "http://127.0.0.1:4747"]
 LARGEST_BYTES = 600_000_000
 
 
 class Receiver(http.server.BaseHTTPRequestHandler):
     def respond(self, status):
         self.send_response(status)
-        self.send_header("Access-Control-Allow-Origin", PLAYGROUND)
+
+        if self.headers.get("Origin") in PLAYGROUNDS:
+            self.send_header("Access-Control-Allow-Origin", self.headers["Origin"])
+
         self.send_header("Access-Control-Allow-Headers", "*")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -25,9 +29,10 @@ class Receiver(http.server.BaseHTTPRequestHandler):
         picture = re.fullmatch(r"/rounds/([a-z0-9-]+)/([a-z0-9-]+)", self.path)
         clip = re.fullmatch(r"/clips/([a-z0-9-]+)/([a-z0-9-]+)", self.path)
         votes = re.fullmatch(r"/votes/([a-z0-9-]+)", self.path)
+        fit = re.fullmatch(r"/fits/([a-z0-9-]+)", self.path)
         length = int(self.headers.get("Content-Length", 0))
 
-        if self.headers.get("Origin") != PLAYGROUND or length > LARGEST_BYTES:
+        if self.headers.get("Origin") not in PLAYGROUNDS or length > LARGEST_BYTES:
             self.respond(403)
             return
 
@@ -44,6 +49,9 @@ class Receiver(http.server.BaseHTTPRequestHandler):
 
         if picture:
             target = HERE / "rounds" / picture[1] / f"{picture[2]}.jpg"
+            target.parent.mkdir(parents=True, exist_ok=True)
+        elif fit:
+            target = HERE / "fits" / f"{fit[1]}.json"
             target.parent.mkdir(parents=True, exist_ok=True)
         elif votes and (HERE / "blind" / votes[1]).is_dir():
             target = HERE / "blind" / votes[1] / "votes.json"

@@ -107,3 +107,12 @@ change from wet to dry (film 0.01 to 0.14, as in r109, instead of 0.005 to 0.06)
 ## Blind A/B by the user (7 Dec): sharp drying (r118) against soft drying (r119), 60 fps films
 Soft drying 5, sharp 1 (overlap in low light), can't tell 0. Repeats consistent 2 of 2 (teal and overhead, both soft). Merged into main.
 Next: sheen at the strength Arney measured, about 11% red, 5% green and 5% blue.
+
+## Sheen trials (7 Dec)
+r120 used Arney's inkjet values: the sheen nearly vanished at reading size. Swatches of real teal pen inks are far stronger and redder, about
+24% red, 3% green and 8% blue without the ink under them. r122 uses those, with a slightly more crimson hue (#e02874).
+Next test: sheen-strength, r119 against r122, teal only, dry ink under a moving light. Royal blue and violet hardly change, so they are left out.
+
+## Blind A/B by the user (7 Dec): old sheen (r119) against sheen matched to pen inks (r122), films with a moving light
+Inconclusive. All five votes went to the film on the left, so both repeats flipped (0 of 2 consistent) and the 2 to 1 count means nothing.
+Not merged. The colour match to the swatches still stands. Next: the sheen's shape (pen-24), a much more visible difference.
