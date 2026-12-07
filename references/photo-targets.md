@@ -165,3 +165,23 @@ Misses are Lab distances: 2 is just visible, 10 is obvious.
 Over 12 inks our pictures missed the real powers by 0.16 on average with neither, 0.12 with the general rule at half strength, and 0.03 with each ink's own lean too.
 The leans were worked out from the same 12 inks (`visual-tests/ink-leans.json`), so the last number shows the setting can match an ink, not that it predicts new ones.
 `deepening` 1 now means the rule at that half strength plus the lean, and 0 means neither. It is 0 by default, because it did not win a blind test.
+
+## Thin dark rims (7 December)
+Measured with `visual-tests/measure-rims.py` on 201 Mountain of Ink sheets, in lines about 0.6 mm wide. The number is how much more dye the very edge holds than the middle, fading over about 0.06 mm.
+
+| Paper | Real, 10% / median / 90% | Ours before, fitted settings | Ours now |
+|---|---|---|---|
+| Tomoe River (smooth white) | -0.15 / +0.22 / +0.58 | -0.57 | +0.16 |
+| Leuchtturm | -0.09 / +0.17 / +0.62 | not rendered | not rendered |
+| Rhodia (cream) | -0.16 / +0.09 / +0.39 | -0.52 | +0.13 |
+| Copy paper | -0.24 / -0.11 / +0.08 | -0.80 | -0.05 |
+
+- **About half of the dark outline seen in the scans is sharpening.** It also brightens the paper beside the ink, by 5 to 10% of the step from paper to ink, so it can be modelled and taken out.
+- **Read brightness, not one colour.** The JPEGs keep colour at half resolution, and single channels gave anything from no rim to a strong one.
+- **It belongs to the ink, and needs good paper:** the same inks have it on the three better papers (correlation 0.74 to 0.82).
+
+**Change:** dye spread through our wet film at 0.01 mm² per second, about 25 times too fast, which undid the rim as it formed. `dyeDiffusion` is now 0.0004, as for small molecules in water (general knowledge, not measured in ink).
+The rim then comes from drying alone, so `edgeDarkening` is 0 by default and only adds to it. Paper that soaks up more has less of it.
+The old fits also spread light over 0.11 to 0.14 mm, which blurred every edge. `fits/rims-1.json` uses 0.03, with absorbency 0.17 to 0.19, and less tooth so that the paper's grain looks as before. Those were set by hand from these numbers, not by a new fit.
+More soaking in left fewer borders from ink drawing back, so `stain` went from 0.45 to 0.4: now 1.3 to 1.7 per 100 widths on smooth white and 1.0 to 2.0 on cream, over three texts (real 1.7 to 2.0).
+**Still off:** the pale halo after sharpening is 0.03 to 0.05 against 0.07, so our edges are still slightly soft.

@@ -23,7 +23,7 @@ export const CONTROL_GROUPS = [
       { key: "thickColor", label: "Thick ink leans to", type: "color", hint: "Needs some colour change. Grey for no lean. Many blues lean to red" },
       { key: "dryingTime", label: "Drying time", min: 1, max: 40, step: 0.5, unit: "s" },
       { key: "recedingAngle", label: "Draws back", min: 0, max: 12, step: 0.5, unit: "°", hint: "Drying ink lets go where it is thinnest and gathers further along, which leaves pale patches with sharp borders" },
-      { key: "edgeDarkening", label: "Dark edges", min: 0, max: 1, step: 0.01 },
+      { key: "edgeDarkening", label: "Extra dark edges", min: 0, max: 1, step: 0.01, hint: "At 0 ink still dries with a thin dark rim, strongest on paper that soaks up little" },
       { key: "dyeSplit", label: "Dye separation", min: 0, max: 1, step: 0.01, hint: "Lets one dye travel further than another as ink spreads" },
       { key: "sheen", label: "Sheen", min: 0, max: 1, step: 0.01 },
       { key: "sheenColor", label: "Sheen colour", type: "color" },
@@ -117,9 +117,11 @@ export const DEFAULT_SETTINGS = {
   dryingTime: 7,
   viscosity: 3.8,
   surfaceTension: 63,
+  // In mm² per second, as for small molecules in water. Much faster, and dye spreads back from the rim as quickly as it arrives.
+  dyeDiffusion: 0.0004,
   recedingAngle: 10,
-  stain: 0.45,
-  edgeDarkening: 0.5,
+  stain: 0.4,
+  edgeDarkening: 0,
   dyeSplit: 0.3,
   sheen: 0.25,
   sheenColor: "#c8324e",
@@ -186,14 +188,14 @@ export const LOOKS = [
   {
     name: "Teal, red sheen",
     values: {
-      inkColor: "#007583", strength: 1.05, thickColor: "#4f86a9", sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.45,
+      inkColor: "#007583", strength: 1.05, thickColor: "#4f86a9", sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.15,
       nibWidth: 0.95, flow: 0.45, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.12, fibres: 0.1, letterSize: 6,
     },
   },
   {
     name: "Flex nib, iron gall",
     values: {
-      inkColor: "#2b2a33", strength: 0.85, thickColor: "#808080", sheen: 0, dyeSplit: 0.1, edgeDarkening: 0.75, nibWidth: 0.5, flex: 1.35, flow: 0.2,
+      inkColor: "#2b2a33", strength: 0.85, thickColor: "#808080", sheen: 0, dyeSplit: 0.1, edgeDarkening: 0.3, nibWidth: 0.5, flex: 1.35, flow: 0.2,
       pressureVariation: 1, slant: 24, pace: 0.8, paperColor: "#eee3c9", tooth: 0.55, fibres: 0.5, laid: 0.45, letterSize: 6,
     },
   },
@@ -201,14 +203,14 @@ export const LOOKS = [
     name: "Broad stub, burgundy",
     values: {
       inkColor: "#7c1233", strength: 0.75, thickColor: "#7c748f", sheen: 0.15, sheenColor: "#a88a2c", nibWidth: 1.6, stub: 1, nibAngle: 38, flex: 0.1, flow: 0.25,
-      slant: 4, pace: 0.75, letterSize: 8, edgeDarkening: 0.65, paperColor: "#faf6ec", tooth: 0.3,
+      slant: 4, pace: 0.75, letterSize: 8, edgeDarkening: 0.2, paperColor: "#faf6ec", tooth: 0.3,
     },
   },
   {
     name: "Cheap notepad",
     values: {
       inkColor: "#15307e", strength: 1, thickColor: "#ae5d73", sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
-      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, dryingTime: 4, scatter: 0.11, edgeDarkening: 0.15, pace: 1.25,
+      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, dryingTime: 4, scatter: 0.11, edgeDarkening: 0, pace: 1.25,
     },
   },
   {
@@ -227,7 +229,7 @@ export const LOOKS = [
   {
     name: "Highlighter, yellow",
     values: {
-      highlight: true, inkColor: "#23242c", thickColor: "#808080", sheen: 0, dyeSplit: 0.1, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5, edgeDarkening: 0.3,
+      highlight: true, inkColor: "#23242c", thickColor: "#808080", sheen: 0, dyeSplit: 0.1, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5, edgeDarkening: 0.1,
       paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15,
     },
   },
@@ -235,7 +237,7 @@ export const LOOKS = [
     name: "Highlighter, pink",
     values: {
       highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5,
-      edgeDarkening: 0.3, paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15, ruling: "lines",
+      edgeDarkening: 0.1, paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15, ruling: "lines",
     },
   },
 ];
@@ -349,7 +351,7 @@ export function describeInkPhysics(settings) {
     stain: settings.stain / ROUNDING_MM ** 2,
     deepFlow: settings.deepFlow ?? 0,
     edgeDrying: settings.edgeDarkening,
-    dyeDiffusion: 0.01,
+    dyeDiffusion: settings.dyeDiffusion,
     filmDrying: 1 / settings.dryingTime,
     paperDrying: 0.8 / settings.dryingTime,
     absorption: 0.01 + 3.2 * settings.absorbency * settings.absorbency,

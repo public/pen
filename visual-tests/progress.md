@@ -236,3 +236,12 @@ Blind test `colour-change`: one dye against this, life size and double. Oscar's 
 ## Blind A/B by the user (7 Dec): one dye against colour that changes with thickness, stills at life size and double
 One dye 5, colour change 1, can't tell 0. Repeats consistent 1 of 2. Alex said afterwards that they had no preference. Counting repeats, one dye won 3 of 5 at double size and 3 of 3 at life size.
 So it is closer to scans but not visibly better, and it is now off by default. "Colour change" was rescaled afterwards: 1 is what was tested, and 0 turns off the lean too.
+
+## Thin dark rims (after r131, waiting for a blind vote)
+Dye now spreads through wet ink at a realistic rate, so a thin dark rim forms as the line dries. Measurements are in `references/photo-targets.md`.
+Blind test `dark-rims`: `new-film-1-ragged` with the old dye spread and stain, against `rims-1`. Both the rim and the crisper edge differ; paper grain was matched to within 9%.
+
+- The looks barely change: their edges were already crisp, and "Dark edges" stood in for the rim. It was turned down in each, and is now called "Extra dark edges". Total dye is within 0.3%.
+- True rim on smooth white: -0.08 at Medium, +0.15 at High, +0.17 at Ultra. Low has too few pixels to measure.
+- Only settings changed, not the shaders, so frame time was not measured again.
+- Found on the way: a test setting without a default stays on for later captures. `dyeDiffusion` now has one.

@@ -1,0 +1,40 @@
+{
+  "shared": {
+    "inkRed": 0.18307825937943645,
+    "inkGreen": 0.1636384345580248,
+    "inkBlue": 0.6844533449066621,
+    "nibWidth": 0.5724467605561239,
+    "flow": 0.20018901488701407,
+    "edgeDarkening": 0,
+    "dyeSplit": 0.06535614214333868,
+    "pace": 1.0188885252587419,
+    "pressureVariation": 0.6111204312049461,
+    "feedSpeed": 8
+  },
+  "papers": {
+    "scan-cream": {
+      "absorbency": 0.19,
+      "feathering": 0,
+      "tooth": 0.575,
+      "fibres": 0,
+      "scatter": 0.03,
+      "wicking": 0.08
+    },
+    "scan-smooth-white": {
+      "absorbency": 0.19,
+      "feathering": 0,
+      "tooth": 0.455,
+      "fibres": 0.24012537781190557,
+      "scatter": 0.03,
+      "wicking": 0.04
+    },
+    "scan-copy-paper": {
+      "absorbency": 0.17,
+      "feathering": 0.09080516288429345,
+      "tooth": 0.619,
+      "fibres": 1,
+      "scatter": 0.03,
+      "wicking": 0.11
+    }
+  }
+}
