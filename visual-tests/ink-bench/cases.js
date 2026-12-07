@@ -1,6 +1,16 @@
 import { findDiameter, measureAcross, measureLine, measureTotals } from "./ink-measures.js";
 
 const PRESSURE = 0.5;
+const LINE_SLOPE = 0.1;
+const DROPS = [
+  { x: 0, y: 0 },
+  { x: -1.51, y: 0.03 },
+  { x: 1.53, y: -0.05 },
+  { x: -0.72, y: 0.98 },
+  { x: 0.79, y: 1.01 },
+  { x: -0.74, y: -0.96 },
+  { x: 0.77, y: -1.03 },
+];
 /** Share of the most liquid there was, below which a mark counts as dry. */
 const DRY_SHARE = 0.01;
 
@@ -39,37 +49,40 @@ function describeDrying(history) {
 
 /** draw moves the pen. measure follows, where there is something to measure, and filmSeconds is how long a film of it lasts. */
 export const CASES = {
-  /** The pen rests on the paper for 0.2 s. */
+  /** The pen rests on the paper for 0.2 s, at places that fall differently on the cells and the grain. Results are for one drop. */
   drop: {
     page: { width: 12, height: 8 },
     filmZoom: 3,
     filmSeconds: 8,
     async draw(bench) {
-      const middle = { x: 0, y: 0 };
-
-      await bench.press(middle, middle, 0.2, PRESSURE);
+      for (const place of DROPS) {
+        await bench.press(place, place, 0.2, PRESSURE);
+      }
     },
     async measure(bench) {
       const history = await watchDrying(bench);
 
+      const drying = describeDrying(history);
+
       return {
-        startWidth: findDiameter(history[0].inkedArea),
-        endWidth: findDiameter(history.at(-1).inkedArea),
-        ...describeDrying(history),
+        startWidth: findDiameter(history[0].inkedArea / DROPS.length),
+        endWidth: findDiameter(history.at(-1).inkedArea / DROPS.length),
+        ...drying,
+        dye: drying.dye / DROPS.length,
       };
     },
   },
-  /** A straight line of 12 mm at 30 mm a second, measured over its middle 6 mm. */
+  /** A straight line of 12 mm at 30 mm a second, measured over its middle 6 mm. It slopes, so that its edge crosses cells everywhere. */
   line: {
     page: { width: 18, height: 12 },
     filmZoom: 1.2,
     filmSeconds: 8,
     async draw(bench) {
-      await bench.press({ x: -6, y: 0 }, { x: 6, y: 0 }, 0.4, PRESSURE);
+      await bench.press({ x: -6, y: -6 * LINE_SLOPE }, { x: 6, y: 6 * LINE_SLOPE }, 0.4, PRESSURE);
     },
     async measure(bench) {
       const history = await watchDrying(bench);
-      const profile = measureAcross(bench.read(), -3, 3);
+      const profile = measureAcross(bench.read(), { slope: LINE_SLOPE, from: -3, to: 3, reach: 2 });
 
       return { ...measureLine(profile, bench.settings.nibWidth), ...describeDrying(history), profile };
     },

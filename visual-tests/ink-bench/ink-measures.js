@@ -27,49 +27,68 @@ export function findDiameter(area) {
   return 2 * Math.sqrt(area / Math.PI);
 }
 
-/** Dye across a line along x, averaged over the stretch between two places in mm from the middle of the sheet. */
-export function measureAcross({ width, height, cell, suspended, mobile, fixed }, from, to) {
+const STRIP_MM = 0.01;
+
+/**
+ * Dye across a line through the middle of the sheet, averaged between two places along x in mm. The strips are the same on every grid,
+ * so a cell that lies across several is shared out between them. slope is how far the line rises for each mm along x.
+ */
+export function measureAcross({ width, height, cell, suspended, mobile, fixed }, { slope, from, to, reach }) {
   const first = Math.round(from / cell + width / 2);
   const last = Math.round(to / cell + width / 2);
-  const profile = [];
+  const upright = 1 / Math.hypot(1, slope);
+  const strips = Math.round((2 * reach) / STRIP_MM);
+  const dye = new Float64Array(strips);
 
-  for (let row = 0; row < height; row += 1) {
-    let dye = 0;
+  for (let column = first; column < last; column += 1) {
+    const middle = (column + 0.5 - width / 2) * cell * slope;
 
-    for (let column = first; column < last; column += 1) {
+    for (let row = 0; row < height; row += 1) {
+      const bottom = ((row - height / 2) * cell - middle) * upright;
+      const top = bottom + cell * upright;
+
+      if (top <= -reach || bottom >= reach) {
+        continue;
+      }
+
       const index = (row * width + column) * 4;
+      const here = dyeAt(suspended, index) + dyeAt(mobile, index) + dyeAt(fixed, index);
+      const lastStrip = Math.min(strips - 1, Math.floor((top + reach) / STRIP_MM));
 
-      dye += dyeAt(suspended, index) + dyeAt(mobile, index) + dyeAt(fixed, index);
+      for (let strip = Math.max(0, Math.floor((bottom + reach) / STRIP_MM)); strip <= lastStrip; strip += 1) {
+        const start = strip * STRIP_MM - reach;
+        const share = (Math.min(top, start + STRIP_MM) - Math.max(bottom, start)) / STRIP_MM;
+
+        dye[strip] += (here * share) / (last - first);
+      }
     }
-
-    profile.push({ y: (row + 0.5 - height / 2) * cell, dye: dye / (last - first) });
   }
 
-  return profile;
+  return Array.from(dye, (amount, strip) => ({ y: (strip + 0.5) * STRIP_MM - reach, dye: amount }));
 }
 
-function averageBetween(profile, nearest, furthest) {
-  const chosen = profile.filter(({ y }) => Math.abs(y) >= nearest && Math.abs(y) <= furthest);
+function addUp(profile, nearest, furthest) {
+  const chosen = profile.filter(({ y }) => Math.abs(y) >= nearest && Math.abs(y) < furthest);
 
-  return chosen.reduce((sum, { dye }) => sum + dye, 0) / chosen.length;
+  return chosen.reduce((sum, { dye }) => sum + dye, 0) * STRIP_MM;
 }
 
-/** Where the dye passes a level between two cells, going outwards from the last cell above it. */
-function findCrossing(profile, level, direction) {
-  const ordered = direction > 0 ? profile : profile.toReversed();
-  const last = ordered.findLastIndex(({ dye }) => dye >= level);
-  const inside = ordered[last];
-  const outside = ordered[last + 1];
+/** Width in mm between the outermost places with this much dye. */
+function findWidth(profile, level) {
+  const inside = profile.filter(({ dye }) => dye >= level);
 
-  return inside.y + ((inside.dye - level) / (inside.dye - outside.dye)) * (outside.y - inside.y);
+  return inside.at(-1).y - inside[0].y + STRIP_MM;
 }
 
-/** Width in mm at half the middle's dye, and how much darker the darkest place in the outer part is than the middle. */
+/**
+ * middle is the dye in the middle third of the nib's width. rim is all the dye from there two thirds of the way out and beyond, as if it lay
+ * within the nib's width, against the middle. darkest is the darkest strip against the middle, which a coarse grid blurs.
+ */
 export function measureLine(profile, nibWidth) {
-  const middle = averageBetween(profile, 0, nibWidth * 0.15);
-  const width = findCrossing(profile, middle / 2, 1) - findCrossing(profile, middle / 2, -1);
-  const outer = profile.filter(({ y }) => Math.abs(y) > width * 0.25);
-  const darkest = outer.reduce((best, place) => (place.dye > best.dye ? place : best));
+  const third = nibWidth / 3;
+  const middle = addUp(profile, 0, third / 2) / third;
+  const outer = addUp(profile, third, Infinity) / third;
+  const darkest = Math.max(...profile.map(({ dye }) => dye));
 
-  return { width, middle, edge: darkest.dye / middle, edgeAt: Math.abs(darkest.y) / (width / 2) };
+  return { width: findWidth(profile, middle / 2), middle, rim: outer / middle, darkest: darkest / middle };
 }

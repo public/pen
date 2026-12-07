@@ -3,6 +3,7 @@
 //   node visual-tests/ink-bench/run.js                                     every case
 //   node visual-tests/ink-bench/run.js --only line --look "Cheap notepad"
 //   node visual-tests/ink-bench/run.js --set '{"absorbency":0.5}'
+//   node visual-tests/ink-bench/run.js --grid 4608 --steps 24              cells across 148 mm, and ink steps in a frame
 //   node visual-tests/ink-bench/run.js --vary                              also with other grids, time steps and frame rates
 //   node visual-tests/ink-bench/run.js --source visual-tests/versions/r135 the ink of another version
 //   node visual-tests/ink-bench/run.js --json                              everything, with the dye across the line
@@ -154,6 +155,8 @@ const { values: options } = parseArgs({
     look: { type: "string" },
     set: { type: "string" },
     vary: { type: "boolean" },
+    grid: { type: "string" },
+    steps: { type: "string" },
     source: { type: "string" },
     json: { type: "boolean" },
     film: { type: "boolean" },
@@ -168,7 +171,7 @@ const { values: options } = parseArgs({
 
 const query = new URLSearchParams({ send: "1", source: "/source" });
 
-for (const key of ["only", "look", "set", "vary", "film", "seconds", "stills", "zoom", "at", "width"]) {
+for (const key of ["only", "look", "set", "vary", "grid", "steps", "film", "seconds", "stills", "zoom", "at", "width"]) {
   if (options[key]) {
     query.set(key, options[key]);
   }

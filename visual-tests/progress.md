@@ -336,7 +336,7 @@ Milliseconds on an M5 Pro, canvas 2335x2570 (Medium 1537x1692, Ultra 2538x2794),
 - **Repeatable:** two runs give the same numbers and the same film, byte for byte.
 - **Dye is kept:** it drifts by less than 4 parts in a million while drying.
 - **Time step:** 2 or 4 times as many steps change the dye and the line's shape by less than 1%. Drying times are only read every 0.25 s.
-- **Grid: not settled.** From High's grid (0.064 mm) to one twice as fine (0.032 mm), the drop takes 13% more dye, and the line's edge goes from 1.22 to 1.32 times as dark as its middle. High has only about 9 cells across a 0.6 mm line. So the rim partly depends on the quality level.
+- **Grid: not settled.** See the next section. The first version of the bench drew one drop and a level line, whose edge met the cells differently on every grid, so it overstated the line's part.
 - **Frame rate:** a resting pen leaves 4% more dye at 120 frames a second than at 30. A moving one differs by 0.6%.
 
 Films have one frame of ink to each picture, at an even 60 a second, however long drawing takes.

@@ -73,7 +73,7 @@ export class InkBench {
       },
     });
 
-    while (hand.time < playground.performance.duration) {
+    while (hand.time < playground.playedDuration) {
       hand.movePerformedPen(1 / this.framesPerSecond);
       this.medium = hand.medium;
       await this.advance();

@@ -4,8 +4,6 @@ import { Camera } from "./camera.js";
 import { CASES } from "./cases.js";
 import { InkBench } from "./ink-bench.js";
 
-const USUAL = { detail: 2304, framesPerSecond: 60, steps: 6 };
-
 /** Changes one thing at a time. A result that moves with any of these comes from the arithmetic, not from the ink. */
 const VARIATIONS = [
   { name: "usual" },
@@ -21,6 +19,7 @@ const VARIATIONS = [
 
 const options = Object.fromEntries(new URLSearchParams(location.search));
 const root = options.source ?? "";
+const USUAL = { detail: Number(options.grid ?? 2304), framesPerSecond: 60, steps: Number(options.steps ?? 6) };
 
 async function loadSource() {
   const base = new URL(`${root}/src/`, location.origin);
