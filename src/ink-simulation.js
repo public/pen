@@ -226,7 +226,7 @@ const float PINNED_DEPTH = 1.1;
 const float DAMP = 0.0015;
 const float RIM_DEPTH = 0.3;
 // Ink clings to its outline, so a film rounds off over this distance from the edge and is flatter inside.
-const float ROUNDING_MM = 0.12;
+const float ROUNDING_MM = 0.035;
 
 float filmAt(ivec2 cell, ivec2 limit) {
   return texelFetch(u_water, clamp(cell, ivec2(0), limit), 0).x;
@@ -321,7 +321,7 @@ void main() {
       float grip = 0.5 * (paper.b + otherPaper.b);
       open *= mix(smoothstep(grip, grip + 0.15, giving), 1.0, smoothstep(0.0, 0.04, taking));
 
-      float speed = min(0.03, u_surfaceTension * perCellArea / (u_cell * u_cell)) * min(giving * giving, 1.0);
+      float speed = min(0.24 / (8.0 + flattening), u_surfaceTension * perCellArea / (u_cell * u_cell)) * min(giving * giving, 1.0);
       float flow = speed * (otherPush - push) * open;
       flow = clamp(flow, -0.15 * film, 0.15 * otherFilm);
 

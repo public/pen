@@ -167,7 +167,7 @@ export const LOOKS = [
   {
     name: "Teal, red sheen",
     values: {
-      inkColor: "#007583", strength: 1.05, sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.3,
+      inkColor: "#007583", strength: 1.05, sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.45,
       nibWidth: 0.95, flow: 0.85, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, tooth: 0.12, fibres: 0.1, letterSize: 6,
     },
   },

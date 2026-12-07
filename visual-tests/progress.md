@@ -91,3 +91,9 @@ The user also finds the flow and surface tension slightly wrong. Next test: edge
 ## Blind A/B by the user (7 Dec): before (r91) against new shine (r109), 60 fps films
 New shine 5, before 1, can't tell 0. Repeats consistent 1 of 2: the vote for the old one (overlap in low light) went to the
 new shine the second time. Merged into main. Next: ink flow and surface tension, against the Parker Blue pictures.
+
+## Blind A/B by the user (7 Dec): before (r109) against new flow (r116), 60 fps films
+3 each, can't tell 0, repeats consistent 2 of 2 (overhead and teal, both for the old one). New flow won the overlap in normal
+and low light, and burgundy. The old one won the overlap with the light overhead, teal on rough paper and reading size. Not merged.
+All three losses showed a pale, soft rim, because surface tension carried dye inwards. r118 rounds the film over 0.035 mm instead of
+0.12, which brings back crisp edges. Next test: ink-flow-2, r109 against r118.
