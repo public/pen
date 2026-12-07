@@ -6,6 +6,7 @@ import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation, LAID_RELIEF_MM } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
+import { putPenDown } from "./pen-contact.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
 import { ROOMS } from "./reflected-room.js";
@@ -281,14 +282,8 @@ class Playground {
 
   putPenDown(fromX, fromY, toX, toY, seconds, pressure) {
     const footprint = this.medium.footprint(this.settings, pressure);
-    const spacing = Math.max(0.02, Math.min(footprint.across, footprint.along) * 0.3);
-    const pieces = Math.max(1, Math.ceil(Math.hypot(toX - fromX, toY - fromY) / spacing));
 
-    for (let piece = 0; piece < pieces; piece += 1) {
-      const t = (piece + 0.5) / pieces;
-
-      this.simulation.addStamp(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t, footprint, (seconds * footprint.dwell) / pieces, pressure);
-    }
+    putPenDown(this.simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
   }
 
   readPerformance(time) {

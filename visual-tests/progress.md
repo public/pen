@@ -328,3 +328,15 @@ Milliseconds on an M5 Pro, canvas 2335x2570 (Medium 1537x1692, Ultra 2538x2794),
 **Same picture:** `compare-renderers.js` compares 21 pictures of 18 views, built up frame by frame, with the old renderer. Under 0.5% of pixels differ, nearly all by 1 level of 255. At most 16 pixels in a picture differ by more, by up to 5. Lines drawn by hand also match, to within 1 level.
 
 **Next:** the wet area is one rectangle round all wet ink, so it grows with the writing. Ink that dries more slowly will make it larger.
+
+## Ink bench (7 December)
+
+`visual-tests/ink-bench/run.js` runs the ink by itself in headless Chromium, on the GPU. Only the case, the look and the settings passed in decide the result: there are no saved settings, window or live animation. It measures a drop and a straight line from the stored ink, and makes films and stills of those and of handwriting. `--source` runs another version. Usage is at the top of the file.
+
+- **Repeatable:** two runs give the same numbers and the same film, byte for byte.
+- **Dye is kept:** it drifts by less than 4 parts in a million while drying.
+- **Time step:** 2 or 4 times as many steps change the dye and the line's shape by less than 1%. Drying times are only read every 0.25 s.
+- **Grid: not settled.** From High's grid (0.064 mm) to one twice as fine (0.032 mm), the drop takes 13% more dye, and the line's edge goes from 1.22 to 1.32 times as dark as its middle. High has only about 9 cells across a 0.6 mm line. So the rim partly depends on the quality level.
+- **Frame rate:** a resting pen leaves 4% more dye at 120 frames a second than at 30. A moving one differs by 0.6%.
+
+Films have one frame of ink to each picture, at an even 60 a second, however long drawing takes.
