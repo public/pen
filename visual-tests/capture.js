@@ -33,14 +33,15 @@ const SHOTS = {
   "web-dry": { look: "Broad stub, burgundy", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 40, crop: [1200, 800] },
 };
 
-// Films, 60 frames a second. from and seconds: the part of the writing filmed. focusAt: when the pen is at the middle.
+// Films, 60 frames a second. from and seconds: the part of the writing filmed. focusAt: when the pen is near the middle, which is then moved
+// back and up by that many mm.
 const CLIPS = {
-  "clip-overlap": { look: "Royal blue", changes: { zoom: 9 }, from: 3, seconds: 6, focusAt: 4.7, back: 2.5 },
-  "clip-overlap-overhead": { look: "Royal blue", changes: { zoom: 9, lightElevation: 76 }, from: 3, seconds: 6, focusAt: 4.7, back: 2.5 },
-  "clip-overlap-low-light": { look: "Royal blue", changes: { zoom: 9, lightElevation: 18 }, from: 3, seconds: 6, focusAt: 4.7, back: 2.5 },
-  "clip-burgundy": { look: "Broad stub, burgundy", changes: { zoom: 5 }, from: 1, seconds: 7, focusAt: 5, back: 6 },
-  "clip-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 8 }, from: 3, seconds: 6, focusAt: 5, back: 3 },
-  "clip-reading": { look: "Royal blue", changes: { zoom: 1.6 }, from: 0, seconds: 9, focusAt: 5, back: 12 },
+  "clip-overlap": { look: "Royal blue", changes: { zoom: 9 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
+  "clip-overlap-overhead": { look: "Royal blue", changes: { zoom: 9, lightElevation: 76 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
+  "clip-overlap-low-light": { look: "Royal blue", changes: { zoom: 9, lightElevation: 18 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
+  "clip-burgundy": { look: "Broad stub, burgundy", changes: { zoom: 5 }, from: 3.2, seconds: 7, focusAt: 5, back: 1, up: -3 },
+  "clip-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 8 }, from: 3.9, seconds: 6, focusAt: 5, back: 3, up: 3 },
+  "clip-reading": { look: "Royal blue", changes: { zoom: 1.6 }, from: 0, seconds: 9, focusAt: 5, back: 7, up: 1 },
 };
 const CLIP_SIZE = [1200, 1100];
 
@@ -202,13 +203,13 @@ function lookAt(wanted) {
   playground.draw();
 }
 
-async function filmClip(clip, extra) {
+function filmClip(clip, extra) {
   const frames = [];
 
   setUpPlayground(clip, extra);
   jumpTo(clip.focusAt);
 
-  const middle = { x: playground.tip.x - clip.back, y: playground.tip.y + 1 };
+  const middle = { x: playground.tip.x - clip.back, y: playground.tip.y + clip.up };
 
   jumpTo(clip.from);
 
@@ -216,9 +217,10 @@ async function filmClip(clip, extra) {
     playground.advance(1 / 60);
     lookAt(middle);
 
-    const picture = takePicture(CLIP_SIZE);
+    // toBlob waits for idle time, which a hidden page hardly gets.
+    const encoded = takePicture(CLIP_SIZE).toDataURL("image/jpeg", 0.95);
 
-    frames.push(await new Promise((resolve) => picture.toBlob(resolve, "image/jpeg", 0.95)));
+    frames.push(Uint8Array.from(atob(encoded.slice(encoded.indexOf(",") + 1)), (character) => character.charCodeAt(0)));
   }
 
   return new Blob(frames);
@@ -232,7 +234,7 @@ export async function filmRound(round, { only = Object.keys(CLIPS), extra = {} }
   await waitForRoom();
 
   for (const name of only) {
-    const { ok } = await fetch(`${RECEIVER}/clips/${round}/${name}`, { method: "POST", body: await filmClip(CLIPS[name], extra) });
+    const { ok } = await fetch(`${RECEIVER}/clips/${round}/${name}`, { method: "POST", body: filmClip(CLIPS[name], extra) });
 
     report.push(`${name}: ${ok ? "saved" : "NOT SAVED"}`);
   }
