@@ -300,3 +300,7 @@ Blind test `lighter-teal`: r134 against this. The nine ribbon sheen shots, with 
 - Measured sheen share fell from 15% to 1% in writing and from 14% to 3% with a 3 mm nib. That is the detector: it only counts places where red is no longer the darkest colour.
   Real inks are read the same way: 0% is usual in writing for these teals, and 2.5% in brush lettering.
 - Still off: our palest ink lets back too little red. The look's button now shows a brighter colour than the ink dries to.
+
+## Blind A/B by the user (7 Dec): dark teal against lighter teal, stills and films
+Lighter teal 10, dark teal 0, can't tell 0. Repeats consistent 2 of 2, with the sides swapped. It won at life size, double size and close up, on the web page, in both films and when wet.
+The two are easy to tell apart, so this shows which Alex finds more real, not whether it passes as real. Only the teal look changed. Kept on by default, as r135.
