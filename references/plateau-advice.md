@@ -6,6 +6,10 @@ Alex has no equipment for taking reference pictures, so move 1 uses the pictures
 **State on 7 December:** move 1 is half done. Our blind tests compare our own versions, never a render with a real photo (`pen-30`). Move 2 is partly done:
 room reflections, rounded film edges, new flow and softer drying are in `main`. Move 3 has not started (`pen-9`).
 
+**Parameters or simulation (Alex, 7 December).** We aim to support several inks and pigments: fountain pen, gel, ballpoint and more. So ink and paper stay
+parametric, and improvements come in two kinds: closer parameters for a reference picture, and a better simulation. For each difference from a photo, fit the existing
+parameters first. Only what no setting can match is a simulation gap. Don't hard-code a fix for one ink or paper.
+
 ---
 
 **Position:** this is neither a local optimum nor a pile of small gaps. The loop has no anchor, so it wanders under a structural ceiling, and it measures at a scale the simulation cannot resolve while never measuring the scale or mode the product needs.

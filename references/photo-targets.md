@@ -41,3 +41,21 @@ Each judge (Fable) saw all three pairs with sides shuffled, and was told to igno
 What ours gets right: darker crossings and a believable ink hue. Three judges also praised the cream paper colour.
 
 Claude also measured ours as about half as bright as real ink. Only the copy paper render was called too dark by judges, so check that after the tone is fixed.
+
+### Parameters or simulation: first sorting
+Eight trial settings each on cream and copy paper, with `main` (r119). Few trials, so "simulation" means no setting tried came close.
+
+| Tell | Kind | Evidence |
+|---|---|---|
+| Spiky fringe, copy paper | Parameters | `feathering` 0.5 to 0.2 removes most of it |
+| Bright blue halo, copy paper | Parameters | `dyeSplit` 0.85 to 0 removes it |
+| Dull colour | Parameters | `inkColor` #4a44d0 brings blue to 0.54 (real 0.57) on copy paper. Red and green are still about half of real, so it needs a proper fit |
+| Pale stripe, good paper | Both | Dark edges at 0 removes it, but the line is then darkest in the middle, like an airbrush. Real ink is nearly flat across |
+| Sudden tone steps, pale starts, pooled ends | Simulation | Flow, absorbency, pressure and hesitation only gave soft fades |
+| Violet where ink pools | Not tested | Sheen, or a mix of dyes |
+| Finely ragged edges, good paper | Not settled | More feathering and absorbency roughened them slightly |
+| Mottled paper | Probably simulation | Roughness and fibre settings change the ripple but give no mottling |
+
+Best so far, copy paper (from "Cheap notepad"): strength 0.7, inkColor #4a44d0, dyeSplit 0, feathering 0.25, fibres 0.3, scatter 0.005, absorbency 0.6.
+
+The scans were sharpened: a white outline runs round the ink. So part of their crisp edges, dark rim and grain comes from processing. Sharpen our renders the same way before fitting those.
