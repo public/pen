@@ -429,3 +429,17 @@ A second try after `drying` lost. Only the wet look changes; drying speed, setti
 **Decision by Alex: keep the old drying, look and pace.** Soft patches while drying are not a fault to fix.
 
 A likely reason, measured in the films afterwards: spots went from wet to dry too suddenly. The middle half of the change took 0.10 to 0.13 s at reading size, against 0.30 s before, and 0.08 s close up, against 0.28 s. Stills do not show this, so judge drying in motion. The slower pace was never tested by itself.
+
+## One sheet for both sides (branch `paper-light`)
+
+Light from behind used to be noise of its own with a fixed orange tint. It looked like stained parchment.
+
+- **Pulp:** the near half of the sheet is the pile of fibres that already makes its bumps. The far half is the same tile turned by 19 degrees, which also hides the tile's repeat. Faint clumps that never repeat lie over both.
+- **Colour and weight:** Kubelka and Munk's light through a sheet, with absorption from the paper's colour. Nothing is tinted by hand.
+- **Ink from behind** is about as dark as from the front once it has soaked a fifth of the way in, and paler if it lies on top. Edges stay sharp, because light crosses the ink last.
+- **Contrast by patch size** (0.1-0.2, 0.2-0.4, 0.4-0.8, 0.8-1.6 mm): 2.0, 1.6, 1.2, 0.9%, from 1.3, 1.6, 2.1, 2.3. A backlit letter from 1898 has about 10, 6, 4, 2.6, but its contrast looks boosted and it has scanner noise, so only the trend counts.
+- **Front:** its faint patches now come from the same fibres. Total contrast 1.12%, from 1.21.
+- **Speed:** no slower. Close up 1.1 ms a picture, from 1.4. One reading each.
+- **Guesses:** how deep ink soaks in (8 to 30% of the sheet), how thin laid lines are, how much pulp clumps.
+
+**Blind test `paper-light` (7 Dec): won, 8 to 0, and both repeats agreed. Merged.**
