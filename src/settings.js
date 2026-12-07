@@ -125,7 +125,7 @@ export const DEFAULT_SETTINGS = {
   ruling: "none",
   absorbency: 0.17,
   feathering: 0.07,
-  wicking: 0,
+  wicking: 0.08,
   tooth: 0.35,
   toothSize: 0.28,
   fibres: 0.3,
@@ -175,7 +175,7 @@ export const LOOKS = [
     name: "Teal, red sheen",
     values: {
       inkColor: "#007583", strength: 1.05, sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.45,
-      nibWidth: 0.95, flow: 0.85, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, tooth: 0.12, fibres: 0.1, letterSize: 6,
+      nibWidth: 0.95, flow: 0.85, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.12, fibres: 0.1, letterSize: 6,
     },
   },
   {
@@ -196,20 +196,20 @@ export const LOOKS = [
     name: "Cheap notepad",
     values: {
       inkColor: "#15307e", strength: 1, sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.9, paperColor: "#eceadf", ruling: "lines",
-      absorbency: 0.85, feathering: 0.5, fibres: 0.95, tooth: 0.5, dryingTime: 4, scatter: 0.11, edgeDarkening: 0.15, pace: 1.25,
+      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, dryingTime: 4, scatter: 0.11, edgeDarkening: 0.15, pace: 1.25,
     },
   },
   {
     name: "Violet, gold shimmer",
     values: {
       inkColor: "#4b2a86", strength: 1.15, sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, nibWidth: 1.2, stub: 0.6, flow: 0.8,
-      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, tooth: 0.2, letterSize: 7, dryingTime: 10,
+      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, wicking: 0.04, tooth: 0.2, letterSize: 7, dryingTime: 10,
     },
   },
   {
     name: "Dry pen, dents only",
     values: {
-      flow: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, pressure: 0.85, softness: 0.85, skipping: 0, tooth: 0.25, letterSize: 6,
+      flow: 0, wicking: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, pressure: 0.85, softness: 0.85, skipping: 0, tooth: 0.25, letterSize: 6,
     },
   },
   {

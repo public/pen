@@ -162,3 +162,11 @@ edges tuned to paper fibres hard to judge that way. From now on:
 - `captureHandwriting` takes ordinary writing at life size (100 microns per pixel, as on Alex's monitor) and at twice that, shown pixel for pixel.
 
 Next test: `ragged-edges-real-size`, the same two versions at those sizes. It decides whether ragged edges become the default.
+
+## Blind A/B by the user (7 Dec): smooth against ragged edges at life size and double, stills
+Ragged 6, smooth 0, can't tell 0. Repeats consistent 2 of 2. Ragged edges are on by default from r129.
+
+## r129: ragged edges in every look
+Default 0.08 mm, the two smooth papers 0.04, none for the dry pen. Cheap notepad was already as rough as copy paper from feathering, so it now has
+feathering 0.4 (was 0.5) with 0.06. The shift was stretched along broad nibs, which made the burgundy stub fuzzy: fixed. The judged
+settings measure the same as before. Looks other than Cheap notepad were checked by eye only.

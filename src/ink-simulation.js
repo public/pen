@@ -154,7 +154,9 @@ void main() {
 
   // Liquid runs a little way out along each fibre it meets and stops short between them. The fibres stay put,
   // so every touch of the nib finds the same ragged outline.
-  float wicked = distance - u_wicking * 3.5 * (fineFibres(v_point) - 0.5) / min(radii.x, radii.y);
+  // The steepness turns millimetres into shares of the nib's shape, which differ along and across a broad edge.
+  vec2 slope = pow(abs(scaled), vec2(squareness - 1.0)) / radii * pow(max(distance, 1e-3), 1.0 - squareness);
+  float wicked = distance - u_wicking * 3.5 * (fineFibres(v_point) - 0.5) * length(slope);
   float touch = smoothstep(1.0 + edge, 0.82 - edge, wicked);
   float covered = smoothstep(1.0 + edge * 0.75, 1.0 - edge * 0.75, wicked);
 
