@@ -211,7 +211,7 @@ uniform float u_skipping;
 uniform float u_impression;
 uniform float u_softness;
 
-uniform float u_levelling;
+uniform float u_surfaceTension;
 uniform float u_edgeFlow;
 uniform float u_filmDrying;
 uniform float u_paperDrying;
@@ -224,6 +224,18 @@ uniform vec3 u_dyeMobility;
 const float WET = 0.002;
 const float PINNED_DEPTH = 1.1;
 const float DAMP = 0.0015;
+const float RIM_DEPTH = 0.3;
+// Ink clings to its outline, so a film rounds off over this distance from the edge and is flatter inside.
+const float ROUNDING_MM = 0.035;
+
+float filmAt(ivec2 cell, ivec2 limit) {
+  return texelFetch(u_water, clamp(cell, ivec2(0), limit), 0).x;
+}
+
+// Share of a cell that liquid can spread over: where a film already lies, and ink still damp from an earlier stroke.
+float wettedShare(vec4 water, float inked) {
+  return max(water.w, inked * smoothstep(0.01, 0.05, water.y));
+}
 
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
@@ -257,7 +269,7 @@ void main() {
 
   float film = water.x;
   float saturation = water.y;
-  float coverage = water.w;
+  float coverage = wettedShare(water, mobile.a);
   float depth = film / max(coverage, 0.04);
   vec3 filmDye = suspended.rgb;
   vec3 soakedDye = mobile.rgb;
@@ -272,6 +284,10 @@ void main() {
   float dyeHere = dot(suspended.rgb + mobile.rgb + fixedDye.rgb, vec3(1.0));
   float dyeArriving = 0.0;
   float glowArriving = 0.0;
+
+  // Surface tension presses hardest where the surface bulges most.
+  float flattening = u_cell * u_cell / (ROUNDING_MM * ROUNDING_MM);
+  float push = 4.0 * film - waters[0].x - waters[1].x - waters[2].x - waters[3].x + flattening * depth;
 
   // Every flow below is equal and opposite for the two cells it joins, so no ink is created or lost.
   for (int i = 0; i < 4; i++) {
@@ -289,20 +305,32 @@ void main() {
 
       // Cells at the rim are only partly covered. Comparing depth rather than amount keeps them that way,
       // so the edge stays where the nib left it until the film bulges enough to spill over.
-      float otherCoverage = waters[i].w;
+      float otherCoverage = wettedShare(waters[i], texelFetch(u_mobile, there, 0).a);
       float otherDepth = otherFilm / max(otherCoverage, 0.04);
       float shared = min(coverage, otherCoverage);
       float pin = PINNED_DEPTH + 0.25 * (paper.r + otherPaper.r);
       float open = max(shared, smoothstep(pin, pin + 0.4, max(depth, otherDepth)));
-      float flow = min(0.2, u_levelling * perCellArea) * (otherDepth - depth) * open;
+
+      ivec2 sideways = offsets[i].yx;
+      float otherPush = 4.0 * otherFilm - film - filmAt(there + offsets[i], limit)
+        - filmAt(there + sideways, limit) - filmAt(there - sideways, limit) + flattening * otherDepth;
+      float giving = otherPush > push ? otherFilm : film;
+      float taking = otherPush > push ? film : otherFilm;
+
+      // Fibres hold back the front of a film creeping over damp ink, so it stops along a ragged line.
+      float grip = 0.5 * (paper.b + otherPaper.b);
+      open *= mix(smoothstep(grip, grip + 0.15, giving), 1.0, smoothstep(0.0, 0.04, taking));
+
+      float speed = min(0.24 / (8.0 + flattening), u_surfaceTension * perCellArea / (u_cell * u_cell)) * min(giving * giving, 1.0);
+      float flow = speed * (otherPush - push) * open;
       flow = clamp(flow, -0.15 * film, 0.15 * otherFilm);
 
       filmChange += flow;
       filmDyeChange += flow > 0.0 ? flow / max(otherFilm, 1e-4) * otherFilmDye : flow / max(film, 1e-4) * filmDye;
 
-      // Faster drying at the rim draws liquid outwards and carries dye with it: the coffee ring.
+      // Faster drying at the thin rim draws liquid outwards and carries dye with it: the coffee ring.
       // Diffusion pushes back, which sets how wide the ring is.
-      float drift = clamp(u_edgeFlow * u_dt / u_cell * (film - otherFilm) / thick, -0.08, 0.08) * shared;
+      float drift = clamp(u_edgeFlow * u_dt / u_cell * (min(film, RIM_DEPTH) - min(otherFilm, RIM_DEPTH)) / RIM_DEPTH, -0.08, 0.08) * shared;
       filmDyeChange += drift > 0.0 ? -drift * filmDye : -drift * otherFilmDye;
 
       float arriving = (max(flow, 0.0) / max(otherFilm, 1e-4) + max(-drift, 0.0)) * dot(otherFilmDye, vec3(1.0));
@@ -754,7 +782,7 @@ export class InkSimulation {
         u_skipping: delivery.skipping,
         u_impression: delivery.impression,
         u_softness: physics.softness,
-        u_levelling: physics.levelling,
+        u_surfaceTension: physics.surfaceTension,
         u_edgeFlow: physics.edgeFlow,
         u_filmDrying: physics.filmDrying,
         u_paperDrying: physics.paperDrying,

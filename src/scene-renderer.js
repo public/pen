@@ -95,6 +95,20 @@ vec3 reflectLight(vec3 normal, vec3 lightDirection, float roughness, vec3 reflec
   return fresnel(reflectance, dot(VIEW, halfway)) * distribution * visibility * facingLight;
 }
 
+// Smooth surfaces mirror the room, window included. On rough ones its shape is lost, and the single light is more
+// accurate when it is low.
+vec3 surfaceShine(vec3 normal, vec3 lightDirection, vec3 seen, float roughness, vec3 base, vec3 mirrored, vec3 soft, vec3 sun, float shadow) {
+  vec3 shine = soft + sun * reflectLight(normal, lightDirection, roughness, base);
+  float mirrors = u_room > 0 ? smoothstep(0.45, 0.25, roughness) : 0.0;
+
+  if (mirrors > 0.0) {
+    float level = log2(max(roughness / ${SHARPEST_ROUGHNESS}, 1.0));
+    shine = mix(shine, textureLod(u_reflectedRoom, seen, level).rgb * mirrored * shadow, mirrors);
+  }
+
+  return shine;
+}
+
 float rulingLines(vec2 p, float pixelSize) {
   float halfWidth = 0.07;
   float blur = max(pixelSize, 0.04);
@@ -277,7 +291,7 @@ vec3 shadePaper(vec2 point) {
 
   float film = transmission.a;
   // The last of the liquid sits in the hollows, so the drying front follows the grain.
-  float wet = smoothstep(0.01, 0.14, film - (texture(u_paper, uv).r - 0.5) * u_paperRelief * 5.0 * step(0.002, film));
+  float wet = smoothstep(0.005, 0.06, film - (texture(u_paper, uv).r - 0.5) * u_paperRelief * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
   float dent = extent.a * (1.0 - u_fade);
   vec3 ink = transmission.rgb;
@@ -434,21 +448,22 @@ vec3 shadePaper(vec2 point) {
   float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
   // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
   float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
-  float roughness = mix(mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust), liquid, wet);
+  float matt = mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust);
   vec3 mirrored = fresnel(base, facing);
 
   color *= 1.0 - mirrored;
-  vec3 shine = roomLight(bounce) * mirrored * mix(0.4, 1.0, max(wet, u_gloss));
-  shine += u_lightColor * falloff * shadow * reflectLight(normal, lightDirection, roughness, base);
+  vec3 sun = u_lightColor * falloff * shadow;
+  vec3 soft = roomLight(bounce) * mirrored * mix(0.4, 1.0, max(wet, u_gloss));
+  vec3 seen = normalize(bounce * LIGHT_DISTANCE_MM + vec3(point, 0.0));
+  vec3 shine = vec3(0.0);
 
-  // Smooth surfaces mirror the room, window included. On rough ones its shape is lost, and the single
-  // light above is more accurate when it is low.
-  float mirrors = u_room > 0 ? smoothstep(0.45, 0.25, roughness) : 0.0;
+  // A half-dry spot is part mirror and part matt. One surface of middling roughness would draw a pale line around every wet patch.
+  if (wet < 1.0) {
+    shine += (1.0 - wet) * surfaceShine(normal, lightDirection, seen, matt, base, mirrored, soft, sun, shadow);
+  }
 
-  if (mirrors > 0.0) {
-    vec3 seen = normalize(bounce * LIGHT_DISTANCE_MM + vec3(point, 0.0));
-    float level = log2(max(roughness / ${SHARPEST_ROUGHNESS}, 1.0));
-    shine = mix(shine, textureLod(u_reflectedRoom, seen, level).rgb * mirrored * shadow, mirrors);
+  if (wet > 0.0) {
+    shine += wet * surfaceShine(normal, lightDirection, seen, liquid, base, mirrored, soft, sun, shadow);
   }
 
   if (u_shimmer > 0.0) {

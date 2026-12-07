@@ -1,6 +1,10 @@
 visual-tests/rounds/
-visual-tests/blind/
+visual-tests/blind/*/*
+!visual-tests/blind/*/votes.json
+!visual-tests/blind/*/key.json
+!visual-tests/blind/*/pairs.json
 .DS_Store
 visual-tests/versions/
 references/photos/
 references/papers/
+references/data/
