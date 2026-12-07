@@ -1,6 +1,7 @@
 // Searches for the ink, pen and paper settings whose renders measure most like real scans.
 // One ink and pen are shared by every scan; each paper has its own settings.
 // Usage in the page: (await import("/visual-tests/fit-to-scan.js")).fit({ name: "serenity", rounds: 60 }).
+// Open the page at 127.0.0.1, so a long search stays away from the settings saved for localhost.
 // Progress is saved to visual-tests/fits/<name>.json.
 
 import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
@@ -388,6 +389,10 @@ async function save(name, status) {
 export async function fit({ name: fitName, papers = PAPERS, rounds = 60, seed = 1, targets, start } = {}) {
   const ownSettings = { ...localStorage };
   const random = makeRandom(seed);
+
+  // A click on the page would change the render being measured.
+  document.body.inert = true;
+  document.title = `Busy: fitting ${fitName}`;
 
   await waitForRoom();
 
