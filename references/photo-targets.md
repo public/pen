@@ -202,7 +202,9 @@ Checked on the word "wet", stopped while still wet, at High quality. Seconds a t
 - **Ink dries too soon.** The setting is the time for a 55 µm film, but a typical line holds about half of that, and soaking takes more. Real letters still have wet and dry parts side by side after 3 seconds. Smearing for 30 seconds on Rhodia is the upper limit.
 - Only stills were looked at. Changing the drying time could also change the dry rims and pale patches, so check those again.
 
-### The fix (branch `drying`)
+### A fix that lost (branch `drying`, not merged)
+
+It lost its blind test 1 to 6, and a calmer version lost 0 to 6. The old drying stays. See `visual-tests/progress.md`.
 
 A spot now looks wet when the liquid stands higher than the paper there, so wet patches have clear borders shaped by the paper. Drying time now means a normal line, and everything tied to drying runs about 4.5 times slower.
 

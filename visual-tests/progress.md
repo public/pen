@@ -424,4 +424,8 @@ A second try after `drying` lost. Only the wet look changes; drying speed, setti
 - **Speed:** High, zoom 4, after 6 and 30 s of writing: 1.35 and 4.58 ms a frame, against 1.31 and 4.28 for main. One reading each.
 - **Not done:** the slower pace, and the black bead that came with it. Test the pace on whichever look wins.
 
-**Blind test `drying-look`:** six films and two repeats, waiting for votes.
+**Blind test `drying-look` (7 Dec): lost, 0 to 6, and both repeats agreed. Not merged.**
+
+**Decision by Alex: keep the old drying, look and pace.** Soft patches while drying are not a fault to fix.
+
+A likely reason, measured in the films afterwards: spots went from wet to dry too suddenly. The middle half of the change took 0.10 to 0.13 s at reading size, against 0.30 s before, and 0.08 s close up, against 0.28 s. Stills do not show this, so judge drying in motion. The slower pace was never tested by itself.
