@@ -25,10 +25,19 @@ Inside the strokes, with the paper as 1. The ink colour was picked by eye from t
 | Real, smooth white paper | 0.17 | 0.15 | 0.70 |
 | Ours | 0.08 | 0.07 | 0.39 |
 
-What gives ours away, as seen by Claude. Independent judging is still to do (`pen-30`):
-- Ink too dark and dull. Real ink stays vivid even where it is dense.
-- Tone fades softly, as if airbrushed. Real tone changes in crisp steps where strokes overlap or a pool stopped.
-- On good paper, edges are perfectly smooth. Real ones are slightly rough.
-- On copy paper, far too much feathering, with a bright blue fringe. Real copy paper shows only slightly rough edges.
-- Paper looks embossed with soft bumps. Real paper shows fine, nearly flat texture.
-- Letters are too regular.
+### What gave ours away: five independent judges
+Each judge (Fable) saw all three pairs with sides shuffled, and was told to ignore handwriting, layout and dots. Counts are judges out of five.
+
+| Tell | Paper | Judges |
+|---|---|---|
+| Pale stripe down the middle with darker bands either side, like a glossy tube | cream, smooth white | 5. First thing seen at reading size for 4 |
+| No flat washes with sudden pale-to-dark steps, pale starts and dark pooled ends | all | 5. First thing seen for the fifth |
+| Edges perfectly smooth and soft; real ones are crisp and finely ragged | cream, smooth white | 5 |
+| Even fringe of spikes all round the stroke; real roughness is patchy | copy | 5 |
+| Regular, rippled paper grain unrelated to the ink; real paper is mottled with flecks | all | 5 |
+| One hue; real ink goes from pale blue to violet or pink where it pooled | cream, smooth white | 4 |
+| Bright blue halo outside the stroke | copy | 4 |
+
+What ours gets right: darker crossings and a believable ink hue. Three judges also praised the cream paper colour.
+
+Claude also measured ours as about half as bright as real ink. Only the copy paper render was called too dark by judges, so check that after the tone is fixed.
