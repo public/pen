@@ -261,7 +261,7 @@ which Alex prefers, not whether it passes as real. Web pages were not in the tes
 
 **Judged against the scans again (`r133`):** five judges picked out ours every time, 80 to 90% sure on writing and 65 to 85% on bare paper. The pale stripe and blue halo from `r119` went unmentioned. What is left is mostly ink: soft edges, even tone, crossings, one hue. The missing vertical paper streaks were mostly our light direction. Details in `references/photo-targets.md`.
 
-## Ribbon sheen (branch `sheen-ribbons`, not voted on yet)
+## Ribbon sheen (branch `sheen-ribbons`)
 Noise no longer decides where sheen forms. Only the thickest dried ink shines, averaged over 0.09 mm, so it runs along outlines and in pools. Sheen colour and strength are unchanged.
 Blind test `sheen-ribbons`: main (003f18c) against this, teal only. Five stills with a ruler at life size and double, a web page, a close-up, and two films with the light moving.
 
@@ -277,3 +277,8 @@ Real teal and green brush lettering: share 4% (2 to 15%), speckle 0.21 (0.19 to 
 - Wide strokes give 14 to 19% at every quality level. Small writing goes from 10% on Ultra to 17% on Low.
 - Royal blue and violet change in under 1% of their ink, burgundy not visibly. Fully wet ink is identical. Frames were no slower than main.
 - Found on the way: scan-size captures on Low fail with "Nothing was drawn", because the view follows the parked pen and Low's smaller canvas misses the writing. Main does it too.
+
+## Blind A/B by the user (7 Dec): patchy sheen against ribbons, teal stills and films
+Ribbons 6, patchy 3, can't tell 0. Repeats consistent 1 of 2. Ribbons won the close-up, both wide-nib stills at double size, both films with the light moving and the web page.
+They lost ordinary handwriting at life size and double, and the 1.2 mm nib at life size. The life-size handwriting repeat went the other way.
+In those three the amount of red is nearly the same on both sides, so there is little to tell them apart. This shows a gain close up and with wide nibs, and none in small still writing.
