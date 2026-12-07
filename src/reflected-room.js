@@ -103,11 +103,15 @@ uniform vec3 u_windowLight;
 uniform vec3 u_roomLight;
 uniform vec3 u_lightDirection;
 uniform vec3 u_lightColor;
+uniform float u_lightSize;
 uniform float u_fill;
 ${FACE_DIRECTION}
 ${CAMERA}
 
 const float PI = 3.14159265;
+
+// The photo's window is so wide that a water film reflects it as dull grey. White glints need a small, bright source.
+const float LAMP_SHARE = 0.75;
 
 mat3 facing(vec3 forward) {
   vec3 side = normalize(vec3(-forward.y, forward.x, 0.0));
@@ -124,9 +128,19 @@ void main() {
   vec4 seen = textureLod(u_photo, across, 1.0);
 
   // The window gives as much light as the drawn one, and the rest of the room as much as the plain room.
-  vec3 window = u_lightColor * PI / u_windowLight;
+  vec3 window = u_lightColor * (1.0 - LAMP_SHARE) * PI / u_windowLight;
   vec3 room = vec3(0.40, 0.405, 0.42) * u_fill / u_roomLight;
-  o_color = vec4(seen.rgb * mix(room, window, seen.a) * besideCamera(direction), 1.0);
+  // Curved ink squeezes dark parts of the walls into squiggles and bright ones into outlines, so only their broad tone is kept.
+  vec3 walls = min(textureLod(u_photo, across, 8.0).rgb * room, vec3(0.25) * u_fill);
+  vec3 color = walls + seen.rgb * window * seen.a;
+
+  float radius = (0.03 + u_lightSize * 0.55) * 0.8;
+  float ahead = dot(direction, u_lightDirection);
+  float offCentre = length(cross(direction, u_lightDirection)) / max(ahead, 1e-3);
+  float lamp = ahead > 0.0 ? smoothstep(radius, radius - 0.012, offCentre) : 0.0;
+  color += u_lightColor * LAMP_SHARE * lamp / (radius * radius);
+
+  o_color = vec4(color * besideCamera(direction), 1.0);
 }`;
 
 const BLUR_FRAGMENT = `#version 300 es

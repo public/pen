@@ -13,6 +13,9 @@ const SHOTS = {
   "royal-blue-wet": { look: "Royal blue", changes: { zoom: 6 }, seconds: 5, back: 4, drying: 0 },
   "royal-blue-dry": { look: "Royal blue", changes: { zoom: 6 }, seconds: 5, back: 4, drying: 40 },
   "royal-blue-overhead": { look: "Royal blue", changes: { zoom: 9, lightElevation: 76 }, seconds: 4.7, back: 8, drying: 0 },
+  "overlap-overhead": { look: "Royal blue", changes: { zoom: 9, lightElevation: 76 }, seconds: 4.7, back: 2.5, drying: 0 },
+  "overlap-wet": { look: "Royal blue", changes: { zoom: 9 }, seconds: 4.7, back: 2.5, drying: 0 },
+  "wet-over-dry": { look: "Royal blue", changes: { zoom: 7, lightElevation: 60 }, seconds: 5, drying: 60, over: "xxxx", overSeconds: 2.2, back: 2.5 },
   "royal-blue-low-light": { look: "Royal blue", changes: { zoom: 6, lightElevation: 18 }, seconds: 5, back: 4, drying: 0 },
   "burgundy-wet": { look: "Broad stub, burgundy", changes: { zoom: 5 }, seconds: 5, back: 6, drying: 0 },
   "burgundy-dry": { look: "Broad stub, burgundy", changes: { zoom: 5 }, seconds: 5, back: 6, drying: 40 },
@@ -29,6 +32,18 @@ const SHOTS = {
   "web-wet": { look: "Royal blue", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 0, crop: [1200, 800] },
   "web-dry": { look: "Broad stub, burgundy", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 40, crop: [1200, 800] },
 };
+
+// Films, 60 frames a second. from and seconds: the part of the writing filmed. focusAt: when the pen is near the middle, which is then moved
+// back and up by that many mm.
+const CLIPS = {
+  "clip-overlap": { look: "Royal blue", changes: { zoom: 9 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
+  "clip-overlap-overhead": { look: "Royal blue", changes: { zoom: 9, lightElevation: 76 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
+  "clip-overlap-low-light": { look: "Royal blue", changes: { zoom: 9, lightElevation: 18 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
+  "clip-burgundy": { look: "Broad stub, burgundy", changes: { zoom: 5 }, from: 3.2, seconds: 7, focusAt: 5, back: 1, up: -3 },
+  "clip-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 8 }, from: 3.9, seconds: 6, focusAt: 5, back: 3, up: 3 },
+  "clip-reading": { look: "Royal blue", changes: { zoom: 1.6 }, from: 0, seconds: 9, focusAt: 5, back: 7, up: 1 },
+};
+const CLIP_SIZE = [1200, 1100];
 
 const { playground, jumpTo } = window.penPlayground;
 
@@ -129,7 +144,7 @@ function takePicture(crop) {
   return cropped;
 }
 
-function setUpShot({ look, changes, seconds, back = 0, middle, drying }, extra) {
+function setUpPlayground({ look, changes }, extra) {
   const { values } = LOOKS.find(({ name }) => name === look);
 
   Object.assign(playground.settings, DEFAULT_SETTINGS, values, { text: "Wet ink", loop: false, quality: "high" }, changes, extra);
@@ -140,22 +155,103 @@ function setUpShot({ look, changes, seconds, back = 0, middle, drying }, extra) 
   playground.shownView = { x: 0, y: 0, zoom: playground.settings.zoom };
   playground.draw();
   playground.planPerformance();
+}
+
+/** Writes more on top of the ink already there. */
+function writeOver(text, seconds) {
+  playground.settings.text = text;
+  playground.planPerformance();
+  playground.time = 0;
+
+  for (let elapsed = 0; elapsed < seconds; elapsed += 1 / 60) {
+    playground.advance(1 / 60);
+  }
+}
+
+function setUpShot(shot, extra) {
+  const { seconds, back = 0, middle, drying, over, overSeconds } = shot;
+
+  setUpPlayground(shot, extra);
   jumpTo(Math.min(seconds, playground.performance.duration + 0.1));
 
-  const { tip, settings, simulation } = playground;
-  const wanted = middle === undefined ? { x: tip.x - back, y: tip.y + 1 } : { x: middle, y: 0 };
+  const { settings, simulation } = playground;
   const before = simulation.measureDye();
 
   for (let step = 0; step < drying * 60; step += 1) {
     simulation.advance(1 / 60, 6, describeInkPhysics(settings), playground.medium.delivery(settings));
   }
 
-  playground.view = playground.limitView(wanted, settings.zoom);
-  playground.shownView = { ...playground.view, zoom: settings.zoom };
+  const drift = simulation.measureDye() / before - 1;
+
+  if (over) {
+    writeOver(over, overSeconds);
+  }
+
+  const { tip } = playground;
+
+  lookAt(middle === undefined ? { x: tip.x - back, y: tip.y + 1 } : { x: middle, y: 0 });
+
+  return drift;
+}
+
+function lookAt(wanted) {
+  const { zoom } = playground.settings;
+
+  playground.view = playground.limitView(wanted, zoom);
+  playground.shownView = { ...playground.view, zoom };
   playground.redrawAll = true;
   playground.draw();
+}
 
-  return simulation.measureDye() / before - 1;
+function filmClip(clip, extra) {
+  const frames = [];
+
+  setUpPlayground(clip, extra);
+  jumpTo(clip.focusAt);
+
+  const middle = { x: playground.tip.x - clip.back, y: playground.tip.y + clip.up };
+
+  jumpTo(clip.from);
+
+  for (let frame = 0; frame < clip.seconds * 60; frame += 1) {
+    playground.advance(1 / 60);
+    lookAt(middle);
+
+    // toBlob waits for idle time, which a hidden page hardly gets.
+    const encoded = takePicture(CLIP_SIZE).toDataURL("image/jpeg", 0.95);
+
+    frames.push(Uint8Array.from(atob(encoded.slice(encoded.indexOf(",") + 1)), (character) => character.charCodeAt(0)));
+  }
+
+  return new Blob(frames);
+}
+
+/** Films are sent as JPEG frames joined end to end, which the receiver turns into an MP4. */
+export async function filmRound(round, { only = Object.keys(CLIPS), extra = {} } = {}) {
+  const ownSettings = { ...localStorage };
+  const report = [];
+
+  await waitForRoom();
+
+  for (const name of only) {
+    const { ok } = await fetch(`${RECEIVER}/clips/${round}/${name}`, { method: "POST", body: filmClip(CLIPS[name], extra) });
+
+    report.push(`${name}: ${ok ? "saved" : "NOT SAVED"}`);
+  }
+
+  keepOwnSettings(ownSettings);
+
+  return report.join("\n");
+}
+
+function keepOwnSettings(ownSettings) {
+  function restoreSettings() {
+    localStorage.clear();
+    Object.assign(localStorage, ownSettings);
+  }
+
+  restoreSettings();
+  addEventListener("pagehide", restoreSettings);
 }
 
 async function waitForRoom() {
@@ -210,13 +306,7 @@ export async function captureRound(round, { only = Object.keys(SHOTS), extra = {
 
   report.push(`${playground.settings.surface}: ${measureFrames()}`, `GL error ${playground.gl.getError()}`);
 
-  function restoreSettings() {
-    localStorage.clear();
-    Object.assign(localStorage, ownSettings);
-  }
-
-  restoreSettings();
-  addEventListener("pagehide", restoreSettings);
+  keepOwnSettings(ownSettings);
 
   return report.join("\n");
 }

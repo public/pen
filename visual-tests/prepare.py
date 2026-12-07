@@ -31,7 +31,8 @@ def unpack_version(tag):
 
 def build_test(name, first_round, first_label, second_round, second_label, *chosen):
     rounds = [HERE / "rounds" / first_round, HERE / "rounds" / second_round]
-    shots = sorted({path.stem for path in rounds[0].glob("*.jpg")} & {path.stem for path in rounds[1].glob("*.jpg")})
+    files = {path.stem: path.name for path in rounds[0].glob("*.*") if (rounds[1] / path.name).exists()}
+    shots = sorted(files)
 
     if chosen:
         missing = set(chosen) - set(shots)
@@ -62,8 +63,8 @@ def build_test(name, first_round, first_label, second_round, second_label, *chos
         pictures = []
 
         for side in (1, 0) if swapped else (0, 1):
-            picture = f"{secrets.token_hex(6)}.jpg"
-            shutil.copyfile(rounds[side] / f"{shot}.jpg", target / picture)
+            picture = secrets.token_hex(6) + pathlib.Path(files[shot]).suffix
+            shutil.copyfile(rounds[side] / files[shot], target / picture)
             os.utime(target / picture, (0, 0))
             pictures.append(picture)
 
