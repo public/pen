@@ -31,7 +31,7 @@ These replace the rows below that say a page or PDF could not be opened. All [R]
   - **Cardboard002 and 004 are computer-made**, per ambientCG. 004 draws separate fibres in its height map, over corrugated ridges. They are long, smooth and evenly spread, so it is not evidence of real paper [I]. It does show the look we should avoid.
   - **Worth keeping: Paper001 and Paper002, flat sheets tagged 600 dpi, so 42 µm per pixel.** Paper002 names its scanner (Canon MG5200); Paper001 has only the dpi tag. Paper001 is white paper, 115 x 68 mm, and looks lit from one side [I]. Its brightness varies by 1.4% of the mean (raw pixel values, middle 59 mm), and stays alike further across than down (0.55 against 0.23 at 85 µm). Paper002 is brown packaging paper with flecks, 141 x 181 mm. Paper type, light angle and any retouching are not stated. Use the PNG of Paper001: the "4K" JPG is the same picture enlarged, and its dpi tag is then wrong.
   - **Use:** compare our bare paper with Paper001 at default zoom (58 µm per pixel). It is too coarse to show fibres (19 to 36 µm wide), so it cannot settle the close-up question.
-  - **Terms:** ambientCG is CC0. patternpanda is CC BY 4.0, so credit Andreas Siess if used. Both scans and the contact sheets are in `data/paper-scans-600dpi/`. The rest stays in Downloads.
+  - **Terms:** ambientCG is CC0. patternpanda is CC BY 4.0, so credit Andreas Siess if used; only the seven `paper-rough` zips name that source, and the other seven are assumed to match [I]. Both scans and the contact sheets are in `data/paper-scans-600dpi/`. The rest stays in Downloads.
 
 ## The sources given
 
