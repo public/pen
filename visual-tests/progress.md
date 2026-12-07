@@ -103,3 +103,7 @@ New flow 4, before 2, can't tell 0, repeats consistent 2 of 2 (overlap and burgu
 flow this time. The old one won the overlap with the light overhead and teal on rough paper, as it did against r116. Merged into main.
 Both losses showed while the ink dried: cut-out borders on teal, murky wrinkled patches under the overhead light. r119 only softens the
 change from wet to dry (film 0.01 to 0.14, as in r109, instead of 0.005 to 0.06). Next test: drying-edges, r118 against r119.
+
+## Blind A/B by the user (7 Dec): sharp drying (r118) against soft drying (r119), 60 fps films
+Soft drying 5, sharp 1 (overlap in low light), can't tell 0. Repeats consistent 2 of 2 (teal and overhead, both soft). Merged into main.
+Next: sheen at the strength Arney measured, about 11% red, 5% green and 5% blue.
