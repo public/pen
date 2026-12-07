@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Blind test</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; gap: 12px; padding: 14px; font: 15px/1.4 system-ui; background: #777; color: #fff; }
+  header, footer { display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap; }
+  header { justify-content: space-between; }
+  h1 { font-size: 17px; margin: 0; }
+  #pair { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  @media (max-aspect-ratio: 1/1) { #pair { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+  .view { background: #777 center / contain no-repeat; cursor: zoom-in; }
+  .view.near { background-size: var(--full) auto; cursor: zoom-out; }
+  button { font: inherit; padding: 10px 20px; border: 0; border-radius: 6px; background: #fff; color: #111; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #111; }
+  table { border-collapse: collapse; } td, th { padding: 5px 14px; text-align: left; border-bottom: 1px solid #999; }
+  #done { margin: auto; } [hidden] { display: none !important; }
+</style>
+<header><h1>Which looks more like real ink on real paper?</h1><span id="progress"></span></header>
+<main id="pair"><div class="view" role="img" aria-label="First picture"></div><div class="view" role="img" aria-label="Second picture"></div></main>
+<footer id="choices"><button data-vote="left">First (1)</button><button data-vote="same">Can't tell (0)</button><button data-vote="right">Second (2)</button><span>Click a picture to zoom both in or out; move to look around.</span></footer>
+<section id="done" hidden></section>
+<script type="module">
+const test = new URLSearchParams(location.search).get("test");
+const folder = `blind/${test}`;
+const pairs = await (await fetch(`${folder}/pairs.json`, { cache: "no-store" })).json();
+const storageName = `blind-test-${pairs[0].pictures[0]}`;
+const votes = JSON.parse(localStorage.getItem(storageName) ?? "[]");
+const views = [...document.querySelectorAll(".view")];
+let ready = false;
+
+function look(event) {
+  const box = event.currentTarget.getBoundingClientRect();
+  const x = ((event.clientX - box.left) / box.width) * 100;
+  const y = ((event.clientY - box.top) / box.height) * 100;
+
+  for (const view of views) {
+    view.style.backgroundPosition = view.classList.contains("near") ? `${x}% ${y}%` : "center";
+  }
+}
+
+for (const view of views) {
+  view.addEventListener("mousemove", look);
+  view.addEventListener("click", (event) => {
+    for (const other of views) {
+      other.classList.toggle("near");
+    }
+
+    look(event);
+  });
+}
+
+async function show() {
+  ready = false;
+
+  if (votes.length === pairs.length) {
+    await reveal();
+    return;
+  }
+
+  const { pictures, realSize } = pairs[votes.length];
+  const images = pictures.map((name) => Object.assign(new Image(), { src: `${folder}/${name}` }));
+
+  await Promise.all(images.map((image) => image.decode()));
+
+  for (const [index, view] of views.entries()) {
+    view.classList.toggle("near", realSize);
+    view.style.setProperty("--full", `${images[index].naturalWidth / devicePixelRatio}px`);
+    view.style.backgroundPosition = "center";
+    view.style.backgroundImage = `url(${images[index].src})`;
+  }
+
+  document.querySelector("#progress").textContent = `${votes.length + 1} of ${pairs.length}`;
+  ready = true;
+}
+
+function vote(choice) {
+  if (!ready) {
+    return;
+  }
+
+  votes.push(choice);
+  localStorage.setItem(storageName, JSON.stringify(votes));
+  show();
+}
+
+function addRow(table, cells, tag = "td") {
+  const row = table.insertRow();
+
+  for (const text of cells) {
+    row.append(Object.assign(document.createElement(tag), { textContent: text }));
+  }
+}
+
+async function reveal() {
+  const { labels, answers } = await (await fetch(`${folder}/key.json`, { cache: "no-store" })).json();
+  const picks = answers.map(({ order }, index) => (votes[index] === "same" ? 2 : order[votes[index] === "left" ? 0 : 1]));
+  const names = [...labels, "Can't tell"];
+  const totals = [0, 0, 0];
+  const table = document.createElement("table");
+  let repeats = 0;
+  let steady = 0;
+
+  addRow(table, ["Shot", "You preferred"], "th");
+
+  for (const [index, { shot, again }] of answers.entries()) {
+    if (again) {
+      repeats += 1;
+      steady += picks[index] === picks[answers.findIndex((other) => other.shot === shot)] ? 1 : 0;
+    } else {
+      totals[picks[index]] += 1;
+    }
+
+    addRow(table, [shot.replaceAll("-", " ") + (again ? " (repeat)" : ""), names[picks[index]]]);
+  }
+
+  for (const id of ["#pair", "#choices", "header"]) {
+    document.querySelector(id).hidden = true;
+  }
+
+  const done = document.querySelector("#done");
+  const summary = names.map((name, index) => `${name} ${totals[index]}`).join(", ");
+  const saved = await fetch(`http://localhost:4748/votes/${test}`, { method: "POST", body: JSON.stringify({ summary, steady, repeats, votes }) })
+    .then(({ ok }) => ok)
+    .catch(() => false);
+
+  done.replaceChildren(
+    Object.assign(document.createElement("h1"), { textContent: summary }),
+    Object.assign(document.createElement("p"), { textContent: `You gave the same answer on ${steady} of ${repeats} repeated pairs.` }),
+    table,
+    Object.assign(document.createElement("p"), { textContent: saved ? "Saved. Tell Claude you're done." : "Not saved. Paste this page's text to Claude." }),
+  );
+  done.hidden = false;
+}
+
+for (const button of document.querySelectorAll("[data-vote]")) {
+  button.addEventListener("click", () => vote(button.dataset.vote));
+}
+
+addEventListener("keydown", (event) => {
+  const choice = { 1: "left", 2: "right", 0: "same" }[event.key];
+
+  if (choice && !event.repeat) {
+    vote(choice);
+  }
+});
+
+show();
+</script>
+</html>
