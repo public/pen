@@ -291,7 +291,7 @@ vec3 shadePaper(vec2 point) {
 
   float film = transmission.a;
   // The last of the liquid sits in the hollows, so the drying front follows the grain.
-  float wet = smoothstep(0.005, 0.06, film - (texture(u_paper, uv).r - 0.5) * u_paperRelief * 5.0 * step(0.002, film));
+  float wet = smoothstep(0.01, 0.14, film - (texture(u_paper, uv).r - 0.5) * u_paperRelief * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
   float dent = extent.a * (1.0 - u_fade);
   vec3 ink = transmission.rgb;
