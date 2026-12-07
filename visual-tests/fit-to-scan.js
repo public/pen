@@ -1,5 +1,6 @@
 // Searches for the ink, pen and paper settings whose renders measure most like real scans.
 // One ink and pen are shared by every scan; each paper has its own settings.
+// A blind search, good for a rough start from far away: refine-fit.js then finishes the job with far fewer renders.
 // Usage in the page: (await import("/visual-tests/fit-to-scan.js")).fit({ name: "serenity", rounds: 60 }).
 // Open the page at 127.0.0.1, so a long search stays away from the settings saved for localhost.
 // Progress is saved to visual-tests/fits/<name>.json.
@@ -31,7 +32,7 @@ export const PER_PAPER = {
   scatter: [0, 0.15, 0.025],
 };
 
-const PAPERS = ["scan-cream", "scan-smooth-white", "scan-copy-paper"];
+export const PAPERS = ["scan-cream", "scan-smooth-white", "scan-copy-paper"];
 
 // The scans were sharpened by an unknown amount, so our renders are too. Fitted per scan, but not a paper property.
 const SHARPENING = [0, 0.4, 0.8, 1.2, 1.6, 2, 2.5, 3];
@@ -54,7 +55,7 @@ export function describeSettings(shared, paper) {
   return { ...pen, ...paper, inkColor: toHex([inkRed, inkGreen, inkBlue]), strength: 1 };
 }
 
-function readPixels(canvas) {
+export function readPixels(canvas) {
   const { width, height } = canvas;
   const { data } = canvas.getContext("2d").getImageData(0, 0, width, height);
   const pixels = new Float32Array(width * height * 3);
@@ -68,7 +69,7 @@ function readPixels(canvas) {
   return { pixels, width, height };
 }
 
-function blur({ pixels, width, height }) {
+export function blur({ pixels, width, height }) {
   const blurred = new Float32Array(pixels.length);
 
   for (let y = 0; y < height; y += 1) {
@@ -92,7 +93,7 @@ function blur({ pixels, width, height }) {
   return blurred;
 }
 
-function sharpen(picture, blurred, amount) {
+export function sharpen(picture, blurred, amount) {
   const pixels = new Float32Array(picture.pixels.length);
 
   for (let index = 0; index < pixels.length; index += 1) {
@@ -278,7 +279,7 @@ function measureWidth(ink, width, height) {
 }
 
 // How far apart two measurements can be before it matters, and how much each group counts in all.
-const GROUPS = [
+export const GROUPS = [
   { match: /^(red|green|blue)/, tolerance: 0.1, weight: 3 },
   { match: /^inside/, tolerance: 0.1, weight: 2 },
   { match: /^outside/, tolerance: 0.03, weight: 1 },
@@ -322,7 +323,7 @@ function scoreRender(canvas, wanted) {
   return best;
 }
 
-async function measureScan(name) {
+export async function measureScan(name) {
   // An image element may never finish loading while the page is hidden.
   const answer = await fetch(`/visual-tests/targets/${name}.png`);
   const image = await createImageBitmap(await answer.blob());
@@ -335,7 +336,7 @@ async function measureScan(name) {
   return measure(readPixels(canvas));
 }
 
-function startValues(limits) {
+export function startValues(limits) {
   return Object.fromEntries(Object.entries(limits).map(([name, [, , start]]) => [name, start]));
 }
 
@@ -366,7 +367,7 @@ function nudge(values, limits, size, random) {
 }
 
 // A hidden page gets few timer ticks, but messages still arrive at once.
-function letPageBreathe() {
+export function letPageBreathe() {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = resolve;
@@ -374,7 +375,7 @@ function letPageBreathe() {
   });
 }
 
-async function save(name, status) {
+export async function save(name, status) {
   const { ok } = await fetch(`${RECEIVER}/fits/${name}`, { method: "POST", body: JSON.stringify(status, null, 1) });
 
   if (!ok) {
