@@ -66,6 +66,7 @@ class Playground {
     this.medium = fountainPen;
     this.simulation = new InkSimulation(gl);
     this.renderer = new SceneRenderer(gl, () => {
+      this.redrawAll = true;
       this.needsDrawing = true;
     });
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
@@ -492,6 +493,8 @@ class Playground {
   }
 
   draw() {
+    const changed = this.redrawAll || !this.changedArea ? null : this.simulation.measureArea(this.changedArea);
+
     if (this.redrawAll || this.changedArea) {
       this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.settings);
       this.redrawAll = false;
@@ -502,11 +505,11 @@ class Playground {
 
     if (this.overWebPage) {
       this.webPage.follow(this.shownView, this.page);
-      this.renderer.draw(this.simulation, scene, "light");
+      this.renderer.draw(this.simulation, scene, "light", changed);
       this.webPage.keepLight(this.canvas);
-      this.renderer.draw(this.simulation, scene, "ink");
+      this.renderer.draw(this.simulation, scene, "ink", changed);
     } else {
-      this.renderer.draw(this.simulation, scene, "everything");
+      this.renderer.draw(this.simulation, scene, "everything", changed);
     }
 
     this.needsDrawing = false;

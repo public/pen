@@ -1,4 +1,5 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
+import { InkedTiles } from "./inked-tiles.js";
 import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperSurface, SURFACE_TILE_MM } from "./paper-surface.js";
 import { describeThickInk } from "./settings.js";
@@ -657,6 +658,8 @@ const LIGHTENED = 0.85;
 // Longer than ink takes to dry.
 const REMEMBERED_SECONDS = 40;
 
+const LIGHT_REACH_MM = 1.5;
+
 export class InkSimulation {
   constructor(gl) {
     this.gl = gl;
@@ -751,6 +754,7 @@ export class InkSimulation {
     this.opticsTarget = createTarget(gl, opticsTextures);
 
     if (!previous || !samePage) {
+      this.inkedTiles = new InkedTiles(page);
       this.clear();
     }
   }
@@ -797,6 +801,8 @@ export class InkSimulation {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
+    this.inkedTiles.clear();
+    this.markedMargin = 0;
     this.wetAreas = [];
     this.stampCount = 0;
     this.weakSpots = [];
@@ -907,9 +913,35 @@ export class InkSimulation {
     }
   }
 
+  /** How far in mm ink can run from where the pen left it. */
+  findMargin(physics) {
+    return 1.5 + Math.sqrt(physics.spread * physics.dryingSeconds) * 2.5;
+  }
+
+  /** Marks the tiles that fresh ink can reach, and those it can tint with light that spreads inside the paper. */
+  markInkedTiles(physics) {
+    const margin = this.findMargin(physics) + LIGHT_REACH_MM;
+
+    // More feathering also lets ink run further that is already wet.
+    if (margin > this.markedMargin) {
+      for (const { left, right, bottom, top } of this.wetAreas) {
+        this.inkedTiles.mark({ left: left - margin, right: right + margin, bottom: bottom - margin, top: top + margin });
+      }
+
+      this.markedMargin = margin;
+    }
+
+    for (let stamp = 0; stamp < this.stampCount; stamp += 1) {
+      const [x, y, across, along] = this.stampData.subarray(stamp * STAMP_FLOATS, stamp * STAMP_FLOATS + 4);
+      const reach = Math.max(across, along) + margin;
+
+      this.inkedTiles.mark({ left: x - reach, right: x + reach, bottom: y - reach, top: y + reach });
+    }
+  }
+
   /** The part of the grid that can still change, or null once everything is dry. */
   findWetArea(physics) {
-    const margin = 1.5 + Math.sqrt(physics.spread * physics.dryingSeconds) * 2.5;
+    const margin = this.findMargin(physics);
     const stillWet = [];
     let left = Infinity;
     let right = -Infinity;
@@ -944,6 +976,16 @@ export class InkSimulation {
     }
 
     return { x, y, width: endX - x, height: endY - y };
+  }
+
+  /** Turns a part of the grid into mm from the middle of the sheet. */
+  measureArea({ x, y, width, height }) {
+    return {
+      left: x * this.cell - this.page.width / 2,
+      right: (x + width) * this.cell - this.page.width / 2,
+      bottom: y * this.cell - this.page.height / 2,
+      top: (y + height) * this.cell - this.page.height / 2,
+    };
   }
 
   drawStamps(area, physics, delivery) {
@@ -997,6 +1039,8 @@ export class InkSimulation {
     }
 
     const depositing = this.stampCount > 0;
+
+    this.markInkedTiles(physics);
 
     if (depositing) {
       this.drawStamps(area, physics, delivery);

@@ -1,16 +1,30 @@
-import { FULLSCREEN_VERTEX, createProgram, setUniforms } from "./gl.js";
+import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
 import { SURFACE_TILE_MM } from "./paper-surface.js";
 import { ReflectedRoom, SHARPEST_ROUGHNESS } from "./reflected-room.js";
 
-const SCENE_FRAGMENT = `#version 300 es
+/** Rows of tiles, in mm from the middle of the sheet. */
+const TILES_VERTEX = `#version 300 es
+layout(location = 0) in vec4 a_tiles;
+uniform vec2 u_viewCentre;
+uniform vec2 u_viewSize;
+
+void main() {
+  vec2 point = vec2((gl_VertexID & 1) == 0 ? a_tiles.x : a_tiles.y, (gl_VertexID & 2) == 0 ? a_tiles.z : a_tiles.w);
+  gl_Position = vec4((point - u_viewCentre) / u_viewSize * 2.0, 0.0, 1.0);
+}`;
+
+/** Paper without ink nearby gives the same picture with most of the work left out. */
+function writeSceneFragment(inked) {
+  return `#version 300 es
 precision highp float;
-in vec2 v_uv;
+const bool INKED = ${inked};
 out vec4 o_color;
 
 uniform vec2 u_viewCentre;
 uniform vec2 u_viewSize;
 uniform float u_pixelSize;
+uniform vec2 u_canvasSize;
 
 uniform sampler2D u_transmission;
 uniform sampler2D u_surface;
@@ -189,11 +203,19 @@ vec4 paperSurface(vec2 point, float width) {
 }
 
 float paperHeight(vec2 point) {
+  if (!INKED) {
+    return paperSurface(point, max(u_pixelSize, 0.02)).x;
+  }
+
   float dent = textureLod(u_extent, point / u_page + 0.5, 0.0).a * (1.0 - u_fade);
   return paperSurface(point, max(u_pixelSize, 0.02)).x * (1.0 - 0.6 * dent) - dent * u_deepestDent;
 }
 
 vec2 dentSlope(vec2 uv, float reach, float level) {
+  if (!INKED) {
+    return vec2(0.0);
+  }
+
   vec2 offset = vec2(reach) / u_page;
   return vec2(
     textureLod(u_extent, uv - vec2(offset.x, 0.0), level).a - textureLod(u_extent, uv + vec2(offset.x, 0.0), level).a,
@@ -249,7 +271,7 @@ vec3 shadePaper(vec2 point) {
   float detail = smoothstep(0.05, 0.015, u_pixelSize);
   float fineHeight = 0.5;
 
-  if (detail > 0.0) {
+  if (detail > 0.0 && (INKED || u_backlight > 0.0)) {
     fineHeight = fineFibres(point);
   }
 
@@ -258,12 +280,19 @@ vec3 shadePaper(vec2 point) {
   float baseLevel = max(0.0, log2(u_pixelSize / cellSize));
   float closeUp = smoothstep(1.0, 0.6, u_pixelSize / cellSize);
 
-  vec4 transmission = textureLod(u_transmission, uv, baseLevel);
-  vec4 surface = textureLod(u_surface, uv, baseLevel);
-  vec4 extent = textureLod(u_extent, uv, baseLevel);
+  vec4 transmission = vec4(1.0, 1.0, 1.0, 0.0);
+  vec4 surface = vec4(0.0);
+  vec4 extent = vec4(0.0);
+
+  if (INKED) {
+    transmission = textureLod(u_transmission, uv, baseLevel);
+    surface = textureLod(u_surface, uv, baseLevel);
+    extent = textureLod(u_extent, uv, baseLevel);
+  }
+
   float sharp = extent.r;
 
-  if (closeUp > 0.0) {
+  if (INKED && closeUp > 0.0) {
     transmission = mix(transmission, smoothSample(u_transmission, uv, 0), closeUp);
     surface = mix(surface, smoothSample(u_surface, uv, 0), closeUp);
     extent = mix(extent, smoothSample(u_extent, uv, 0), closeUp);
@@ -292,7 +321,10 @@ vec3 shadePaper(vec2 point) {
   // Ink runs off the high points of the paper and collects in the hollows.
   vec4 bumps = paperSurface(point, u_pixelSize * 0.7);
   float hollow = -bumps.x * 22.0;
-  transmission.rgb = pow(max(transmission.rgb, 1e-3), vec3(clamp(1.0 + hollow, 0.35, 1.8)));
+
+  if (INKED) {
+    transmission.rgb = pow(max(transmission.rgb, 1e-3), vec3(clamp(1.0 + hollow, 0.35, 1.8)));
+  }
 
   float film = transmission.a;
   // The last of the liquid sits in the hollows, so the drying front follows the grain.
@@ -307,7 +339,7 @@ vec3 shadePaper(vec2 point) {
   vec3 entering = ink;
   float formation = texture(u_paper, uv).a;
 
-  if (u_scatterTaps > 0 && u_scatterLength > u_pixelSize * 0.35) {
+  if ((INKED || u_backlight > 0.0) && u_scatterTaps > 0 && u_scatterLength > u_pixelSize * 0.35) {
     vec3 total = vec3(0.0);
     float density = 0.0;
     float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
@@ -399,7 +431,7 @@ vec3 shadePaper(vec2 point) {
   // A coating fills the grain, so glossy paper reflects from a flatter surface than it is lit on.
   vec2 slope = paperSlope * (1.0 - 0.6 * u_gloss) * showing * mix(1.0, 0.5, wet);
 
-  if (film > 0.002) {
+  if (INKED && film > 0.002) {
     // Surface tension rounds wet ink down to its outline on dry paper, more so the more of it there is. Where it meets
     // damp ink, the two join and level out, so the rounding follows the outline of all the damp ink together.
     int level = int(round(max(baseLevel, log2(0.13 / cellSize))));
@@ -428,7 +460,7 @@ vec3 shadePaper(vec2 point) {
   vec3 color = reflectance * arriving;
 
   // Read from a blurrier copy, so the light that spreads into the paper tints it just outside the line.
-  vec4 around = textureLod(u_extent, uv, max(baseLevel, 1.0));
+  vec4 around = INKED ? textureLod(u_extent, uv, max(baseLevel, 1.0)) : vec4(0.0);
   float glow = around.b / max(around.r, 0.02) * (1.0 - u_fade);
   float exciting = dot(arriving, vec3(0.1, 0.3, 0.6)) + u_backlight * 0.35;
   vec3 emitted = paper * mix(fluoresce(ink), fluoresce(entering) * ink, 0.35) * glow * FLUORESCENT_YIELD;
@@ -476,7 +508,7 @@ vec3 shadePaper(vec2 point) {
     shine += wet * surfaceShine(normal, lightDirection, seen, liquid, base, mirrored, soft, sun, shadow);
   }
 
-  if (u_shimmer > 0.0) {
+  if (INKED && u_shimmer > 0.0) {
     vec2 flake = floor(point / 0.06);
     float chance = hash12(flake);
     vec2 middle = (flake + 0.3 + 0.4 * vec2(hash12(flake + 5.3), hash12(flake + 27.9))) * 0.06;
@@ -492,7 +524,7 @@ vec3 shadePaper(vec2 point) {
 
   if (u_layer == 0) {
     // A lens darkens the corners slightly and a sensor adds grain.
-    vec2 offCentre = v_uv - 0.5;
+    vec2 offCentre = gl_FragCoord.xy / u_canvasSize - 0.5;
     vec3 exposed = (color + shine) * (1.0 - 0.14 * dot(offCentre, offCentre));
     exposed += (hash12(gl_FragCoord.xy + 17.0) - 0.5) * 0.025 * sqrt(max(exposed, 0.0));
     return toDisplay(max(exposed, 0.0));
@@ -521,48 +553,142 @@ vec3 toDisplay(vec3 color) {
 }
 
 void main() {
-  vec3 color = shadePaper(u_viewCentre + (v_uv - 0.5) * u_viewSize);
+  vec3 color = shadePaper(u_viewCentre + (gl_FragCoord.xy / u_canvasSize - 0.5) * u_viewSize);
   float dither = u_layer == 0 ? (hash12(gl_FragCoord.xy) - 0.5) / 255.0 : 0.0;
   o_color = vec4(color + dither, 1.0);
 }`;
+}
 
 const LAYERS = ["everything", "ink", "light"];
+/** What a layer over a web page looks like where there is no ink. */
+const BLANK_LAYERS = { ink: 1, light: 0 };
+/** Light spreads a little past the ink that changed. */
+const CHANGE_REACH_MM = 1;
 
 /** Draws the sheet from directly above. Zoom 1 shows all of it. */
 export class SceneRenderer {
   constructor(gl, onRoomLoaded) {
     this.gl = gl;
-    this.program = createProgram(gl, FULLSCREEN_VERTEX, SCENE_FRAGMENT);
-    this.emptyArray = gl.createVertexArray();
+    this.inkedProgram = createProgram(gl, TILES_VERTEX, writeSceneFragment(true));
+    this.blankProgram = createProgram(gl, TILES_VERTEX, writeSceneFragment(false));
+    this.tilesArray = gl.createVertexArray();
+    this.tilesBuffer = gl.createBuffer();
     this.reflectedRoom = new ReflectedRoom(gl, onRoomLoaded);
+    // The last picture of each layer, so that only the part with wet ink has to be drawn again.
+    this.pictures = new Map();
+
+    gl.bindVertexArray(this.tilesArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tilesBuffer);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0);
+    gl.vertexAttribDivisor(0, 1);
+    gl.bindVertexArray(null);
   }
 
-  draw(simulation, { view, uniforms }, layer) {
+  findPicture(layer, width, height) {
     const { gl } = this;
-    const { page } = simulation;
+    const kept = this.pictures.get(layer);
+
+    if (kept?.width === width && kept.height === height) {
+      return kept;
+    }
+
+    if (kept) {
+      deleteTarget(gl, kept.target);
+    }
+
+    const picture = { width, height, target: createTarget(gl, [createTexture(gl, width, height, gl.RGBA8)]), drawnFor: "" };
+
+    this.pictures.set(layer, picture);
+
+    return picture;
+  }
+
+  drawTiles(program, runs, uniforms) {
+    const { gl } = this;
+
+    if (runs.length === 0) {
+      return;
+    }
+
+    gl.useProgram(program.program);
+    setUniforms(gl, program, uniforms);
+    gl.bindVertexArray(this.tilesArray);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tilesBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(runs), gl.STREAM_DRAW);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, runs.length / 4);
+  }
+
+  /** changed is the part of the sheet with new ink since the last picture, in mm from its middle, or null to draw everything. */
+  draw(simulation, { view, uniforms }, layer, changed) {
+    const { gl } = this;
+    const { page, inkedTiles } = simulation;
     const width = gl.drawingBufferWidth;
     const height = gl.drawingBufferHeight;
+    const viewSize = [page.width / view.zoom, page.height / view.zoom];
+    const picture = this.findPicture(layer, width, height);
+    const drawnFor = JSON.stringify([view, page, uniforms]);
+    const shown = {
+      left: view.x - viewSize[0] / 2,
+      right: view.x + viewSize[0] / 2,
+      bottom: view.y - viewSize[1] / 2,
+      top: view.y + viewSize[1] / 2,
+    };
 
     this.reflectedRoom.update(uniforms);
 
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, picture.target.framebuffer);
     gl.viewport(0, 0, width, height);
-    gl.useProgram(this.program.program);
-    setUniforms(gl, this.program, {
-      u_layer: LAYERS.indexOf(layer),
-      u_viewCentre: [view.x, view.y],
-      u_viewSize: [page.width / view.zoom, page.height / view.zoom],
-      u_pixelSize: page.width / view.zoom / width,
-      u_transmission: simulation.opticsTarget.textures[0],
-      u_surface: simulation.opticsTarget.textures[1],
-      u_extent: simulation.opticsTarget.textures[2],
-      u_paper: simulation.paperTarget.textures[0],
-      u_paperSurface: simulation.paperSurface.texture,
-      u_page: [page.width, page.height],
-      u_reflectedRoom: this.reflectedRoom.texture,
-      ...uniforms,
-    });
-    gl.bindVertexArray(this.emptyArray);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+    if (changed && picture.drawnFor === drawnFor) {
+      shown.left = Math.max(shown.left, changed.left - CHANGE_REACH_MM);
+      shown.right = Math.min(shown.right, changed.right + CHANGE_REACH_MM);
+      shown.bottom = Math.max(shown.bottom, changed.bottom - CHANGE_REACH_MM);
+      shown.top = Math.min(shown.top, changed.top + CHANGE_REACH_MM);
+    } else if (layer in BLANK_LAYERS) {
+      const shade = BLANK_LAYERS[layer];
+
+      gl.clearColor(shade, shade, shade, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+
+    picture.drawnFor = drawnFor;
+
+    if (shown.left < shown.right && shown.bottom < shown.top) {
+      const left = Math.max(0, Math.floor(((shown.left - view.x) / viewSize[0] + 0.5) * width));
+      const bottom = Math.max(0, Math.floor(((shown.bottom - view.y) / viewSize[1] + 0.5) * height));
+      const right = Math.min(width, Math.ceil(((shown.right - view.x) / viewSize[0] + 0.5) * width));
+      const top = Math.min(height, Math.ceil(((shown.top - view.y) / viewSize[1] + 0.5) * height));
+      const values = {
+        u_layer: LAYERS.indexOf(layer),
+        u_viewCentre: [view.x, view.y],
+        u_viewSize: viewSize,
+        u_canvasSize: [width, height],
+        u_pixelSize: page.width / view.zoom / width,
+        u_transmission: simulation.opticsTarget.textures[0],
+        u_surface: simulation.opticsTarget.textures[1],
+        u_extent: simulation.opticsTarget.textures[2],
+        u_paper: simulation.paperTarget.textures[0],
+        u_paperSurface: simulation.paperSurface.texture,
+        u_page: [page.width, page.height],
+        u_reflectedRoom: this.reflectedRoom.texture,
+        ...uniforms,
+      };
+
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(left, bottom, right - left, top - bottom);
+      this.drawTiles(this.inkedProgram, inkedTiles.listRuns(shown, true), values);
+
+      if (!(layer in BLANK_LAYERS)) {
+        this.drawTiles(this.blankProgram, inkedTiles.listRuns(shown, false), values);
+      }
+
+      gl.disable(gl.SCISSOR_TEST);
+    }
+
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, picture.target.framebuffer);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 }
