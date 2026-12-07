@@ -42,7 +42,17 @@ uniform float u_backlight;
 // 0: ink and paper together. Over a web page: 1 is what the ink lets through, 2 is the light it reflects.
 uniform int u_layer;
 
-const float INTERNAL_REFLECTION = 0.55;
+
+// Under a water surface, 47% of the light coming back up from the paper is turned down again and crosses
+// the dye on a long slanting path. Dried ink has no such surface, only the fibres' own.
+const float WET_INTERNAL_REFLECTION = 0.47;
+const float DRY_INTERNAL_REFLECTION = 0.25;
+const float TRAPPED_PATH = 3.5;
+
+// Ink colours are chosen for how they look dry. This much more dye gives that colour.
+const float DRY_COLOR_DYE = 1.33;
+const float WATER_REFRACTION = 1.33;
+const float WATER_REFLECTANCE = 0.02;
 const float LIGHT_DISTANCE_MM = 800.0;
 const float FILM_RELIEF_MM = 0.04;
 const float FILM_THICKNESS_MM = 0.055;
@@ -298,13 +308,25 @@ vec3 shadePaper(vec2 point) {
     paper = vec3(1.0);
   }
 
-  vec3 bothWays = ink * entering;
-  vec3 reflectance = paper * bothWays * (1.0 - INTERNAL_REFLECTION * paper) / (1.0 - INTERNAL_REFLECTION * paper * bothWays);
-
   // The window is close enough that the near side of the sheet is a little brighter.
   vec3 toLight = u_lightDirection * LIGHT_DISTANCE_MM - vec3(point, 0.0);
   float falloff = LIGHT_DISTANCE_MM * LIGHT_DISTANCE_MM / dot(toLight, toLight);
   vec3 lightDirection = normalize(toLight);
+
+  // Damp paper still has liquid between its fibres, so the surface goes gradually.
+  float submerged = max(wet, smoothstep(0.1, 0.8, damp));
+
+  // Low light crosses the liquid at a slant, though never more than 49 degrees from straight down.
+  float direct = u_lightColor.g * lightDirection.z;
+  float directShare = direct / max(direct + 0.405 * u_fill, 1e-4);
+  float bentCosine = sqrt(1.0 - (1.0 - lightDirection.z * lightDirection.z) / (WATER_REFRACTION * WATER_REFRACTION));
+  float pathIn = mix(1.0, mix(1.2, 1.0 / bentCosine, directShare), submerged);
+
+  float turnedBack = mix(DRY_INTERNAL_REFLECTION, WET_INTERNAL_REFLECTION, submerged);
+  vec3 trapped = pow(max(ink * entering, 1e-5), vec3(0.5 * DRY_COLOR_DYE * mix(2.0, TRAPPED_PATH, submerged)));
+  vec3 bothWays = pow(max(ink, 1e-5), vec3(DRY_COLOR_DYE)) * pow(max(entering, 1e-5), vec3(DRY_COLOR_DYE * pathIn));
+  vec3 reflectance = paper * bothWays * (1.0 - turnedBack * paper) / (1.0 - turnedBack * paper * trapped);
+
 
   // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
   // Water fills in around the fibres and softens that relief.
@@ -336,7 +358,8 @@ vec3 shadePaper(vec2 point) {
     light = mix(light, spreadLight, SPREADING_SHARE);
   }
 
-  light *= falloff;
+  // Low light partly bounces off the liquid and never reaches the dye.
+  light *= falloff * (1.0 - fresnel(vec3(WATER_REFLECTANCE), lightDirection.z) * wet);
 
   // Only reflections follow the surface of the liquid. A deep film is smooth, bending down at its
   // edge; a thin one still shows the paper's bumps.
