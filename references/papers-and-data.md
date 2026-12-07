@@ -16,3 +16,24 @@ None covers ink flow, wetting or drying.
 
 Our drawn fibres (`fibreLayer` in `src/ink-simulation.js`) come out roughly 40 to 250 µm wide, so most are several times wider than real ones.
 A grid cell is 64 µm, so real widths would have to be drawn in the shader.
+
+## Mountain of Ink blog pictures
+
+`~/Pictures/mountain-of-ink/images/<ink>/`, downloaded by Alex and still growing (4,454 files on 7 December, about a tenth).
+The blog's copyright: use for comparison only, and do not copy into this project.
+
+Reviews follow a pattern, though the numbers shift by one between older and newer sets. Seen so far: two blues close up, one full set.
+- Large lettering, a swab and ink splats, on paper with printed dots.
+- The same words in five nibs on Rhodia, Tomoe River, Leuchtturm and copy paper, with the back of each sheet.
+- On the Rhodia page: crossed lines, water drops, and lines smeared after 5 to 40 seconds.
+- Flat and dry, so no help with wet shine. The dots give the scale if they are the usual 5 mm (about 17 px/mm for the largest scans).
+
+What `parker-blue` shows (`park-blue-2`, `park-blue-5`):
+- **Wet ink runs into the stroke it meets.** In the lettering's "k", dark ink from the stem runs into the paler arm and stops at a ragged front.
+- **Dye gathers at that front**, as a thin red-purple line inside the letter, not only along its outside edge.
+- **Darkness changes in steps** with fibre-sized ragged borders, fairly even in between.
+- **Fine lines cross without a blob**: a small, slightly darker square, no wider than the lines.
+- **It still smears at about 30 seconds on Rhodia**; the reviewer marks 40 as dry. Sapphire Blue is the same. Our royal blue has a drying time of 7.
+  Smearing lasts longer than visible wetness, so this is an upper limit for the shine.
+
+The lettering's strokes are several mm wide, so its fronts travel further than they would in a 1 mm pen line.
