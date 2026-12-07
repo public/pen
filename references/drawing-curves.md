@@ -34,7 +34,7 @@ Against ours at looseness 1, as a share of stroke length. All [I], taking angles
 | Ours | Published equivalent | Verdict |
 |---|---|---|
 | `MISSES_ACROSS`, 2.1% | 2.5% | Supported |
-| `BOW`, 1.9% | 0.6% | Ours is about 3 times bigger. Ours matches Quick, Draw! lines, and a long line may be several of their strokes, so measure pen lines before changing it |
+| `BOW`, 1.9% | 0.6% | Ours is about 3 times bigger. Ours matches Quick, Draw! lines, and a long line may be several of their strokes, so the stylus lines below are the better guide: **keep it** |
 | `MISSES_ALONG`, 2.9% | 8.7%, only if size is a fraction | Unclear |
 | `KEPT_MISS`, 0.4 | 1: nothing corrects a miss | A different model, not evidence |
 | `CLOSING_*`, `S_SHAPE` | None | No source |
@@ -72,12 +72,12 @@ Missed in the first reading. [Its gallery](https://github.com/ileivoivm/inkField
 
 ## Existing recordings of pen-drawn shapes (`pen-54`)
 
-Found by a helper from papers, listings and one example file. Nothing downloaded yet. Sizes are from file headers or listings.
+Found by a helper from papers, listings and one example file. $1 and MMG are now in `data/stylus-gestures/` (not in git) and measured below.
 
 | Set | What it holds | Terms | Watch out |
 |---|---|---|---|
 | **[$1 gestures](https://depts.washington.edu/acelab/proj/dollar/index.html)**, [4.8 MB](https://depts.washington.edu/acelab/proj/dollar/xml.zip). **First choice** | 10 people, stylus on a Pocket PC. 300 circles, 300 rectangles, also arrows and triangles, at careful, normal and fast pace, with times [R] | New BSD for the "software"; data not named [R] | Whole pixels of about 0.24 mm [I], so no fine wobble. Small, slippery screen |
-| **[MMG](https://depts.washington.edu/acelab/proj/dollar/ndollar.html)**, [8.3 MB](https://depts.washington.edu/acelab/proj/dollar/mmg.zip). **Second, for lines** | 20 people, half stylus and half finger, three paces. Includes a line [R] | Not checked | No circle or box. Units not checked |
+| **[MMG](https://depts.washington.edu/acelab/proj/dollar/ndollar.html)**, [8.3 MB](https://depts.washington.edu/acelab/proj/dollar/mmg.zip). **Second, for lines** | 20 people, half stylus and half finger, three paces. Includes a line [R] | "Publicly available for use in gesture recognition or gesture interaction work"; cite Anthony and Wobbrock 2012 [R] | No circle or box. Millimetres worked out from the screen size [I] |
 | [Florence circles](https://pmc.ncbi.nlm.nih.gov/articles/PMC7838719/), 2.4 MB | 125 adults, one free and one traced circle each [R] | Article CC BY-NC-ND [R] | About 15 s a circle, arm unsupported, watching a monitor: a slow, awkward case |
 | Czech [automata](http://cmp.felk.cvut.cz/~breslmar/finite_automata/) and [flowcharts](http://cmp.felk.cvut.cz/~breslmar/flowcharts/), 35 MB | About 25 people each, tablet PC: labelled circles, boxes and arrows, with pressure [R] | "Free to download", no licence seen [R] | Ovals and curved arrows may be meant |
 | [EMOTHAW](https://www.psicologia.unicampania.it/the-lab/our-activities) | The only one confirmed as ink on paper: pentagons, house, clock, loops [R] | Request form, non-commercial research [R] | Alex would have to request it |
@@ -87,7 +87,30 @@ Found by a helper from papers, listings and one example file. Nothing downloaded
 - **So errors grow much more slowly than size.** Ours grow in proportion. This agrees with the pencil lines above, and supports `pen-55`.
 - **A pen was only 10 to 15% more accurate** than a mouse or finger when tracing odd shapes, 12 people ([Zabramski 2013](https://vvise.iat.sfu.ca/user/data/papers/shapeeffect.pdf)) [R]. So Quick, Draw! may not be far out because of the device [I].
 
+### Stylus shapes against ours
+
+`../visual-tests/measure-stylus-shapes.py`. People: the median of each person's median, at careful, normal and fast pace. Ours: 200 drawings at the same size, put through the same pixels.
+
+| | People: careful, normal, fast | Ours at 0.8 | Ours at 1 |
+|---|---|---|---|
+| **Line, about 3 cm:** bow ÷ length | 0.010, 0.010, 0.017 | 0.011 | 0.013 |
+| Line: S shape ÷ length | 0.005, 0.005, 0.006 | 0.003 | 0.004 |
+| **Circle, about 2.4 cm:** long ÷ short axis | 1.17, 1.18, 1.27 | 1.13 | 1.16 |
+| Circle: lumpiness, waves 3 to 5 | 0.038, 0.042, 0.055 | **0.020** | **0.023** |
+| Circle: distance between its ends | 3.4, 3.6, 3.6 mm | **1.7 mm** | 2.0 mm |
+| Circle: degrees past the start (minus is a gap) | −13, −15, −7 | **+5** | +6 |
+| **Box, about 3 cm:** corners off square | 5.4, 5.3, 5.9° | **1.2°** | 1.6° |
+| Box: bow of its sides ÷ length | 0.021, 0.015, 0.030 | 0.011 | 0.013 |
+| Box: distance between its ends | 3.4, 3.3, 3.0 mm | **1.2 mm** | 1.5 mm |
+
+- **Our lines are right. Our circles and boxes are too neat** at this size.
+- **Lumpiness is about half of people's** here and in Quick, Draw!, so it is not only the device.
+- **People here usually stopped short of closing a circle.** In Quick, Draw! they usually ran past. So both happen, and ours should do both more often.
+- **Pace changes roundness and bow**, but hardly changes how well shapes close or how square they are.
+- A finger did not bow lines more than a stylus.
+- **Limits:** 11 people for circles and boxes, 10 for stylus lines, on slippery screens. The Pocket PC's was 3 inches tall. Ink on paper may be neater. Lines drawn fast were often refused (33 of 100), mostly for being short, bent or too thinly sampled.
+
 ## Still missing
 
-- Pen figures for circle stretch, lumpiness, line bow and overrun. $1 and MMG could give most of them.
 - Anything measured with ink on paper that we can simply download.
+- How errors grow with size, beyond Tu 2012 and the pencil lines. The sizes in $1 and MMG hardly vary.
