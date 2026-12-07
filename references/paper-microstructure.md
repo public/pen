@@ -33,6 +33,28 @@ These replace the rows below that say a page or PDF could not be opened. All [R]
   - **Use:** compare our bare paper with Paper001 at default zoom (58 µm per pixel). It is too coarse to show fibres (19 to 36 µm wide), so it cannot settle the close-up question.
   - **Terms:** ambientCG is CC0. patternpanda is CC BY 4.0, so credit Andreas Siess if used; only the seven `paper-rough` zips name that source, and the other seven are assumed to match [I]. Both scans and the contact sheets are in `data/paper-scans-600dpi/`. The rest stays in Downloads.
 
+## Our bare paper against a real sheet, at reading size (7 December, evening)
+
+All [I], measured with `checks/bare_paper.py`. The real sheet is ambientCG's Paper001 (42 µm per pixel). Ours was drawn at the same scale, white, lit from the top at 55°. Brightness is linear, and changes wider than 5 mm are removed. The picture is `data/paper-scans-600dpi/ours-against-paper001.png`.
+
+| Brightness variation, % | At 58 µm per pixel | Waves 0.1–0.2 mm | 0.2–0.4 | 0.4–0.8 | 0.8–1.6 | 1.6–3.2 |
+|---|---|---|---|---|---|---|
+| **Real sheet** | **2.95** | 1.43 | 1.85 | 1.49 | 1.11 | 0.64 |
+| Default (`tooth` 0.35, `toothSize` 0.28) | 0.75 | 0.37 | 0.38 | 0.43 | 0.26 | 0.11 |
+| Fine grain from idea 3 (0.49, 0.12) | 1.02 | 0.49 | 0.76 | 0.48 | 0.19 | 0.08 |
+| Roughest, fine (1.0, 0.12) | 2.02 | 0.84 | 1.57 | 1.00 | 0.39 | 0.16 |
+| Roughest, middling (1.0, 0.2) | 2.00 | 0.64 | 1.33 | 1.27 | 0.59 | 0.24 |
+| Roughest, default grain (1.0, 0.28) | 1.88 | 0.53 | 1.04 | 1.26 | 0.75 | 0.33 |
+| No relief, only our camera noise | 0.43 | 0.34 | 0.17 | 0.09 | 0.05 | 0.02 |
+
+- **Ours is too even.** The default varies about a quarter as much as the real sheet. With light at 45° it is 1.06%, about a third.
+- **Ours has too few sizes of bump.** Real paper has fine grain and soft patches 1 to 3 mm wide together. One `toothSize` gives one or the other, so the sliders cannot match it. This is the firmer finding, because it depends less on the light.
+- **So idea 3's sliders are not enough**, although they fit office paper's slopes. They make the grain finer but lose the patches.
+- **Do not set `tooth` from this.** The lamp's angle and softness, any sharpening and the kind of paper are unknown, and all change the contrast. It is one sheet.
+- **Not separated:** patches may be relief or uneven tone. One picture cannot tell them apart.
+
+**Bug found (`pen-64`).** `reliefShadow` in `scene-renderer.js` returns full light as soon as the light is above 45°, though the softened shadow is not yet zero there. It leaves a line across the sheet, with a step in brightness of about 3.6%. Seen with the "Cheap notepad" paper at the default light (46° in the middle of the page, lower at the far side).
+
 ## The sources given
 
 | Source | What it is | Scale | Height measured? | Licence | Verdict |
