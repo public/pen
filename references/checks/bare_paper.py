@@ -1,7 +1,8 @@
 """Compares bare paper from the playground with a flat scan of white paper (ambientCG Paper001, tagged 600 dpi).
 
-Usage: bare_paper.py scan.png folder-of-our-pictures output.png
-Ours must be drawn at the scan's 42.3 microns per pixel, with light from the top of the picture.
+Usage: bare_paper.py scan.png folder-of-our-pictures output.png name [name ...]
+Ours come from visual-tests/capture-paper.js, at the scan's 42.3 microns per pixel and with light from the top of the picture.
+All the names are measured and the first four are drawn.
 """
 
 import pathlib
@@ -14,8 +15,6 @@ SCAN_MICRONS = 25400 / 600
 SIZES = [SCAN_MICRONS, 58, 100, 200]
 # Bumps between each pair of widths, in mm per wave.
 BANDS = [(0.1, 0.2), (0.2, 0.4), (0.4, 0.8), (0.8, 1.6), (1.6, 3.2)]
-OURS = ["flat", "default", "default-high-light", "notepad", "sliders", "rough-12", "rough-20", "rough-28", "rough-40"]
-SHOWN = {"default": "Ours, default", "sliders": "Ours, fine grain (0.49, 0.12 mm)", "rough-20": "Ours, roughest (1.0, 0.2 mm)"}
 
 
 def read_linear(path):
@@ -23,7 +22,7 @@ def read_linear(path):
     linear = np.where(encoded <= 0.04045, encoded / 12.92, ((encoded + 0.055) / 1.055) ** 2.4)
     middle_y, middle_x = linear.shape[0] // 2, linear.shape[1] // 2
 
-    return linear[middle_y - 600 : middle_y + 600, middle_x - 600 : middle_x + 600]
+    return linear[middle_y - 560 : middle_y + 560, middle_x - 560 : middle_x + 560]
 
 
 def frequencies(size, microns):
@@ -99,18 +98,16 @@ def draw_sheet(pictures, output):
 
 
 def main():
-    scan, folder, output = sys.argv[1:4]
-    pictures = {"scan": level(read_linear(scan))}
-
-    for name in OURS:
-        pictures[name] = level(read_linear(pathlib.Path(folder) / f"{name}.jpg"))
+    scan, folder, output, *names = sys.argv[1:]
+    real = {"real paper": level(read_linear(scan))}
+    ours = {name: level(read_linear(pathlib.Path(folder) / f"{name}.jpg")) for name in names}
 
     print("contrast at", [round(size) for size in SIZES], "microns; bands", BANDS, "mm; alike at 42, 85, 169, 339 microns")
 
-    for name, picture in pictures.items():
+    for name, picture in {**real, **ours}.items():
         describe(name, picture)
 
-    draw_sheet({"Real paper, scanned": pictures["scan"], **{title: pictures[name] for name, title in SHOWN.items()}}, output)
+    draw_sheet({**real, **{name: ours[name] for name in names[:4]}}, output)
 
 
 main()

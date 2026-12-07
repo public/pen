@@ -65,6 +65,7 @@ const float RIPPLE_SLOPE = 0.17;
 const float SPREADING_SHARE = 0.5;
 const float FLUORESCENT_YIELD = 0.95;
 const float DEEPEST_DENT_MM = 0.07;
+const float NEAREST_SHADOW_MM = 0.0465;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
 
 ${NOISE}
@@ -192,16 +193,19 @@ vec2 reliefShadow(vec2 point, vec3 lightDirection) {
   float blocked = -1.0;
 
   for (int step = 1; step <= 7; step++) {
-    float distance = 0.03 * pow(1.55, float(step));
+    float distance = NEAREST_SHADOW_MM * pow(1.55, float(step - 1));
     float there = paperHeight((point + along * distance) / u_page + 0.5);
     blocked = max(blocked, there - here - distance * rise);
   }
 
   float soften = u_scatterLength * max(rise, 0.1);
+  // Flat paper is never in its own shadow, however far light spreads inside it.
+  float clear = -NEAREST_SHADOW_MM * rise;
+  float lowEnough = smoothstep(1.0, 0.8, rise);
 
-  return 1.0 - 0.65 * vec2(
-    smoothstep(-0.005, 0.012 + 0.05 * u_lightSize, blocked),
-    smoothstep(-0.005 - soften, 0.012 + 0.05 * u_lightSize + soften, blocked)
+  return 1.0 - 0.65 * lowEnough * vec2(
+    smoothstep(max(-0.005, clear), 0.012 + 0.05 * u_lightSize, blocked),
+    smoothstep(max(-0.005 - soften, clear), 0.012 + 0.05 * u_lightSize + soften, blocked)
   );
 }
 
