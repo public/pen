@@ -195,3 +195,9 @@ Measurements are in `references/photo-targets.md`. Blind test `drawn-back`: r130
 - Frame time is unchanged: median 5.6 ms for both. A plain line leaves the same dye at every quality level; High and Ultra writing look alike, Low was not checked by eye.
 - Total dye in each look was within 4% of r130, 6% for the flex nib. Measured just before the last two small changes to weak spots and the bulge limit.
 - Crossing a line that is still wet adds only 7 to 17% dye (`measureCrossing`). Not compared with real crossings yet.
+
+## PenGPT's letters against ours, as plain lines (waiting for a blind vote)
+Blind test `letters-pengpt`, made by `compare-letters.py`. Three passages, each in a different PenGPT hand, at life size and double. Both sides use our pen
+movement, with the same text, letter height, slant, word gaps and line weight, so only shapes and joins differ. The hands were picked by eye from 300
+for being joined up, readable and about as wide as ours. Each passage was written once with PenGPT's default settings. The two styles are easy to tell
+apart, so this shows which Alex prefers, not whether either passes as real.

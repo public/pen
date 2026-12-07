@@ -31,6 +31,11 @@ const pairs = await (await fetch(`${folder}/pairs.json`, { cache: "no-store" }))
 const storageName = `blind-test-${pairs[0].pictures[0]}`;
 const votes = JSON.parse(localStorage.getItem(storageName) ?? "[]");
 const views = [...document.querySelectorAll(".view")];
+
+if (pairs[0].question) {
+  document.querySelector("h1").textContent = pairs[0].question;
+}
+
 const slowButton = document.querySelector("#slow");
 let ready = false;
 let films = [];
