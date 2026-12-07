@@ -1,3 +1,4 @@
+import { aimStrokes, closeLoosely, moveAlongStroke } from "./aimed-strokes.js";
 import { createRandom, createSmoothNoise } from "./random.js";
 
 export const SAMPLES_PER_SECOND = 500;
@@ -67,8 +68,7 @@ function findStrokeBoundaries(path) {
  * Plans overlapping strokes whose speed curves are lognormal, following the
  * kinematic theory of handwriting (Plamondon; parameters as in Berio et al. 2025).
  */
-function planStrokes(path, settings, random) {
-  const { boundaries, spacing } = findStrokeBoundaries(path);
+function planStrokes(path, settings, random, { boundaries, spacing }) {
   const strokes = [];
   let start = 0;
 
@@ -96,23 +96,58 @@ function planStrokes(path, settings, random) {
   return strokes;
 }
 
-function distanceAlongPath(strokes, time) {
+function progressOfStroke(stroke, time) {
+  const elapsed = time - stroke.origin;
+
+  if (time >= stroke.end) {
+    return 1;
+  }
+
+  if (elapsed <= 0) {
+    return 0;
+  }
+
+  const progress = 0.5 * (1 + erf((Math.log(elapsed) - stroke.mu) / (stroke.sigma * Math.SQRT2)));
+
+  // The lognormal is cut at three standard deviations, so rescale it to cover the whole stroke.
+  return Math.min(1, Math.max(0, (progress - 0.00135) / 0.9973));
+}
+
+/** On rails: strokes set only how far along the path the pen is. */
+function followPath(path, strokes, time) {
   let distance = 0;
 
   for (const stroke of strokes) {
-    const elapsed = time - stroke.origin;
+    distance += stroke.distance * progressOfStroke(stroke, time);
+  }
 
-    if (time >= stroke.end) {
-      distance += stroke.distance;
-    } else if (elapsed > 0) {
-      const progress = 0.5 * (1 + erf((Math.log(elapsed) - stroke.mu) / (stroke.sigma * Math.SQRT2)));
+  const position = Math.min(path.xs.length - 1, (distance / Math.max(path.length, 1e-6)) * (path.xs.length - 1));
+  const cell = Math.min(path.xs.length - 2, Math.floor(position));
+  const fraction = position - cell;
 
-      // The lognormal is cut at three standard deviations, so rescale it to cover the whole stroke.
-      distance += stroke.distance * Math.min(1, Math.max(0, (progress - 0.00135) / 0.9973));
+  return {
+    x: path.xs[cell] + (path.xs[cell + 1] - path.xs[cell]) * fraction,
+    y: path.ys[cell] + (path.ys[cell + 1] - path.ys[cell]) * fraction,
+  };
+}
+
+/** By hand: the pen is where the strokes so far have moved it. */
+function addUpStrokes(path, strokes, aimed, time) {
+  let x = path.xs[0];
+  let y = path.ys[0];
+
+  for (const [index, stroke] of strokes.entries()) {
+    const progress = progressOfStroke(stroke, time);
+
+    if (progress > 0) {
+      const moved = moveAlongStroke(path, aimed[index], progress);
+
+      x += moved.x;
+      y += moved.y;
     }
   }
 
-  return distance;
+  return { x, y };
 }
 
 function smoothOverTime(values, sigmaSamples) {
@@ -166,8 +201,12 @@ export function pressWith(settings, sway) {
   return Math.max(0.04, Math.min(1, settings.pressure * (1 + sway * settings.pressureVariation * 1.6)));
 }
 
-function appendPenDown(track, path, settings, random, seed) {
-  const strokes = planStrokes(path, settings, random);
+function appendPenDown(track, wantedPath, settings, random, seed) {
+  const { looseness } = settings;
+  const path = looseness > 0 ? closeLoosely(wantedPath, looseness, random) : wantedPath;
+  const plan = findStrokeBoundaries(path);
+  const strokes = planStrokes(path, settings, random, plan);
+  const aimed = looseness > 0 ? aimStrokes(path, plan.boundaries, looseness, random) : null;
   let moving = 0;
 
   for (const stroke of strokes) {
@@ -184,13 +223,10 @@ function appendPenDown(track, path, settings, random, seed) {
 
   for (let index = 0; index < count; index += 1) {
     const time = index / SAMPLES_PER_SECOND - landing;
-    const distance = time <= 0 ? 0 : distanceAlongPath(strokes, time);
-    const position = Math.min(path.xs.length - 1, (distance / Math.max(path.length, 1e-6)) * (path.xs.length - 1));
-    const cell = Math.min(path.xs.length - 2, Math.floor(position));
-    const fraction = position - cell;
+    const place = aimed ? addUpStrokes(path, strokes, aimed, Math.max(0, time)) : followPath(path, strokes, Math.max(0, time));
 
-    xs[index] = path.xs[cell] + (path.xs[cell + 1] - path.xs[cell]) * fraction;
-    ys[index] = path.ys[cell] + (path.ys[cell + 1] - path.ys[cell]) * fraction;
+    xs[index] = place.x;
+    ys[index] = place.y;
   }
 
   // A hand cannot change direction instantly, so fast corners get rounded.

@@ -207,3 +207,16 @@ apart, so this shows which Alex prefers, not whether either passes as real.
 ## Blind A/B by the user (7 Dec): r130 against ink that draws back, stills at life size and double
 Ink draws back 5, r130 1, can't tell 0. Repeats consistent 1 of 2. Counting repeats, it won 4 of 4 at double size and 2 of 4 at life size
 (lost cream once, and smooth white split), so the gain is clear up close and not shown at life size. Kept on by default, as r131.
+
+## A hand that aims at curves (first version, off by default, waiting for a blind vote)
+New slider "Looseness". At 0 the pen runs exactly along the curve, as before: the track is identical for text and the sprig, 3 seeds each. Above 0 each stroke
+aims at the next bend and misses a little (`src/aimed-strokes.js`). It works on any curve.
+
+- Errors were set from about 2,900 circles and 3,600 level lines in Google's Quick, Draw! data (CC BY 4.0), drawn in a hurry with a mouse, trackpad or finger.
+  At looseness 1, medians for circle stretch, overrun, gap at the join, and line bow are near people's. Our circles are about half as lumpy. Not compared with real pens.
+- The first version's spiral crossed itself, so strokes now keep clear of a line running beside them: 0 of 40 spirals cross at each of 0.5, 0.8, 1 and 1.5.
+- A path can set `mayStray` in mm, for marks that must stay clear of text. With 0.6, the worst of 100 underlines strayed 0.48 mm. The test does not use it.
+- Highlighter sweeps ignore looseness. Planning about 200 letters takes 51 ms, against 16. At looseness 1, before the spiral fix, one "e" collapsed.
+
+Blind test `loose-curves`, made by `compare-shapes.py`: the exact curve against looseness 0.8, as plain lines. Six single marks at double size, two marked-up
+paragraphs at life size. Seeds were fixed before any picture was seen, and kept after the spiral fix, which also changed the ring and squiggle slightly.

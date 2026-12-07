@@ -1,0 +1,38 @@
+// Draws marks people make on a page with our pen, at several loosenesses. Reads and writes JSON for compare-shapes.py.
+
+import { readFileSync } from "node:fs";
+import { createPenPath } from "../src/pen-path.js";
+import { performPaths } from "../src/pen-motion.js";
+import { DEFAULT_SETTINGS } from "../src/settings.js";
+
+const PAGE = { width: 200, height: 150 };
+
+function perform({ shape, looseness, seed, mayStray }) {
+  const paths = [];
+
+  for (const [index, points] of shape.entries()) {
+    const controlPoints = points.map(([x, y, corner]) => ({ x, y, corner: Boolean(corner) }));
+    const detail = Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
+
+    const path = createPenPath(controlPoints, { pressureSeed: index + 3, detail: Math.max(2, Math.min(8, detail / 3)) });
+
+    paths.push({ ...path, mayStray });
+  }
+
+  const { x, y, height } = performPaths(paths, { ...DEFAULT_SETTINGS, looseness }, PAGE, seed);
+  const strokes = [];
+  let stroke = [];
+
+  for (let index = 0; index < x.length; index += 1) {
+    if (height[index] === 0) {
+      stroke.push([x[index], y[index]]);
+    } else if (stroke.length > 0) {
+      strokes.push(stroke);
+      stroke = [];
+    }
+  }
+
+  return strokes;
+}
+
+process.stdout.write(JSON.stringify(JSON.parse(readFileSync(0, "utf8")).map(perform)));
