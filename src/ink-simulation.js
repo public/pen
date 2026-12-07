@@ -72,33 +72,22 @@ void main() {
   float permeability = mix(0.75 + 0.25 * grain, 0.12 + 1.5 * fibres + 0.25 * grain, u_fibres);
   float resistance = 0.08 + 0.3 * valueNoise(p * 5.0 + 20.0) * (1.0 - fibres * 0.8);
 
-  // Uneven pulp density, seen when a sheet is held to the light.
+  // Pulp gathers in loose clumps before the sheet forms. The fibres themselves repeat every few millimetres, and these do not.
   // Each layer is turned and bent so the noise grid never shows.
   mat2 turn = mat2(0.8, 0.6, -0.6, 0.8);
   vec2 q = turn * p + 1.3 * vec2(valueNoise(p * 0.7), valueNoise(p * 0.7 + 31.0));
-  float cloud = 0.0;
-  float weight = 0.4;
+  float clumps = 0.0;
+  float weight = 0.5;
   float scale = 0.35;
 
-  for (int layer = 0; layer < 5; layer++) {
-    cloud += valueNoise(q * scale + float(layer) * 7.3) * weight;
+  for (int layer = 0; layer < 3; layer++) {
+    clumps += (valueNoise(q * scale + float(layer) * 7.3) - 0.5) * weight;
     q = turn * q;
     scale *= 2.1;
-    weight *= 0.62;
+    weight *= 0.7;
   }
 
-  // Many faint overlapping fibres through the depth of the sheet, not a few dark hairs on top.
-  float pulp = 0.0;
-
-  for (int layer = 0; layer < 7; layer++) {
-    pulp += fibreLayer(turn * p + float(layer) * 5.7, 0.55 + 0.13 * float(layer), 101.0 + float(layer) * 17.0);
-    p = turn * p;
-  }
-
-  // The mould's wires leave the sheet thinner, so laid and chain lines let more light through.
-  float wires = laid * laid * laid * laid;
-  float translucency = 0.5 + (cloud - 0.5) * 0.85 - (pulp / 7.0 - 0.2) * 0.65 * (0.5 + 0.5 * u_fibres) + (wires - 0.15) * u_laid * 0.4;
-  o_paper = vec4(height, permeability, resistance, translucency);
+  o_paper = vec4(height, permeability, resistance, clumps);
 }`;
 
 const STAMP_VERTEX = `#version 300 es

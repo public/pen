@@ -7,6 +7,7 @@ import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation, LAID_RELIEF_MM } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
+import { LAYERS_OF_FIBRES } from "./paper-surface.js";
 import { putPenDown } from "./pen-contact.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
@@ -37,19 +38,28 @@ const REPLAN_KEYS = new Set([
   "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
 const PAPER_KEYS = new Set(["fibres", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
-/** How much the density of the pulp varies between patches up to 2 mm wide. */
-const FORMATION_SPREAD = 0.04;
+/** How much the density of the pulp varies between patches up to 2 mm wide, as a share of its variation from fibre to fibre. */
+const PATCH_SPREAD = 0.08;
 /** Grams per cubic metre, from copy paper of 70.5 g/m² that is 90 microns thick and 80.3 g/m² that is 110. */
 const PAPER_DENSITY = 750_000;
 /** Ballpoint grooves measured 31 to 39 microns deep in office paper, about a third of its thickness. */
 const DEEPEST_DENT_SHARE = 0.35;
 /** Square metres per gram, a typical figure for white paper and not from a measurement we hold. */
 const PAPER_SCATTERING = 0.05;
-const OFFICE_WEIGHT = 80;
+/** Grams per square metre of one layer of fibres, 25 microns wide and 0.15 mg for each metre. */
+const FIBRE_LAYER_WEIGHT = 6;
+/** How much thinner laid lines are on the most strongly marked paper. A guess. */
+const LAID_THINNING = 0.35;
 
-/** Kubelka and Munk's share of light that crosses a sheet which absorbs none. */
-function lightThroughSheet(weight) {
-  return 1 / (1 + PAPER_SCATTERING * weight);
+/**
+ * The power that turns how dark ink looks from the front into how dark it looks with light behind it. Light from behind
+ * crosses ink on the surface once, not twice, but bounces about in ink that has soaked in. From Kubelka and Munk's
+ * layers, with ink 8% to 30% of the way into the sheet. Those depths are a guess.
+ */
+function darknessFromBehind(absorbency) {
+  const depth = 0.08 + 0.22 * absorbency;
+
+  return 0.5 + 2.4 * depth;
 }
 
 function byId(id) {
@@ -454,15 +464,21 @@ class Playground {
     const roughness = settings.tooth * (1 - 0.65 * settings.pressing);
     const progress = this.freshSheet ? Math.min(1, this.freshSheet.elapsed / FRESH_SHEET_SECONDS) : 0;
 
+    // The more layers of fibres in each half of the sheet, the more their gaps even out.
+    const pileVariation = Math.sqrt((LAYERS_OF_FIBRES * FIBRE_LAYER_WEIGHT) / (settings.paperWeight / 2));
+
     return {
       view: this.shownView,
       uniforms: {
         u_fade: progress * progress * (3 - 2 * progress),
         u_laidRelief: settings.laid * settings.tooth * LAID_RELIEF_MM,
         u_bumpiness: roughness * 0.028,
-        u_mottle: settings.mottle / 100 / FORMATION_SPREAD,
+        u_mottle: settings.mottle / 100 / (PATCH_SPREAD * pileVariation),
         u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
-        u_lightThrough: lightThroughSheet(settings.paperWeight) / lightThroughSheet(OFFICE_WEIGHT),
+        u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
+        u_pileVariation: pileVariation,
+        u_laidThinning: settings.laid * LAID_THINNING,
+        u_inkFromBehind: darknessFromBehind(settings.absorbency),
         u_edgeRoughness: 0.06 + roughness * 0.25 + settings.feathering * 0.5,
         u_wicking: settings.wicking * 4,
         u_feathering: settings.feathering,

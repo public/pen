@@ -6,7 +6,7 @@ export const SURFACE_TILE_MM = 16.384;
 const TILE_TEXELS = 2048;
 const TEXEL_MM = SURFACE_TILE_MM / TILE_TEXELS;
 const SEGMENTS = 10;
-const LAYERS_OF_FIBRES = 7;
+export const LAYERS_OF_FIBRES = 7;
 
 /**
  * Height in microns of the bumps in each band of sizes: waves of about 32 microns, then doubling up to 4 mm.
@@ -190,6 +190,11 @@ export class PaperSurface {
 
   get texture() {
     return this.surface.textures[0];
+  }
+
+  /** Red holds how many fibres lie on top of each other, which is how much pulp there is. */
+  get pile() {
+    return this.fibres.textures[0];
   }
 
   createTile(format, mipmaps) {
