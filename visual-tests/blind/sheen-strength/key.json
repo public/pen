@@ -1,0 +1,1 @@
+{"labels": ["Before", "Sheen matched to pen inks"], "answers": [{"shot": "sheen-teal", "order": [1, 0], "again": false}, {"shot": "sheen-teal-reading", "order": [0, 1], "again": false}, {"shot": "sheen-teal-rough", "order": [1, 0], "again": false}, {"shot": "sheen-teal-reading", "order": [1, 0], "again": true}, {"shot": "sheen-teal", "order": [0, 1], "again": true}]}

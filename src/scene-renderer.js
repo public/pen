@@ -444,7 +444,8 @@ vec3 shadePaper(vec2 point) {
   vec3 normal = normalize(vec3(-slope, 1.0));
   float facing = max(dot(normal, VIEW), 0.0);
   vec3 bounce = reflect(-VIEW, normal);
-  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.36, crust);
+  // Even a strongly coloured dye reflects some of every colour: swatches of teal pen inks with strong sheen show about 24% red, 3% green and 8% blue.
+  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), 0.02 + u_sheenColor * 0.3, crust);
   float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
   // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
   float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);

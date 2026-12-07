@@ -34,13 +34,19 @@ const SHOTS = {
 };
 
 // Films, 60 frames a second. from and seconds: the part of the writing filmed. focusAt: when the pen is near the middle, which is then moved
-// back and up by that many mm.
+// back and up by that many mm. drying and light: films finished writing after that many seconds, while the light rises
+// between the two heights in degrees and sinks again.
 const CLIPS = {
   "clip-overlap": { look: "Royal blue", changes: { zoom: 9 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
   "clip-overlap-overhead": { look: "Royal blue", changes: { zoom: 9, lightElevation: 76 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
   "clip-overlap-low-light": { look: "Royal blue", changes: { zoom: 9, lightElevation: 18 }, from: 3.5, seconds: 6, focusAt: 4.7, back: 2.5, up: 2.2 },
   "clip-burgundy": { look: "Broad stub, burgundy", changes: { zoom: 5 }, from: 3.2, seconds: 7, focusAt: 5, back: 1, up: -3 },
   "clip-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 8 }, from: 3.9, seconds: 6, focusAt: 5, back: 3, up: 3 },
+  "sheen-teal": { look: "Teal, red sheen", changes: { zoom: 6 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
+  "sheen-teal-reading": { look: "Teal, red sheen", changes: { zoom: 1.6 }, seconds: 5, focusAt: 5, back: 7, up: 1, drying: 45, light: [48, 86] },
+  "sheen-teal-rough": { look: "Teal, red sheen", changes: { ...ROUGH, zoom: 6 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
+  "sheen-royal-blue": { look: "Royal blue", changes: { zoom: 6 }, seconds: 5, focusAt: 4.7, back: 2.5, up: 2.2, drying: 40, light: [48, 86] },
+  "sheen-violet": { look: "Violet, gold shimmer", changes: { zoom: 5, shimmer: 0 }, seconds: 5, focusAt: 5, back: 3, up: 2, drying: 45, light: [48, 86] },
   "clip-reading": { look: "Royal blue", changes: { zoom: 1.6 }, from: 0, seconds: 9, focusAt: 5, back: 7, up: 1 },
 };
 const CLIP_SIZE = [1200, 1100];
@@ -168,18 +174,24 @@ function writeOver(text, seconds) {
   }
 }
 
+function letDry(seconds) {
+  const { settings, simulation } = playground;
+
+  for (let step = 0; step < seconds * 60; step += 1) {
+    simulation.advance(1 / 60, 6, describeInkPhysics(settings), playground.medium.delivery(settings));
+  }
+}
+
 function setUpShot(shot, extra) {
   const { seconds, back = 0, middle, drying, over, overSeconds } = shot;
 
   setUpPlayground(shot, extra);
   jumpTo(Math.min(seconds, playground.performance.duration + 0.1));
 
-  const { settings, simulation } = playground;
+  const { simulation } = playground;
   const before = simulation.measureDye();
 
-  for (let step = 0; step < drying * 60; step += 1) {
-    simulation.advance(1 / 60, 6, describeInkPhysics(settings), playground.medium.delivery(settings));
-  }
+  letDry(drying);
 
   const drift = simulation.measureDye() / before - 1;
 
@@ -211,10 +223,21 @@ function filmClip(clip, extra) {
 
   const middle = { x: playground.tip.x - clip.back, y: playground.tip.y + clip.up };
 
-  jumpTo(clip.from);
+  jumpTo(clip.light ? playground.performance.duration + 0.1 : clip.from);
+
+  if (clip.light) {
+    letDry(clip.drying);
+  }
 
   for (let frame = 0; frame < clip.seconds * 60; frame += 1) {
-    playground.advance(1 / 60);
+    if (clip.light) {
+      const [low, high] = clip.light;
+
+      playground.settings.lightElevation = low + (high - low) * (0.5 - 0.5 * Math.cos((2 * Math.PI * frame) / (clip.seconds * 60)));
+    } else {
+      playground.advance(1 / 60);
+    }
+
     lookAt(middle);
 
     // toBlob waits for idle time, which a hidden page hardly gets.
