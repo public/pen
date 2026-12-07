@@ -17,6 +17,16 @@
 
 **Recommendation:** generate the map, but first test offline whether fibres look better than noise with the same slopes. Details at the end.
 
+## Later: read from Alex's downloads (7 December, evening)
+
+These replace the rows below that say a page or PDF could not be opened. All [R] unless marked.
+
+- **Meshy textures: 31 pictures, none usable as a surface map.** They are single colour pictures, 2048 pixels on the long side, with light and shadow already in them. No height or normal maps, no scale. Seven are one surface in different colours (aged parchment, blue, cream watercolour, mint, pink watercolour, white textured, yellow; grey versions match at 0.97 or better). Four more are another (grey recycled, natural washi, pink recycled, sage). So the names do not describe real papers, and "washi" matches "recycled". At most, they suggest looks: flecks, long fibres, laid lines. Kept in `data/meshy-paper-textures/`.
+- **SLU PDF is Aronsson's 2002 thesis**, the summary part, without its nine papers. Relevant sections read. It digitised one small sheet by slicing: 0.7 x 0.7 x 5 µm voxels, 102 slices, so about 0.5 mm deep [I]. Too small for a surface map, and no data link seen. Useful: spruce and pine fibres average about 4 mm long and 10 to 60 µm across; about 1 µm is needed to tell fibres apart; most fibres lie roughly along the direction the machine ran, set by the speed difference between wire and pulp; fibres clump, and measuring that takes decimetres of paper. `checks/laid_fibres.py` should therefore have a main direction and clumps.
+- **A lead from the thesis:** Hansson and Johansson (1999) measured the surface height of 5 x 5 mm paper samples from pictures. The right size for us. Not looked for yet.
+- **Fiberpose** ([try it](https://huggingface.co/spaces/vikba/fiberpose)): finds fibres in a microscope picture and gives width, direction and pore size. It runs on an ordinary computer, code GPL-3.0. Its example pictures come from papers on spun fibres and collagen, not paper. It makes no surface and does not measure height. Good for checking fibre width and direction in our generated sheet against a microscope picture of real writing paper, which we do not have yet. Not run.
+- **The rock carving and electron microscope papers** are now in `papers/paper/`. Only the first pages were looked at again; the verdicts below stand.
+
 ## The sources given
 
 | Source | What it is | Scale | Height measured? | Licence | Verdict |
