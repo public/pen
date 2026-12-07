@@ -9,6 +9,16 @@ import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
 
 const RECEIVER = "http://localhost:4748";
 
+// Added from outside, so that frozen versions without this setting can be fitted with it too.
+const { medium } = window.penPlayground.playground;
+const describeDelivery = medium.delivery;
+
+medium.delivery = (settings) => {
+  const delivery = describeDelivery.call(medium, settings);
+
+  return { ...delivery, feedRate: delivery.feedRate * (settings.feedSpeed ?? 1) };
+};
+
 const TONES = [0.1, 0.25, 0.5, 0.75, 0.9];
 // The scanner sharpened the scans. That only reaches about 2 pixels, so pictures are softened by about as much
 // before they are measured, and nothing is read from the line's very edge or from fine grain.
@@ -30,6 +40,8 @@ export const SHARED = {
   // Nobody knows how the scans' writer moved, and both change the tone along a line.
   pace: [0.5, 2, 1],
   pressureVariation: [0, 1, 0.55],
+  // Times the nib's own rate of filling. At 1 a fast pen leaves a third of a slow pen's ink; real ink varies far less.
+  feedSpeed: [1, 20, 5],
 };
 
 export const PER_PAPER = {

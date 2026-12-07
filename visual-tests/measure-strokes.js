@@ -30,7 +30,7 @@ function run(settings, physicsChanges, seconds, movePen) {
   }
 }
 
-function drawStraight(settings, physicsChanges, from, to, speed) {
+function drawStraight(settings, physicsChanges, from, to, speed, pressure = 0.5) {
   const length = Math.hypot(to.x - from.x, to.y - from.y);
   const seconds = length / speed;
 
@@ -44,7 +44,7 @@ function drawStraight(settings, physicsChanges, from, to, speed) {
       from.x + (to.x - from.x) * last,
       from.y + (to.y - from.y) * last,
       1 / 60,
-      0.5,
+      pressure,
     );
   });
 }
@@ -126,4 +126,49 @@ export function measureBlotches(changes = {}, physicsChanges = {}) {
   const spread = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
 
   return Number((spread / mean).toFixed(3));
+}
+
+/** Dye in the middle of straight lines, and dye per mm of line, at each pen speed in mm/s. */
+export function measureSpeeds(changes = {}, { speeds = [10, 20, 40, 60, 80, 120, 160], pressure = 0.5 } = {}) {
+  return speeds.map((speed) => {
+    const settings = setUp({ nibWidth: 0.45, ...changes });
+
+    drawStraight(settings, {}, { x: -8, y: 0 }, { x: 8, y: 0 }, speed, pressure);
+    run(settings, {}, 30);
+
+    const dye = readDye();
+
+    return { speed, middle: average(dye, 0, 0, 4, 0.06), perLength: average(dye, 0, 0, 4, 1) * 2 };
+  });
+}
+
+/** How fast the pen moves while it touches the paper, at shares of the line's length. */
+export function measureWritingSpeeds(changes = {}) {
+  setUp(changes);
+  playground.planPerformance();
+
+  const { x, y, height, duration, pressure } = playground.performance;
+  const perSecond = x.length / duration;
+  const moves = [];
+
+  for (let index = 1; index < x.length; index += 1) {
+    if (height[index] <= 0 && height[index - 1] <= 0) {
+      const length = Math.hypot(x[index] - x[index - 1], y[index] - y[index - 1]);
+      moves.push({ length, speed: length * perSecond, pressure: pressure[index] });
+    }
+  }
+
+  const total = moves.reduce((sum, { length }) => sum + length, 0);
+
+  function readShares(key) {
+    moves.sort((first, second) => first[key] - second[key]);
+
+    return [0.1, 0.25, 0.5, 0.75, 0.9].map((share) => {
+      let passed = 0;
+
+      return moves.find(({ length }) => (passed += length) >= share * total)[key];
+    });
+  }
+
+  return { speed: readShares("speed"), pressure: readShares("pressure") };
 }
