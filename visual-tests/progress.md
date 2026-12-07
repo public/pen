@@ -260,3 +260,20 @@ The old side already had the diagonal line fixed. Both sides had the ink from be
 which Alex prefers, not whether it passes as real. Web pages were not in the test, as their background shows no paper. Kept on by default, as r133.
 
 **Judged against the scans again (`r133`):** five judges picked out ours every time, 80 to 90% sure on writing and 65 to 85% on bare paper. The pale stripe and blue halo from `r119` went unmentioned. What is left is mostly ink: soft edges, even tone, crossings, one hue. The missing vertical paper streaks were mostly our light direction. Details in `references/photo-targets.md`.
+
+## Ribbon sheen (branch `sheen-ribbons`, not voted on yet)
+Noise no longer decides where sheen forms. Only the thickest dried ink shines, averaged over 0.09 mm, so it runs along outlines and in pools. Sheen colour and strength are unchanged.
+Blind test `sheen-ribbons`: main (003f18c) against this, teal only. Five stills with a ruler at life size and double, a web page, a close-up, and two films with the light moving.
+
+| High | Sheen share of ink, before | After | Speckle, before | After |
+|---|---|---|---|---|
+| Writing | 21% | 11% | 0.40 | 0.29 |
+| 3 mm nib | 39% | 14% | 0.41 | 0.34 |
+
+Real teal and green brush lettering: share 4% (2 to 15%), speckle 0.21 (0.19 to 0.26).
+
+- Still off: ribbons are about 0.25 mm wide, against about 0.5 mm in scans, and the ink beside them is too dark. Scans also show lines inside dried pools; ours has only soft patches there.
+- Where sheen starts and is complete (0.6 and 0.85 of the dye in a normal line) was chosen from our own dye maps, not measured.
+- Wide strokes give 14 to 19% at every quality level. Small writing goes from 10% on Ultra to 17% on Low.
+- Royal blue and violet change in under 1% of their ink, burgundy not visibly. Fully wet ink is identical. Frames were no slower than main.
+- Found on the way: scan-size captures on Low fail with "Nothing was drawn", because the view follows the parked pen and Low's smaller canvas misses the writing. Main does it too.
