@@ -65,4 +65,14 @@ We do not imitate the sharpening. Its outline is at most 7% brighter than the pa
 
 - **Read from the scans:** tone and colour inside the line, how much they vary along it, line width, ink laid down per length, blotches, faint bleeding beyond the line.
 - **Not read from them:** the rim, the pale stripe, crisp or ragged edges, fine grain. These need close-ups, or judging by eye.
-- **Target:** two parts of one real page score 3.5 to 7.5 against each other, about 5. Scores near that are as good as the scans can show. Scores from before this change are not comparable.
+- **Target:** two parts of one real page score 5 to 10 against each other, about 7. Scores near that are as good as the scans can show. Scores from before this change are not comparable.
+
+### Which histograms help
+Each was judged by how far our fits were from the scans, against how far two parts of one real page are from each other. Letters were first made the same size as the real ones.
+
+| Compared | Smooth and copy paper: times the difference within a page | Use |
+|---|---|---|
+| Histogram of tone | 0.7 to 1.6 | Already in the score as five points. Little left to gain |
+| Hue as the ink gets darker | 1.5 to 4.1 | Added as "violet shift" |
+| Tone change over 8 to 16 pixels, 0.5 to 1 mm | 4 to 14 | Added. Ours changes 1.5 to 1.7 times too much |
+| Slope between neighbouring pixels | 7 to 14 | Left out: sharpening moves it too much |

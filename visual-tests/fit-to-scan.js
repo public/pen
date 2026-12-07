@@ -15,6 +15,8 @@ const TONES = [0.1, 0.25, 0.5, 0.75, 0.9];
 const SOFTENING = 1.5;
 const CORE = 3;
 const FRINGE = 5;
+// Pixels, about 0.5 to 2 mm. A histogram says how much of each tone there is; these say how it is spread along the line.
+const DISTANCES = [8, 16, 32];
 
 // Setting: smallest, largest, start. Ink channels are linear light; the rest are the playground's own sliders.
 export const SHARED = {
@@ -25,6 +27,9 @@ export const SHARED = {
   flow: [0.2, 1, 0.55],
   edgeDarkening: [0, 1, 0.5],
   dyeSplit: [0, 1, 0.3],
+  // Nobody knows how the scans' writer moved, and both change the tone along a line.
+  pace: [0.5, 2, 1],
+  pressureVariation: [0, 1, 0.55],
 };
 
 export const PER_PAPER = {
@@ -197,6 +202,7 @@ export function measure(picture) {
   const bare = repeat(grow, 4, nearInk, width, height).map((near, index) => (near || nearDots[index] ? 0 : 1));
 
   const found = {};
+  const inkTones = [];
   let green;
 
   for (const [channel, name] of ["red", "green", "blue"].entries()) {
@@ -207,7 +213,10 @@ export function measure(picture) {
     }
 
     const white = readMedian(light, bare);
-    const tones = sortedValues(light.filter((_, index) => core[index]));
+    const unsorted = light.filter((_, index) => core[index]);
+    const tones = sortedValues(unsorted);
+
+    inkTones.push(unsorted.map((value) => Math.log(Math.max(value / white, 0.005))));
 
     for (const share of TONES) {
       found[`${name} ${share * 100}%`] = Math.log(Math.max(pickAt(tones, share) / white, 0.005));
@@ -230,10 +239,28 @@ export function measure(picture) {
 
   found["ink laid down"] = Math.log(Math.max(laidDown, 1) / Math.max(outline / 2, 1));
   found["line width"] = Math.log(measureWidth(ink, width, height));
-  found["ink mottle"] = measureGrain(green, core, width, 4);
+  found["violet shift"] = measureVioletShift(inkTones);
+
+  for (const distance of DISTANCES) {
+    found[`change over ${distance}`] = measureGrain(green, core, width, distance);
+  }
+
   found["paper mottle"] = measureGrain(green, bare, width, 6);
 
   return found;
+}
+
+/** How much redder the dark parts of the line are than the pale parts. Ink that only gets deeper scores 0. */
+function measureVioletShift([red, green]) {
+  const order = Array.from(green.keys()).sort((first, second) => green[first] - green[second]);
+
+  function averageHue(from, to) {
+    const part = order.slice(Math.floor(from * order.length), Math.floor(to * order.length));
+
+    return part.reduce((sum, index) => sum + red[index] - green[index], 0) / part.length;
+  }
+
+  return averageHue(0.1, 0.3) - averageHue(0.7, 0.9);
 }
 
 /** Log of the usual difference between two spots this many pixels apart, relative to their brightness. */
@@ -275,7 +302,9 @@ export const GROUPS = [
   { match: /^blue (10|25)%/, tolerance: 0.1, weight: 0.5 },
   { match: /^blue (50|75|90)%/, tolerance: 0.05, weight: 0.5 },
   { match: /^fringe/, tolerance: 0.015, weight: 1 },
-  { match: /mottle$/, tolerance: 0.15, weight: 1 },
+  { match: /^change over/, tolerance: 0.13, weight: 2 },
+  { match: /^violet shift/, tolerance: 0.03, weight: 1 },
+  { match: /mottle$/, tolerance: 0.15, weight: 0.5 },
   { match: /^ink laid down/, tolerance: 0.07, weight: 1 },
   { match: /^line width/, tolerance: 0.05, weight: 1 },
 ];

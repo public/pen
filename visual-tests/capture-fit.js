@@ -1,0 +1,27 @@
+// Saves the pictures a fit leads to, to be compared with the scans.
+// Usage in the page of the version that was fitted, at 127.0.0.1:
+// (await import("/visual-tests/capture-fit.js")).captureFit("serenity-2-refined"). Pictures go to rounds/<fit name>/.
+
+import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
+import { describeSettings } from "./fit-to-scan.js";
+
+const RECEIVER = "http://localhost:4748";
+
+export async function captureFit(name) {
+  const ownSettings = { ...localStorage };
+  const { shared, papers } = await (await fetch(`/visual-tests/fits/${name}.json`, { cache: "no-store" })).json();
+
+  await waitForRoom();
+
+  for (const [paper, values] of Object.entries(papers)) {
+    const canvas = renderShot(paper, describeSettings(shared, values));
+    const picture = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.97));
+    const { ok } = await fetch(`${RECEIVER}/rounds/${name}/${paper}`, { method: "POST", body: picture });
+
+    if (!ok) {
+      throw new Error(`The receiver did not save ${paper}`);
+    }
+  }
+
+  keepOwnSettings(ownSettings);
+}

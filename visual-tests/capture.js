@@ -6,7 +6,7 @@ const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await import(new URL("sr
 
 const BACKLIT = { backlight: 1, brightness: 0.08, fill: 0.2 };
 const ROUGH = { tooth: 1, toothSize: 0.5, fibres: 0.45, lightElevation: 12 };
-const SCAN = { text: "Serenity", nibWidth: 0.45, letterSize: 2.9, slant: 4, inkColor: "#5650b8", strength: 1 };
+const SCAN = { text: "Serenity", nibWidth: 0.45, letterSize: 4, slant: 4, inkColor: "#5650b8", strength: 1 };
 
 // look: name in LOOKS. seconds: how much is written. back: mm from the pen tip to the middle of the picture.
 // drying: seconds left to dry afterwards. crop: pixels kept, for pictures meant to be seen at their real size.
