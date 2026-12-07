@@ -437,6 +437,7 @@ class Playground {
         u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
         u_fineRelief: settings.tooth * 0.002,
         u_edgeRoughness: 0.06 + settings.tooth * 0.25 + settings.feathering * 0.5,
+        u_wicking: settings.wicking * 4,
         u_feathering: settings.feathering,
         u_rim: settings.edgeDarkening * 0.6,
         u_paperColor: toLinearColor(settings.paperColor),
@@ -924,7 +925,7 @@ function start() {
 
 const LOOK_KEYS = [
   "nibWidth", "stub", "nibAngle", "flex", "flow", "skipping", "inkColor", "strength", "dryingTime", "edgeDarkening",
-  "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "tooth", "toothSize",
+  "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "tooth", "toothSize",
   "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "slant", "pace", "letterSize",
 ];
 

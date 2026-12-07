@@ -1,4 +1,5 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
+import { FINE_FIBRES, NOISE } from "./paper-fibres.js";
 
 /**
  * Ink on a grid covering the sheet. Each cell stores:
@@ -14,30 +15,6 @@ const MAX_STAMPS = 8192;
 export const PAPER_RELIEF_MM = 0.07;
 
 const A6_WIDTH_MM = 148;
-
-const NOISE = `
-float hash12(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-
-vec2 hash22(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.xx + q.yz) * q.zy);
-}
-
-float valueNoise(vec2 p) {
-  vec2 cell = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash12(cell), hash12(cell + vec2(1.0, 0.0)), f.x),
-    mix(hash12(cell + vec2(0.0, 1.0)), hash12(cell + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}`;
 
 const PAPER_FRAGMENT = `#version 300 es
 precision highp float;
@@ -127,6 +104,7 @@ layout(location = 1) in vec3 a_contact;
 uniform vec2 u_page;
 uniform float u_cell;
 out vec2 v_offset;
+out vec2 v_point;
 flat out vec4 v_shape;
 flat out vec2 v_amount;
 
@@ -135,6 +113,7 @@ void main() {
   float reach = max(a_placement.z, a_placement.w) + u_cell * 2.0;
   vec2 position = a_placement.xy + corner * reach;
   v_offset = corner * reach;
+  v_point = position;
   v_shape = vec4(a_placement.zw, cos(a_contact.x), sin(a_contact.x));
   v_amount = a_contact.yz;
   gl_Position = vec4(position / (u_page * 0.5), 0.0, 1.0);
@@ -143,11 +122,15 @@ void main() {
 const STAMP_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_offset;
+in vec2 v_point;
 flat in vec4 v_shape;
 flat in vec2 v_amount;
 uniform float u_cell;
 uniform float u_streaks;
+uniform float u_wicking;
 out vec4 o_contact;
+${NOISE}
+${FINE_FIBRES}
 
 float streakNoise(float x) {
   float cell = floor(x);
@@ -168,8 +151,12 @@ void main() {
   vec2 raised = pow(abs(scaled), vec2(squareness));
   float distance = pow(raised.x + raised.y, 1.0 / squareness);
   float edge = u_cell / min(radii.x, radii.y);
-  float touch = smoothstep(1.0 + edge, 0.82 - edge, distance);
-  float covered = smoothstep(1.0 + edge * 0.75, 1.0 - edge * 0.75, distance);
+
+  // Liquid runs a little way out along each fibre it meets and stops short between them. The fibres stay put,
+  // so every touch of the nib finds the same ragged outline.
+  float wicked = distance - u_wicking * 3.5 * (fineFibres(v_point) - 0.5) / min(radii.x, radii.y);
+  float touch = smoothstep(1.0 + edge, 0.82 - edge, wicked);
+  float covered = smoothstep(1.0 + edge * 0.75, 1.0 - edge * 0.75, wicked);
 
   if (touch <= 0.0) {
     discard;
@@ -831,7 +818,7 @@ export class InkSimulation {
     return { x, y, width: endX - x, height: endY - y };
   }
 
-  drawStamps(area, delivery) {
+  drawStamps(area, physics, delivery) {
     const { gl } = this;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.contactTarget.framebuffer);
@@ -848,7 +835,12 @@ export class InkSimulation {
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.blendEquationSeparate(gl.FUNC_ADD, gl.MAX);
     gl.useProgram(this.stampProgram.program);
-    setUniforms(gl, this.stampProgram, { u_page: [this.page.width, this.page.height], u_cell: this.cell, u_streaks: delivery.streaks });
+    setUniforms(gl, this.stampProgram, {
+      u_page: [this.page.width, this.page.height],
+      u_cell: this.cell,
+      u_streaks: delivery.streaks,
+      u_wicking: physics.wicking * delivery.liquidShare,
+    });
     gl.bindVertexArray(this.stampArray);
     gl.colorMask(true, true, false, true);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.stampCount);
@@ -879,7 +871,7 @@ export class InkSimulation {
     const depositing = this.stampCount > 0;
 
     if (depositing) {
-      this.drawStamps(area, delivery);
+      this.drawStamps(area, physics, delivery);
     }
 
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.

@@ -1,4 +1,5 @@
 import { FULLSCREEN_VERTEX, createProgram, setUniforms } from "./gl.js";
+import { FINE_FIBRES, NOISE } from "./paper-fibres.js";
 import { ReflectedRoom, SHARPEST_ROUGHNESS } from "./reflected-room.js";
 
 const SCENE_FRAGMENT = `#version 300 es
@@ -19,6 +20,7 @@ uniform float u_fade;
 uniform float u_fineRelief;
 uniform float u_paperRelief;
 uniform float u_edgeRoughness;
+uniform float u_wicking;
 uniform float u_rim;
 uniform float u_feathering;
 
@@ -65,11 +67,8 @@ const float FLUORESCENT_YIELD = 0.95;
 const float DEEPEST_DENT_MM = 0.07;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
 
-float hash12(vec2 p) {
-  vec3 q = fract(vec3(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
+${NOISE}
+${FINE_FIBRES}
 
 // What a surface reflects of the room apart from the light itself.
 vec3 roomLight(vec3 direction) {
@@ -151,26 +150,6 @@ vec4 smoothSample(sampler2D image, vec2 uv, int level) {
 
   return low.y * (low.x * textureLod(image, from, lod) + high.x * textureLod(image, vec2(to.x, from.y), lod)) +
     high.y * (low.x * textureLod(image, vec2(from.x, to.y), lod) + high.x * textureLod(image, to, lod));
-}
-
-float valueNoise(vec2 p) {
-  vec2 cell = floor(p);
-  vec2 f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(hash12(cell), hash12(cell + vec2(1.0, 0.0)), f.x),
-    mix(hash12(cell + vec2(0.0, 1.0)), hash12(cell + vec2(1.0, 1.0)), f.x),
-    f.y
-  );
-}
-
-// Fibre detail finer than the ink grid: thin random ridges lying in three directions.
-float fineFibres(vec2 p) {
-  vec2 bend = vec2(valueNoise(p * 2.3), valueNoise(p * 2.3 + 40.0)) * 1.4;
-  float first = valueNoise(vec2(dot(p, vec2(0.83, 0.56)) * 4.0, dot(p, vec2(-0.56, 0.83)) * 30.0) + bend * 1.5);
-  float second = valueNoise(vec2(dot(p, vec2(-0.42, 0.91)) * 4.0, dot(p, vec2(0.91, 0.42)) * 26.0) + bend.yx * 1.5 + 9.0);
-  float third = valueNoise(vec2(dot(p, vec2(0.17, -0.98)) * 5.0, dot(p, vec2(0.98, 0.17)) * 34.0) + bend * 1.5 + 23.0);
-  return max(max(first, second), third) * 0.7 + valueNoise(p * 48.0) * 0.3 - 0.1;
 }
 
 // Liquid clings to the fibres that stand up through it, which leaves its surface gently dimpled.
@@ -269,7 +248,8 @@ vec3 shadePaper(vec2 point) {
     // cells. Fibres push the cut in or out a little, as they do to real ink.
     float inked = extent.r;
     float halfWidth = clamp(u_pixelSize / cellSize * 0.4 + u_feathering * 0.4, 0.03, 0.5);
-    float cut = inked + (fineHeight - 0.5) * u_edgeRoughness * detail;
+    float nearEdge = 4.0 * inked * (1.0 - inked);
+    float cut = inked + (fineHeight - 0.5) * (u_edgeRoughness + u_wicking * nearEdge) * detail;
     sharp = mix(inked, smoothstep(0.5 - halfWidth, 0.5 + halfWidth, cut), closeUp);
     vec3 fullInk = clamp(1.0 - (1.0 - transmission.rgb) / max(inked, 0.03), 0.0, 1.0);
 

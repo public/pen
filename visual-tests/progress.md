@@ -136,3 +136,20 @@ New film 4, old film 2, can't tell 0. Repeats consistent 2 of 2, with the sides 
 reading size. The old one won copy paper, close, at reading size and in the repeat: the new film's edges are too soft there. Merged into main
 as r127, with ink drawing back switched off. r127 matches r126 to 1 level in 255 with the fitted settings. The ready-made looks keep their old
 settings. Teal shows more red sheen along its edges. Next: rougher edges on copy paper.
+
+## r128: ragged edges (`wicking`, off by default, not judged yet)
+The outline where the nib leaves ink now follows the paper's fine fibres, and close up the edge is cut along the same fibres.
+
+- **Target:** edge wobble in the Mountain of Ink scans, up to 58 inks per paper, writing only (`measure-library.py`). Adding real paper noise to a
+  smooth render moves fine wobble by only 0.1 to 0.3 µm, so the wobble is ink, not the scanner.
+- **Settings alone can't do it:** absorbency and feathering reach the real range on copy paper only with the fit score going from 3.7 to about 7.
+
+| Paper | `wicking` mm | Fine wobble µm: before, after, real (10% to 90%) | Medium µm: before, after, real | Fit score before, after |
+|---|---|---|---|---|
+| Copy | 0.11 | 1.2, 6.2, 5.2 to 7.1 | 4.1, 9.4, 9.2 to 11.8 | 3.7, 2.8 |
+| Cream (Rhodia) | 0.08 | 1.4, 4.8, 4.2 to 5.3 | 4.6, 8.1, 8.4 to 10.1 | 9.4, 10.3 |
+| Smooth white (Tomoe River) | 0.04 | 1.3, about 3.1, 2.8 to 3.8 | 4.3, about 6.2, 6.9 to 8.9 | 4.6, about 4.7 |
+
+Total dye agrees within 2.2% from Low to Ultra. Round noise of the same strength measured as well but looked like knobs close up.
+Not done: medium wobble is still a little low on cream and smooth white, and the same strength is used for wet and dry strokes.
+Blind test `ragged-edges`: smooth against ragged, a different ink colour on each paper.

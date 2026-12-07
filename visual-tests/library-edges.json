@@ -1,0 +1,3419 @@
+[
+ {
+  "ink": "colorverse-pushinka",
+  "file": "cv-pushinka-5-fa17eb96d1.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   225
+  ],
+  "inked": 0.0279,
+  "fine": 4.9368,
+  "medium": 9.3127,
+  "coarse": 25.5868,
+  "spikes": 0.0145,
+  "contrast": 195.7881,
+  "length": 630.489
+ },
+ {
+  "ink": "colorverse-pushinka",
+  "file": "cv-pushinka-7-4651f20165.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0279,
+  "fine": 3.5313,
+  "medium": 8.4613,
+  "coarse": 28.847,
+  "spikes": 0.0327,
+  "contrast": 194.5045,
+  "length": 543.489
+ },
+ {
+  "ink": "colorverse-pushinka",
+  "file": "cv-pushinka-9-92b8435597.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   243,
+   233
+  ],
+  "inked": 0.0318,
+  "fine": 4.0319,
+  "medium": 9.3908,
+  "coarse": 28.3824,
+  "spikes": 0.0299,
+  "contrast": 200.7511,
+  "length": 645.743
+ },
+ {
+  "ink": "kobe-yamamoto-dori",
+  "file": "nk-yamamoto-dori-10-8741823cc3.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   242,
+   232
+  ],
+  "inked": 0.0589,
+  "fine": 3.4586,
+  "medium": 8.2009,
+  "coarse": 27.4369,
+  "spikes": 0.0217,
+  "contrast": 293.5711,
+  "length": 1009.084
+ },
+ {
+  "ink": "kobe-yamamoto-dori",
+  "file": "nk-yamamoto-dori-6-3b8b94972f.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   242,
+   223
+  ],
+  "inked": 0.034,
+  "fine": 4.7133,
+  "medium": 9.0279,
+  "coarse": 26.1906,
+  "spikes": 0.0083,
+  "contrast": 296.7069,
+  "length": 759.278
+ },
+ {
+  "ink": "kobe-yamamoto-dori",
+  "file": "nk-yamamoto-dori-8-2c8a503aaa.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0461,
+  "fine": 3.8175,
+  "medium": 9.0522,
+  "coarse": 27.9094,
+  "spikes": 0.0153,
+  "contrast": 278.2876,
+  "length": 838.158
+ },
+ {
+  "ink": "taccia-classic-blue-jeans",
+  "file": "tac-classic-blue-jeans-4-9bc5ccb247.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   241,
+   224
+  ],
+  "inked": 0.03,
+  "fine": 4.5164,
+  "medium": 8.7383,
+  "coarse": 28.4234,
+  "spikes": 0.0167,
+  "contrast": 158.3098,
+  "length": 752.26
+ },
+ {
+  "ink": "taccia-classic-blue-jeans",
+  "file": "tac-classic-blue-jeans-6-8a6ab0747f.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0384,
+  "fine": 2.9275,
+  "medium": 7.601,
+  "coarse": 27.9044,
+  "spikes": 0.0323,
+  "contrast": 145.7978,
+  "length": 731.235
+ },
+ {
+  "ink": "taccia-classic-blue-jeans",
+  "file": "tac-classic-blue-jeans-8-ec55e81ae3.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   243,
+   232
+  ],
+  "inked": 0.037,
+  "fine": 3.8082,
+  "medium": 8.7428,
+  "coarse": 28.9984,
+  "spikes": 0.0241,
+  "contrast": 146.1267,
+  "length": 716.242
+ },
+ {
+  "ink": "diamine-blue-velvet",
+  "file": "d-blue-velvet-5-6ba5218547.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   224
+  ],
+  "inked": 0.0208,
+  "fine": 5.1947,
+  "medium": 10.0349,
+  "coarse": 28.3591,
+  "spikes": 0.0042,
+  "contrast": 258.6059,
+  "length": 548.796
+ },
+ {
+  "ink": "diamine-blue-velvet",
+  "file": "d-blue-velvet-7-9b9a6652b8.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   242,
+   242,
+   241
+  ],
+  "inked": 0.0345,
+  "fine": 3.0894,
+  "medium": 8.1846,
+  "coarse": 29.4341,
+  "spikes": 0.0195,
+  "contrast": 252.3113,
+  "length": 764.005
+ },
+ {
+  "ink": "diamine-blue-velvet",
+  "file": "d-blue-velvet-9-0b9cb338f8.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   233
+  ],
+  "inked": 0.0356,
+  "fine": 3.3602,
+  "medium": 8.1826,
+  "coarse": 28.8587,
+  "spikes": 0.0183,
+  "contrast": 267.0318,
+  "length": 783.667
+ },
+ {
+  "ink": "robert-oster-hickory-aflame",
+  "file": "ro-hickory-aflame-5-c59482b1d0.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   242,
+   222
+  ],
+  "inked": 0.0871,
+  "fine": 4.1797,
+  "medium": 8.1351,
+  "coarse": 25.0302,
+  "spikes": 0.0144,
+  "contrast": 243.5775,
+  "length": 1903.85
+ },
+ {
+  "ink": "robert-oster-hickory-aflame",
+  "file": "ro-hickory-aflame-7-448d98f02c.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.092,
+  "fine": 2.8056,
+  "medium": 6.948,
+  "coarse": 25.91,
+  "spikes": 0.0289,
+  "contrast": 226.9515,
+  "length": 1920.496
+ },
+ {
+  "ink": "robert-oster-hickory-aflame",
+  "file": "ro-hickory-aflame-9-74b0595352.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   242,
+   242,
+   232
+  ],
+  "inked": 0.099,
+  "fine": 3.4857,
+  "medium": 7.6874,
+  "coarse": 25.8148,
+  "spikes": 0.0232,
+  "contrast": 235.7817,
+  "length": 2064.858
+ },
+ {
+  "ink": "diamine-deep-magenta",
+  "file": "d-deep-magenta-11-4e6ead63b6.jpg",
+  "paper": "copy",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0878,
+  "fine": 6.7934,
+  "medium": 10.949,
+  "coarse": 26.14,
+  "spikes": 0.0004,
+  "contrast": 168.695,
+  "length": 1664.6575
+ },
+ {
+  "ink": "diamine-deep-magenta",
+  "file": "d-deep-magenta-5-7c2980ad79.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   241,
+   225
+  ],
+  "inked": 0.054,
+  "fine": 4.7207,
+  "medium": 8.7873,
+  "coarse": 27.664,
+  "spikes": 0.0103,
+  "contrast": 194.4351,
+  "length": 1441.735
+ },
+ {
+  "ink": "diamine-deep-magenta",
+  "file": "d-deep-magenta-7-22bdb0cb7d.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   241,
+   241,
+   241
+  ],
+  "inked": 0.0603,
+  "fine": 3.2806,
+  "medium": 7.8083,
+  "coarse": 27.442,
+  "spikes": 0.0409,
+  "contrast": 189.9526,
+  "length": 1467.139
+ },
+ {
+  "ink": "diamine-deep-magenta",
+  "file": "d-deep-magenta-9-df5d7355f6.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   231
+  ],
+  "inked": 0.059,
+  "fine": 4.1764,
+  "medium": 8.4476,
+  "coarse": 26.6956,
+  "spikes": 0.0204,
+  "contrast": 176.9633,
+  "length": 1347.253
+ },
+ {
+  "ink": "iwi-slight-cold",
+  "file": "iwi-slight-cold-5-1341e129fe.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   223
+  ],
+  "inked": 0.0447,
+  "fine": 5.3173,
+  "medium": 8.7923,
+  "coarse": 22.8144,
+  "spikes": 0.0061,
+  "contrast": 176.1306,
+  "length": 932.611
+ },
+ {
+  "ink": "iwi-slight-cold",
+  "file": "iwi-slight-cold-7-864ee61ca8.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0464,
+  "fine": 3.1942,
+  "medium": 6.8563,
+  "coarse": 22.6107,
+  "spikes": 0.0449,
+  "contrast": 188.5232,
+  "length": 939.02
+ },
+ {
+  "ink": "iwi-slight-cold",
+  "file": "iwi-slight-cold-9-3f317e19c9.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   243,
+   233
+  ],
+  "inked": 0.0547,
+  "fine": 4.7833,
+  "medium": 8.0269,
+  "coarse": 23.0986,
+  "spikes": 0.0159,
+  "contrast": 193.9948,
+  "length": 1038.374
+ },
+ {
+  "ink": "robert-oster-darkstar-blue",
+  "file": "ro-darkstar-blue-10-f5417accc2.jpg",
+  "paper": "rhodia",
+  "colour": [
+   244,
+   237,
+   216
+  ],
+  "inked": 0.0652,
+  "fine": 5.5568,
+  "medium": 10.4378,
+  "coarse": 28.9301,
+  "spikes": 0.0072,
+  "contrast": 222.5264,
+  "length": 1339.423
+ },
+ {
+  "ink": "robert-oster-darkstar-blue",
+  "file": "ro-darkstar-blue-12-4c82255ea2.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   240,
+   240,
+   241
+  ],
+  "inked": 0.0695,
+  "fine": 3.7985,
+  "medium": 9.2946,
+  "coarse": 28.248,
+  "spikes": 0.0265,
+  "contrast": 214.1915,
+  "length": 1486.366
+ },
+ {
+  "ink": "robert-oster-darkstar-blue",
+  "file": "ro-darkstar-blue-14-5a3a921294.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   241,
+   231
+  ],
+  "inked": 0.0712,
+  "fine": 4.017,
+  "medium": 9.49,
+  "coarse": 29.0662,
+  "spikes": 0.0234,
+  "contrast": 213.3096,
+  "length": 1447.477
+ },
+ {
+  "ink": "robert-oster-darkstar-blue",
+  "file": "ro-darkstar-blue-16-78891d2975.jpg",
+  "paper": "copy",
+  "colour": [
+   231,
+   230,
+   234
+  ],
+  "inked": 0.0791,
+  "fine": 5.264,
+  "medium": 10.1267,
+  "coarse": 26.8716,
+  "spikes": 0.0079,
+  "contrast": 207.2221,
+  "length": 1953.105
+ },
+ {
+  "ink": "van-diemans-cradle-mountain-grey",
+  "file": "vd-cradle-mountain-grey-11-d3b894c6da.jpg",
+  "paper": "copy",
+  "colour": [
+   238,
+   238,
+   240
+  ],
+  "inked": 0.0915,
+  "fine": 7.1169,
+  "medium": 11.7867,
+  "coarse": 27.1123,
+  "spikes": 0.0012,
+  "contrast": 224.6174,
+  "length": 1472.955
+ },
+ {
+  "ink": "van-diemans-cradle-mountain-grey",
+  "file": "vd-cradle-mountain-grey-5-a984612253.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   239,
+   221
+  ],
+  "inked": 0.065,
+  "fine": 4.8532,
+  "medium": 9.4584,
+  "coarse": 28.073,
+  "spikes": 0.0103,
+  "contrast": 236.5291,
+  "length": 1641.284
+ },
+ {
+  "ink": "van-diemans-cradle-mountain-grey",
+  "file": "vd-cradle-mountain-grey-7-2ad94d80fb.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   240,
+   240,
+   240
+  ],
+  "inked": 0.0741,
+  "fine": 2.922,
+  "medium": 7.6434,
+  "coarse": 27.6662,
+  "spikes": 0.0303,
+  "contrast": 243.3372,
+  "length": 1647.722
+ },
+ {
+  "ink": "van-diemans-cradle-mountain-grey",
+  "file": "vd-cradle-mountain-grey-9-3f7d60f881.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   242,
+   241,
+   230
+  ],
+  "inked": 0.0779,
+  "fine": 4.3281,
+  "medium": 8.772,
+  "coarse": 26.9539,
+  "spikes": 0.0233,
+  "contrast": 232.3209,
+  "length": 1744.582
+ },
+ {
+  "ink": "j-herbin-lie-de-the",
+  "file": "jh-lie-de-the-5-a2ba69a1a6.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   240,
+   223
+  ],
+  "inked": 0.0223,
+  "fine": 4.7983,
+  "medium": 9.9141,
+  "coarse": 32.3722,
+  "spikes": 0.0052,
+  "contrast": 245.3182,
+  "length": 470.525
+ },
+ {
+  "ink": "j-herbin-lie-de-the",
+  "file": "jh-lie-de-the-7-9d8024c5a9.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0284,
+  "fine": 3.0879,
+  "medium": 8.6031,
+  "coarse": 32.5125,
+  "spikes": 0.0248,
+  "contrast": 228.4272,
+  "length": 480.994
+ },
+ {
+  "ink": "j-herbin-lie-de-the",
+  "file": "jh-lie-de-the-9-8ebc3c0cd7.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   242,
+   242,
+   231
+  ],
+  "inked": 0.0302,
+  "fine": 3.7499,
+  "medium": 9.3017,
+  "coarse": 33.2401,
+  "spikes": 0.0162,
+  "contrast": 234.9766,
+  "length": 560.599
+ },
+ {
+  "ink": "robert-oster-morning-shine",
+  "file": "ro-morning-shine-11-ad672d6087.jpg",
+  "paper": "copy",
+  "colour": [
+   230,
+   230,
+   237
+  ],
+  "inked": 0.0911,
+  "fine": 6.357,
+  "medium": 11.106,
+  "coarse": 24.4348,
+  "spikes": 0.002,
+  "contrast": 207.3403,
+  "length": 1554.8225
+ },
+ {
+  "ink": "robert-oster-morning-shine",
+  "file": "ro-morning-shine-5-bffdc9d17a.jpg",
+  "paper": "rhodia",
+  "colour": [
+   244,
+   238,
+   216
+  ],
+  "inked": 0.0809,
+  "fine": 5.2938,
+  "medium": 9.2892,
+  "coarse": 24.1968,
+  "spikes": 0.0083,
+  "contrast": 209.1315,
+  "length": 1556.169
+ },
+ {
+  "ink": "robert-oster-morning-shine",
+  "file": "ro-morning-shine-7-425a8426ce.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   239,
+   241,
+   241
+  ],
+  "inked": 0.0687,
+  "fine": 3.5358,
+  "medium": 7.9219,
+  "coarse": 24.8335,
+  "spikes": 0.0219,
+  "contrast": 217.7935,
+  "length": 1318.659
+ },
+ {
+  "ink": "robert-oster-morning-shine",
+  "file": "ro-morning-shine-9-edc00ced24.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   241,
+   241,
+   231
+  ],
+  "inked": 0.0831,
+  "fine": 3.8281,
+  "medium": 7.8519,
+  "coarse": 24.0121,
+  "spikes": 0.017,
+  "contrast": 210.1285,
+  "length": 1491.006
+ },
+ {
+  "ink": "taccia-coral-pink",
+  "file": "tac-coral-pink-4-be0f4d6de2.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   242,
+   225
+  ],
+  "inked": 0.0307,
+  "fine": 4.9796,
+  "medium": 8.8401,
+  "coarse": 24.4713,
+  "spikes": 0.0076,
+  "contrast": 158.8742,
+  "length": 729.321
+ },
+ {
+  "ink": "taccia-coral-pink",
+  "file": "tac-coral-pink-6-5e1244a9aa.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.039,
+  "fine": 2.7973,
+  "medium": 6.7058,
+  "coarse": 25.9085,
+  "spikes": 0.026,
+  "contrast": 165.5174,
+  "length": 741.82
+ },
+ {
+  "ink": "taccia-coral-pink",
+  "file": "tac-coral-pink-8-2689e1cb6a.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   244,
+   233
+  ],
+  "inked": 0.0492,
+  "fine": 4.6846,
+  "medium": 8.1816,
+  "coarse": 22.952,
+  "spikes": 0.0163,
+  "contrast": 159.1037,
+  "length": 927.884
+ },
+ {
+  "ink": "kaweco-midnight-blue",
+  "file": "kw-midnight-blue-3-efecabf421.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   240,
+   223
+  ],
+  "inked": 0.0606,
+  "fine": 5.7957,
+  "medium": 9.9731,
+  "coarse": 25.5824,
+  "spikes": 0.0045,
+  "contrast": 197.8838,
+  "length": 1629.162
+ },
+ {
+  "ink": "kaweco-midnight-blue",
+  "file": "kw-midnight-blue-5-73cded5085.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0745,
+  "fine": 3.1517,
+  "medium": 7.8011,
+  "coarse": 27.7774,
+  "spikes": 0.0377,
+  "contrast": 211.7475,
+  "length": 1551.848
+ },
+ {
+  "ink": "kaweco-midnight-blue",
+  "file": "kw-midnight-blue-7-7cc0a90f7f.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   233
+  ],
+  "inked": 0.086,
+  "fine": 3.8965,
+  "medium": 8.2371,
+  "coarse": 25.9304,
+  "spikes": 0.0256,
+  "contrast": 207.5909,
+  "length": 1917.451
+ },
+ {
+  "ink": "kaweco-midnight-blue",
+  "file": "kw-midnight-blue-9-0518a2af6e.jpg",
+  "paper": "copy",
+  "colour": [
+   238,
+   237,
+   242
+  ],
+  "inked": 0.1014,
+  "fine": 8.6633,
+  "medium": 13.8305,
+  "coarse": 26.8896,
+  "spikes": 0.0,
+  "contrast": 186.1532,
+  "length": 1281.28
+ },
+ {
+  "ink": "rohrer-klingner-alt-bordeaux",
+  "file": "rk-alt-bordeaux-10-b7085c9c5a.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   234
+  ],
+  "inked": 0.0466,
+  "fine": 3.6949,
+  "medium": 8.9321,
+  "coarse": 27.6192,
+  "spikes": 0.0259,
+  "contrast": 232.4306,
+  "length": 863.446
+ },
+ {
+  "ink": "rohrer-klingner-alt-bordeaux",
+  "file": "rk-alt-bordeaux-6-09a965d966.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   240,
+   220
+  ],
+  "inked": 0.0175,
+  "fine": 4.7651,
+  "medium": 10.6635,
+  "coarse": 27.9031,
+  "spikes": 0.0137,
+  "contrast": 240.1687,
+  "length": 479.022
+ },
+ {
+  "ink": "rohrer-klingner-alt-bordeaux",
+  "file": "rk-alt-bordeaux-8-c7d19e11f0.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.0269,
+  "fine": 4.2083,
+  "medium": 10.5512,
+  "coarse": 31.4821,
+  "spikes": 0.016,
+  "contrast": 247.5601,
+  "length": 567.965
+ },
+ {
+  "ink": "waterman-serenity-blue",
+  "file": "wtr-serenity-blue-10-fb0c791771.jpg",
+  "paper": "copy",
+  "colour": [
+   239,
+   238,
+   243
+  ],
+  "inked": 0.0846,
+  "fine": 6.0821,
+  "medium": 10.38,
+  "coarse": 26.8013,
+  "spikes": 0.0022,
+  "contrast": 198.8517,
+  "length": 1490.1425
+ },
+ {
+  "ink": "waterman-serenity-blue",
+  "file": "wtr-serenity-blue-4-0fd2aa34f3.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   225
+  ],
+  "inked": 0.0463,
+  "fine": 4.8709,
+  "medium": 9.0985,
+  "coarse": 25.0835,
+  "spikes": 0.0123,
+  "contrast": 206.7099,
+  "length": 1264.487
+ },
+ {
+  "ink": "waterman-serenity-blue",
+  "file": "wtr-serenity-blue-6-775348b9e8.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0561,
+  "fine": 3.1773,
+  "medium": 7.705,
+  "coarse": 25.7772,
+  "spikes": 0.0236,
+  "contrast": 208.1178,
+  "length": 1182.997
+ },
+ {
+  "ink": "waterman-serenity-blue",
+  "file": "wtr-serenity-blue-8-b4a1e1b18e.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   242,
+   242,
+   231
+  ],
+  "inked": 0.0632,
+  "fine": 3.9488,
+  "medium": 8.6012,
+  "coarse": 26.7569,
+  "spikes": 0.021,
+  "contrast": 213.1361,
+  "length": 1350.82
+ },
+ {
+  "ink": "diamine-marigold",
+  "file": "d-marigold-11-dba4bc44e7.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   242,
+   242
+  ],
+  "inked": 0.0531,
+  "fine": 6.1055,
+  "medium": 10.2695,
+  "coarse": 24.0579,
+  "spikes": 0.0017,
+  "contrast": 205.3339,
+  "length": 931.6175
+ },
+ {
+  "ink": "diamine-marigold",
+  "file": "d-marigold-5-02645cb96f.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   243,
+   215
+  ],
+  "inked": 0.0345,
+  "fine": 3.3661,
+  "medium": 7.455,
+  "coarse": 26.6007,
+  "spikes": 0.0211,
+  "contrast": 210.8103,
+  "length": 609.348
+ },
+ {
+  "ink": "diamine-marigold",
+  "file": "d-marigold-7-797dcad604.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0351,
+  "fine": 2.844,
+  "medium": 6.8891,
+  "coarse": 25.2684,
+  "spikes": 0.0258,
+  "contrast": 213.0469,
+  "length": 665.521
+ },
+ {
+  "ink": "diamine-marigold",
+  "file": "d-marigold-9-9beef886e1.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   246,
+   244,
+   230
+  ],
+  "inked": 0.0357,
+  "fine": 3.1042,
+  "medium": 6.7675,
+  "coarse": 25.6052,
+  "spikes": 0.0218,
+  "contrast": 204.7901,
+  "length": 697.711
+ },
+ {
+  "ink": "montblanc-swan-illusion",
+  "file": "mb-swan-illusion-11-7fafee79ce.jpg",
+  "paper": "copy",
+  "colour": [
+   241,
+   241,
+   241
+  ],
+  "inked": 0.0572,
+  "fine": 6.8688,
+  "medium": 11.6761,
+  "coarse": 26.0056,
+  "spikes": 0.0017,
+  "contrast": 153.0653,
+  "length": 917.18
+ },
+ {
+  "ink": "montblanc-swan-illusion",
+  "file": "mb-swan-illusion-5-9eab74328d.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   222
+  ],
+  "inked": 0.0618,
+  "fine": 5.4889,
+  "medium": 10.5631,
+  "coarse": 28.6148,
+  "spikes": 0.012,
+  "contrast": 175.4565,
+  "length": 1391.333
+ },
+ {
+  "ink": "montblanc-swan-illusion",
+  "file": "mb-swan-illusion-7-d306921faa.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0601,
+  "fine": 3.8402,
+  "medium": 8.45,
+  "coarse": 26.8279,
+  "spikes": 0.0321,
+  "contrast": 131.8825,
+  "length": 1215.187
+ },
+ {
+  "ink": "montblanc-swan-illusion",
+  "file": "mb-swan-illusion-9-f1812b3b76.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   243,
+   231
+  ],
+  "inked": 0.0641,
+  "fine": 4.9191,
+  "medium": 10.4862,
+  "coarse": 30.1467,
+  "spikes": 0.0227,
+  "contrast": 191.9792,
+  "length": 1594.188
+ },
+ {
+  "ink": "taccia-kuro-black",
+  "file": "tac-kuro-black-11-7211cb8e4e.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   242,
+   232
+  ],
+  "inked": 0.0413,
+  "fine": 3.8396,
+  "medium": 8.6058,
+  "coarse": 27.5429,
+  "spikes": 0.0136,
+  "contrast": 273.2343,
+  "length": 792.744
+ },
+ {
+  "ink": "taccia-kuro-black",
+  "file": "tac-kuro-black-2-d7c0dff455.jpg",
+  "paper": "copy",
+  "colour": [
+   241,
+   241,
+   241
+  ],
+  "inked": 0.0535,
+  "fine": 5.9159,
+  "medium": 9.8922,
+  "coarse": 24.9135,
+  "spikes": 0.0016,
+  "contrast": 303.1782,
+  "length": 984.8025
+ },
+ {
+  "ink": "taccia-kuro-black",
+  "file": "tac-kuro-black-7-0ffc555ed3.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   238,
+   217
+  ],
+  "inked": 0.0323,
+  "fine": 5.1406,
+  "medium": 10.1662,
+  "coarse": 29.8338,
+  "spikes": 0.0149,
+  "contrast": 274.0912,
+  "length": 690.49
+ },
+ {
+  "ink": "private-reserve-black-magic",
+  "file": "pr-black-magic-11-8845d2be03.jpg",
+  "paper": "copy",
+  "colour": [
+   238,
+   238,
+   241
+  ],
+  "inked": 0.0939,
+  "fine": 6.3508,
+  "medium": 9.9208,
+  "coarse": 23.251,
+  "spikes": 0.0012,
+  "contrast": 218.1192,
+  "length": 1506.395
+ },
+ {
+  "ink": "private-reserve-black-magic",
+  "file": "pr-black-magic-5-d59eaa9e81.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   238,
+   220
+  ],
+  "inked": 0.0593,
+  "fine": 4.8064,
+  "medium": 8.5642,
+  "coarse": 24.0641,
+  "spikes": 0.0104,
+  "contrast": 246.7711,
+  "length": 1304.101
+ },
+ {
+  "ink": "private-reserve-black-magic",
+  "file": "pr-black-magic-7-406fb7f2f9.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0585,
+  "fine": 3.3614,
+  "medium": 7.2012,
+  "coarse": 25.1551,
+  "spikes": 0.0322,
+  "contrast": 226.0553,
+  "length": 1141.701
+ },
+ {
+  "ink": "private-reserve-black-magic",
+  "file": "pr-black-magic-9-320ad6f733.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   241,
+   241,
+   231
+  ],
+  "inked": 0.0753,
+  "fine": 4.3386,
+  "medium": 7.7171,
+  "coarse": 24.0625,
+  "spikes": 0.0122,
+  "contrast": 244.3993,
+  "length": 1331.158
+ },
+ {
+  "ink": "bungubox-ink-of-the-witch",
+  "file": "bb-ink-of-the-witch-10-04ec6bfbe6.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   237,
+   216
+  ],
+  "inked": 0.0898,
+  "fine": 4.4821,
+  "medium": 9.2129,
+  "coarse": 27.6354,
+  "spikes": 0.0076,
+  "contrast": 282.342,
+  "length": 1866.846
+ },
+ {
+  "ink": "bungubox-ink-of-the-witch",
+  "file": "bb-ink-of-the-witch-14-529dff46f2.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   231
+  ],
+  "inked": 0.0906,
+  "fine": 3.7642,
+  "medium": 8.5902,
+  "coarse": 28.5582,
+  "spikes": 0.0133,
+  "contrast": 292.9608,
+  "length": 1191.436
+ },
+ {
+  "ink": "bungubox-ink-of-the-witch",
+  "file": "bb-ink-of-the-witch-5-8ecabf8eea.jpg",
+  "paper": "copy",
+  "colour": [
+   240,
+   240,
+   241
+  ],
+  "inked": 0.0997,
+  "fine": 6.5496,
+  "medium": 10.3778,
+  "coarse": 25.3122,
+  "spikes": 0.0008,
+  "contrast": 281.7747,
+  "length": 1270.115
+ },
+ {
+  "ink": "robert-oster-blue-night",
+  "file": "ro-blue-night-10-4d4008b005.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   242,
+   230
+  ],
+  "inked": 0.0699,
+  "fine": 3.6648,
+  "medium": 8.3126,
+  "coarse": 27.4274,
+  "spikes": 0.0178,
+  "contrast": 262.924,
+  "length": 1432.455
+ },
+ {
+  "ink": "robert-oster-blue-night",
+  "file": "ro-blue-night-12-0e228e4076.jpg",
+  "paper": "copy",
+  "colour": [
+   231,
+   231,
+   233
+  ],
+  "inked": 0.0574,
+  "fine": 4.6083,
+  "medium": 9.0819,
+  "coarse": 26.0654,
+  "spikes": 0.0089,
+  "contrast": 240.9834,
+  "length": 1225.29
+ },
+ {
+  "ink": "robert-oster-blue-night",
+  "file": "ro-blue-night-6-41e7291ddd.jpg",
+  "paper": "rhodia",
+  "colour": [
+   244,
+   237,
+   215
+  ],
+  "inked": 0.0644,
+  "fine": 4.7671,
+  "medium": 9.411,
+  "coarse": 26.7971,
+  "spikes": 0.0068,
+  "contrast": 260.1192,
+  "length": 1284.555
+ },
+ {
+  "ink": "robert-oster-blue-night",
+  "file": "ro-blue-night-8-83ea24f455.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   241,
+   241,
+   241
+  ],
+  "inked": 0.071,
+  "fine": 3.39,
+  "medium": 8.3356,
+  "coarse": 27.8408,
+  "spikes": 0.02,
+  "contrast": 254.5761,
+  "length": 1527.111
+ },
+ {
+  "ink": "penbbs-lin-huiyin",
+  "file": "penbbs-lin-huiyin-5-e75125ea06.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   242,
+   225
+  ],
+  "inked": 0.0277,
+  "fine": 5.0561,
+  "medium": 9.919,
+  "coarse": 25.8675,
+  "spikes": 0.0097,
+  "contrast": 236.2097,
+  "length": 688.373
+ },
+ {
+  "ink": "penbbs-lin-huiyin",
+  "file": "penbbs-lin-huiyin-7-c2fb28ddc1.jpg",
+  "paper": "copy",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0411,
+  "fine": 3.1001,
+  "medium": 7.4001,
+  "coarse": 24.599,
+  "spikes": 0.0202,
+  "contrast": 241.7375,
+  "length": 875.9025
+ },
+ {
+  "ink": "penbbs-lin-huiyin",
+  "file": "penbbs-lin-huiyin-9-5c38abebf0.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   244,
+   233
+  ],
+  "inked": 0.0378,
+  "fine": 3.7087,
+  "medium": 8.3661,
+  "coarse": 26.0257,
+  "spikes": 0.0184,
+  "contrast": 256.4235,
+  "length": 811.71
+ },
+ {
+  "ink": "diamine-gold-star",
+  "file": "d-gold-star-5-2cec4f45a8.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   238,
+   225
+  ],
+  "inked": 0.0221,
+  "fine": 4.0975,
+  "medium": 8.5296,
+  "coarse": 27.6211,
+  "spikes": 0.0161,
+  "contrast": 168.2468,
+  "length": 605.607
+ },
+ {
+  "ink": "diamine-gold-star",
+  "file": "d-gold-star-7-c5a9a3a583.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0283,
+  "fine": 2.8736,
+  "medium": 7.6298,
+  "coarse": 27.2181,
+  "spikes": 0.0397,
+  "contrast": 157.5373,
+  "length": 628.546
+ },
+ {
+  "ink": "diamine-gold-star",
+  "file": "d-gold-star-9-c6c6ae0b19.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   234
+  ],
+  "inked": 0.0392,
+  "fine": 3.4533,
+  "medium": 7.5807,
+  "coarse": 23.6836,
+  "spikes": 0.026,
+  "contrast": 167.2991,
+  "length": 973.588
+ },
+ {
+  "ink": "troublemaker-opon-channel-blue",
+  "file": "tbm-opon-channel-blue-11-4f67e277d2.jpg",
+  "paper": "copy",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.1044,
+  "fine": 5.8905,
+  "medium": 10.4205,
+  "coarse": 26.9798,
+  "spikes": 0.0014,
+  "contrast": 275.9094,
+  "length": 1988.25
+ },
+ {
+  "ink": "troublemaker-opon-channel-blue",
+  "file": "tbm-opon-channel-blue-5-7878ed99ef.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   222
+  ],
+  "inked": 0.0854,
+  "fine": 4.815,
+  "medium": 9.5741,
+  "coarse": 30.1154,
+  "spikes": 0.0079,
+  "contrast": 285.6939,
+  "length": 1874.792
+ },
+ {
+  "ink": "troublemaker-opon-channel-blue",
+  "file": "tbm-opon-channel-blue-7-c63a415ae3.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0889,
+  "fine": 2.9588,
+  "medium": 7.6103,
+  "coarse": 29.4174,
+  "spikes": 0.0247,
+  "contrast": 280.6706,
+  "length": 1947.292
+ },
+ {
+  "ink": "troublemaker-opon-channel-blue",
+  "file": "tbm-opon-channel-blue-9-7589457ca0.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   246,
+   244,
+   233
+  ],
+  "inked": 0.0807,
+  "fine": 3.1948,
+  "medium": 8.0465,
+  "coarse": 29.4562,
+  "spikes": 0.0268,
+  "contrast": 286.6147,
+  "length": 1903.357
+ },
+ {
+  "ink": "monteverde-confidence-blue",
+  "file": "mv-confidence-blue-11-c83b6feccd.jpg",
+  "paper": "copy",
+  "colour": [
+   242,
+   242,
+   243
+  ],
+  "inked": 0.0896,
+  "fine": 6.6086,
+  "medium": 10.8437,
+  "coarse": 24.5839,
+  "spikes": 0.0007,
+  "contrast": 182.4966,
+  "length": 1737.6425
+ },
+ {
+  "ink": "monteverde-confidence-blue",
+  "file": "mv-confidence-blue-5-76b33ce884.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   220
+  ],
+  "inked": 0.0584,
+  "fine": 4.7648,
+  "medium": 9.5439,
+  "coarse": 27.3466,
+  "spikes": 0.0123,
+  "contrast": 196.9518,
+  "length": 1372.106
+ },
+ {
+  "ink": "monteverde-confidence-blue",
+  "file": "mv-confidence-blue-9-6d5238ad9a.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   244,
+   235
+  ],
+  "inked": 0.0712,
+  "fine": 3.3468,
+  "medium": 7.9905,
+  "coarse": 25.9534,
+  "spikes": 0.0292,
+  "contrast": 190.6541,
+  "length": 1476.825
+ },
+ {
+  "ink": "van-diemans-sweet-fig",
+  "file": "vd-sweet-fig-5-de290a58cf.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   240,
+   221
+  ],
+  "inked": 0.0265,
+  "fine": 5.3534,
+  "medium": 8.9375,
+  "coarse": 23.8719,
+  "spikes": 0.0037,
+  "contrast": 237.8466,
+  "length": 600.155
+ },
+ {
+  "ink": "van-diemans-sweet-fig",
+  "file": "vd-sweet-fig-7-c6d8983898.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0313,
+  "fine": 2.6362,
+  "medium": 6.9175,
+  "coarse": 26.5787,
+  "spikes": 0.0293,
+  "contrast": 242.3964,
+  "length": 613.176
+ },
+ {
+  "ink": "van-diemans-sweet-fig",
+  "file": "vd-sweet-fig-9-ab4be934a9.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   242,
+   241,
+   232
+  ],
+  "inked": 0.0301,
+  "fine": 3.7608,
+  "medium": 8.0275,
+  "coarse": 25.8274,
+  "spikes": 0.0208,
+  "contrast": 241.6775,
+  "length": 614.046
+ },
+ {
+  "ink": "organics-studio-santiago-sea-blue",
+  "file": "os-santiago-sea-blue-10-51031cbe8c.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   243,
+   232
+  ],
+  "inked": 0.0816,
+  "fine": 3.3614,
+  "medium": 7.6453,
+  "coarse": 26.0503,
+  "spikes": 0.0174,
+  "contrast": 272.8828,
+  "length": 1161.885
+ },
+ {
+  "ink": "organics-studio-santiago-sea-blue",
+  "file": "os-santiago-sea-blue-6-c6857bd574.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   223
+  ],
+  "inked": 0.0777,
+  "fine": 5.0824,
+  "medium": 9.4455,
+  "coarse": 27.0933,
+  "spikes": 0.0065,
+  "contrast": 273.2801,
+  "length": 1451.972
+ },
+ {
+  "ink": "organics-studio-santiago-sea-blue",
+  "file": "os-santiago-sea-blue-8-7203964214.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   241,
+   242,
+   242
+  ],
+  "inked": 0.081,
+  "fine": 3.2821,
+  "medium": 7.9103,
+  "coarse": 25.5243,
+  "spikes": 0.0175,
+  "contrast": 272.1985,
+  "length": 1237.053
+ },
+ {
+  "ink": "rohrer-and-klingner-verdigris",
+  "file": "rk-verdigris-11-ee3416cea0.jpg",
+  "paper": "copy",
+  "colour": [
+   241,
+   241,
+   241
+  ],
+  "inked": 0.0692,
+  "fine": 6.2922,
+  "medium": 10.2217,
+  "coarse": 22.2273,
+  "spikes": 0.0018,
+  "contrast": 250.3517,
+  "length": 1342.88
+ },
+ {
+  "ink": "rohrer-and-klingner-verdigris",
+  "file": "rk-verdigris-5-2ad779ee00.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   240,
+   220
+  ],
+  "inked": 0.0451,
+  "fine": 4.3262,
+  "medium": 9.0857,
+  "coarse": 26.3262,
+  "spikes": 0.0162,
+  "contrast": 267.2265,
+  "length": 847.177
+ },
+ {
+  "ink": "rohrer-and-klingner-verdigris",
+  "file": "rk-verdigris-7-429e840fb6.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0487,
+  "fine": 2.8532,
+  "medium": 7.0986,
+  "coarse": 25.1222,
+  "spikes": 0.0283,
+  "contrast": 262.3909,
+  "length": 936.439
+ },
+ {
+  "ink": "rohrer-and-klingner-verdigris",
+  "file": "rk-verdigris-9-e632cc3bba.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   242,
+   231
+  ],
+  "inked": 0.0575,
+  "fine": 4.0094,
+  "medium": 8.216,
+  "coarse": 25.4749,
+  "spikes": 0.0126,
+  "contrast": 263.3819,
+  "length": 1098.143
+ },
+ {
+  "ink": "kwz-ig-turquoise",
+  "file": "kwz-ig-turquoise-3-e99671337d.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   226
+  ],
+  "inked": 0.0443,
+  "fine": 4.5116,
+  "medium": 9.1567,
+  "coarse": 28.4197,
+  "spikes": 0.0098,
+  "contrast": 269.0316,
+  "length": 968.716
+ },
+ {
+  "ink": "kwz-ig-turquoise",
+  "file": "kwz-ig-turquoise-5-e1c7f77322.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   242,
+   242,
+   243
+  ],
+  "inked": 0.0475,
+  "fine": 2.9846,
+  "medium": 7.7554,
+  "coarse": 27.7279,
+  "spikes": 0.0251,
+  "contrast": 253.1916,
+  "length": 941.804
+ },
+ {
+  "ink": "kwz-ig-turquoise",
+  "file": "kwz-ig-turquoise-7-7f72d621aa.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   243,
+   234
+  ],
+  "inked": 0.052,
+  "fine": 3.3574,
+  "medium": 7.9521,
+  "coarse": 27.4918,
+  "spikes": 0.0196,
+  "contrast": 267.5257,
+  "length": 1084.774
+ },
+ {
+  "ink": "kwz-ig-turquoise",
+  "file": "kwz-ig-turquoise-9-23f7e0cf4a.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0632,
+  "fine": 5.7965,
+  "medium": 10.1198,
+  "coarse": 24.7403,
+  "spikes": 0.0015,
+  "contrast": 276.2046,
+  "length": 1218.0025
+ },
+ {
+  "ink": "vinta-la-union",
+  "file": "vnt-la-union-4-3009eb03db.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   242,
+   225
+  ],
+  "inked": 0.0164,
+  "fine": 4.4099,
+  "medium": 8.5404,
+  "coarse": 25.2433,
+  "spikes": 0.0149,
+  "contrast": 254.9784,
+  "length": 403.477
+ },
+ {
+  "ink": "vinta-la-union",
+  "file": "vnt-la-union-6-df5d7bcafd.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.0191,
+  "fine": 3.064,
+  "medium": 7.429,
+  "coarse": 26.508,
+  "spikes": 0.0254,
+  "contrast": 247.651,
+  "length": 382.191
+ },
+ {
+  "ink": "vinta-la-union",
+  "file": "vnt-la-union-8-88418c5463.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   244,
+   235
+  ],
+  "inked": 0.0202,
+  "fine": 3.302,
+  "medium": 7.5872,
+  "coarse": 25.4307,
+  "spikes": 0.026,
+  "contrast": 250.9741,
+  "length": 393.936
+ },
+ {
+  "ink": "diamine-peacock-flare",
+  "file": "d-peacock-flare-11-8a2b187dcc.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   244,
+   243
+  ],
+  "inked": 0.0808,
+  "fine": 5.806,
+  "medium": 9.6782,
+  "coarse": 25.0562,
+  "spikes": 0.0011,
+  "contrast": 238.8828,
+  "length": 1416.3325
+ },
+ {
+  "ink": "diamine-peacock-flare",
+  "file": "d-peacock-flare-5-d66aa96971.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   242,
+   223
+  ],
+  "inked": 0.0608,
+  "fine": 4.8614,
+  "medium": 9.1378,
+  "coarse": 26.7319,
+  "spikes": 0.007,
+  "contrast": 249.4434,
+  "length": 1259.035
+ },
+ {
+  "ink": "diamine-peacock-flare",
+  "file": "d-peacock-flare-7-2727704400.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.0547,
+  "fine": 2.9905,
+  "medium": 7.2242,
+  "coarse": 27.0143,
+  "spikes": 0.0232,
+  "contrast": 253.1798,
+  "length": 1084.629
+ },
+ {
+  "ink": "diamine-peacock-flare",
+  "file": "d-peacock-flare-9-0336830cb0.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   246,
+   243,
+   233
+  ],
+  "inked": 0.0603,
+  "fine": 3.4838,
+  "medium": 7.593,
+  "coarse": 25.3202,
+  "spikes": 0.0201,
+  "contrast": 252.9941,
+  "length": 1281.916
+ },
+ {
+  "ink": "troublemaker-freedom-park-rose",
+  "file": "tbm-freedom-park-rose-11-5c4177397e.jpg",
+  "paper": "copy",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0973,
+  "fine": 6.2229,
+  "medium": 10.7877,
+  "coarse": 27.9736,
+  "spikes": 0.001,
+  "contrast": 265.8157,
+  "length": 1139.435
+ },
+ {
+  "ink": "troublemaker-freedom-park-rose",
+  "file": "tbm-freedom-park-rose-5-2247069535.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   239,
+   221
+  ],
+  "inked": 0.0907,
+  "fine": 4.8818,
+  "medium": 9.4632,
+  "coarse": 29.0273,
+  "spikes": 0.0081,
+  "contrast": 275.5377,
+  "length": 1865.367
+ },
+ {
+  "ink": "troublemaker-freedom-park-rose",
+  "file": "tbm-freedom-park-rose-7-f544a7152b.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.091,
+  "fine": 2.9818,
+  "medium": 7.6158,
+  "coarse": 30.1402,
+  "spikes": 0.0249,
+  "contrast": 264.8245,
+  "length": 1764.853
+ },
+ {
+  "ink": "troublemaker-freedom-park-rose",
+  "file": "tbm-freedom-park-rose-9-d08cfcebbc.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   231
+  ],
+  "inked": 0.0891,
+  "fine": 3.6899,
+  "medium": 8.2422,
+  "coarse": 28.8985,
+  "spikes": 0.0146,
+  "contrast": 284.0458,
+  "length": 1934.619
+ },
+ {
+  "ink": "wearingeul-old-man-and-the-sea",
+  "file": "wea-old-man-and-the-sea-5-e2bc264e3a.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   239,
+   221
+  ],
+  "inked": 0.0253,
+  "fine": 4.1738,
+  "medium": 7.8609,
+  "coarse": 23.6198,
+  "spikes": 0.0161,
+  "contrast": 243.405,
+  "length": 596.443
+ },
+ {
+  "ink": "wearingeul-old-man-and-the-sea",
+  "file": "wea-old-man-and-the-sea-7-c2c275d804.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0308,
+  "fine": 4.2944,
+  "medium": 8.0407,
+  "coarse": 24.7954,
+  "spikes": 0.0163,
+  "contrast": 228.0658,
+  "length": 646.12
+ },
+ {
+  "ink": "wearingeul-old-man-and-the-sea",
+  "file": "wea-old-man-and-the-sea-9-73e008dd21.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   241,
+   241,
+   232
+  ],
+  "inked": 0.0416,
+  "fine": 3.7783,
+  "medium": 7.5486,
+  "coarse": 23.1521,
+  "spikes": 0.0247,
+  "contrast": 238.8096,
+  "length": 823.078
+ },
+ {
+  "ink": "colorverse-hubble-zoom",
+  "file": "cv-hubble-zoom-3-0158a4cc48.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   242,
+   223
+  ],
+  "inked": 0.0467,
+  "fine": 5.5881,
+  "medium": 10.3755,
+  "coarse": 26.4943,
+  "spikes": 0.012,
+  "contrast": 241.8801,
+  "length": 1141.382
+ },
+ {
+  "ink": "colorverse-hubble-zoom",
+  "file": "cv-hubble-zoom-5-0475da075f.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0553,
+  "fine": 3.7436,
+  "medium": 8.1448,
+  "coarse": 25.0187,
+  "spikes": 0.0215,
+  "contrast": 243.2982,
+  "length": 1240.939
+ },
+ {
+  "ink": "colorverse-hubble-zoom",
+  "file": "cv-hubble-zoom-7-7559a5ee82.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   232
+  ],
+  "inked": 0.0679,
+  "fine": 4.068,
+  "medium": 8.5544,
+  "coarse": 25.0889,
+  "spikes": 0.0223,
+  "contrast": 256.0195,
+  "length": 1467.255
+ },
+ {
+  "ink": "colorverse-hubble-zoom",
+  "file": "cv-hubble-zoom-9-945660827f.jpg",
+  "paper": "copy",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0596,
+  "fine": 6.112,
+  "medium": 10.3085,
+  "coarse": 24.2775,
+  "spikes": 0.0013,
+  "contrast": 227.9145,
+  "length": 1107.3425
+ },
+ {
+  "ink": "scribo-rosso-melograno",
+  "file": "scr-ross-melograno-10-7142eddd1a.jpg",
+  "paper": "copy",
+  "colour": [
+   240,
+   239,
+   242
+  ],
+  "inked": 0.1008,
+  "fine": 5.1861,
+  "medium": 8.9345,
+  "coarse": 24.1422,
+  "spikes": 0.0044,
+  "contrast": 207.8966,
+  "length": 1581.14
+ },
+ {
+  "ink": "scribo-rosso-melograno",
+  "file": "scr-ross-melograno-4-477467a09b.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   225
+  ],
+  "inked": 0.0685,
+  "fine": 4.5327,
+  "medium": 8.633,
+  "coarse": 25.2005,
+  "spikes": 0.0145,
+  "contrast": 234.6252,
+  "length": 1924.701
+ },
+ {
+  "ink": "scribo-rosso-melograno",
+  "file": "scr-ross-melograno-6-1a5f33240d.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.084,
+  "fine": 2.6527,
+  "medium": 7.0946,
+  "coarse": 27.0714,
+  "spikes": 0.0339,
+  "contrast": 209.7117,
+  "length": 1766.477
+ },
+ {
+  "ink": "scribo-rosso-melograno",
+  "file": "scr-ross-melograno-8-4c709bf918.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   232
+  ],
+  "inked": 0.0865,
+  "fine": 3.2822,
+  "medium": 7.6678,
+  "coarse": 26.0356,
+  "spikes": 0.027,
+  "contrast": 222.5601,
+  "length": 1903.531
+ },
+ {
+  "ink": "pelikan-edelstein-mandarin",
+  "file": "pe-mandarin-10-1cc7ba592e.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   223
+  ],
+  "inked": 0.0396,
+  "fine": 4.5559,
+  "medium": 9.6188,
+  "coarse": 26.4955,
+  "spikes": 0.0226,
+  "contrast": 187.7898,
+  "length": 919.851
+ },
+ {
+  "ink": "pelikan-edelstein-mandarin",
+  "file": "pe-mandarin-2-5d6d2b7f34.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   231
+  ],
+  "inked": 0.0398,
+  "fine": 3.6751,
+  "medium": 8.6813,
+  "coarse": 26.8774,
+  "spikes": 0.0216,
+  "contrast": 187.2592,
+  "length": 773.546
+ },
+ {
+  "ink": "pelikan-edelstein-mandarin",
+  "file": "pe-mandarin-4-227298c14b.jpg",
+  "paper": "copy",
+  "colour": [
+   240,
+   240,
+   240
+  ],
+  "inked": 0.0552,
+  "fine": 6.0588,
+  "medium": 10.9448,
+  "coarse": 27.003,
+  "spikes": 0.0015,
+  "contrast": 176.4936,
+  "length": 979.055
+ },
+ {
+  "ink": "papier-plume-all-saints-daybreak",
+  "file": "pp-all-saints-daybreak-5-9b9d7602da.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   240,
+   223
+  ],
+  "inked": 0.0813,
+  "fine": 5.2484,
+  "medium": 9.7859,
+  "coarse": 28.4737,
+  "spikes": 0.0092,
+  "contrast": 191.5698,
+  "length": 1896.02
+ },
+ {
+  "ink": "papier-plume-all-saints-daybreak",
+  "file": "pp-all-saints-daybreak-7-6adf280c48.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0802,
+  "fine": 3.1176,
+  "medium": 8.9931,
+  "coarse": 30.7937,
+  "spikes": 0.0451,
+  "contrast": 172.8265,
+  "length": 768.674
+ },
+ {
+  "ink": "papier-plume-all-saints-daybreak",
+  "file": "pp-all-saints-daybreak-9-22d13c7180.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   241,
+   231
+  ],
+  "inked": 0.0781,
+  "fine": 4.1594,
+  "medium": 9.5596,
+  "coarse": 31.2365,
+  "spikes": 0.0276,
+  "contrast": 180.9364,
+  "length": 827.254
+ },
+ {
+  "ink": "vinta-pamana",
+  "file": "vnt-pamana-4-cb5aa34226.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   242,
+   226
+  ],
+  "inked": 0.0117,
+  "fine": 4.5936,
+  "medium": 8.7279,
+  "coarse": 25.4611,
+  "spikes": 0.0138,
+  "contrast": 263.9716,
+  "length": 272.948
+ },
+ {
+  "ink": "vinta-pamana",
+  "file": "vnt-pamana-6-4bdbed5e4c.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.0151,
+  "fine": 2.7567,
+  "medium": 6.9559,
+  "coarse": 26.2261,
+  "spikes": 0.025,
+  "contrast": 261.6028,
+  "length": 326.482
+ },
+ {
+  "ink": "vinta-pamana",
+  "file": "vnt-pamana-8-44a2470f13.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   246,
+   243,
+   234
+  ],
+  "inked": 0.0199,
+  "fine": 3.4205,
+  "medium": 8.0767,
+  "coarse": 25.7571,
+  "spikes": 0.023,
+  "contrast": 277.2111,
+  "length": 385.12
+ },
+ {
+  "ink": "vinta-piloncitos",
+  "file": "vnt-piloncitos-5-b290d526eb.jpg",
+  "paper": "rhodia",
+  "colour": [
+   243,
+   241,
+   220
+  ],
+  "inked": 0.0231,
+  "fine": 5.0889,
+  "medium": 9.6187,
+  "coarse": 28.144,
+  "spikes": 0.0103,
+  "contrast": 189.3938,
+  "length": 628.894
+ },
+ {
+  "ink": "vinta-piloncitos",
+  "file": "vnt-piloncitos-7-627011d0df.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0278,
+  "fine": 3.0448,
+  "medium": 8.0337,
+  "coarse": 28.7725,
+  "spikes": 0.0355,
+  "contrast": 190.7511,
+  "length": 545.432
+ },
+ {
+  "ink": "vinta-piloncitos",
+  "file": "vnt-piloncitos-9-2615abb4a5.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   230
+  ],
+  "inked": 0.0317,
+  "fine": 3.9844,
+  "medium": 9.0391,
+  "coarse": 29.4663,
+  "spikes": 0.0209,
+  "contrast": 186.786,
+  "length": 553.813
+ },
+ {
+  "ink": "colorverse-vortex-motion",
+  "file": "cv-vortex-motion-11-d7595e7a08.jpg",
+  "paper": "copy",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0802,
+  "fine": 6.5546,
+  "medium": 10.5729,
+  "coarse": 25.6796,
+  "spikes": 0.0016,
+  "contrast": 271.783,
+  "length": 1526.14
+ },
+ {
+  "ink": "colorverse-vortex-motion",
+  "file": "cv-vortex-motion-5-69a1880fa9.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   223
+  ],
+  "inked": 0.0597,
+  "fine": 4.5223,
+  "medium": 8.6494,
+  "coarse": 25.7233,
+  "spikes": 0.0132,
+  "contrast": 273.0751,
+  "length": 1520.151
+ },
+ {
+  "ink": "colorverse-vortex-motion",
+  "file": "cv-vortex-motion-7-b021fba472.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0642,
+  "fine": 3.4271,
+  "medium": 8.0749,
+  "coarse": 27.5085,
+  "spikes": 0.02,
+  "contrast": 265.0151,
+  "length": 1498.952
+ },
+ {
+  "ink": "colorverse-vortex-motion",
+  "file": "cv-vortex-motion-9-f7367bd2c7.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   232
+  ],
+  "inked": 0.06,
+  "fine": 3.2684,
+  "medium": 7.2398,
+  "coarse": 26.1235,
+  "spikes": 0.018,
+  "contrast": 270.4256,
+  "length": 1378.602
+ },
+ {
+  "ink": "taccia-dark-washed-jeans",
+  "file": "tac-dark-washed-jeans-10-4b44b94b9b.jpg",
+  "paper": "copy",
+  "colour": [
+   237,
+   236,
+   241
+  ],
+  "inked": 0.0947,
+  "fine": 9.6696,
+  "medium": 15.7611,
+  "coarse": 26.5824,
+  "spikes": 0.0,
+  "contrast": 225.0755,
+  "length": 1502.215
+ },
+ {
+  "ink": "taccia-dark-washed-jeans",
+  "file": "tac-dark-washed-jeans-4-994b755537.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   242,
+   224
+  ],
+  "inked": 0.0472,
+  "fine": 4.5971,
+  "medium": 8.4335,
+  "coarse": 24.9546,
+  "spikes": 0.0103,
+  "contrast": 225.7632,
+  "length": 1346.035
+ },
+ {
+  "ink": "taccia-dark-washed-jeans",
+  "file": "tac-dark-washed-jeans-6-028d3ee8ff.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0599,
+  "fine": 2.9384,
+  "medium": 7.1232,
+  "coarse": 25.9223,
+  "spikes": 0.0268,
+  "contrast": 215.7174,
+  "length": 1308.306
+ },
+ {
+  "ink": "taccia-dark-washed-jeans",
+  "file": "tac-dark-washed-jeans-8-7fd512bed7.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   243,
+   232
+  ],
+  "inked": 0.0549,
+  "fine": 3.7666,
+  "medium": 7.6631,
+  "coarse": 24.8649,
+  "spikes": 0.0194,
+  "contrast": 240.6533,
+  "length": 1301.143
+ },
+ {
+  "ink": "monteverde-horizon-blue",
+  "file": "mv-horizon-blue-5-a1c594bfeb.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   242,
+   224
+  ],
+  "inked": 0.0474,
+  "fine": 4.6236,
+  "medium": 9.1224,
+  "coarse": 27.586,
+  "spikes": 0.0121,
+  "contrast": 276.5321,
+  "length": 995.135
+ },
+ {
+  "ink": "monteverde-horizon-blue",
+  "file": "mv-horizon-blue-7-f4c414aebd.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.0436,
+  "fine": 2.6924,
+  "medium": 7.6113,
+  "coarse": 29.5597,
+  "spikes": 0.03,
+  "contrast": 275.6628,
+  "length": 919.184
+ },
+ {
+  "ink": "monteverde-horizon-blue",
+  "file": "mv-horizon-blue-9-45bfaf068b.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   247,
+   244,
+   234
+  ],
+  "inked": 0.051,
+  "fine": 2.8042,
+  "medium": 7.6408,
+  "coarse": 28.9131,
+  "spikes": 0.0313,
+  "contrast": 281.89,
+  "length": 1067.258
+ },
+ {
+  "ink": "pilot-iroshizuku-sui-gyoku",
+  "file": "pi-sui-gyoku-5-d8e81f4ca7.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   224
+  ],
+  "inked": 0.031,
+  "fine": 4.25,
+  "medium": 9.2807,
+  "coarse": 27.6409,
+  "spikes": 0.0153,
+  "contrast": 261.6429,
+  "length": 689.852
+ },
+ {
+  "ink": "pilot-iroshizuku-sui-gyoku",
+  "file": "pi-sui-gyoku-7-7c17cd3a8d.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0456,
+  "fine": 3.4088,
+  "medium": 7.9638,
+  "coarse": 25.4621,
+  "spikes": 0.0248,
+  "contrast": 250.8406,
+  "length": 891.373
+ },
+ {
+  "ink": "pilot-iroshizuku-sui-gyoku",
+  "file": "pi-sui-gyoku-9-be8150a63c.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   242,
+   242,
+   232
+  ],
+  "inked": 0.0561,
+  "fine": 3.2347,
+  "medium": 8.0411,
+  "coarse": 26.4757,
+  "spikes": 0.0328,
+  "contrast": 249.5155,
+  "length": 1052.932
+ },
+ {
+  "ink": "organics-studio-oscars-copper",
+  "file": "os-oscars-copper-11-ae9346e155.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   243,
+   242
+  ],
+  "inked": 0.0802,
+  "fine": 6.0522,
+  "medium": 9.7888,
+  "coarse": 23.5271,
+  "spikes": 0.0019,
+  "contrast": 225.1977,
+  "length": 1447.7925
+ },
+ {
+  "ink": "organics-studio-oscars-copper",
+  "file": "os-oscars-copper-5-d93083f412.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   242,
+   223
+  ],
+  "inked": 0.0595,
+  "fine": 5.0348,
+  "medium": 9.5004,
+  "coarse": 27.45,
+  "spikes": 0.0093,
+  "contrast": 221.0068,
+  "length": 1184.853
+ },
+ {
+  "ink": "organics-studio-oscars-copper",
+  "file": "os-oscars-copper-7-d82fe29158.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.065,
+  "fine": 2.9408,
+  "medium": 7.1937,
+  "coarse": 26.1402,
+  "spikes": 0.0317,
+  "contrast": 219.8409,
+  "length": 1268.721
+ },
+ {
+  "ink": "organics-studio-oscars-copper",
+  "file": "os-oscars-copper-9-cbdc3b96f3.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   244,
+   232
+  ],
+  "inked": 0.0649,
+  "fine": 3.4675,
+  "medium": 7.5387,
+  "coarse": 26.0635,
+  "spikes": 0.0215,
+  "contrast": 224.5017,
+  "length": 1266.14
+ },
+ {
+  "ink": "robert-oster-crocodile-green",
+  "file": "ro-crocodile-green-11-99787f7e9b.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   243,
+   242
+  ],
+  "inked": 0.0832,
+  "fine": 4.9868,
+  "medium": 8.9495,
+  "coarse": 23.2754,
+  "spikes": 0.0037,
+  "contrast": 216.2406,
+  "length": 1569.6725
+ },
+ {
+  "ink": "robert-oster-crocodile-green",
+  "file": "ro-crocodile-green-5-fe0163beb3.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   223
+  ],
+  "inked": 0.0675,
+  "fine": 4.0794,
+  "medium": 7.8293,
+  "coarse": 25.0204,
+  "spikes": 0.013,
+  "contrast": 216.6126,
+  "length": 1428.627
+ },
+ {
+  "ink": "robert-oster-crocodile-green",
+  "file": "ro-crocodile-green-7-6d42b718f9.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0669,
+  "fine": 2.9806,
+  "medium": 6.6622,
+  "coarse": 24.275,
+  "spikes": 0.025,
+  "contrast": 210.2784,
+  "length": 1426.365
+ },
+ {
+  "ink": "robert-oster-crocodile-green",
+  "file": "ro-crocodile-green-9-83786995a4.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   230
+  ],
+  "inked": 0.0652,
+  "fine": 3.588,
+  "medium": 7.6923,
+  "coarse": 24.612,
+  "spikes": 0.0205,
+  "contrast": 218.4903,
+  "length": 1476.216
+ },
+ {
+  "ink": "franklin-christoph-dark-chocolate",
+  "file": "fc-dark-chocolate-11-2384c0db6a.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   243,
+   242
+  ],
+  "inked": 0.0853,
+  "fine": 6.1914,
+  "medium": 9.933,
+  "coarse": 24.6531,
+  "spikes": 0.0011,
+  "contrast": 249.7879,
+  "length": 1457.39
+ },
+ {
+  "ink": "franklin-christoph-dark-chocolate",
+  "file": "fc-dark-chocolate-5-760a0c6db2.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   242,
+   224
+  ],
+  "inked": 0.0535,
+  "fine": 5.1736,
+  "medium": 9.2902,
+  "coarse": 28.2657,
+  "spikes": 0.0059,
+  "contrast": 265.347,
+  "length": 1284.932
+ },
+ {
+  "ink": "franklin-christoph-dark-chocolate",
+  "file": "fc-dark-chocolate-7-4abec5df5b.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   245,
+   244
+  ],
+  "inked": 0.0633,
+  "fine": 3.1314,
+  "medium": 7.8702,
+  "coarse": 27.6978,
+  "spikes": 0.031,
+  "contrast": 259.9962,
+  "length": 1377.79
+ },
+ {
+  "ink": "franklin-christoph-dark-chocolate",
+  "file": "fc-dark-chocolate-9-9c33d5d914.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   243,
+   232
+  ],
+  "inked": 0.0693,
+  "fine": 3.6449,
+  "medium": 8.0772,
+  "coarse": 25.7388,
+  "spikes": 0.0221,
+  "contrast": 261.7805,
+  "length": 1503.041
+ },
+ {
+  "ink": "private-reserve-fast-tanzanite",
+  "file": "pr-fast-tanzanite-5-53c0d6ec97.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   222
+  ],
+  "inked": 0.0289,
+  "fine": 4.7232,
+  "medium": 9.5447,
+  "coarse": 27.7263,
+  "spikes": 0.0115,
+  "contrast": 232.209,
+  "length": 681.036
+ },
+ {
+  "ink": "private-reserve-fast-tanzanite",
+  "file": "pr-fast-tanzanite-7-4944dbef20.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.0278,
+  "fine": 3.1954,
+  "medium": 7.7166,
+  "coarse": 27.4605,
+  "spikes": 0.0315,
+  "contrast": 221.531,
+  "length": 598.85
+ },
+ {
+  "ink": "private-reserve-fast-tanzanite",
+  "file": "pr-fast-tanzanite-9-31f01bc34f.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   243,
+   234
+  ],
+  "inked": 0.0405,
+  "fine": 3.6472,
+  "medium": 8.2028,
+  "coarse": 27.2184,
+  "spikes": 0.02,
+  "contrast": 236.0551,
+  "length": 804.866
+ },
+ {
+  "ink": "robert-oster-rose-gold-antiqua",
+  "file": "ro-rose-gold-antiqua-3-9cdf753a8d.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   243,
+   224
+  ],
+  "inked": 0.0835,
+  "fine": 4.85,
+  "medium": 9.0637,
+  "coarse": 25.8136,
+  "spikes": 0.0136,
+  "contrast": 174.9543,
+  "length": 2022.837
+ },
+ {
+  "ink": "robert-oster-rose-gold-antiqua",
+  "file": "ro-rose-gold-antiqua-5-7c0cbb7b82.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0801,
+  "fine": 2.8777,
+  "medium": 7.4851,
+  "coarse": 26.0909,
+  "spikes": 0.0437,
+  "contrast": 148.1384,
+  "length": 1153.417
+ },
+ {
+  "ink": "robert-oster-rose-gold-antiqua",
+  "file": "ro-rose-gold-antiqua-7-0884fb4706.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   246,
+   244,
+   233
+  ],
+  "inked": 0.0755,
+  "fine": 3.5198,
+  "medium": 8.1045,
+  "coarse": 26.6496,
+  "spikes": 0.0297,
+  "contrast": 147.0272,
+  "length": 1161.827
+ },
+ {
+  "ink": "robert-oster-rose-gold-antiqua",
+  "file": "ro-rose-gold-antiqua-9-1a39317f51.jpg",
+  "paper": "copy",
+  "colour": [
+   241,
+   238,
+   241
+  ],
+  "inked": 0.0897,
+  "fine": 6.9096,
+  "medium": 10.889,
+  "coarse": 24.7506,
+  "spikes": 0.0021,
+  "contrast": 139.646,
+  "length": 841.3625
+ },
+ {
+  "ink": "j-herbin-rouge-opera",
+  "file": "jh-rouge-opera-11-53adbb4e96.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   242,
+   242
+  ],
+  "inked": 0.083,
+  "fine": 6.4555,
+  "medium": 10.4628,
+  "coarse": 25.9087,
+  "spikes": 0.0005,
+  "contrast": 180.8286,
+  "length": 1266.9525
+ },
+ {
+  "ink": "j-herbin-rouge-opera",
+  "file": "jh-rouge-opera-5-b630e0b04c.jpg",
+  "paper": "rhodia",
+  "colour": [
+   248,
+   242,
+   225
+  ],
+  "inked": 0.0422,
+  "fine": 4.2236,
+  "medium": 8.1272,
+  "coarse": 26.7156,
+  "spikes": 0.0101,
+  "contrast": 190.5151,
+  "length": 908.309
+ },
+ {
+  "ink": "j-herbin-rouge-opera",
+  "file": "jh-rouge-opera-7-4eda42d5e8.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   244,
+   244
+  ],
+  "inked": 0.0533,
+  "fine": 3.0843,
+  "medium": 7.5553,
+  "coarse": 28.4791,
+  "spikes": 0.0255,
+  "contrast": 183.0355,
+  "length": 961.408
+ },
+ {
+  "ink": "j-herbin-rouge-opera",
+  "file": "jh-rouge-opera-9-cc865c4ffb.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   242,
+   232
+  ],
+  "inked": 0.0587,
+  "fine": 3.5436,
+  "medium": 7.4051,
+  "coarse": 25.6936,
+  "spikes": 0.0222,
+  "contrast": 187.0748,
+  "length": 1121.111
+ },
+ {
+  "ink": "twsbi-blue-black",
+  "file": "tws-blue-black-11-67a2e56d9d.jpg",
+  "paper": "copy",
+  "colour": [
+   235,
+   234,
+   239
+  ],
+  "inked": 0.0741,
+  "fine": 8.6282,
+  "medium": 14.6258,
+  "coarse": 26.7215,
+  "spikes": 0.0001,
+  "contrast": 209.0024,
+  "length": 1099.3675
+ },
+ {
+  "ink": "twsbi-blue-black",
+  "file": "tws-blue-black-5-6b17b957a6.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   240,
+   223
+  ],
+  "inked": 0.0289,
+  "fine": 4.3412,
+  "medium": 8.4613,
+  "coarse": 26.95,
+  "spikes": 0.0126,
+  "contrast": 213.2065,
+  "length": 764.846
+ },
+ {
+  "ink": "twsbi-blue-black",
+  "file": "tws-blue-black-7-a839d1a349.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.037,
+  "fine": 3.1707,
+  "medium": 7.4684,
+  "coarse": 26.2803,
+  "spikes": 0.0197,
+  "contrast": 218.4857,
+  "length": 775.228
+ },
+ {
+  "ink": "twsbi-blue-black",
+  "file": "tws-blue-black-9-f474219769.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   244,
+   234
+  ],
+  "inked": 0.0508,
+  "fine": 3.6674,
+  "medium": 7.6673,
+  "coarse": 26.1229,
+  "spikes": 0.0196,
+  "contrast": 210.4115,
+  "length": 1074.421
+ },
+ {
+  "ink": "private-reserve-daphne-blue",
+  "file": "pr-daphne-blue-10-2825f2e36f.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   243,
+   232
+  ],
+  "inked": 0.0247,
+  "fine": 3.5737,
+  "medium": 7.2813,
+  "coarse": 22.983,
+  "spikes": 0.0164,
+  "contrast": 231.1428,
+  "length": 433.637
+ },
+ {
+  "ink": "private-reserve-daphne-blue",
+  "file": "pr-daphne-blue-6-6f3f4571b7.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   241,
+   222
+  ],
+  "inked": 0.0124,
+  "fine": 4.6831,
+  "medium": 9.0455,
+  "coarse": 26.648,
+  "spikes": 0.0071,
+  "contrast": 237.7667,
+  "length": 291.508
+ },
+ {
+  "ink": "private-reserve-daphne-blue",
+  "file": "pr-daphne-blue-8-ef4e139a87.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0158,
+  "fine": 2.5899,
+  "medium": 6.5565,
+  "coarse": 24.8621,
+  "spikes": 0.0327,
+  "contrast": 228.5651,
+  "length": 310.213
+ },
+ {
+  "ink": "colorverse-long-trail",
+  "file": "cv-long-trail-5-3d248982a8.jpg",
+  "paper": "rhodia",
+  "colour": [
+   249,
+   243,
+   224
+  ],
+  "inked": 0.0293,
+  "fine": 3.5907,
+  "medium": 8.2184,
+  "coarse": 27.9112,
+  "spikes": 0.015,
+  "contrast": 273.8941,
+  "length": 623.297
+ },
+ {
+  "ink": "colorverse-long-trail",
+  "file": "cv-long-trail-7-98f190d798.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   245,
+   245,
+   245
+  ],
+  "inked": 0.0384,
+  "fine": 3.6858,
+  "medium": 8.3348,
+  "coarse": 29.4405,
+  "spikes": 0.0164,
+  "contrast": 281.0445,
+  "length": 726.914
+ },
+ {
+  "ink": "colorverse-long-trail",
+  "file": "cv-long-trail-9-04db0f5053.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   232
+  ],
+  "inked": 0.0468,
+  "fine": 3.4038,
+  "medium": 7.9024,
+  "coarse": 27.6087,
+  "spikes": 0.02,
+  "contrast": 271.6873,
+  "length": 917.328
+ },
+ {
+  "ink": "monteverde-california-teal",
+  "file": "mv-california-teal-11-c0fce9d849.jpg",
+  "paper": "copy",
+  "colour": [
+   239,
+   239,
+   239
+  ],
+  "inked": 0.0795,
+  "fine": 6.0575,
+  "medium": 10.8219,
+  "coarse": 27.1632,
+  "spikes": 0.0019,
+  "contrast": 281.9379,
+  "length": 1329.2675
+ },
+ {
+  "ink": "monteverde-california-teal",
+  "file": "mv-california-teal-5-0e82ce9dcb.jpg",
+  "paper": "rhodia",
+  "colour": [
+   245,
+   240,
+   221
+  ],
+  "inked": 0.0555,
+  "fine": 4.94,
+  "medium": 9.9863,
+  "coarse": 29.9086,
+  "spikes": 0.0071,
+  "contrast": 294.7236,
+  "length": 1136.104
+ },
+ {
+  "ink": "monteverde-california-teal",
+  "file": "mv-california-teal-7-0a114e80e9.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   241,
+   241,
+   241
+  ],
+  "inked": 0.0637,
+  "fine": 3.1305,
+  "medium": 8.5142,
+  "coarse": 31.5037,
+  "spikes": 0.0241,
+  "contrast": 282.7879,
+  "length": 1235.661
+ },
+ {
+  "ink": "monteverde-california-teal",
+  "file": "mv-california-teal-9-d001a86c14.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   241,
+   229
+  ],
+  "inked": 0.0732,
+  "fine": 3.7312,
+  "medium": 9.0334,
+  "coarse": 30.0316,
+  "spikes": 0.015,
+  "contrast": 293.8384,
+  "length": 1373.527
+ },
+ {
+  "ink": "de-atramentis-bahama-brown",
+  "file": "da-bahama-brown-5-14b63ff25f.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   240,
+   222
+  ],
+  "inked": 0.0182,
+  "fine": 4.3853,
+  "medium": 9.2388,
+  "coarse": 27.5659,
+  "spikes": 0.0129,
+  "contrast": 179.9139,
+  "length": 439.408
+ },
+ {
+  "ink": "de-atramentis-bahama-brown",
+  "file": "da-bahama-brown-7-a7d2211ebf.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0208,
+  "fine": 4.0299,
+  "medium": 8.9836,
+  "coarse": 27.7221,
+  "spikes": 0.02,
+  "contrast": 171.1491,
+  "length": 410.408
+ },
+ {
+  "ink": "de-atramentis-bahama-brown",
+  "file": "da-bahama-brown-9-0d1989026b.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   234
+  ],
+  "inked": 0.0335,
+  "fine": 3.3958,
+  "medium": 8.2616,
+  "coarse": 26.397,
+  "spikes": 0.0261,
+  "contrast": 176.6211,
+  "length": 595.921
+ },
+ {
+  "ink": "wearingeul-wuthering-heights",
+  "file": "wear-wuthering-heights-5-e25edf12cf.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   241,
+   226
+  ],
+  "inked": 0.038,
+  "fine": 4.446,
+  "medium": 8.6275,
+  "coarse": 26.101,
+  "spikes": 0.0172,
+  "contrast": 166.7243,
+  "length": 854.891
+ },
+ {
+  "ink": "wearingeul-wuthering-heights",
+  "file": "wear-wuthering-heights-7-14828ee545.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   244,
+   244,
+   244
+  ],
+  "inked": 0.0473,
+  "fine": 4.5275,
+  "medium": 9.8821,
+  "coarse": 29.3808,
+  "spikes": 0.0278,
+  "contrast": 143.8923,
+  "length": 1002.501
+ },
+ {
+  "ink": "wearingeul-wuthering-heights",
+  "file": "wear-wuthering-heights-9-d5bbef0c79.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   243,
+   242,
+   233
+  ],
+  "inked": 0.0649,
+  "fine": 3.9972,
+  "medium": 8.778,
+  "coarse": 27.6764,
+  "spikes": 0.0283,
+  "contrast": 149.1342,
+  "length": 1240.214
+ },
+ {
+  "ink": "kobe-sumaura-seaside",
+  "file": "nk-sumaura-seaside-5-d952cf4733.jpg",
+  "paper": "rhodia",
+  "colour": [
+   247,
+   240,
+   223
+  ],
+  "inked": 0.0782,
+  "fine": 4.8455,
+  "medium": 8.8761,
+  "coarse": 26.9753,
+  "spikes": 0.014,
+  "contrast": 232.3317,
+  "length": 1392.609
+ },
+ {
+  "ink": "kobe-sumaura-seaside",
+  "file": "nk-sumaura-seaside-7-5b35e45242.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0873,
+  "fine": 2.9206,
+  "medium": 7.1848,
+  "coarse": 28.1924,
+  "spikes": 0.0372,
+  "contrast": 227.9145,
+  "length": 905.96
+ },
+ {
+  "ink": "kobe-sumaura-seaside",
+  "file": "nk-sumaura-seaside-9-666227caad.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   245,
+   242,
+   233
+  ],
+  "inked": 0.0954,
+  "fine": 3.4082,
+  "medium": 7.4611,
+  "coarse": 26.1586,
+  "spikes": 0.0298,
+  "contrast": 243.4933,
+  "length": 1460.034
+ },
+ {
+  "ink": "3-oysters-seal-brown",
+  "file": "3o-seal-brown-3-52b73a458c.jpg",
+  "paper": "rhodia",
+  "colour": [
+   246,
+   240,
+   218
+  ],
+  "inked": 0.043,
+  "fine": 4.9971,
+  "medium": 10.1346,
+  "coarse": 28.433,
+  "spikes": 0.0101,
+  "contrast": 230.0848,
+  "length": 865.012
+ },
+ {
+  "ink": "3-oysters-seal-brown",
+  "file": "3o-seal-brown-7-b63bc0bccf.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   244,
+   242,
+   231
+  ],
+  "inked": 0.0513,
+  "fine": 3.7437,
+  "medium": 8.7877,
+  "coarse": 27.7665,
+  "spikes": 0.0258,
+  "contrast": 236.2393,
+  "length": 1057.195
+ },
+ {
+  "ink": "3-oysters-seal-brown",
+  "file": "3o-seal-brown-9-4067784c0f.jpg",
+  "paper": "copy",
+  "colour": [
+   242,
+   242,
+   242
+  ],
+  "inked": 0.0652,
+  "fine": 6.0497,
+  "medium": 10.2209,
+  "coarse": 25.7672,
+  "spikes": 0.0018,
+  "contrast": 237.5942,
+  "length": 1269.7025
+ },
+ {
+  "ink": "j-herbin-ambre-de-baltique",
+  "file": "jh-ambre-de-baltique-3-12a9b366a4.jpg",
+  "paper": "rhodia",
+  "colour": [
+   243,
+   238,
+   219
+  ],
+  "inked": 0.0842,
+  "fine": 4.4976,
+  "medium": 9.7226,
+  "coarse": 28.1407,
+  "spikes": 0.0133,
+  "contrast": 169.2247,
+  "length": 1210.46
+ },
+ {
+  "ink": "j-herbin-ambre-de-baltique",
+  "file": "jh-ambre-de-baltique-5-4d64753e2c.jpg",
+  "paper": "tomoe-river",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.081,
+  "fine": 3.1318,
+  "medium": 8.6095,
+  "coarse": 30.5073,
+  "spikes": 0.0385,
+  "contrast": 165.4388,
+  "length": 792.28
+ },
+ {
+  "ink": "j-herbin-ambre-de-baltique",
+  "file": "jh-ambre-de-baltique-7-2218a5a994.jpg",
+  "paper": "leuchtturm",
+  "colour": [
+   242,
+   241,
+   230
+  ],
+  "inked": 0.0866,
+  "fine": 3.5703,
+  "medium": 8.2122,
+  "coarse": 28.1295,
+  "spikes": 0.0232,
+  "contrast": 156.4385,
+  "length": 873.19
+ },
+ {
+  "ink": "j-herbin-ambre-de-baltique",
+  "file": "jh-ambre-de-baltique-9-f14146c1f1.jpg",
+  "paper": "copy",
+  "colour": [
+   243,
+   243,
+   243
+  ],
+  "inked": 0.0918,
+  "fine": 5.3914,
+  "medium": 9.6498,
+  "coarse": 25.3136,
+  "spikes": 0.0027,
+  "contrast": 170.7718,
+  "length": 803.385
+ }
+]
