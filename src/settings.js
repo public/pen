@@ -252,14 +252,14 @@ export const LOOKS = [
   {
     name: "Rollerball, blue",
     values: {
-      pen: "rollerball", inkColor: "#1b2f9a", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, nibWidth: 0.5, flow: 0.4,
+      pen: "rollerball", inkColor: "#5f86d8", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, nibWidth: 0.5, flow: 0.4,
       paperColor: "#faf9f5", absorbency: 0.2, feathering: 0.03, wicking: 0.06, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
     },
   },
   {
     name: "Gel, blue",
     values: {
-      pen: "gel", inkColor: "#2146a6", opacity: 0.92, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.45, flow: 0.3,
+      pen: "gel", inkColor: "#1b368f", opacity: 0.92, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.45, flow: 0.3,
       paperColor: "#faf9f5", absorbency: 0.1, feathering: 0, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
     },
   },
@@ -287,7 +287,7 @@ export const LOOKS = [
   {
     name: "Highlighter, pink",
     values: {
-      highlight: true, highlightColor: "#ff9ccb", pen: "rollerball", inkColor: "#1b2f9a", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, nibWidth: 0.5, flow: 0.4, dryingTime: 3.5,
+      highlight: true, highlightColor: "#ff9ccb", pen: "rollerball", inkColor: "#5f86d8", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, nibWidth: 0.5, flow: 0.4, dryingTime: 3.5,
       paperColor: "#faf9f5", wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15, ruling: "lines",
     },
   },

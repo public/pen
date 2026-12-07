@@ -21,10 +21,15 @@ const CASES = {
   "laid paper": { look: "Flex nib, iron gall", zoom: 4 },
   "dents": { look: "Dry pen, dents only", zoom: 5, lightElevation: 16 },
   "highlighter": { look: "Highlighter, yellow", zoom: 2 },
+  "rollerball": { look: "Rollerball, blue", zoom: 4 },
+  "gel": { look: "Gel, pink", zoom: 4 },
+  "white gel": { look: "Gel, white on navy", zoom: 4 },
+  "gel under highlighter": { look: "Highlighter, yellow", pen: "gel", opacity: 0.92, zoom: 2 },
   "low quality": { zoom: 3, quality: "low" },
   "ultra quality": { zoom: 3, quality: "ultra" },
   "web page": { zoom: 1, surface: "web" },
   "web page, close up": { zoom: 5, surface: "web" },
+  "web page, gel": { look: "Gel, pink", zoom: 4, surface: "web" },
   "web page, highlighter": { look: "Highlighter, pink", zoom: 2, surface: "web" },
 };
 
