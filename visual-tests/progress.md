@@ -371,3 +371,14 @@ First rough versions, for Alex to try. No blind test yet. What real samples show
   The rollerball's button shows a paler blue than the ink dries to.
 - **With the faster drawing:** on the rebased branch, gel and rollerball built up frame by frame match a full redraw, on paper and over a web page: at most 2 pixels differ, by 1 level. `compare-renderers.js` now covers them.
   Against main, royal blue is identical and teal differs in 7 of 319,200 pixels, by 1 level. A frame of writing at High, zoom 4, took 1.5 ms with gel and 1.65 with rollerball. Royal blue took 1.7 here and 1.4 to 1.6 on main.
+
+## Dents pressed like creases (7 December, `pen-81`)
+
+**Blind test `dents`: lost, 1 to 6. Not merged.** It is on the branch `dents` (73af1fc), with `visual-tests/capture-dents.js`, which draws the same strokes every time.
+
+Alex said the dents look bad, but the new ones look worse to him. The new version kept the paper's grain inside the groove, made the groove narrower and deepest in the middle, varied its depth and took away most of the darker tint.
+
+- The old one won dry strokes close up and at double size, handwriting in low and middle light, and inked strokes close up and at double size. The new one won only dry strokes at life size.
+- Of the two repeats, inked strokes at double size went the same way and inked strokes close up did not.
+- All the changes were tested together, so this does not show which one was worse.
+- The shape was copied from stylus lines on Bruegel's old rough paper. That may be the wrong model for a pen on smooth modern paper.
