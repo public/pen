@@ -97,3 +97,7 @@ new shine the second time. Merged into main. Next: ink flow and surface tension,
 and low light, and burgundy. The old one won the overlap with the light overhead, teal on rough paper and reading size. Not merged.
 All three losses showed a pale, soft rim, because surface tension carried dye inwards. r118 rounds the film over 0.035 mm instead of
 0.12, which brings back crisp edges. Next test: ink-flow-2, r109 against r118.
+
+## Blind A/B by the user (7 Dec): before (r109) against new flow (r118), 60 fps films
+New flow 4, before 2, can't tell 0, repeats consistent 2 of 2 (overlap and burgundy, both for the new flow). Reading size went to the new
+flow this time. The old one won the overlap with the light overhead and teal on rough paper, as it did against r116. Merged into main.
