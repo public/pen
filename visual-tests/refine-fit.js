@@ -10,7 +10,6 @@ import {
   PAPERS,
   PER_PAPER,
   SHARED,
-  blur,
   compare,
   describeSettings,
   letPageBreathe,
@@ -18,11 +17,9 @@ import {
   measureScan,
   readPixels,
   save,
-  sharpen,
   startValues,
 } from "./fit-to-scan.js";
 
-const SHARPENING = [0, 3];
 // Large enough to rise above the measurements' own jumps as pixels move in and out of the ink.
 const NUDGE = 0.05;
 const DAMPING = [0.003, 0.03, 0.3, 3, 30];
@@ -56,8 +53,6 @@ function listSettings(papers, start) {
     for (const [name, [smallest, largest]] of Object.entries(PER_PAPER)) {
       add(paper, name, [smallest, largest], values[name]);
     }
-
-    add(paper, "sharpening", SHARPENING, start?.results?.[paper]?.sharpening ?? 1);
   }
 
   return settings;
@@ -207,25 +202,20 @@ export async function refine({ name: fitName, papers = PAPERS, rounds = 12, targ
   let places = settings.map((setting) => setting.start);
 
   async function render(at, paper) {
-    const { sharpening, ...values } = readValues(settings, at, paper);
-    const picture = readPixels(renderShot(paper, describeSettings(readValues(settings, at, null), values)));
+    const values = readValues(settings, at, paper);
+    const found = measure(readPixels(renderShot(paper, describeSettings(readValues(settings, at, null), values))));
 
     renders += 1;
     await letPageBreathe();
 
-    return { picture, blurred: blur(picture), sharpening };
-  }
-
-  function measureRender({ picture, blurred, sharpening }) {
-    return measure(sharpen(picture, blurred, sharpening));
+    return found;
   }
 
   async function tryPlaces(at) {
-    const tried = { places: at, renders: {}, found: {}, scores: {}, score: 0 };
+    const tried = { places: at, found: {}, scores: {}, score: 0 };
 
     for (const paper of papers) {
-      tried.renders[paper] = await render(at, paper);
-      tried.found[paper] = measureRender(tried.renders[paper]);
+      tried.found[paper] = await render(at, paper);
       tried.scores[paper] = compare(tried.found[paper], wanted[paper]);
       tried.score += tried.scores[paper] / papers.length;
     }
@@ -236,7 +226,7 @@ export async function refine({ name: fitName, papers = PAPERS, rounds = 12, targ
   async function measureSlopes(current) {
     const slopes = [];
 
-    for (const [index, { paper: ownPaper, name }] of settings.entries()) {
+    for (const [index, { paper: ownPaper }] of settings.entries()) {
       const below = Math.max(0, places[index] - NUDGE);
       const above = Math.min(1, places[index] + NUDGE);
       const slope = [];
@@ -252,13 +242,7 @@ export async function refine({ name: fitName, papers = PAPERS, rounds = 12, targ
         const sides = [];
 
         for (const place of [below, above]) {
-          const at = places.with(index, place);
-          // Sharpening happens after the render, so the same render serves.
-          const rendered = name === "sharpening"
-            ? { ...current.renders[paper], sharpening: settings[index].read(place) }
-            : await render(at, paper);
-
-          sides.push(listMisses(measureRender(rendered), wanted[paper]));
+          sides.push(listMisses(await render(places.with(index, place), paper), wanted[paper]));
         }
 
         for (const entry of entries.keys()) {
@@ -281,10 +265,8 @@ export async function refine({ name: fitName, papers = PAPERS, rounds = 12, targ
     const paperValues = {};
 
     for (const paper of papers) {
-      const { sharpening, ...values } = readValues(settings, places, paper);
-
-      paperValues[paper] = values;
-      results[paper] = { score: current.scores[paper], sharpening, found: current.found[paper] };
+      paperValues[paper] = readValues(settings, places, paper);
+      results[paper] = { score: current.scores[paper], found: current.found[paper] };
     }
 
     const misses = papers.flatMap((paper) => listMisses(current.found[paper], wanted[paper]).map((entry) => ({ paper, ...entry })));

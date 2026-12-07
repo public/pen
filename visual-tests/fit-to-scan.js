@@ -10,8 +10,11 @@ import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
 const RECEIVER = "http://localhost:4748";
 
 const TONES = [0.1, 0.25, 0.5, 0.75, 0.9];
-const RINGS_INSIDE = 5;
-const RINGS_OUTSIDE = 3;
+// The scanner sharpened the scans. That only reaches about 2 pixels, so pictures are softened by about as much
+// before they are measured, and nothing is read from the line's very edge or from fine grain.
+const SOFTENING = 1.5;
+const CORE = 3;
+const FRINGE = 5;
 
 // Setting: smallest, largest, start. Ink channels are linear light; the rest are the playground's own sliders.
 export const SHARED = {
@@ -33,9 +36,6 @@ export const PER_PAPER = {
 };
 
 export const PAPERS = ["scan-cream", "scan-smooth-white", "scan-copy-paper"];
-
-// The scans were sharpened by an unknown amount, so our renders are too. Fitted per scan, but not a paper property.
-const SHARPENING = [0, 0.4, 0.8, 1.2, 1.6, 2, 2.5, 3];
 
 function toHex(channels) {
   let hex = "#";
@@ -69,39 +69,41 @@ export function readPixels(canvas) {
   return { pixels, width, height };
 }
 
-export function blur({ pixels, width, height }) {
-  const blurred = new Float32Array(pixels.length);
+/** A Gaussian blur, in pixels. */
+export function soften({ pixels, width, height }, spread) {
+  const reach = Math.ceil(spread * 3);
+  const shares = [];
 
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      for (let channel = 0; channel < 3; channel += 1) {
-        let sum = 0;
+  for (let offset = -reach; offset <= reach; offset += 1) {
+    shares.push(Math.exp((-offset * offset) / (2 * spread * spread)));
+  }
 
-        for (let down = -1; down <= 1; down += 1) {
-          for (let across = -1; across <= 1; across += 1) {
-            const row = Math.min(height - 1, Math.max(0, y + down));
-            const column = Math.min(width - 1, Math.max(0, x + across));
-            sum += pixels[(row * width + column) * 3 + channel] * (down === 0 ? 2 : 1) * (across === 0 ? 2 : 1);
+  const total = shares.reduce((sum, share) => sum + share, 0);
+  const across = new Float32Array(pixels.length);
+  const softened = new Float32Array(pixels.length);
+
+  function blurAlong(from, to, stepAcross, stepDown) {
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        for (let channel = 0; channel < 3; channel += 1) {
+          let sum = 0;
+
+          for (let offset = -reach; offset <= reach; offset += 1) {
+            const row = Math.min(height - 1, Math.max(0, y + offset * stepDown));
+            const column = Math.min(width - 1, Math.max(0, x + offset * stepAcross));
+            sum += from[(row * width + column) * 3 + channel] * shares[offset + reach];
           }
-        }
 
-        blurred[(y * width + x) * 3 + channel] = sum / 16;
+          to[(y * width + x) * 3 + channel] = sum / total;
+        }
       }
     }
   }
 
-  return blurred;
-}
+  blurAlong(pixels, across, 1, 0);
+  blurAlong(across, softened, 0, 1);
 
-export function sharpen(picture, blurred, amount) {
-  const pixels = new Float32Array(picture.pixels.length);
-
-  for (let index = 0; index < pixels.length; index += 1) {
-    const value = picture.pixels[index] + amount * (picture.pixels[index] - blurred[index]);
-    pixels[index] = Math.min(1, Math.max(0, value));
-  }
-
-  return { ...picture, pixels };
+  return { pixels: softened, width, height };
 }
 
 function pickAt(values, share) {
@@ -138,111 +140,98 @@ function grow(mask, width, height) {
   return larger;
 }
 
-/** Numbers that do not depend on which letters were written. Tones are logs of linear light, with the paper as 1. */
+function repeat(change, times, mask, width, height) {
+  let changed = mask;
+
+  for (let time = 0; time < times; time += 1) {
+    changed = change(changed, width, height);
+  }
+
+  return changed;
+}
+
+function toLight(value) {
+  return value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
+}
+
+function readMedian(values, mask) {
+  return pickAt(sortedValues(values.filter((_, index) => mask[index])), 0.5);
+}
+
+/** Numbers that depend neither on which letters were written nor on mild sharpening. Tones are logs of linear light, with the paper as 1. */
 export function measure(picture) {
   const { pixels, width, height } = picture;
+  const { pixels: soft } = soften(picture, SOFTENING);
   const count = width * height;
-  const light = [new Float32Array(count), new Float32Array(count), new Float32Array(count)];
-  const paperTones = [[], [], []];
   const blank = new Uint8Array(count);
+  const red = new Float32Array(count);
 
   for (let index = 0; index < count; index += 1) {
+    red[index] = pixels[index * 3];
     blank[index] = pixels[index * 3 + 2] - pixels[index * 3] < 0.06 ? 1 : 0;
-
-    for (let channel = 0; channel < 3; channel += 1) {
-      const value = pixels[index * 3 + channel];
-      light[channel][index] = value <= 0.04045 ? value / 12.92 : Math.pow((value + 0.055) / 1.055, 2.4);
-
-      if (blank[index]) {
-        paperTones[channel].push(light[channel][index]);
-      }
-    }
   }
 
-  for (let channel = 0; channel < 3; channel += 1) {
-    const white = pickAt(sortedValues(paperTones[channel]), 0.5);
+  const paperRed = readMedian(red, blank);
+  const paperBlueness = readMedian(red.map((value, index) => pixels[index * 3 + 2] - value), blank);
+  const darkness = red.map((_, index) => paperRed - soft[index * 3]);
+  const clearlyInk = darkness.map((dark, index) => (dark > 0.15 && !blank[index] ? 1 : 0));
+  // Halfway between paper and ink, sharpening hardly moves the outline.
+  const outlineLevel = readMedian(darkness, clearlyInk) / 2;
 
-    for (let index = 0; index < count; index += 1) {
-      light[channel][index] /= white;
-    }
-  }
-
-  const ink = new Uint8Array(count);
+  let ink = new Uint8Array(count);
   // Printed dots are dark but not blue.
   const dots = new Uint8Array(count);
 
   for (let index = 0; index < count; index += 1) {
-    const blueness = pixels[index * 3 + 2] - pixels[index * 3];
-    ink[index] = blueness > 0.1 && light[1][index] < 0.6 ? 1 : 0;
-    dots[index] = blueness < 0.06 && light[1][index] < 0.8 ? 1 : 0;
+    const blueness = soft[index * 3 + 2] - soft[index * 3];
+    ink[index] = darkness[index] > outlineLevel && blueness > 0.06 ? 1 : 0;
+    dots[index] = darkness[index] > 0.08 && blueness < paperBlueness + 0.04 ? 1 : 0;
   }
+
+  ink = grow(shrink(ink, width, height), width, height);
+
+  const nearDots = repeat(grow, 3, dots, width, height);
+  const nearInk = repeat(grow, FRINGE, ink, width, height);
+  const core = repeat(shrink, CORE, ink, width, height);
+  const fringe = repeat(grow, FRINGE - 1, ink, width, height).map((inside, index) => nearInk[index] && !inside && !nearDots[index] ? 1 : 0);
+  const bare = repeat(grow, 4, nearInk, width, height).map((near, index) => (near || nearDots[index] ? 0 : 1));
 
   const found = {};
-  const inside = shrink(shrink(ink, width, height), width, height);
+  let green;
 
   for (const [channel, name] of ["red", "green", "blue"].entries()) {
-    const tones = [];
+    const light = new Float32Array(count);
 
     for (let index = 0; index < count; index += 1) {
-      if (inside[index]) {
-        tones.push(light[channel][index]);
-      }
+      light[index] = toLight(soft[index * 3 + channel]);
     }
 
-    const sorted = sortedValues(tones);
+    const white = readMedian(light, bare);
+    const tones = sortedValues(light.filter((_, index) => core[index]));
 
     for (const share of TONES) {
-      found[`${name} ${share * 100}%`] = Math.log(Math.max(pickAt(sorted, share), 0.005));
+      found[`${name} ${share * 100}%`] = Math.log(Math.max(pickAt(tones, share) / white, 0.005));
+    }
+
+    if (name === "green") {
+      green = light;
+      found.fringe = Math.log(readMedian(light, fringe) / white);
     }
   }
 
-  let current = ink;
-
-  for (let ring = 1; ring <= RINGS_INSIDE; ring += 1) {
-    const next = shrink(current, width, height);
-    const tones = [];
-
-    for (let index = 0; index < count; index += 1) {
-      if (current[index] && !next[index]) {
-        tones.push(light[1][index]);
-      }
-    }
-
-    found[`inside ${ring}`] = Math.log(Math.max(pickAt(sortedValues(tones), 0.5) || 0.005, 0.005));
-    current = next;
-  }
-
-  current = ink;
-
-  for (let ring = 1; ring <= RINGS_OUTSIDE; ring += 1) {
-    const next = grow(current, width, height);
-    const tones = [];
-
-    for (let index = 0; index < count; index += 1) {
-      if (next[index] && !current[index] && !dots[index]) {
-        tones.push(light[1][index]);
-      }
-    }
-
-    found[`outside ${ring}`] = Math.log(pickAt(sortedValues(tones), 0.5));
-    current = next;
-  }
-
-  const nearInk = grow(grow(current, width, height), width, height);
-  const nearDots = grow(grow(grow(dots, width, height), width, height), width, height);
-
-  found["ink grain"] = measureGrain(light[1], inside, width, 1);
-  found["ink mottle"] = measureGrain(light[1], inside, width, 3);
-
-  const bare = new Uint8Array(count);
+  let laidDown = 0;
+  let outline = 0;
+  const inner = shrink(ink, width, height);
 
   for (let index = 0; index < count; index += 1) {
-    bare[index] = nearInk[index] || nearDots[index] ? 0 : 1;
+    laidDown += nearInk[index] ? paperRed - red[index] : 0;
+    outline += ink[index] - inner[index];
   }
 
-  found["paper grain"] = measureGrain(light[1], bare, width, 1);
-  found["paper mottle"] = measureGrain(light[1], bare, width, 6);
+  found["ink laid down"] = Math.log(Math.max(laidDown, 1) / Math.max(outline / 2, 1));
   found["line width"] = Math.log(measureWidth(ink, width, height));
+  found["ink mottle"] = measureGrain(green, core, width, 4);
+  found["paper mottle"] = measureGrain(green, bare, width, 6);
 
   return found;
 }
@@ -278,12 +267,16 @@ function measureWidth(ink, width, height) {
   return (2 * area) / Math.max(outline, 1);
 }
 
-// How far apart two measurements can be before it matters, and how much each group counts in all.
+// Each tolerance is about how much that number differs between parts of one real page, or how far mild sharpening moves it
+// if that is more. So two halves of the same scan do not score 0: compare a fit with that, not with 0.
 export const GROUPS = [
-  { match: /^(red|green|blue)/, tolerance: 0.1, weight: 3 },
-  { match: /^inside/, tolerance: 0.1, weight: 2 },
-  { match: /^outside/, tolerance: 0.03, weight: 1 },
-  { match: /(grain|mottle)$/, tolerance: 0.25, weight: 1 },
+  { match: /^(red|green) (10|25)%/, tolerance: 0.2, weight: 1 },
+  { match: /^(red|green) (50|75|90)%/, tolerance: 0.1, weight: 1 },
+  { match: /^blue (10|25)%/, tolerance: 0.1, weight: 0.5 },
+  { match: /^blue (50|75|90)%/, tolerance: 0.05, weight: 0.5 },
+  { match: /^fringe/, tolerance: 0.015, weight: 1 },
+  { match: /mottle$/, tolerance: 0.15, weight: 1 },
+  { match: /^ink laid down/, tolerance: 0.07, weight: 1 },
   { match: /^line width/, tolerance: 0.05, weight: 1 },
 ];
 
@@ -307,25 +300,14 @@ export function compare(found, wanted) {
 }
 
 function scoreRender(canvas, wanted) {
-  const picture = readPixels(canvas);
-  const blurred = blur(picture);
-  let best = { score: Infinity };
+  const found = measure(readPixels(canvas));
 
-  for (const amount of SHARPENING) {
-    const found = measure(sharpen(picture, blurred, amount));
-    const score = compare(found, wanted);
-
-    if (score < best.score) {
-      best = { score, sharpening: amount, found };
-    }
-  }
-
-  return best;
+  return { score: compare(found, wanted), found };
 }
 
-export async function measureScan(name) {
+export async function readPicture(path) {
   // An image element may never finish loading while the page is hidden.
-  const answer = await fetch(`/visual-tests/targets/${name}.png`);
+  const answer = await fetch(`/visual-tests/${path}`);
   const image = await createImageBitmap(await answer.blob());
 
   const canvas = document.createElement("canvas");
@@ -333,7 +315,11 @@ export async function measureScan(name) {
   canvas.height = image.height;
   canvas.getContext("2d").drawImage(image, 0, 0);
 
-  return measure(readPixels(canvas));
+  return readPixels(canvas);
+}
+
+export async function measureScan(name) {
+  return measure(await readPicture(`targets/${name}.png`));
 }
 
 export function startValues(limits) {

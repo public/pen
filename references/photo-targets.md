@@ -58,4 +58,11 @@ Eight trial settings each on cream and copy paper, with `main` (r119). Few trial
 
 Best so far, copy paper (from "Cheap notepad"): strength 0.7, inkColor #4a44d0, dyeSplit 0, feathering 0.25, fibres 0.3, scatter 0.005, absorbency 0.6.
 
-The scans were sharpened: a white outline runs round the ink. So part of their crisp edges, dark rim and grain comes from processing. Sharpen our renders the same way before fitting those.
+The scans were sharpened: a white outline runs round the ink. So part of their crisp edges, dark rim and grain comes from processing.
+
+### What the scans can and cannot tell us
+We do not imitate the sharpening. Its outline is at most 7% brighter than the paper and about 2 pixels wide, so it was mild. `fit-to-scan.js` softens both pictures and compares only what mild sharpening barely moves; `check-score.js` proves it.
+
+- **Read from the scans:** tone and colour inside the line, how much they vary along it, line width, ink laid down per length, blotches, faint bleeding beyond the line.
+- **Not read from them:** the rim, the pale stripe, crisp or ragged edges, fine grain. These need close-ups, or judging by eye.
+- **Target:** two parts of one real page score 3.5 to 7.5 against each other, about 5. Scores near that are as good as the scans can show. Scores from before this change are not comparable.

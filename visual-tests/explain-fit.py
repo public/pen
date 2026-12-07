@@ -33,7 +33,7 @@ print("\nsetting                          value  uncertain by  mixed up with (sh
 for index, name in enumerate(names):
     setting = fit["settings"][index]
     values = fit["papers"][setting["paper"]] if setting["paper"] else fit["shared"]
-    value = fit["results"][setting["paper"]]["sharpening"] if setting["name"] == "sharpening" else values[setting["name"]]
+    value = values[setting["name"]]
     others = [other for other in np.argsort(-np.abs(likeness[index])) if other != index and abs(likeness[index, other]) > 0.6][:3]
     limit = " AT LIMIT" if places[index] in (0, 1) else ""
     print(f"{name:30} {value:7.3f}  {spread[index]:8.2f}     {', '.join(names[other] for other in others)}{limit}")
