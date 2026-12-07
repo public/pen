@@ -449,3 +449,14 @@ Light from behind used to be noise of its own with a fixed orange tint. It looke
 Light from the front now comes back out 0.04 mm away on average, for all of it. Before, half of it travelled 0.025 mm and the rest none. A simulated 80 g/m² sheet gives 0.039 mm and the same exponential shape. Scattering strength is a typical figure, not measured. The notepad keeps its old average, 0.055 mm.
 
 Pictures differ by 0.3 to 1.1 levels of 255 on average, and 2.5 close up in low light. No slower. **Merged without a blind test, with Alex's agreement, because it hardly shows.**
+
+## What lies under the sheet (branch `under-sheet`)
+
+Paper passes about a fifth of the light, so what is under it should show. Nothing changes unless a setting is switched on.
+
+- **Another sheet's edge: dropped.** Alex took it for a rendering fault. Nothing in the picture says what the line is. Blind test `under-sheet` was stopped, so it has no result.
+- **Dark desk:** kept. Its speckle was too sharp: light that comes back from under the sheet has crossed it twice, so pulp is now averaged over 0.24 mm.
+- **Writing on the back:** mirrored, blurred over 0.24 mm, and stronger on thin or absorbent paper. Drawn once as plain lines, not simulated ink.
+- **Guesses:** the desk's colour and how deep ink soaks in.
+
+Blind test `back-of-page` waits for Alex.
