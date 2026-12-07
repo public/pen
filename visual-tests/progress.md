@@ -137,7 +137,7 @@ reading size. The old one won copy paper, close, at reading size and in the repe
 as r127, with ink drawing back switched off. r127 matches r126 to 1 level in 255 with the fitted settings. The ready-made looks keep their old
 settings. Teal shows more red sheen along its edges. Next: rougher edges on copy paper.
 
-## r128: ragged edges (`wicking`, off by default, not judged yet)
+## r128: ragged edges (`wicking`, off by default)
 The outline where the nib leaves ink now follows the paper's fine fibres, and close up the edge is cut along the same fibres.
 
 - **Target:** edge wobble in the Mountain of Ink scans, up to 58 inks per paper, writing only (`measure-library.py`). Adding real paper noise to a
@@ -153,3 +153,12 @@ The outline where the nib leaves ink now follows the paper's fine fibres, and cl
 Total dye agrees within 2.2% from Low to Ultra. Round noise of the same strength measured as well but looked like knobs close up.
 Not done: medium wobble is still a little low on cream and smooth white, and the same strength is used for wet and dry strokes.
 Blind test `ragged-edges`: smooth against ragged, a different ink colour on each paper.
+
+## Blind A/B by the user (7 Dec): smooth against ragged edges (r128), 60 fps films
+Ragged 6, smooth 0, can't tell 0. Repeats consistent 2 of 2. But the films filled the pane, at several times real size, and Alex found
+edges tuned to paper fibres hard to judge that way. From now on:
+
+- Every film and handwriting picture has a millimetre ruler drawn into it. Pictures that are measured against scans do not.
+- `captureHandwriting` takes ordinary writing at life size (100 microns per pixel, as on Alex's monitor) and at twice that, shown pixel for pixel.
+
+Next test: `ragged-edges-real-size`, the same two versions at those sizes. It decides whether ragged edges become the default.

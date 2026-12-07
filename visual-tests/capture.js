@@ -61,6 +61,14 @@ const FIT_VIEWS = {
   reading: { zoom: 2.2, from: 0, seconds: 10, middle: { x: 0, y: 0 } },
 };
 
+// Microns per picture pixel. Alex's monitor shows 100 microns per pixel, so "life" is as big there as on real paper.
+export const SEEN_SIZES = {
+  life: { micronsPerPixel: 100, crop: [1300, 900] },
+  double: { micronsPerPixel: 50, crop: [1500, 1100] },
+};
+const HANDWRITING = { text: "The ink is still wet where the pen slowed down.", letterSize: 3 };
+const RULER_LENGTHS_MM = [1, 2, 5, 10, 20, 50];
+
 const { playground, jumpTo } = window.penPlayground;
 
 function createCanvas(width, height) {
@@ -127,6 +135,32 @@ function findInk(canvas) {
   }
 
   return { x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 };
+}
+
+/** Millimetres along the bottom, part of the picture itself so that it stays true however large the picture is shown. */
+function drawRuler(picture) {
+  const { page, canvas, shownView } = playground;
+  const pixelsPerMillimetre = (canvas.width * shownView.zoom) / page.width;
+  const length = RULER_LENGTHS_MM.findLast((millimetres) => millimetres * pixelsPerMillimetre < picture.width * 0.3) ?? RULER_LENGTHS_MM[0];
+  const unit = Math.max(2, Math.round(picture.height / 500));
+  const left = unit * 14;
+  const bottom = picture.height - unit * 14;
+  const context = picture.getContext("2d");
+
+  context.fillStyle = "#555";
+  context.fillRect(left, bottom, length * pixelsPerMillimetre, unit);
+
+  for (let mark = 0; mark <= length; mark += 1) {
+    const height = unit * (mark % 5 === 0 ? 10 : 5);
+
+    context.fillRect(Math.round(left + mark * pixelsPerMillimetre - unit / 2), bottom - height, unit, height);
+  }
+
+  context.font = `${unit * 12}px system-ui`;
+  context.textBaseline = "bottom";
+  context.fillText(`${length} mm`, left + length * pixelsPerMillimetre + unit * 6, bottom + unit * 3);
+
+  return picture;
 }
 
 function takePicture(crop, aroundInk) {
@@ -201,7 +235,16 @@ function setUpShot(shot, extra) {
   setUpPlayground(shot, extra);
 
   if (micronsPerPixel) {
-    playground.settings.zoom = (playground.page.width * 1000) / (playground.canvas.width * micronsPerPixel);
+    const { page, canvas, settings } = playground;
+    const zoom = (page.width * 1000) / (canvas.width * micronsPerPixel);
+
+    // The view cannot show more than the sheet, so a smaller picture shows it smaller.
+    if (zoom < 1) {
+      canvas.width = Math.round(canvas.width * zoom);
+      canvas.height = Math.round(canvas.height * zoom);
+    }
+
+    settings.zoom = Math.max(1, zoom);
   }
 
   jumpTo(Math.min(seconds, playground.performance.duration + 0.1));
@@ -263,7 +306,7 @@ function filmClip(clip, extra) {
     lookAt(middle);
 
     // toBlob waits for idle time, which a hidden page hardly gets.
-    const encoded = takePicture(CLIP_SIZE).toDataURL("image/jpeg", 0.95);
+    const encoded = drawRuler(takePicture(CLIP_SIZE)).toDataURL("image/jpeg", 0.95);
 
     frames.push(Uint8Array.from(atob(encoded.slice(encoded.indexOf(",") + 1)), (character) => character.charCodeAt(0)));
   }
@@ -350,6 +393,15 @@ export function renderShot(name, extra = {}) {
   setUpShot(SHOTS[name], extra);
 
   return takePicture(SHOTS[name].crop, Boolean(SHOTS[name].micronsPerPixel));
+}
+
+/** Ordinary handwriting on a scan's paper, to be shown pixel for pixel. size is a name in SEEN_SIZES. */
+export function renderHandwriting(paper, size, extra = {}) {
+  const shot = { ...SHOTS[paper], ...SEEN_SIZES[size] };
+
+  setUpShot(shot, { ...HANDWRITING, ...extra });
+
+  return drawRuler(takePicture(shot.crop, true));
 }
 
 /** The visitor's own settings are put back afterwards; reload the page to see them. */

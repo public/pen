@@ -75,7 +75,9 @@ function look(event) {
   const y = ((event.clientY - box.top) / box.height) * 100;
 
   for (const view of views) {
-    view.style.backgroundPosition = view.classList.contains("near") ? `${x}% ${y}%` : "center";
+    const fits = parseFloat(view.style.getPropertyValue("--full")) <= box.width;
+
+    view.style.backgroundPosition = view.classList.contains("near") && !fits ? `${x}% ${y}%` : "center";
   }
 }
 
