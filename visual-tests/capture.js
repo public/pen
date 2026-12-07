@@ -113,7 +113,7 @@ function paintWebPage(context, scale) {
   context.setTransform(1, 0, 0, 1, 0, 0);
 }
 
-/** The middle of everything inked, in pixels. The ink layer is white where there is none. */
+/** The middle of everything inked, in pixels. Grain in low light can be as dark as 180. */
 function findInk(canvas) {
   const context = canvas.getContext("2d");
   const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
@@ -121,7 +121,7 @@ function findInk(canvas) {
 
   for (let y = 0; y < height; y += 4) {
     for (let x = 0; x < width; x += 4) {
-      if (data[(y * width + x) * 4] < 200) {
+      if (data[(y * width + x) * 4] < 130) {
         bounds.left = Math.min(bounds.left, x);
         bounds.right = Math.max(bounds.right, x);
         bounds.top = Math.min(bounds.top, y);
