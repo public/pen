@@ -35,6 +35,7 @@ uniform float u_fade;
 uniform sampler2D u_paperSurface;
 uniform float u_laidRelief;
 uniform float u_bumpiness;
+uniform float u_heightSpread;
 uniform float u_mottle;
 uniform float u_deepestDent;
 uniform float u_lightThrough;
@@ -202,6 +203,16 @@ vec4 paperSurface(vec2 point, float width) {
   return bumps;
 }
 
+/**
+ * Where the surface of the liquid stands against the average height of the paper, in mm. A thin film fills the hollows first.
+ * Solves for the level at which the hollows of a normally spread surface hold this much, to about 1% of the spread.
+ */
+float liquidLevel(float depth) {
+  float sharpness = 1.737 / u_heightSpread;
+
+  return log(max(exp(min(depth * sharpness, 40.0)) - 1.0, 1e-9)) / sharpness;
+}
+
 float paperHeight(vec2 point) {
   if (!INKED) {
     return paperSurface(point, max(u_pixelSize, 0.02)).x;
@@ -327,10 +338,12 @@ vec3 shadePaper(vec2 point) {
   }
 
   float film = transmission.a;
-  // The last of the liquid sits in the hollows, so the drying front follows the grain.
-  float wet = smoothstep(0.01, 0.14, film - bumps.x * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
   float dent = extent.a * (1.0 - u_fade);
+  // Each spot is either under the liquid or sticks out of it. Only bumps too small to see here make it partly wet.
+  float unseenHeight = 0.5 * u_pixelSize * sqrt(max(bumps.w - dot(bumps.yz, bumps.yz), 0.0)) + 0.0002;
+  float covered = liquidLevel(film * FILM_THICKNESS_MM) - bumps.x * (1.0 - 0.6 * dent);
+  float wet = smoothstep(-unseenHeight, unseenHeight, covered);
   vec3 ink = transmission.rgb;
 
   // Light enters the paper in one place and leaves in another. Measured paper spreads it as

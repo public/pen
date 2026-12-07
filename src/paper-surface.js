@@ -158,6 +158,11 @@ function chooseHeights({ tooth, toothSize, pressing }) {
   return heights;
 }
 
+/** How far the surface usually lies above or below its average height, in mm. */
+export function describeHeightSpread(settings) {
+  return Math.max(Math.hypot(...chooseHeights(settings)), 0.0003);
+}
+
 /** Shares each band between the pile of fibres and those lying on top, keeping its height. */
 function shareBands(settings) {
   const pile = [];

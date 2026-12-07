@@ -21,7 +21,7 @@ export const CONTROL_GROUPS = [
       { key: "strength", label: "Strength", min: 0.2, max: 2.5, step: 0.01 },
       { key: "deepening", label: "Colour change", min: 0, max: 2, step: 0.01, hint: "Thin ink stays vivid and thick ink turns deeper. 0 is a single dye, 1 is like most real inks" },
       { key: "thickColor", label: "Thick ink leans to", type: "color", hint: "Needs some colour change. Grey for no lean. Many blues lean to red" },
-      { key: "dryingTime", label: "Drying time", min: 1, max: 40, step: 0.5, unit: "s" },
+      { key: "dryingTime", label: "Drying time", min: 1, max: 60, step: 0.5, unit: "s", hint: "For a normal line on paper that soaks nothing up. Absorbent paper is quicker" },
       { key: "recedingAngle", label: "Draws back", min: 0, max: 12, step: 0.5, unit: "°", hint: "Drying ink lets go where it is thinnest and gathers further along, which leaves pale patches with sharp borders" },
       { key: "edgeDarkening", label: "Extra dark edges", min: 0, max: 1, step: 0.01, hint: "At 0 ink still dries with a thin dark rim, strongest on paper that soaks up little" },
       { key: "dyeSplit", label: "Dye separation", min: 0, max: 1, step: 0.01, hint: "Lets one dye travel further than another as ink spreads" },
@@ -120,12 +120,12 @@ export const DEFAULT_SETTINGS = {
   strength: 0.95,
   deepening: 0,
   thickColor: "#957971",
-  dryingTime: 7,
+  dryingTime: 15,
   viscosity: 3.8,
   surfaceTension: 63,
   // In mm² per second, as for small molecules in water. Much faster, and dye spreads back from the rim as quickly as it arrives.
   dyeDiffusion: 0.0004,
-  recedingAngle: 10,
+  recedingAngle: 7,
   stain: 0.4,
   edgeDarkening: 0,
   dyeSplit: 0.3,
@@ -200,7 +200,7 @@ export const LOOKS = [
   {
     name: "Teal, red sheen",
     values: {
-      inkColor: "#00aabf", strength: 1.05, thickColor: "#4f86a9", sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.15,
+      inkColor: "#00aabf", strength: 1.05, thickColor: "#4f86a9", sheen: 0.95, sheenColor: "#e0284a", dryingTime: 27, edgeDarkening: 0.15,
       nibWidth: 0.95, flow: 0.45, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.1, letterSize: 6,
     },
   },
@@ -222,14 +222,14 @@ export const LOOKS = [
     name: "Cheap notepad",
     values: {
       inkColor: "#15307e", strength: 1, thickColor: "#ae5d73", sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
-      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.11, edgeDarkening: 0, pace: 1.25,
+      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 8.5, scatter: 0.11, edgeDarkening: 0, pace: 1.25,
     },
   },
   {
     name: "Violet, gold shimmer",
     values: {
       inkColor: "#4b2a86", strength: 1.15, thickColor: "#8041be", sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, nibWidth: 1.2, stub: 0.6, flow: 0.38,
-      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, letterSize: 7, dryingTime: 10,
+      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, letterSize: 7, dryingTime: 21,
     },
   },
   {
@@ -241,14 +241,14 @@ export const LOOKS = [
   {
     name: "Highlighter, yellow",
     values: {
-      highlight: true, inkColor: "#23242c", thickColor: "#808080", sheen: 0, dyeSplit: 0.1, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5, edgeDarkening: 0.1,
+      highlight: true, inkColor: "#23242c", thickColor: "#808080", sheen: 0, dyeSplit: 0.1, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 7.5, edgeDarkening: 0.1,
       paperColor: "#faf9f5", tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
     },
   },
   {
     name: "Highlighter, pink",
     values: {
-      highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5,
+      highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 7.5,
       edgeDarkening: 0.1, paperColor: "#faf9f5", tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15, ruling: "lines",
     },
   },
@@ -347,6 +347,9 @@ function describeRetreat({ recedingAngle, viscosity, surfaceTension, nibWidth })
   };
 }
 
+/** Film of a normal line when it is wettest, about 26 microns. */
+const NORMAL_FILM = 0.47;
+
 /** Turns the 0 to 1 sliders into rates per second and millimetres for the simulation. */
 export function describeInkPhysics(settings) {
   const split = settings.dyeSplit;
@@ -355,7 +358,7 @@ export function describeInkPhysics(settings) {
     softness: settings.softness,
     // How fast liquid runs to even out the film, in mm² per second. Any faster, and fresh ink runs along the damp lines it crosses,
     // which real pen lines do not show.
-    levelling: settings.levelling ?? 0.045,
+    levelling: settings.levelling ?? 0.01,
     rounding: ROUNDING_MM,
     ...describeRetreat(settings),
     // Half a line's width.
@@ -364,13 +367,13 @@ export function describeInkPhysics(settings) {
     deepFlow: settings.deepFlow ?? 0,
     edgeDrying: settings.edgeDarkening,
     dyeDiffusion: settings.dyeDiffusion,
-    filmDrying: 1 / settings.dryingTime,
-    paperDrying: 0.8 / settings.dryingTime,
-    absorption: 0.01 + 3.2 * settings.absorbency * settings.absorbency,
-    spread: 0.6 * settings.feathering * settings.feathering,
+    filmDrying: NORMAL_FILM / settings.dryingTime,
+    paperDrying: (0.8 * NORMAL_FILM) / settings.dryingTime,
+    absorption: 0.002 + 0.71 * settings.absorbency * settings.absorbency,
+    spread: 0.133 * settings.feathering * settings.feathering,
     wicking: settings.wicking,
-    fixing: 0.12,
+    fixing: 0.027,
     dyeMobility: [0.8 + 0.2 * split, 0.8 - 0.25 * split, 0.8 - 0.6 * split],
-    dryingSeconds: settings.dryingTime * 2.8 + 1.5,
+    dryingSeconds: settings.dryingTime * 4 + 1.5,
   };
 }

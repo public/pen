@@ -7,6 +7,7 @@ import { InkSimulation, LAID_RELIEF_MM } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
+import { describeHeightSpread } from "./paper-surface.js";
 import { createPenPath } from "./pen-path.js";
 import { ROOMS } from "./reflected-room.js";
 import { SceneRenderer } from "./scene-renderer.js";
@@ -419,7 +420,12 @@ class Playground {
     if (changed) {
       this.changedArea = changed;
       this.needsDrawing = true;
-    } else if (!this.freehand && settings.loop && this.playedDuration > 0.5 && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
+    }
+
+    // The page starts again once it looks dry, while the last damp is still leaving the paper.
+    const looksDry = this.finishedFor * settings.speed > settings.dryingTime;
+
+    if (!this.freehand && settings.loop && this.playedDuration > 0.5 && looksDry && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
       this.restart({ newVariation: true });
     }
   }
@@ -463,6 +469,7 @@ class Playground {
         u_fade: progress * progress * (3 - 2 * progress),
         u_laidRelief: settings.laid * settings.tooth * LAID_RELIEF_MM,
         u_bumpiness: roughness * 0.028,
+        u_heightSpread: describeHeightSpread(settings),
         u_mottle: settings.mottle / 100 / FORMATION_SPREAD,
         u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
         u_lightThrough: lightThroughSheet(settings.paperWeight) / lightThroughSheet(OFFICE_WEIGHT),
