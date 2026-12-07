@@ -70,6 +70,24 @@ Missed in the first reading. [Its gallery](https://github.com/ileivoivm/inkField
 - Looseness 0.8 changes none of this much. The size of a pixel is a guess (0.19 mm); 0.12 and 0.28 give the same answers for every point above.
 - **Limits:** one artist, a tablet, broad brushes, pressure in device units. Nothing here is a fountain pen.
 
+## Existing recordings of pen-drawn shapes (`pen-54`)
+
+Found by a helper from papers, listings and one example file. Nothing downloaded yet. Sizes are from file headers or listings.
+
+| Set | What it holds | Terms | Watch out |
+|---|---|---|---|
+| **[$1 gestures](https://depts.washington.edu/acelab/proj/dollar/index.html)**, [4.8 MB](https://depts.washington.edu/acelab/proj/dollar/xml.zip). **First choice** | 10 people, stylus on a Pocket PC. 300 circles, 300 rectangles, also arrows and triangles, at careful, normal and fast pace, with times [R] | New BSD for the "software"; data not named [R] | Whole pixels of about 0.24 mm [I], so no fine wobble. Small, slippery screen |
+| **[MMG](https://depts.washington.edu/acelab/proj/dollar/ndollar.html)**, [8.3 MB](https://depts.washington.edu/acelab/proj/dollar/mmg.zip). **Second, for lines** | 20 people, half stylus and half finger, three paces. Includes a line [R] | Not checked | No circle or box. Units not checked |
+| [Florence circles](https://pmc.ncbi.nlm.nih.gov/articles/PMC7838719/), 2.4 MB | 125 adults, one free and one traced circle each [R] | Article CC BY-NC-ND [R] | About 15 s a circle, arm unsupported, watching a monitor: a slow, awkward case |
+| Czech [automata](http://cmp.felk.cvut.cz/~breslmar/finite_automata/) and [flowcharts](http://cmp.felk.cvut.cz/~breslmar/flowcharts/), 35 MB | About 25 people each, tablet PC: labelled circles, boxes and arrows, with pressure [R] | "Free to download", no licence seen [R] | Ovals and curved arrows may be meant |
+| [EMOTHAW](https://www.psicologia.unicampania.it/the-lab/our-activities) | The only one confirmed as ink on paper: pentagons, house, clock, loops [R] | Request form, non-commercial research [R] | Alex would have to request it |
+
+**Published figures**
+- **Closing gap: 2.0 mm with a pen, 2.4 mm with a finger**, 15 people at writing speed. Both together: 1.8, 2.2 and 2.6 mm for shapes 1.5, 3 and 4.5 cm across ([Tu 2012](https://research.google/pubs/a-comparative-evaluation-of-finger-and-pen-stroke-gestures/)) [R]. Six closed shapes, mostly with corners.
+- **So errors grow much more slowly than size.** Ours grow in proportion. This agrees with the pencil lines above, and supports `pen-55`.
+- **A pen was only 10 to 15% more accurate** than a mouse or finger when tracing odd shapes, 12 people ([Zabramski 2013](https://vvise.iat.sfu.ca/user/data/papers/shapeeffect.pdf)) [R]. So Quick, Draw! may not be far out because of the device [I].
+
 ## Still missing
 
-- **How far people stray from a circle, ring or box with a pen on paper.** One search found none for how circles close. Collecting our own is ruled out, so look for existing stylus recordings (`pen-54`).
+- Pen figures for circle stretch, lumpiness, line bow and overrun. $1 and MMG could give most of them.
+- Anything measured with ink on paper that we can simply download.
