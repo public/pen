@@ -22,6 +22,12 @@ float valueNoise(vec2 p) {
   );
 }`;
 
+/** The wire mould leaves close laid lines and, every 25 mm, a chain line across them. Takes mm, from the sheet's lower left corner. */
+export const LAID_LINES = `float laidLines(vec2 p) {
+  float laid = pow(0.5 + 0.5 * sin(p.y * 6.2832 / 1.1), 2.0);
+  float chain = abs(mod(p.x + 8.0, 25.0) - 12.5);
+  return max(laid, exp(-chain * chain / 0.12));
+}`;
 
 /** Needs NOISE. */
 export const FINE_FIBRES = `// Fibre detail finer than the ink grid: thin random ridges lying in three directions.

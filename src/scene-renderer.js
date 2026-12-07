@@ -1,5 +1,6 @@
 import { FULLSCREEN_VERTEX, createProgram, setUniforms } from "./gl.js";
-import { FINE_FIBRES, NOISE } from "./paper-fibres.js";
+import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
+import { SURFACE_TILE_MM } from "./paper-surface.js";
 import { ReflectedRoom, SHARPEST_ROUGHNESS } from "./reflected-room.js";
 
 const SCENE_FRAGMENT = `#version 300 es
@@ -17,8 +18,12 @@ uniform sampler2D u_extent;
 uniform sampler2D u_paper;
 uniform vec2 u_page;
 uniform float u_fade;
-uniform float u_fineRelief;
-uniform float u_paperRelief;
+uniform sampler2D u_paperSurface;
+uniform float u_laidRelief;
+uniform float u_bumpiness;
+uniform float u_mottle;
+uniform float u_deepestDent;
+uniform float u_lightThrough;
 uniform float u_edgeRoughness;
 uniform float u_wicking;
 uniform float u_rim;
@@ -64,12 +69,12 @@ const float RIPPLE_SLOPE = 0.17;
 // About half the light comes back from the first fibres it meets; the rest spreads through the sheet.
 const float SPREADING_SHARE = 0.5;
 const float FLUORESCENT_YIELD = 0.95;
-const float DEEPEST_DENT_MM = 0.07;
 const float NEAREST_SHADOW_MM = 0.0465;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
 
 ${NOISE}
 ${FINE_FIBRES}
+${LAID_LINES}
 
 // What a surface reflects of the room apart from the light itself.
 vec3 roomLight(vec3 direction) {
@@ -165,9 +170,27 @@ float dampShare(vec2 uv, int level) {
   return smoothSample(u_surface, uv, level).a;
 }
 
-float paperHeight(vec2 uv) {
-  float dent = textureLod(u_extent, uv, 0.0).a * (1.0 - u_fade);
-  return texture(u_paper, uv).r * u_paperRelief * (1.0 - 0.6 * dent) - dent * DEEPEST_DENT_MM;
+// Height in mm, slope both ways and slope squared, averaged over a width in mm.
+vec4 paperSurface(vec2 point, float width) {
+  vec2 corner = point + 0.5 * u_page;
+  float level = log2(max(width * float(textureSize(u_paperSurface, 0).x) / ${SURFACE_TILE_MM}, 1.0));
+  vec4 bumps = textureLod(u_paperSurface, corner / ${SURFACE_TILE_MM}, level);
+
+  if (u_laidRelief > 0.0) {
+    float step = max(width, 0.04) * 0.5;
+    bumps.x += (laidLines(corner) - 0.37) * u_laidRelief;
+    bumps.yz += vec2(
+      laidLines(corner + vec2(step, 0.0)) - laidLines(corner - vec2(step, 0.0)),
+      laidLines(corner + vec2(0.0, step)) - laidLines(corner - vec2(0.0, step))
+    ) / (2.0 * step) * u_laidRelief * exp(-width * width * 4.0);
+  }
+
+  return bumps;
+}
+
+float paperHeight(vec2 point) {
+  float dent = textureLod(u_extent, point / u_page + 0.5, 0.0).a * (1.0 - u_fade);
+  return paperSurface(point, max(u_pixelSize, 0.02)).x * (1.0 - 0.6 * dent) - dent * u_deepestDent;
 }
 
 vec2 dentSlope(vec2 uv, float reach, float level) {
@@ -189,12 +212,12 @@ vec2 reliefShadow(vec2 point, vec3 lightDirection) {
   }
 
   vec2 along = lightDirection.xy / across;
-  float here = paperHeight(point / u_page + 0.5);
+  float here = paperHeight(point);
   float blocked = -1.0;
 
   for (int step = 1; step <= 7; step++) {
     float distance = NEAREST_SHADOW_MM * pow(1.55, float(step - 1));
-    float there = paperHeight((point + along * distance) / u_page + 0.5);
+    float there = paperHeight(point + along * distance);
     blocked = max(blocked, there - here - distance * rise);
   }
 
@@ -224,13 +247,10 @@ vec3 toDisplay(vec3 color);
 // Returns the colour to show, already encoded for the display.
 vec3 shadePaper(vec2 point) {
   float detail = smoothstep(0.05, 0.015, u_pixelSize);
-  vec2 fineSlope = vec2(0.0);
   float fineHeight = 0.5;
 
   if (detail > 0.0) {
-    float step = max(u_pixelSize, 0.006);
     fineHeight = fineFibres(point);
-    fineSlope = vec2(fineFibres(point + vec2(step, 0.0)) - fineHeight, fineFibres(point + vec2(0.0, step)) - fineHeight) / step * detail;
   }
 
   vec2 uv = point / u_page + 0.5;
@@ -270,12 +290,13 @@ vec3 shadePaper(vec2 point) {
   surface.z *= 1.0 - u_fade;
 
   // Ink runs off the high points of the paper and collects in the hollows.
-  float hollow = (0.5 - texture(u_paper, uv).r) * u_paperRelief * 22.0;
+  vec4 bumps = paperSurface(point, u_pixelSize * 0.7);
+  float hollow = -bumps.x * 22.0;
   transmission.rgb = pow(max(transmission.rgb, 1e-3), vec3(clamp(1.0 + hollow, 0.35, 1.8)));
 
   float film = transmission.a;
   // The last of the liquid sits in the hollows, so the drying front follows the grain.
-  float wet = smoothstep(0.01, 0.14, film - (texture(u_paper, uv).r - 0.5) * u_paperRelief * 5.0 * step(0.002, film));
+  float wet = smoothstep(0.01, 0.14, film - bumps.x * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
   float dent = extent.a * (1.0 - u_fade);
   vec3 ink = transmission.rgb;
@@ -307,7 +328,13 @@ vec3 shadePaper(vec2 point) {
   }
 
   vec3 paper = u_paperColor * mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
-  paper *= 1.0 + (fineHeight - 0.5) * 0.07 * detail;
+  // Pulp lies unevenly in a sheet, and less light comes back where it is thin.
+  // Only patches up to about 2 mm were measured, so wider ones are left out.
+  // In the scans the small patches are as strong as the wide ones, so they count for more here than they do in the pulp.
+  float smallPatches = smoothSample(u_paper, uv, int(round(max(baseLevel, log2(0.13 / cellSize))))).a;
+  float middlePatches = smoothSample(u_paper, uv, int(round(max(baseLevel, log2(0.4 / cellSize))))).a;
+  float widePatches = smoothSample(u_paper, uv, int(round(log2(1.2 / cellSize)))).a;
+  paper *= 1.0 + ((smallPatches - middlePatches) * 2.2 + (middlePatches - widePatches)) * u_mottle;
   paper = pow(paper, vec3(1.0 + damp * 0.5 + dent * 0.3));
 
   // A web page brings its own colour, so treat it as plain white and let the browser multiply.
@@ -339,8 +366,8 @@ vec3 shadePaper(vec2 point) {
   // Water fills in around the fibres and softens that relief.
   // Where a nib has pressed, the grain is flattened into a groove, and the sheet around it sags a little.
   vec2 groove = dentSlope(uv, max(cellSize, u_pixelSize), baseLevel) * 0.8 + dentSlope(uv, 0.3, max(baseLevel, 3.0)) * 0.35;
-  vec2 paperSlope = surface.xy * (1.0 - 0.6 * dent) + fineSlope * u_fineRelief * (1.0 - 0.5 * dent) + groove * DEEPEST_DENT_MM * (1.0 - u_fade);
-  float showing = exp(-film * FILM_THICKNESS_MM / (u_paperRelief * 0.4 + 0.004));
+  vec2 paperSlope = bumps.yz * (1.0 - 0.6 * dent) + groove * u_deepestDent * (1.0 - u_fade);
+  float showing = exp(-film * FILM_THICKNESS_MM / (u_bumpiness + 0.004));
   float filled = wet * (1.0 - showing);
   vec3 paperNormal = normalize(vec3(-paperSlope * (1.0 - 0.5 * filled), 1.0));
   vec2 shadows = mix(reliefShadow(point, lightDirection), vec2(1.0), 0.5 * filled);
@@ -355,10 +382,9 @@ vec3 shadePaper(vec2 point) {
 
     for (int channel = 0; channel < 3; channel++) {
       float level = max(baseLevel, log2(max(reach[channel] * 2.5 / cellSize, 1.0)));
-      vec2 grain = textureLod(u_surface, uv, level).xy * (1.0 - 0.6 * dent);
-      vec2 sunk = dentSlope(uv, max(cellSize, reach[channel] * 1.5), level) * 1.1 * DEEPEST_DENT_MM * (1.0 - u_fade);
-      vec2 fine = fineSlope * u_fineRelief * exp(-reach[channel] * 30.0);
-      vec3 evened = normalize(vec3(-(grain + sunk + fine) * (1.0 - 0.5 * filled), 1.0));
+      vec2 grain = paperSurface(point, max(u_pixelSize, reach[channel] * 2.5)).yz * (1.0 - 0.6 * dent);
+      vec2 sunk = dentSlope(uv, max(cellSize, reach[channel] * 1.5), level) * 1.1 * u_deepestDent * (1.0 - u_fade);
+      vec3 evened = normalize(vec3(-(grain + sunk) * (1.0 - 0.5 * filled), 1.0));
       spreadLight[channel] = max(dot(evened, lightDirection), 0.0) * shadows.y;
     }
 
@@ -371,7 +397,7 @@ vec3 shadePaper(vec2 point) {
   // Only reflections follow the surface of the liquid. A deep film is smooth, bending down at its
   // edge; a thin one still shows the paper's bumps.
   // A coating fills the grain, so glossy paper reflects from a flatter surface than it is lit on.
-  vec2 slope = (paperSlope - fineSlope * u_fineRelief * 0.8 * u_gloss) * (1.0 - 0.6 * u_gloss) * showing * mix(1.0, 0.5, wet);
+  vec2 slope = paperSlope * (1.0 - 0.6 * u_gloss) * showing * mix(1.0, 0.5, wet);
 
   if (film > 0.002) {
     // Surface tension rounds wet ink down to its outline on dry paper, more so the more of it there is. Where it meets
@@ -396,7 +422,7 @@ vec3 shadePaper(vec2 point) {
   }
 
   // Less of the room reaches the bottom of a hollow.
-  float openness = 1.0 + (texture(u_paper, uv).r - 0.5) * u_paperRelief * 7.0;
+  float openness = 1.0 + bumps.x * 7.0;
   vec3 ambient = vec3(0.40, 0.405, 0.42) * u_fill * openness;
   vec3 arriving = u_lightColor * light * 1.05 + ambient;
   vec3 color = reflectance * arriving;
@@ -411,7 +437,7 @@ vec3 shadePaper(vec2 point) {
   vec3 through = pow(u_paperColor, vec3(2.2)) * vec3(1.0, 0.86, 0.66) * mix(0.3, 1.15, clamp(formation - (fineHeight - 0.5) * 0.12 * detail, 0.0, 1.0));
   through *= mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
   // Crushed fibres leave less air to scatter light, so a groove lets more through and shines slightly.
-  through *= 1.0 + 0.35 * dent;
+  through *= (1.0 + 0.35 * dent) * u_lightThrough;
   color += u_backlight * through * mix(entering, ink, 0.5);
 
   float dried = smoothstep(0.02, 0.5, surface.z) * (1.0 - wet);
@@ -424,6 +450,8 @@ vec3 shadePaper(vec2 point) {
   // Crystals in the crust lie at slightly different angles.
   vec2 facet = vec2(valueNoise(point * 18.0), valueNoise(point * 18.0 + 50.0)) - 0.5;
   slope += facet * 0.1 * crust;
+  // A crust thick enough to shine fills some of the grain. How much is a guess.
+  slope *= 1.0 - 0.5 * crust;
 
   vec3 normal = normalize(vec3(-slope, 1.0));
   float facing = max(dot(normal, VIEW), 0.0);
@@ -433,6 +461,9 @@ vec3 shadePaper(vec2 point) {
   // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
   float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
   float matt = mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust);
+  // Bumps too small to see at this size still spread the reflection.
+  float hidden = max(bumps.w - dot(bumps.yz, bumps.yz), 0.0) * pow((1.0 - 0.6 * u_gloss) * showing, 2.0);
+  matt = sqrt(min(matt * matt + hidden, 1.0));
   vec3 mirrored = fresnel(base, facing);
 
   color *= 1.0 - mirrored;
@@ -531,6 +562,7 @@ export class SceneRenderer {
       u_surface: simulation.opticsTarget.textures[1],
       u_extent: simulation.opticsTarget.textures[2],
       u_paper: simulation.paperTarget.textures[0],
+      u_paperSurface: simulation.paperSurface.texture,
       u_page: [page.width, page.height],
       u_reflectedRoom: this.reflectedRoom.texture,
       ...uniforms,

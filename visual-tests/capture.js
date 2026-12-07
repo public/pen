@@ -32,7 +32,7 @@ const SHOTS = {
   "reading-dry": { look: "Royal blue", changes: { zoom: 1.6 }, seconds: 5, back: 12, drying: 40, crop: [1200, 800] },
   // Matched to flat scans of Waterman Serenity Blue, to be judged against them: see references/photo-targets.md.
   "scan-cream": { look: "Royal blue", changes: { ...SCAN, paperColor: "#f5f0e1", wicking: 0.08 }, micronsPerPixel: 58, seconds: Infinity, drying: 60, crop: [560, 320] },
-  "scan-smooth-white": { look: "Royal blue", changes: { ...SCAN, paperColor: "#f2f2f3", tooth: 0.12, absorbency: 0.08, feathering: 0.02, wicking: 0.04 }, micronsPerPixel: 58, seconds: Infinity, drying: 60, crop: [560, 320] },
+  "scan-smooth-white": { look: "Royal blue", changes: { ...SCAN, paperColor: "#f2f2f3", tooth: 0.5, pressing: 1, mottle: 0.75, absorbency: 0.08, feathering: 0.02, wicking: 0.04 }, micronsPerPixel: 58, seconds: Infinity, drying: 60, crop: [560, 320] },
   "scan-copy-paper": { look: "Cheap notepad", changes: { ...SCAN, paperColor: "#eeedf3", ruling: "none", wicking: 0.11 }, micronsPerPixel: 55, seconds: Infinity, drying: 60, crop: [560, 320] },
   "web-wet": { look: "Royal blue", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 0, crop: [1200, 800] },
   "web-dry": { look: "Broad stub, burgundy", changes: { zoom: 1, surface: "web" }, seconds: 6, drying: 40, crop: [1200, 800] },

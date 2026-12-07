@@ -3,7 +3,7 @@ import { fountainPen } from "./fountain-pen.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriting.js";
 import { highlighter, layOutHighlights } from "./highlighter.js";
-import { InkSimulation, PAPER_RELIEF_MM } from "./ink-simulation.js";
+import { InkSimulation, LAID_RELIEF_MM } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
 import { MotionGraph } from "./motion-graph.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
@@ -33,7 +33,21 @@ const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
-const PAPER_KEYS = new Set(["fibres", "laid", "toothSize", "tooth"]);
+const PAPER_KEYS = new Set(["fibres", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
+/** How much the density of the pulp varies between patches up to 2 mm wide. */
+const FORMATION_SPREAD = 0.04;
+/** Grams per cubic metre, from copy paper of 70.5 g/m² that is 90 microns thick and 80.3 g/m² that is 110. */
+const PAPER_DENSITY = 750_000;
+/** Ballpoint grooves measured 31 to 39 microns deep in office paper, about a third of its thickness. */
+const DEEPEST_DENT_SHARE = 0.35;
+/** Square metres per gram, a typical figure for white paper and not from a measurement we hold. */
+const PAPER_SCATTERING = 0.05;
+const OFFICE_WEIGHT = 80;
+
+/** Kubelka and Munk's share of light that crosses a sheet which absorbs none. */
+function lightThroughSheet(weight) {
+  return 1 / (1 + PAPER_SCATTERING * weight);
+}
 
 function byId(id) {
   return document.getElementById(id);
@@ -438,15 +452,20 @@ class Playground {
     const warmth = settings.warmth;
     // Low light spreads thinly over the page; open up the exposure as a camera would.
     const brightness = settings.brightness * Math.pow(Math.max(Math.sin(elevation), 0.2) / 0.72, -0.65);
+    // Pressing as on Rhodia leaves about a third of the small bumps.
+    const roughness = settings.tooth * (1 - 0.65 * settings.pressing);
     const progress = this.freshSheet ? Math.min(1, this.freshSheet.elapsed / FRESH_SHEET_SECONDS) : 0;
 
     return {
       view: this.shownView,
       uniforms: {
         u_fade: progress * progress * (3 - 2 * progress),
-        u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
-        u_fineRelief: settings.tooth * 0.002,
-        u_edgeRoughness: 0.06 + settings.tooth * 0.25 + settings.feathering * 0.5,
+        u_laidRelief: settings.laid * settings.tooth * LAID_RELIEF_MM,
+        u_bumpiness: roughness * 0.028,
+        u_mottle: settings.mottle / 100 / FORMATION_SPREAD,
+        u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
+        u_lightThrough: lightThroughSheet(settings.paperWeight) / lightThroughSheet(OFFICE_WEIGHT),
+        u_edgeRoughness: 0.06 + roughness * 0.25 + settings.feathering * 0.5,
         u_wicking: settings.wicking * 4,
         u_feathering: settings.feathering,
         u_rim: settings.edgeDarkening * 0.6,
@@ -937,6 +956,7 @@ function start() {
 const LOOK_KEYS = [
   "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening",
   "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "tooth", "toothSize",
+  "paperWeight", "pressing", "mottle", "fibreLength", "fibreWidth", "fibreAlignment",
   "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
 ];
 

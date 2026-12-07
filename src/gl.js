@@ -34,7 +34,8 @@ export function createProgram(gl, vertexSource, fragmentSource) {
 
   for (let index = 0; index < count; index += 1) {
     const { name, type } = gl.getActiveUniform(program, index);
-    uniforms.set(name, { location: gl.getUniformLocation(program, name), type });
+    // Arrays are listed by their first item.
+    uniforms.set(name.replace("[0]", ""), { location: gl.getUniformLocation(program, name), type });
   }
 
   return { program, uniforms };
@@ -58,6 +59,8 @@ export function setUniforms(gl, { uniforms }, values) {
       unit += 1;
     } else if (uniform.type === gl.INT) {
       gl.uniform1i(uniform.location, value);
+    } else if (uniform.type === gl.FLOAT && Array.isArray(value)) {
+      gl.uniform1fv(uniform.location, value);
     } else if (uniform.type === gl.FLOAT) {
       gl.uniform1f(uniform.location, value);
     } else if (uniform.type === gl.FLOAT_VEC2) {

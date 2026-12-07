@@ -60,3 +60,70 @@ export async function capturePaper(round, sheets, micronsPerPixel) {
 
   return report.join("\n");
 }
+
+/** Mean tilt at several pixel sizes and roughness Sq, to compare with measured papers. Also the spread of the sheet's density. */
+export function measureSurface(changes = {}) {
+  const { playground } = window.penPlayground;
+  const { gl, simulation } = playground;
+  const { paperSurface } = simulation;
+
+  drawBarePaper(changes);
+
+  const size = 2048;
+  const pixels = new Float32Array(size * size * 4);
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, paperSurface.surface.framebuffer);
+  gl.readPixels(0, 0, size, size, gl.RGBA, gl.FLOAT, pixels);
+
+  const tilts = {};
+
+  for (const texels of [3, 5, 7, 11, 21]) {
+    const across = Math.floor(size / texels);
+    let total = 0;
+
+    for (let y = 0; y < across; y += 1) {
+      for (let x = 0; x < across; x += 1) {
+        let slopeX = 0;
+        let slopeY = 0;
+
+        for (let row = y * texels; row < (y + 1) * texels; row += 1) {
+          for (let column = x * texels; column < (x + 1) * texels; column += 1) {
+            slopeX += pixels[(row * size + column) * 4 + 1];
+            slopeY += pixels[(row * size + column) * 4 + 2];
+          }
+        }
+
+        const slope = Math.hypot(slopeX, slopeY) / texels ** 2;
+        total += slope / Math.sqrt(1 + slope * slope);
+      }
+    }
+
+    tilts[texels * 8] = Number((total / across ** 2).toFixed(3));
+  }
+
+  let squares = 0;
+
+  for (let index = 0; index < pixels.length; index += 4) {
+    squares += pixels[index] ** 2;
+  }
+
+  const { width, height } = simulation;
+  const sheet = new Float32Array(width * height * 4);
+  let sum = [0, 0];
+  let sumSquares = [0, 0];
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, simulation.paperTarget.framebuffer);
+  gl.readPixels(0, 0, width, height, gl.RGBA, gl.FLOAT, sheet);
+
+  for (let index = 0; index < sheet.length; index += 4) {
+    for (const [slot, channel] of [[0, 0], [1, 3]]) {
+      sum[slot] += sheet[index + channel];
+      sumSquares[slot] += sheet[index + channel] ** 2;
+    }
+  }
+
+  const count = sheet.length / 4;
+  const spread = [0, 1].map((slot) => Math.sqrt(sumSquares[slot] / count - (sum[slot] / count) ** 2).toFixed(3));
+
+  return { tilts, roughnessMicrons: (Math.sqrt(squares / (pixels.length / 4)) * 1000).toFixed(2), grid: { heightSpread: spread[0], density: (sum[1] / count).toFixed(3), densitySpread: spread[1] } };
+}

@@ -52,11 +52,17 @@ export const CONTROL_GROUPS = [
         type: "choice",
         options: [["none", "Plain"], ["lines", "Lines"], ["dots", "Dots"], ["grid", "Grid"]],
       },
+      { key: "paperWeight", label: "Weight", min: 40, max: 300, step: 1, unit: "g/m²", hint: "Heavier paper is thicker: grooves can go deeper and less light comes through. Copy paper is 80" },
       { key: "absorbency", label: "Absorbency", min: 0, max: 1, step: 0.01 },
       { key: "feathering", label: "Feathering", min: 0, max: 1, step: 0.01 },
       { key: "wicking", label: "Ragged edges", min: 0, max: 0.15, step: 0.005, unit: "mm", hint: "How far ink runs out along the fibres at its edge. About 0.04 on smooth paper and 0.11 on copy paper" },
       { key: "tooth", label: "Roughness", min: 0, max: 1, step: 0.01 },
       { key: "toothSize", label: "Grain size", min: 0.12, max: 1.2, step: 0.01, unit: "mm" },
+      { key: "pressing", label: "Pressed smooth", min: 0, max: 1, step: 0.01, hint: "Rollers flatten the smallest bumps most. 0 is copy paper, 1 is Rhodia" },
+      { key: "mottle", label: "Uneven tone", min: 0, max: 3, step: 0.05, unit: "%", hint: "Soft patches from pulp lying unevenly. About 0.5 on fine notebook paper and 1.1 on copy paper" },
+      { key: "fibreLength", label: "Fibre length", min: 0.4, max: 3, step: 0.05, unit: "mm", hint: "About 0.8 for eucalyptus and 2 for pine" },
+      { key: "fibreWidth", label: "Fibre width", min: 15, max: 45, step: 1, unit: "µm" },
+      { key: "fibreAlignment", label: "Fibres lined up", min: 0, max: 1, step: 0.01, hint: "Paper machines lay more fibres along the way they run" },
       { key: "fibres", label: "Visible fibres", min: 0, max: 1, step: 0.01 },
       { key: "gloss", label: "Gloss", min: 0, max: 1, step: 0.01, hint: "From uncoated to coated paper. Raise the light to see the reflection" },
       { key: "softness", label: "Softness", min: 0, max: 1, step: 0.01, hint: "How easily the pen presses a groove into the sheet" },
@@ -138,8 +144,14 @@ export const DEFAULT_SETTINGS = {
   absorbency: 0.17,
   feathering: 0.07,
   wicking: 0.08,
-  tooth: 0.35,
-  toothSize: 0.28,
+  tooth: 0.5,
+  toothSize: 0.12,
+  paperWeight: 80,
+  pressing: 0.5,
+  mottle: 0.8,
+  fibreLength: 1,
+  fibreWidth: 24,
+  fibreAlignment: 0.3,
   fibres: 0.3,
   laid: 0,
   gloss: 0,
@@ -189,55 +201,55 @@ export const LOOKS = [
     name: "Teal, red sheen",
     values: {
       inkColor: "#007583", strength: 1.05, thickColor: "#4f86a9", sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.15,
-      nibWidth: 0.95, flow: 0.45, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.12, fibres: 0.1, letterSize: 6,
+      nibWidth: 0.95, flow: 0.45, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.1, letterSize: 6,
     },
   },
   {
     name: "Flex nib, iron gall",
     values: {
       inkColor: "#2b2a33", strength: 0.85, thickColor: "#808080", sheen: 0, dyeSplit: 0.1, edgeDarkening: 0.3, nibWidth: 0.5, flex: 1.35, flow: 0.2,
-      pressureVariation: 1, slant: 24, pace: 0.8, paperColor: "#eee3c9", tooth: 0.55, fibres: 0.5, laid: 0.45, letterSize: 6,
+      pressureVariation: 1, slant: 24, pace: 0.8, paperColor: "#eee3c9", tooth: 0.55, pressing: 0.2, fibres: 0.5, laid: 0.45, letterSize: 6,
     },
   },
   {
     name: "Broad stub, burgundy",
     values: {
       inkColor: "#7c1233", strength: 0.75, thickColor: "#7c748f", sheen: 0.15, sheenColor: "#a88a2c", nibWidth: 1.6, stub: 1, nibAngle: 38, flex: 0.1, flow: 0.25,
-      slant: 4, pace: 0.75, letterSize: 8, edgeDarkening: 0.2, paperColor: "#faf6ec", tooth: 0.3,
+      slant: 4, pace: 0.75, letterSize: 8, edgeDarkening: 0.2, paperColor: "#faf6ec", tooth: 0.5, pressing: 1, mottle: 0.75,
     },
   },
   {
     name: "Cheap notepad",
     values: {
       inkColor: "#15307e", strength: 1, thickColor: "#ae5d73", sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
-      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, dryingTime: 4, scatter: 0.11, edgeDarkening: 0, pace: 1.25,
+      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.11, edgeDarkening: 0, pace: 1.25,
     },
   },
   {
     name: "Violet, gold shimmer",
     values: {
       inkColor: "#4b2a86", strength: 1.15, thickColor: "#8041be", sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, nibWidth: 1.2, stub: 0.6, flow: 0.38,
-      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, wicking: 0.04, tooth: 0.2, letterSize: 7, dryingTime: 10,
+      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, letterSize: 7, dryingTime: 10,
     },
   },
   {
     name: "Dry pen, dents only",
     values: {
-      flow: 0, wicking: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, pressure: 0.85, softness: 0.85, skipping: 0, tooth: 0.25, letterSize: 6,
+      flow: 0, wicking: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, pressure: 0.85, softness: 0.85, skipping: 0, tooth: 0.5, pressing: 1, mottle: 0.75, letterSize: 6,
     },
   },
   {
     name: "Highlighter, yellow",
     values: {
       highlight: true, inkColor: "#23242c", thickColor: "#808080", sheen: 0, dyeSplit: 0.1, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5, edgeDarkening: 0.1,
-      paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15,
+      paperColor: "#faf9f5", tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
     },
   },
   {
     name: "Highlighter, pink",
     values: {
       highlight: true, highlightColor: "#ff66c0", inkColor: "#1d429c", sheen: 0, strength: 0.75, nibWidth: 0.45, flow: 0.2, dryingTime: 3.5,
-      edgeDarkening: 0.1, paperColor: "#faf9f5", tooth: 0.2, fibres: 0.15, ruling: "lines",
+      edgeDarkening: 0.1, paperColor: "#faf9f5", tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15, ruling: "lines",
     },
   },
 ];

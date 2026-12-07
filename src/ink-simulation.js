@@ -1,5 +1,6 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
-import { FINE_FIBRES, NOISE } from "./paper-fibres.js";
+import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
+import { PaperSurface, SURFACE_TILE_MM } from "./paper-surface.js";
 import { describeThickInk } from "./settings.js";
 
 /**
@@ -12,8 +13,8 @@ import { describeThickInk } from "./settings.js";
 const STAMP_FLOATS = 7;
 const MAX_STAMPS = 8192;
 
-/** Height of the bumps on the roughest paper. */
-export const PAPER_RELIEF_MM = 0.07;
+/** How far laid lines stand out on the roughest paper. */
+export const LAID_RELIEF_MM = 0.063;
 
 const A6_WIDTH_MM = 148;
 
@@ -24,8 +25,10 @@ out vec4 o_paper;
 uniform vec2 u_page;
 uniform float u_fibres;
 uniform float u_laid;
-uniform float u_toothSize;
+uniform sampler2D u_paperSurface;
+uniform float u_cell;
 ${NOISE}
+${LAID_LINES}
 
 // Short curved fibres scattered at random angles. Returns the height of the tallest one here.
 float fibreLayer(vec2 p, float cellSize, float seed) {
@@ -53,18 +56,16 @@ float fibreLayer(vec2 p, float cellSize, float seed) {
 
 void main() {
   vec2 p = v_uv * u_page;
-  vec2 tooth = p / u_toothSize;
-  float grain = valueNoise(tooth) * 0.5 + valueNoise(tooth * 2.1 + 7.0) * 0.3 + valueNoise(tooth * 4.3 + 3.0) * 0.2;
+  // The same bumps as on screen, from 0 in the hollows to 1 on the peaks of office paper.
+  float bump = textureLod(u_paperSurface, p / ${SURFACE_TILE_MM}, log2(u_cell * float(textureSize(u_paperSurface, 0).x) / ${SURFACE_TILE_MM})).r;
+  float grain = clamp(0.5 + bump * 40.0, 0.0, 1.0);
 
   float fibres = fibreLayer(p, 0.9, 11.0);
   fibres = max(fibres, fibreLayer(p + 3.1, 0.62, 37.0) * 0.9);
   fibres = max(fibres, fibreLayer(p + 7.7, 1.5, 71.0) * 0.85);
 
-  // The wire mould leaves close laid lines and, every 25 mm, a chain line across them.
-  float laid = pow(0.5 + 0.5 * sin(p.y * 6.2832 / 1.1), 2.0);
-  float chain = abs(mod(p.x + 8.0, 25.0) - 12.5);
-  laid = max(laid, exp(-chain * chain / 0.12));
-  float height = mix(grain, grain * 0.75 + fibres * 0.22, u_fibres) + laid * u_laid * 0.9;
+  float laid = laidLines(p);
+  float height = grain + laid * u_laid * 0.9;
 
   // Ink runs along fibres more easily than between them.
   float permeability = mix(0.75 + 0.25 * grain, 0.12 + 1.5 * fibres + 0.25 * grain, u_fibres);
@@ -549,9 +550,6 @@ uniform sampler2D u_water;
 uniform sampler2D u_suspended;
 uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
-uniform sampler2D u_paper;
-uniform float u_cell;
-uniform float u_paperRelief;
 uniform float u_usualDye;
 uniform float u_deepening;
 uniform vec3 u_thickLean;
@@ -573,14 +571,6 @@ vec3 deepen(vec3 dye, float share) {
   return dye * pow(vec3(clamp(amount / u_usualDye, 0.1, 4.0)), growth * share);
 }
 
-float surfaceHeight(ivec2 cell) {
-  ivec2 limit = textureSize(u_water, 0) - 1;
-  ivec2 inside = clamp(cell, ivec2(0), limit);
-  float grain = texelFetch(u_paper, inside, 0).r;
-
-  return u_paperRelief * grain;
-}
-
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
   vec4 water = texelFetch(u_water, here, 0);
@@ -590,17 +580,12 @@ void main() {
   vec3 dye = suspended.rgb + mobile.rgb + fixedDye.rgb;
   float inked = clamp(mobile.a, 0.04, 1.0);
 
-  vec2 slope = vec2(
-    surfaceHeight(here + ivec2(1, 0)) - surfaceHeight(here - ivec2(1, 0)),
-    surfaceHeight(here + ivec2(0, 1)) - surfaceHeight(here - ivec2(0, 1))
-  ) / (2.0 * u_cell);
-
   // A half-covered cell is half ink and half bare paper, not a paler ink all over. Fluorescent dye keeps its colour.
   o_transmission = vec4(mix(vec3(1.0), exp(-deepen(dye / inked, 1.0 - clamp(suspended.a, 0.0, 1.0))), inked), water.x);
 
   // Fresh ink merges with damp ink but stands on dry ink as it does on paper, so only damp ink counts towards its outline.
   float damp = clamp(mobile.a, 0.0, 1.0) * smoothstep(0.0, 0.02, water.x + water.y);
-  o_surface = vec4(slope, fixedDye.a, damp);
+  o_surface = vec4(0.0, 0.0, fixedDye.a, damp);
   o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), water.z);
 }`;
 
@@ -653,6 +638,7 @@ export class InkSimulation {
     this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
     this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
 
+    this.paperSurface = new PaperSurface(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -720,7 +706,7 @@ export class InkSimulation {
     this.spare = spare;
     this.shape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
-    this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR })]);
+    this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR, mipmaps: true })]);
     this.contactTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F)]);
 
     const opticsTextures = [];
@@ -755,12 +741,18 @@ export class InkSimulation {
   }
 
   makePaper(settings) {
+    const { gl } = this;
+
+    this.paperSurface.make(settings);
     this.drawFullscreen(this.paperProgram, this.paperTarget, null, {
       u_page: [this.page.width, this.page.height],
       u_fibres: settings.fibres,
       u_laid: settings.laid,
-      u_toothSize: settings.toothSize,
+      u_paperSurface: this.paperSurface.texture,
+      u_cell: this.cell,
     });
+    gl.bindTexture(gl.TEXTURE_2D, this.paperTarget.textures[0]);
+    gl.generateMipmap(gl.TEXTURE_2D);
   }
 
   clear() {
@@ -1040,7 +1032,7 @@ export class InkSimulation {
     return area;
   }
 
-  /** Turns the ink state into what the renderer needs: transmission, film, slope, sheen, damp share, inked share, damp, glow and dents. */
+  /** Turns the ink state into what the renderer needs: transmission, film, sheen, damp share, inked share, damp, glow and dents. */
   updateOptics(area, settings) {
     const { gl } = this;
     const [water, suspended, mobile, fixed] = this.state.textures;
@@ -1050,9 +1042,6 @@ export class InkSimulation {
       u_suspended: suspended,
       u_mobile: mobile,
       u_fixed: fixed,
-      u_paper: this.paperTarget.textures[0],
-      u_cell: this.cell,
-      u_paperRelief: settings.tooth * PAPER_RELIEF_MM,
       ...describeThickInk(settings),
     });
 
