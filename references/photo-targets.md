@@ -185,3 +185,19 @@ The rim then comes from drying alone, so `edgeDarkening` is 0 by default and onl
 The old fits also spread light over 0.11 to 0.14 mm, which blurred every edge. `fits/rims-1.json` uses 0.03, with absorbency 0.17 to 0.19, and less tooth so that the paper's grain looks as before. Those were set by hand from these numbers, not by a new fit.
 More soaking in left fewer borders from ink drawing back, so `stain` went from 0.45 to 0.4: now 1.3 to 1.7 per 100 widths on smooth white and 1.0 to 2.0 on cream, over three texts (real 1.7 to 2.0).
 **Still off:** the pale halo after sharpening is 0.03 to 0.05 against 0.07, so our edges are still slightly soft.
+
+## How our ink dries (7 December, after `r132`)
+
+Checked on the word "wet", stopped while still wet, at High quality. Seconds a typical spot (and the longest-lasting tenth) keeps more than 4 µm of liquid, about where it stops looking wet:
+
+| Look | As it is | Paper that soaks up almost nothing | Drying time setting |
+|---|---|---|---|
+| Royal blue | 1.7 (2.4) | 2.6 (3.5) | 7 |
+| Burgundy, broad stub | 2.1 (2.9) | 3.0 (4.2) | 7 |
+| Teal, red sheen | 5.9 (7.6) | 7.1 (9.0) | 13 |
+
+- **The soft clouds are still there.** Burgundy and teal dry as blurred dark smudges that shrink along the middle of the stroke. Royal blue does it less.
+- **Cause: the wet look fades over too wide a range of film depth**, 0.01 to 0.14 units (0.5 to 8 µm), in `scene-renderer.js`. With the wet look off, the same moment has no clouds, so the dye is fine. Damp paper is not the cause either.
+- **A narrow range (0.06 to 0.09) gives clear wet islands**, as in video WWcag_bA_3U. The border is then too smooth, like a cut-out. Setting the liquid level against paper height, at a range of 0.06 to 0.12, was still soft.
+- **Ink dries too soon.** The setting is the time for a 55 µm film, but a typical line holds about half of that, and soaking takes more. Real letters still have wet and dry parts side by side after 3 seconds. Smearing for 30 seconds on Rhodia is the upper limit.
+- Only stills were looked at. Changing the drying time could also change the dry rims and pale patches, so check those again.
