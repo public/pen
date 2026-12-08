@@ -222,13 +222,52 @@ function letDry(seconds) {
   }
 }
 
+/** The middle of everything the pen will write, in mm. */
+function findWriting() {
+  const { x, y, height } = playground.performance;
+  const bounds = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
+
+  for (let index = 0; index < x.length; index += 1) {
+    if (height[index] === 0) {
+      bounds.left = Math.min(bounds.left, x[index]);
+      bounds.right = Math.max(bounds.right, x[index]);
+      bounds.bottom = Math.min(bounds.bottom, y[index]);
+      bounds.top = Math.max(bounds.top, y[index]);
+    }
+  }
+
+  return { x: (bounds.left + bounds.right) / 2, y: (bounds.bottom + bounds.top) / 2 };
+}
+
+function chooseMiddle({ back = 0, middle, micronsPerPixel }) {
+  if (middle !== undefined) {
+    return { x: middle, y: 0 };
+  }
+
+  if (micronsPerPixel) {
+    return findWriting();
+  }
+
+  const { tip } = playground;
+
+  return { x: tip.x - back, y: tip.y + 1 };
+}
+
 function setUpShot(shot, extra) {
-  const { seconds, back = 0, middle, drying, over, overSeconds, micronsPerPixel } = shot;
+  const { seconds, drying, over, overSeconds, crop, micronsPerPixel } = shot;
 
   setUpPlayground(shot, extra);
 
   if (micronsPerPixel) {
     const { page, canvas, settings } = playground;
+    // Low draws fewer pixels than some of these pictures have.
+    const enlarged = Math.max(1, crop[0] / canvas.width, crop[1] / canvas.height);
+
+    if (enlarged > 1) {
+      canvas.width = Math.ceil(canvas.width * enlarged);
+      canvas.height = Math.ceil(canvas.height * enlarged);
+    }
+
     const zoom = (page.width * 1000) / (canvas.width * micronsPerPixel);
 
     // The view cannot show more than the sheet, so a smaller picture shows it smaller.
@@ -253,9 +292,7 @@ function setUpShot(shot, extra) {
     writeOver(over, overSeconds);
   }
 
-  const { tip } = playground;
-
-  lookAt(middle === undefined ? { x: tip.x - back, y: tip.y + 1 } : { x: middle, y: 0 });
+  lookAt(chooseMiddle(shot));
 
   return drift;
 }
