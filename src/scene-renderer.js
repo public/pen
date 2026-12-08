@@ -66,6 +66,9 @@ uniform float u_sheen;
 uniform sampler2D u_cover;
 uniform bool u_hasCover;
 uniform float u_shimmer;
+uniform bool u_hasKept;
+uniform sampler2D u_inkSheenColor;
+uniform sampler2D u_inkShine;
 
 uniform vec3 u_lightDirection;
 uniform vec3 u_lightColor;
@@ -449,6 +452,17 @@ vec3 shadePaper(vec2 point) {
   }
 
   float sharp = extent.r;
+  vec3 sheenColor = u_sheenColor;
+  // Sheen, shimmer and rim.
+  vec3 finish = vec3(u_sheen, u_shimmer, u_rim);
+
+  if (INKED && u_hasKept) {
+    vec4 inkSheenColor = mix(textureLod(u_inkSheenColor, uv, baseLevel), smoothSample(u_inkSheenColor, uv, 0), closeUp);
+    vec4 inkShine = mix(textureLod(u_inkShine, uv, baseLevel), smoothSample(u_inkShine, uv, 0), closeUp);
+
+    sheenColor = inkSheenColor.rgb / max(inkSheenColor.a, 0.004);
+    finish = inkShine.rgb / max(inkShine.a, 0.004);
+  }
 
   if (INKED && closeUp > 0.0) {
     transmission = mix(transmission, smoothSample(u_transmission, uv, 0), closeUp);
@@ -465,7 +479,7 @@ vec3 shadePaper(vec2 point) {
     vec3 fullInk = clamp(1.0 - (1.0 - transmission.rgb) / max(inked, 0.03), 0.0, 1.0);
 
     // The coffee ring is a hairline, thinner than a cell. Fibres also take up dye unevenly.
-    float rim = exp(-pow((cut - 0.68) / 0.16, 2.0)) * u_rim;
+    float rim = exp(-pow((cut - 0.68) / 0.16, 2.0)) * finish.z;
     float uptake = (fineHeight - 0.5) * 0.35 * detail;
     fullInk = pow(max(fullInk, 1e-3), vec3(1.0 + (rim + uptake) * closeUp));
 
@@ -658,7 +672,7 @@ ${normals === "paper" ? "  return paperNormal;" : ""}
 
   // Reflectance head-on: 2% for a water film, 4% for paper fibres and dried dye.
   // Dye crusted on the surface reflects its own colour, like a thin metal, once the film has gone.
-  float crust = clamp(surface.x / max(extent.r, 0.05), 0.0, 1.0) * u_sheen * (1.0 - wet) * sharp;
+  float crust = clamp(surface.x / max(extent.r, 0.05), 0.0, 1.0) * finish.x * (1.0 - wet) * sharp;
   // A crust thick enough to shine fills some of the grain. How much is a guess.
   slope *= 1.0 - 0.5 * crust;
 
@@ -666,7 +680,7 @@ ${normals === "paper" ? "  return paperNormal;" : ""}
 ${normals === "shine" ? "  return normal;" : ""}
   float facing = max(dot(normal, VIEW), 0.0);
   vec3 bounce = reflect(-VIEW, normal);
-  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.36, crust);
+  vec3 base = mix(vec3(mix(0.04, 0.02, wet)), sheenColor * 0.36, crust);
   float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
   // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
   float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
@@ -691,7 +705,7 @@ ${normals === "shine" ? "  return normal;" : ""}
     shine += wet * surfaceShine(normal, lightDirection, seen, liquid, base, mirrored, soft, sun, shadow);
   }
 
-  if (INKED && u_shimmer > 0.0) {
+  if (INKED && finish.y > 0.0) {
     vec2 flake = floor(point / 0.06);
     float chance = hash12(flake);
     vec2 middle = (flake + 0.3 + 0.4 * vec2(hash12(flake + 5.3), hash12(flake + 27.9))) * 0.06;
@@ -702,7 +716,7 @@ ${normals === "shine" ? "  return normal;" : ""}
     vec3 flakeNormal = normalize(vec3(hash12(flake + 13.1) - 0.5, hash12(flake + 71.7) - 0.5, 1.3));
     float glint = pow(max(dot(normalize(VIEW + lightDirection), flakeNormal), 0.0), 90.0);
     float settle = smoothstep(0.055, 0.03, u_pixelSize) * 0.8 + 0.2;
-    shine += step(1.0 - u_shimmer * 0.3 * inked * inked, chance) * disc * glint * inked * inked * u_lightColor * vec3(1.0, 0.84, 0.5) * 4.5 * settle;
+    shine += step(1.0 - finish.y * 0.3 * inked * inked, chance) * disc * glint * inked * inked * u_lightColor * vec3(1.0, 0.84, 0.5) * 4.5 * settle;
   }
 
   if (u_layer == 0) {
@@ -819,6 +833,9 @@ export class SceneRenderer {
       u_extent: simulation.opticsTarget.textures[2],
       u_cover: simulation.opticsTarget.textures[3],
       u_hasCover: simulation.hasCover,
+      u_hasKept: simulation.finish.hasKept,
+      u_inkSheenColor: simulation.finish.shown.textures[0],
+      u_inkShine: simulation.finish.shown.textures[1],
       u_paper: simulation.paperTarget.textures[0],
       u_paperSurface: simulation.paperSurface.texture,
       u_pile: simulation.paperSurface.pile,
