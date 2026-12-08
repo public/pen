@@ -94,6 +94,9 @@ export const EXAMPLE_SCENES = {
   lineSpacing: { text: "wet ink\nis dark", tall: 8.5 },
   drawingLooseness: { draw: "circle" },
   drawingFluency: { draw: "circle", set: { feedSpeed: 0.5, flow: 0.6 }, liquidInk: true },
+  drawingLift: { draw: "circle", set: { flow: 0.6 }, liquidInk: true },
+  drawingBuildUp: { draw: "circle", set: { flex: 1 }, needs: { pen: "fountain-pen" }, liquidInk: true },
+  drawingDownstrokes: { draw: "circle", set: { flex: 1, pressureVariation: 1 }, needs: { pen: "fountain-pen" }, liquidInk: true },
   joined: { ...LETTERS, set: { nibWidth: 0.2 } },
 
   lightAzimuth: { ...CLOSE, samples: [0, 90, 180], set: { lightElevation: 25 }, needs: { tooth: 0.6 } },

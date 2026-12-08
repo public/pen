@@ -8,8 +8,8 @@ import { DEFAULT_SETTINGS } from "../../src/settings.js";
 const PAGE = { width: 400, height: 400 };
 
 function perform({ points, looseness, seed, settings = {} }) {
-  const path = createPenPath(points.map(([x, y]) => ({ x, y })), { pressureSeed: seed, detail: 5 });
-  const { x, y, height, pressure } = performPaths([path], { ...DEFAULT_SETTINGS, ...settings, looseness }, PAGE, seed);
+  const path = createPenPath(points.map(([x, y]) => ({ x, y })), { pressureSeed: seed, detail: 5, isDrawing: true });
+  const { x, y, height, pressure } = performPaths([path], { ...DEFAULT_SETTINGS, ...settings, drawingLooseness: looseness }, PAGE, seed);
   const samples = [];
 
   for (let index = 0; index < x.length; index += 1) {

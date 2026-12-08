@@ -75,6 +75,8 @@ const FIT_VIEWS = {
 export const SEEN_SIZES = {
   life: { micronsPerPixel: 100, crop: [1300, 900] },
   double: { micronsPerPixel: 50, crop: [1500, 1100] },
+  // Room for a whole drawing.
+  drawing: { micronsPerPixel: 78, crop: [1500, 1150] },
 };
 const HANDWRITING = { text: "The ink is still wet where the pen slowed down.", letterSize: 3 };
 

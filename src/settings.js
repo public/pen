@@ -106,6 +106,9 @@ export const CONTROL_GROUPS = [
     controls: [
       { key: "drawingLooseness", label: "Looseness", min: 0, max: 1.5, step: 0.01, hint: "Follows a curve exactly at zero. Higher aims at it by eye, so bends flatten and circles do not quite close" },
       { key: "drawingFluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Higher keeps a steadier speed" },
+      { key: "drawingLift", label: "Lift while moving", min: 0, max: 1, step: 0.01, hint: "At 0 the pen slows to a stop before it lifts. Higher lifts it while it is still moving" },
+      { key: "drawingBuildUp", label: "Press in gradually", min: 0, max: 1, step: 0.01, hint: "Lines start light and get firmer. At 0 the pen presses fully as soon as it lands" },
+      { key: "drawingDownstrokes", label: "Press on downstrokes", min: 0, max: 1.5, step: 0.01, hint: "Presses harder going down than going up, as in copperplate. Needs some pressure changes" },
     ],
   },
   {
@@ -205,6 +208,11 @@ export const DEFAULT_SETTINGS = {
   drawingLooseness: 0.35,
   // People go round a circle at nearly constant speed, which takes more overlap than writing.
   drawingFluency: 0.6,
+  // Lift 0.7 moves most like people with a stylus, and build-up 1 without downstrokes presses like a recorded artist. Both lost 2 to 1 in
+  // blind tests.
+  drawingLift: 0,
+  drawingBuildUp: 0,
+  drawingDownstrokes: 0.8,
   tremor: 0.012,
   pressure: 0.5,
   pressureVariation: 0.55,
@@ -264,7 +272,7 @@ export function loadSettings() {
     }
 
     // Drawings used to share these with handwriting, so keep any you had changed.
-    for (const [shared, drawing] of [["looseness", "drawingLooseness"], ["fluency", "drawingFluency"]]) {
+    for (const [shared, drawing] of [["looseness", "drawingLooseness"], ["fluency", "drawingFluency"], ["downstrokes", "drawingDownstrokes"]]) {
       if (saved[drawing] === undefined && settings[shared] !== DEFAULT_SETTINGS[shared]) {
         settings[drawing] = settings[shared];
       }

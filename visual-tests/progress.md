@@ -610,3 +610,25 @@ The page now writes whole words with PenGPT's handwriting model, in one of six h
 - **Still wrong:** words are much wider, so lines break sooner; some i dots are missing; a few words are hard to read; accents, symbols and numbers such as 3.50 use built-in letters.
 - **Captures and measurements use built-in letters,** so they stay comparable with earlier ones.
 - **Before using it on other people's pages:** check the terms of the model's training data.
+
+## Drawing: aim, pressure, speed and lift (branch `drawing-motion`, merged 8 Dec with lift and pressure off)
+Drawings only. Handwriting and all 11 calligraphy pieces have identical pen tracks, 3 seeds each.
+
+- **Aim:** lines go to where earlier ones really are. Of 5,217 ends that should touch an earlier line, the typical miss falls from 0.16 to 0.02 mm at looseness 0.35, and 90% are within 0.14 mm (was 0.67).
+  At 0.8, 90% are within 0.29 mm (was 1.32), so even loose pictures now hold together better than 0.35 did. Planning takes as long as before.
+  Moving only the part of a line near the ink made hooks, so whole strokes move. How far ink guides the pen (6 mm) was chosen by eye.
+- **Lift while moving, 0.7:** at fluency 0.6, 15 to 20% of the time goes on the last 15% of a line (was 22 to 29%, people 15 to 18%). Pictures take about 15 to 20% less time.
+- **Speed:** fluency 0.6, already merged. Spread over the mean is 0.29 to 0.39 on smooth shapes (people 0.25 to 0.35) and 0.52 to 0.57 on cornered ones (people 0.52 to 0.57).
+- **Pressure:** builds over 150 ms (artist 150, was 33), no longer follows downstrokes (0.03, artist -0.05, was 0.74), and rises through the line (0.33, artist 0.34).
+  That is one artist on a tablet, with strokes of 0.4 s or more. For short strokes, such as hatching, building up over at most 40% of the stroke is a guess.
+- **`stylus_speed.py` and `recorded_strokes.py` now use the drawing hand.** They measured the writing hand before. `recorded_strokes.py` was not rerun, as its recordings are gone.
+
+Blind test `drawing-hand-2`: one change in each pair, Royal blue, looseness 0.35. Stills: nib 0.45 mm. Films: nib 0.6 mm.
+
+**Votes, 8 Dec:** one repeat of two consistent.
+- Aim 3 to 0: shell, cat and sphere. The sphere went the other way on its repeat. **On.**
+- Speed 1 to 0: the face won, the boat was "can't tell". **Stays at 0.6.**
+- Lift 1 to 2: it won the teacup film, and lost the sprig film and the sphere's line ends, the last one twice. **Off**, kept as a slider.
+- Pressure 1 to 2: it won the sphere, and lost the sprig and the face, both at flex 0.6. **Off**, kept as a slider.
+
+So matching recorded movement and pressure did not look better in ink here. These are few votes. In the losing pairs the old hand leaves darker line ends (lift) and stronger thick and thin (pressure).
