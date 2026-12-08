@@ -117,5 +117,11 @@ export function findExample(id) {
 }
 
 export function layOutExample(id, seed) {
-  return findExample(id).draw(createRandom(seed), seed);
+  const paths = findExample(id).draw(createRandom(seed), seed);
+
+  for (const path of paths) {
+    path.isDrawing = true;
+  }
+
+  return paths;
 }

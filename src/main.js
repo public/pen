@@ -34,7 +34,7 @@ const PENS = { [fountainPen.id]: fountainPen, [rollerball.id]: rollerball, [gelP
 const RULINGS = ["none", "lines", "dots", "grid"];
 
 const REPLAN_KEYS = new Set([
-  "pace", "fluency", "cornerCutting", "variation", "looseness", "pressure", "pressureVariation", "downstrokes", "hesitation",
+  "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
 /** What a line drawn by hand keeps when another preset is chosen, so that replaying the sheet looks the same. */

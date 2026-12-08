@@ -7,19 +7,19 @@ import { DEFAULT_SETTINGS } from "../src/settings.js";
 
 const PAGE = { width: 200, height: 150 };
 
-function perform({ shape, looseness, seed, mayStray }) {
+function perform({ shape, looseness, fluency = DEFAULT_SETTINGS.drawingFluency, seed, mayStray }) {
   const paths = [];
 
   for (const [index, points] of shape.entries()) {
     const controlPoints = points.map(([x, y, corner]) => ({ x, y, corner: Boolean(corner) }));
     const detail = Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
 
-    const path = createPenPath(controlPoints, { pressureSeed: index + 3, detail: Math.max(2, Math.min(8, detail / 3)) });
+    const path = createPenPath(controlPoints, { pressureSeed: index + 3, detail: Math.max(2, Math.min(8, detail / 3)), isDrawing: true });
 
     paths.push({ ...path, mayStray });
   }
 
-  const { x, y, height } = performPaths(paths, { ...DEFAULT_SETTINGS, looseness }, PAGE, seed);
+  const { x, y, height } = performPaths(paths, { ...DEFAULT_SETTINGS, drawingLooseness: looseness, drawingFluency: fluency }, PAGE, seed);
   const strokes = [];
   let stroke = [];
 

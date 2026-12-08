@@ -281,6 +281,12 @@ function appendPenUp(track, to, pause, settings) {
   }
 }
 
+function chooseHand(path, settings) {
+  const hand = { ...settings, ...path.tool };
+
+  return path.isDrawing ? { ...hand, looseness: hand.drawingLooseness, fluency: hand.drawingFluency } : hand;
+}
+
 /** The whole performance, sampled at a fixed rate so it can be replayed exactly. */
 export function performPaths(paths, settings, page, seed) {
   const random = createRandom(seed + 101);
@@ -301,7 +307,7 @@ export function performPaths(paths, settings, page, seed) {
     const start = { x: path.xs[0], y: path.ys[0], height: 0 };
 
     appendPenUp(track, start, path.pauseBefore, settings);
-    appendPenDown(track, path, { ...settings, ...path.tool }, random, seed + Math.round(path.xs[0] * 100));
+    appendPenDown(track, path, chooseHand(path, settings), random, seed + Math.round(path.xs[0] * 100));
   }
 
   appendPenUp(track, rest, 0.25, settings);

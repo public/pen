@@ -124,6 +124,8 @@ function resamplePath(dense, options) {
     pauseBefore: options.pauseBefore ?? 0,
     pressureSeed: options.pressureSeed ?? 1,
     detail: options.detail ?? 3,
+    // Drawn lines have their own looseness and fluency. Letters, and lines you drew yourself, use the writing hand.
+    isDrawing: options.isDrawing ?? false,
     // Settings for this line alone, such as another ink or nib.
     tool: options.tool ?? null,
   };
