@@ -3,10 +3,10 @@ import { loadRoomPhoto } from "./room-photo.js";
 
 export const ROOMS = ["plain", "window", "lamp", "studio"];
 
-// "Brown Photostudio 02" from Poly Haven, free for any use (CC0). The window's edges are fractions of
-// the picture's width and height.
-const STUDIO_PHOTO = {
-  url: new URL("../../rooms/brown_photostudio_02_2k.hdr", import.meta.url),
+// "Brown Photostudio 02" from Poly Haven, free for any use (CC0), made smaller by
+// visual-tests/shrink-room-photo.js. The window's edges are fractions of the picture's width and height.
+export const STUDIO_PHOTO = {
+  url: new URL("../../rooms/brown_photostudio_02.hdr", import.meta.url),
   window: { left: 0.515, right: 0.79, top: 0.23, bottom: 0.52, dimmest: 0.8 },
 };
 
@@ -125,13 +125,13 @@ void main() {
   // at an angle to a real window.
   vec3 inRoom = facing(u_windowDirection) * (transpose(facing(u_lightDirection)) * direction);
   vec2 across = vec2(-atan(inRoom.y, inRoom.x) / (2.0 * PI), 0.5 - asin(clamp(inRoom.z, -1.0, 1.0)) / PI);
-  vec4 seen = textureLod(u_photo, across, 1.0);
+  vec4 seen = textureLod(u_photo, across, 0.0);
 
   // The window gives as much light as the drawn one, and the rest of the room as much as the plain room.
   vec3 window = u_lightColor * (1.0 - LAMP_SHARE) * PI / u_windowLight;
   vec3 room = vec3(0.40, 0.405, 0.42) * u_fill / u_roomLight;
   // Curved ink squeezes dark parts of the walls into squiggles and bright ones into outlines, so only their broad tone is kept.
-  vec3 walls = min(textureLod(u_photo, across, 8.0).rgb * room, vec3(0.25) * u_fill);
+  vec3 walls = min(textureLod(u_photo, across, 7.0).rgb * room, vec3(0.25) * u_fill);
   vec3 color = walls + seen.rgb * window * seen.a;
 
   float radius = (0.03 + u_lightSize * 0.55) * 0.8;
