@@ -642,3 +642,10 @@ Lines stray in eight waves that get smaller by one rule, instead of a bow and an
 - The face and mountains were left out: short curved strokes hardly change.
 
 **Votes, 8 Dec: finer waves 6, bow and S only 0.** One repeat of two consistent: the teacup went the other way the second time, so 7 of all 8 votes. **On**, with no slider of its own: looseness sets the size.
+
+## Drawing: how loose by default? (`pen-95`, waiting for votes)
+0.35 was chosen when pictures fell apart at 0.8. Lines now aim at earlier ink, and on straight edges an ordinary person measures about 1.
+
+- **Blind test `looseness`:** teacup, cat, canal houses and lighthouse, each at 0.35 against 0.6 and 0.35 against 0.8, plus two repeats. Only looseness differs within a pair.
+  Royal blue on cream, fluency 0.6, pace 1, lift off. Nib 0.45 mm, houses 0.3. Seed 7 for the 0.6 pairs and 12 for the 0.8 pairs, so the 0.35 drawing is not recognised.
+- Read the two levels apart: `reading-60-…` and `reading-80-…` in `key.json`.
