@@ -1,4 +1,4 @@
-import { aimStrokes, closeLoosely, moveAlongStroke } from "./aimed-strokes.js";
+import { aimStrokes, closeLoosely, moveAlongStroke, moveWithoutErrors } from "./aimed-strokes.js";
 import { createRandom, createSmoothNoise } from "./random.js";
 
 export const SAMPLES_PER_SECOND = 500;
@@ -6,6 +6,8 @@ export const SAMPLES_PER_SECOND = 500;
 const REFERENCE_STROKE_MM = 4;
 const FASTEST_AVERAGE_MM_PER_SECOND = 170;
 const BEARING_DOWN_SECONDS = 0.05;
+// How much of the cut a hand at looseness 1 leaves in.
+const CUT_BENDS = 0.25;
 
 /** Error function, accurate to about 1e-7 (Abramowitz and Stegun 7.1.26). */
 function erf(x) {
@@ -131,19 +133,25 @@ function followPath(path, strokes, time) {
   };
 }
 
-/** By hand: the pen is where the strokes so far have moved it. */
-function addUpStrokes(path, strokes, aimed, time) {
-  let x = path.xs[0];
-  let y = path.ys[0];
+/**
+ * By hand: the pen is where the strokes so far have moved it. Starting each stroke before the last one ends cuts bends short. A careful
+ * hand allows for that, or every curve would come out smaller than the lines that should meet it.
+ */
+function addUpStrokes(path, strokes, aimed, looseness, time) {
+  const wanted = followPath(path, strokes, time);
+  const allowedFor = 1 - Math.min(1, looseness) * CUT_BENDS;
+  let x = path.xs[0] + (wanted.x - path.xs[0]) * allowedFor;
+  let y = path.ys[0] + (wanted.y - path.ys[0]) * allowedFor;
 
   for (const [index, stroke] of strokes.entries()) {
     const progress = progressOfStroke(stroke, time);
 
     if (progress > 0) {
       const moved = moveAlongStroke(path, aimed[index], progress);
+      const meant = moveWithoutErrors(path, aimed[index], progress);
 
-      x += moved.x;
-      y += moved.y;
+      x += moved.x - meant.x * allowedFor;
+      y += moved.y - meant.y * allowedFor;
     }
   }
 
@@ -223,7 +231,7 @@ function appendPenDown(track, wantedPath, settings, random, seed) {
 
   for (let index = 0; index < count; index += 1) {
     const time = index / SAMPLES_PER_SECOND - landing;
-    const place = aimed ? addUpStrokes(path, strokes, aimed, Math.max(0, time)) : followPath(path, strokes, Math.max(0, time));
+    const place = aimed ? addUpStrokes(path, strokes, aimed, looseness, Math.max(0, time)) : followPath(path, strokes, Math.max(0, time));
 
     xs[index] = place.x;
     ys[index] = place.y;
@@ -281,6 +289,12 @@ function appendPenUp(track, to, pause, settings) {
   }
 }
 
+function chooseHand(path, settings) {
+  const hand = { ...settings, ...path.tool };
+
+  return path.isDrawing ? { ...hand, looseness: hand.drawingLooseness, fluency: hand.drawingFluency } : hand;
+}
+
 /** The whole performance, sampled at a fixed rate so it can be replayed exactly. */
 export function performPaths(paths, settings, page, seed) {
   const random = createRandom(seed + 101);
@@ -301,7 +315,7 @@ export function performPaths(paths, settings, page, seed) {
     const start = { x: path.xs[0], y: path.ys[0], height: 0 };
 
     appendPenUp(track, start, path.pauseBefore, settings);
-    appendPenDown(track, path, { ...settings, ...path.tool }, random, seed + Math.round(path.xs[0] * 100));
+    appendPenDown(track, path, chooseHand(path, settings), random, seed + Math.round(path.xs[0] * 100));
   }
 
   appendPenUp(track, rest, 0.25, settings);

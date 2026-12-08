@@ -1,14 +1,15 @@
-"""Draws marks on a page exactly on their curves and by a loose hand, as plain lines, for a blind test.
+"""Draws quick marks on a page as plain lines, for a blind test between two versions of the hand.
 
-    uv run --no-project --with numpy,pillow python compare-shapes.py
-The pictures go to rounds/shapes-exact and rounds/shapes-loose: single marks at double size, marked-up paragraphs at life size.
+    uv run --no-project --with numpy,pillow python compare-shapes.py <round> [looseness] [src folder of another version]
+The pictures go to rounds/<round>: single marks at double size, marked-up paragraphs at life size. Looseness 0 follows each curve exactly.
 """
+
+import sys
 
 import numpy as np
 from marks import HERE, SHAPES, box, ellipse, line, perform
 from PIL import Image, ImageDraw, ImageFont
 
-LOOSENESS = 0.8
 LINE_MM = 0.5
 FONT = "/System/Library/Fonts/Supplemental/Georgia.ttf"
 PICTURE_MM = (82, 32)
@@ -75,12 +76,16 @@ def frame(page, words):
 
 def choose_shots():
     short = Page(["Send the signed copy by Friday."], 5)
+    long = Page(["Please send the signed copy back to us", "before the end of the week."], 4.2, 8)
     first, second = (Page(lines) for lines in PARAGRAPHS)
 
     return {
         "underline": (short, [underline(short, "signed copy")], 50),
         "ring": (short, [ring(short, "Friday")], 50),
         "box": (short, [frame(short, "signed copy")], 50),
+        "long-underline": (long, [underline(long, "Please send the signed copy back to us")], 100),
+        "big-ring": (second, [centre(ellipse(76, 28))], 100),
+        "circle": (None, [centre(SHAPES["circle"])], 50),
         "arrow": (None, [centre(SHAPES["arrow"])], 50),
         "spiral": (None, [centre(SHAPES["spiral"])], 50),
         "squiggle": (None, [centre(SHAPES["squiggle"])], 50),
@@ -117,8 +122,12 @@ def draw(page, strokes, microns_per_pixel, path):
     picture.resize(size, Image.LANCZOS).save(path)
 
 
+round_name = sys.argv[1]
+looseness = float(sys.argv[2]) if len(sys.argv) > 2 else 0.8
+source = sys.argv[3] if len(sys.argv) > 3 else None
+
 for number, (name, (page, marks, microns_per_pixel)) in enumerate(choose_shots().items()):
-    for side, looseness in (("exact", 0), ("loose", LOOSENESS)):
-        # One seed for each mark, fixed before seeing any picture.
-        drawn = perform([{"shape": mark, "looseness": looseness, "seed": 100 + 10 * number + index} for index, mark in enumerate(marks)])
-        draw(page, [stroke for strokes in drawn for stroke in strokes], microns_per_pixel, HERE / "rounds" / f"shapes-{side}" / f"reading-{name}.png")
+    # One seed for each mark, fixed before seeing any picture.
+    requests = [{"shape": mark, "looseness": looseness, "seed": 500 + 10 * number + index} for index, mark in enumerate(marks)]
+    drawn = perform(requests, source)
+    draw(page, [stroke for strokes in drawn for stroke in strokes], microns_per_pixel, HERE / "rounds" / round_name / f"reading-{name}.png")
