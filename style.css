@@ -45,9 +45,18 @@ button:disabled { opacity: 0.45; pointer-events: none; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 #light-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: plus-lighter; }
 .over-web-page #scene { mix-blend-mode: multiply; }
-#guide-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#guide-line polyline { fill: none; stroke: #ff9d2e; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-#guide-line polyline.done { opacity: 0; transition: opacity 0.6s 2s; }
+#line-paths { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.stage:not(.showing-paths) :is(#line-paths, #path-key) { display: none; }
+.showing-paths { background: #fff; }
+.showing-paths :is(#scene, #light-layer) { opacity: 0; }
+/* Told apart by width and dashes, not only by colour. */
+:is(#line-paths, #path-key) :is(.mouse, .spring, .ink) { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+:is(#line-paths, #path-key) .ink { stroke: #ffc266; stroke-width: 7; }
+:is(#line-paths, #path-key) .spring { stroke: #1f5fd0; stroke-width: 2.5; stroke-dasharray: 5 6; }
+:is(#line-paths, #path-key) .mouse { stroke: #000; stroke-width: 1; }
+#path-key { position: absolute; left: 16px; top: 16px; margin: 0; padding: 0; list-style: none; color: #000; font-size: 14px; pointer-events: none; }
+#path-key li { display: flex; align-items: center; gap: 8px; }
+#path-key svg { width: 36px; height: 16px; }
 .stage:not(.over-web-page) :is(#web-page, #light-layer) { display: none; }
 #web-page {
   position: absolute;

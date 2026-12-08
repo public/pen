@@ -37,11 +37,6 @@ export class SpringyPen {
     this.finished = false;
   }
 
-  /** The ink goes so nearly where the pointer does that there is nothing to compare. */
-  get pointerPath() {
-    return [];
-  }
-
   follow({ x, y }) {
     this.waiting.push({ x, y });
   }

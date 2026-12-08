@@ -112,8 +112,6 @@ export class NeatPen {
 
     this.spacing = SPACING * scale;
     this.pointer = { x, y };
-    /** Exactly where the pointer went, to compare with the ink. */
-    this.pointerPath = [this.pointer];
     this.waiting = [];
     this.lifted = false;
     this.liftedAt = null;
@@ -129,7 +127,6 @@ export class NeatPen {
   follow({ x, y }) {
     if (!this.lifted) {
       this.waiting.push({ x, y });
-      this.pointerPath.push({ x, y });
     }
   }
 
