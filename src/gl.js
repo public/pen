@@ -19,7 +19,22 @@ function compileShader(gl, type, source) {
   return shader;
 }
 
+const programs = new WeakMap();
+
+/** Simulations on the same canvas share their programs, as compiling takes far longer than anything else. */
 export function createProgram(gl, vertexSource, fragmentSource) {
+  const known = programs.get(gl) ?? new Map();
+  const source = vertexSource + fragmentSource;
+
+  if (!known.has(source)) {
+    known.set(source, compileProgram(gl, vertexSource, fragmentSource));
+    programs.set(gl, known);
+  }
+
+  return known.get(source);
+}
+
+function compileProgram(gl, vertexSource, fragmentSource) {
   const program = gl.createProgram();
   gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, vertexSource));
   gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, fragmentSource));
