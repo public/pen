@@ -495,3 +495,20 @@ Ink creeping along single fibres. Compared with bagasse office paper (few, 0.1 t
 - **Default look:** identical to main in the two shots compared.
 - **Speed:** 0.3 to 0.6 ms more a frame at 1600x1130. Close up at 2335x2570, 5.7 ms against 4.3.
 - Blind test `whiskers` compares none with the presets' values, on the same writing. **Whiskers won 6 to 1**, and both repeats agreed. The one loss was the notepad at reading size. Other lengths were not tested.
+
+## Ragged edges follow the drawn fibres (branch `fibre-edges`)
+
+The nib's outline and the close-up edge used an invented fibre pattern. Both now read the fibres that make the paper's bumps. Whiskers and the spread of ink through the sheet still have fibres of their own.
+
+| Paper, High | Fine wobble µm: main, branch, real (10% to 90%) | Medium µm: main, branch, real |
+|---|---|---|
+| Copy | 7.4, 7.4, 5.2 to 7.1 | 13.1, 13.0, 9.2 to 11.8 |
+| Cream | 5.7, 5.2, 4.2 to 5.3 | 8.6, 8.4, 8.4 to 10.1 |
+| Smooth white | 3.6, 3.2, 2.8 to 3.8 | 6.3, 6.1, 6.9 to 8.9 |
+
+- **Strength:** drawn fibres are thinner than an ink cell, so averaging weakens them. The outline's factor went from 3.5 to 5.2 to make up for it.
+- **Ink:** the pictures are at most 2% darker. On Medium, cream is a little too smooth (3.9). Low was not measured (pen-71).
+- **Copy paper is too ragged on main too.** It was 6.2 and 9.4 at r128. Whiskers are not the cause; the cause is not known.
+- **Speed:** no difference.
+- **What shows:** clear close up on washi, slight on other papers, nothing seen at reading size.
+- Blind test `fibre-edges`: main against the branch, on the same writing. Not voted on yet.
