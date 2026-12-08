@@ -125,6 +125,7 @@ vec2 measureFilmFlow() {
     float otherCoverage = wettedShare(otherWater, texelFetch(u_mobile, there, 0).a);
     float arriving = filmFlow(water.x, otherWater.x, coverage, otherCoverage, texelFetch(u_shape, here, 0), texelFetch(u_shape, there, 0),
       texelFetch(u_paper, here, 0), texelFetch(u_paper, there, 0), flowingInkAt(here), flowingInkAt(there));
+    arriving += sinkingFlow(water.x, otherWater.x, coverage, otherCoverage, texelFetch(u_dents, here, 0).r, texelFetch(u_dents, there, 0).r);
 
     moved -= 0.5 * arriving * vec2(BESIDE[side]);
   }
@@ -254,7 +255,7 @@ void main() {
 }`;
 
 const KINDS = ["amount", "flow", "normals", "state"];
-const STILL = { u_dt: 0, u_fullFilm: 1, u_levelling: 0, u_deepFlow: 0, u_stain: 0, u_spread: 0, u_dyeSplit: 0, u_retreat: 0, u_hasKeptDrying: false };
+const STILL = { u_dt: 0, u_fullFilm: 1, u_levelling: 0, u_deepFlow: 0, u_stain: 0, u_deepestDent: 0, u_spread: 0, u_dyeSplit: 0, u_retreat: 0, u_hasKeptDrying: false };
 const FLOATS_PER_TEXTURE = 4;
 
 /** Colours the picture by what the model holds in each ink cell, and reads the numbers of single cells. It never changes the ink. */

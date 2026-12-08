@@ -1,5 +1,5 @@
 /**
- * Ink that a wet felt tip lifts off the page and carries along, leaving streaks and darker ends.
+ * Ink that a wet felt tip, or the ball of an embossing tool, lifts off the page and carries along, leaving streaks and darker ends.
  * A wet film comes away almost at once, and damp ink partly. Once dry, only dye on top of the paper comes loose:
  * dye among the fibres holds, and so does the paste of ball pens.
  */
@@ -19,6 +19,8 @@ const float CLINGING_LETS_GO = 8.0;
 // Against dry ink. Guesses.
 const float WET_GIVES_WAY = 5.0;
 const float DAMP_GIVES_WAY = 1.0;
+// 1 for a tip that also gets at damp and dry ink, 0 for one that only drags what is wet.
+uniform float u_scrubbing;
 
 // Felt touches unevenly from one bundle of fibres to the next, always in the same places. Strips run from -1 to 1 across the tip.
 float bundles(float place) {
@@ -56,8 +58,8 @@ vec3 liftedShares(vec3 filmDye, vec3 soakedDye, vec4 fixedDye, float dosesPerDye
 
   return vec3(
     wetInkFreeToMove(filmDye, own, carried) * (1.0 - exp(-pull * WET_GIVES_WAY * mix(1.0, grip, 0.5))),
-    wetInkFreeToMove(soakedDye, own, carried) * (1.0 - exp(-pull * DAMP_GIVES_WAY * grip)),
-    loose * (1.0 - exp(-pull * grip))
+    u_scrubbing * wetInkFreeToMove(soakedDye, own, carried) * (1.0 - exp(-pull * DAMP_GIVES_WAY * grip)),
+    u_scrubbing * loose * (1.0 - exp(-pull * grip))
   );
 }
 
@@ -148,7 +150,7 @@ export class FeltTip {
   }
 
   /** Call before the ink's own step, while the page still holds what the tip will lift. */
-  carry({ page, contact, water, suspended, mobile, fixed }, touch, seconds, inkHues, { inkAbsorbance, felt: { lifting, releasing } }) {
+  carry({ page, contact, water, suspended, mobile, fixed }, touch, seconds, inkHues, { inkAbsorbance, felt: { lifting, releasing, scrubbing = 1 } }) {
     const { gl, program } = this;
     const ink = inkAbsorbance.join();
 
@@ -176,6 +178,7 @@ export class FeltTip {
       u_seconds: seconds,
       u_lifting: lifting,
       u_releasing: releasing,
+      u_scrubbing: scrubbing,
     });
     gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);

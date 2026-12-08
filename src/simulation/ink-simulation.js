@@ -342,6 +342,7 @@ uniform float u_cell;
 uniform float u_levelling;
 uniform float u_deepFlow;
 uniform float u_stain;
+uniform float u_deepestDent;
 ${FLOWING_INK}
 
 const float WET = 0.002;
@@ -349,6 +350,8 @@ const float PINNED_DEPTH = 1.1;
 const float DAMP = 0.0015;
 // The most of a released film that can move on in one step.
 const float FASTEST_DRAWING_BACK = 0.2;
+// The same for a film that runs into a groove.
+const float FASTEST_SINKING = 0.1;
 
 // Height of the settled film where liquid crosses between two cells: the lower of the two on the matched grid.
 float shapeBetween(float shape, float otherShape) {
@@ -404,7 +407,7 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
     float along = smoothstep(0.5, 0.9, toShape / max(fromShape, 1e-7));
     float leaving = max(0.0, (leavingHere ? film : otherFilm) - u_stain * fromShape);
     // A bulge pushes back, or a notch between two lines would collect a black bead.
-    float room = 1.0 - smoothstep(0.5, 0.9, (leavingHere ? otherFilm / otherInk.fullFilm : film / ink.fullFilm));
+    float room = 1.0 - smoothstep(0.5, 0.9, (leavingHere ? otherFilm / max(otherInk.fullFilm, 1e-3) : film / max(ink.fullFilm, 1e-3)));
 
     // Ink that has let go only gathers against ink that still holds. Otherwise it would leave dark blotches on the way there.
     if (released && otherReleased) {
@@ -423,9 +426,17 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
   return running * shapeBetween(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
 }
 
+// Ink runs down into a groove where the sheet was bent, until its surface is level. A pen's own dents are too shallow to matter.
+float sinkingFlow(float film, float otherFilm, float coverage, float otherCoverage, float dent, float otherDent) {
+  float deeper = u_deepestDent * (max(dent, 1.0) - max(otherDent, 1.0));
+  float wetted = deeper > 0.0 ? coverage : otherCoverage;
+
+  return wetted * clamp(min(0.24, u_levelling * (u_dt / (u_cell * u_cell))) * deeper, -FASTEST_SINKING * film, FASTEST_SINKING * otherFilm);
+}
+
 // Each cell gives how soaked it is, its row of u_paper, how deeply it is dented and how its ink flows.
 float soakedFlow(float saturation, float otherSaturation, vec4 paper, vec4 otherPaper, float dent, float otherDent, FlowingInk ink, FlowingInk otherInk) {
-  float channel = sqrt(paper.g * otherPaper.g) * (1.0 - 0.3 * (dent + otherDent));
+  float channel = sqrt(paper.g * otherPaper.g) * (1.0 - 0.3 * (min(dent, 1.0) + min(otherDent, 1.0)));
   float resistance = 0.5 * (paper.b + otherPaper.b);
   float open = smoothstep(resistance, resistance + 0.15, max(saturation, otherSaturation));
 
@@ -575,6 +586,7 @@ void main() {
 
       float otherCoverage = wettedShare(waters[i], texelFetch(u_mobile, there, 0).a);
       float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, texelFetch(u_shape, there, 0), paper, otherPaper, ink, otherInk);
+      flow += sinkingFlow(film, otherFilm, coverage, otherCoverage, dent, texelFetch(u_dents, there, 0).r);
 
       filmChange += flow;
 
@@ -659,6 +671,11 @@ void main() {
       vec4 left = texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25)) * letGo.x;
       left += texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.75)) * letGo.y;
 
+      if (u_scrubbing == 0.0) {
+        // A bare tip moves the liquid along with its dye. Felt is always wet.
+        film += left.a / u_inkDoses - film * shares.x;
+      }
+
       dyeHere -= total(mat3(filmDye, soakedDye, fixedDye.rgb) * shares);
       filmDye *= 1.0 - shares.x;
       soakedDye *= 1.0 - shares.y;
@@ -675,7 +692,7 @@ void main() {
   }
 
   if (film > 0.0) {
-    float soaked = min(film, drying.absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
+    float soaked = min(film, drying.absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * min(dent, 1.0)) * max(0.0, coverage - saturation) * u_dt);
     float share = soaked / film;
 
     film -= soaked;
@@ -838,6 +855,7 @@ uniform sampler2D u_water;
 uniform sampler2D u_paper;
 uniform float u_impression;
 uniform float u_softness;
+uniform float u_deepest;
 uniform float u_skipping;
 uniform bool u_inking;
 // A guess: no source measured how depth varies along a groove.
@@ -854,10 +872,10 @@ void main() {
 
   // Thick clumps of pulp give way less than the thin places between them, so a groove is uneven along its length. Damp paper gives more.
   vec4 paper = texelFetch(u_paper, here, 0);
-  float give = clamp(1.0 + UNEVEN_GIVE * (paper.a - 0.5), 0.5, 1.5);
+  float give = clamp(1.0 + UNEVEN_GIVE / u_deepest * (paper.a - 0.5), 0.5, 1.5);
   float squeeze = contact.z * u_impression * u_softness * give * (1.0 + 0.4 * min(texelFetch(u_water, here, 0).y, 1.0));
   // Pulp gets harder to press the flatter it is, so the deepest grooves level off instead of stopping at a flat floor.
-  float dent = squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25);
+  float dent = u_deepest * squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25);
   // The share of the cell a pen has put ink on, whatever the ink did afterwards.
   float touched = u_inking ? contact.a * touchingShare(contact, paper.r, u_skipping) : 0.0;
 
@@ -967,6 +985,8 @@ export class InkSimulation {
     this.paperStrands = new PaperStrands(gl);
     this.cover = new SheetLayer(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F]);
     this.hasCover = false;
+    /** True once there are dents deeper than a pen makes. */
+    this.isEmbossed = false;
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -1050,14 +1070,16 @@ export class InkSimulation {
     }
   }
 
-  /** The last texture is only there once the sheet has pigment that hides what is under it. */
+  /** The last texture is only there once the sheet has pigment that hides what is under it. Bytes cannot hold dents deeper than a pen makes. */
   createOpticsTarget() {
     const { gl, width, height } = this;
-    const formats = [gl.RGBA16F, gl.RGBA16F, gl.RGBA8];
+    const formats = [gl.RGBA16F, gl.RGBA16F, this.isEmbossed ? gl.RGBA16F : gl.RGBA8];
 
     if (this.hasCover) {
       formats.push(gl.RGBA16F);
     }
+
+    this.shownOptics = { hasCover: this.hasCover, isEmbossed: this.isEmbossed };
 
     return createTarget(gl, formats.map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
   }
@@ -1124,6 +1146,7 @@ export class InkSimulation {
 
     this.recording?.clear();
     this.hasCover = false;
+    this.isEmbossed = false;
     this.cover.release();
     this.finish.clear();
     this.drying.clear();
@@ -1418,6 +1441,9 @@ export class InkSimulation {
 
   dentPaper(area, physics, delivery) {
     const { gl } = this;
+    const { deepest = 1 } = delivery;
+
+    this.isEmbossed ||= deepest > 1;
 
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
@@ -1427,6 +1453,7 @@ export class InkSimulation {
       u_paper: this.paperTarget.textures[0],
       u_impression: delivery.impression,
       u_softness: physics.softness,
+      u_deepest: deepest,
       u_skipping: delivery.skipping,
       u_inking: Number(delivery.fullFilm > 0),
     });
@@ -1504,13 +1531,13 @@ export class InkSimulation {
     if (depositing) {
       this.dentPaper(area, physics, delivery);
 
-      if (this.drying.hasKept) {
+      if (this.drying.hasKept && delivery.fullFilm > 0) {
         this.drying.kept.writeOver(this, area, delivery);
       }
     }
 
     const hue = describeHue(delivery.inkAbsorbance.map((absorbance) => Math.exp(-absorbance * delivery.dose)));
-    const inkHues = hue.map((part) => part / delivery.dose);
+    const inkHues = hue.map((part) => (delivery.fullFilm > 0 ? part / delivery.dose : 0));
     const felt = depositing && delivery.felt;
     const page = [this.page.width, this.page.height];
     const touch = felt ? this.describeTouch() : { tip: [0, 0, 1, 0], size: [1, 1], resting: 0 };
@@ -1530,6 +1557,8 @@ export class InkSimulation {
       u_levelling: physics.levelling,
       u_deepFlow: physics.deepFlow,
       u_stain: physics.stain,
+      // Drawings from before there were deep dents do not say.
+      u_deepestDent: physics.deepestDent ?? 0,
       u_retreat: physics.retreat,
       u_spread: physics.spread,
       u_dyeSplit: physics.dyeSplit,
@@ -1581,6 +1610,7 @@ export class InkSimulation {
         u_seepage: felt ? felt.seepage : 0,
         u_lifting: felt ? felt.lifting : 0,
         u_releasing: felt ? felt.releasing : 0,
+        u_scrubbing: felt ? (felt.scrubbing ?? 1) : 0,
         // What the tip held before this step. With what it lifts now, a smear would start ahead of the line it comes from.
         u_carried: this.feltTip.spare.textures[0],
         u_page: page,
@@ -1615,10 +1645,9 @@ export class InkSimulation {
 
     const { gl } = this;
     const [water, suspended, mobile, fixed] = this.state.textures;
-    const showsCover = this.opticsTarget.textures.length === 4;
     let changed = area;
 
-    if (showsCover !== this.hasCover) {
+    if (this.shownOptics.hasCover !== this.hasCover || this.shownOptics.isEmbossed !== this.isEmbossed) {
       deleteTarget(gl, this.opticsTarget);
       this.opticsTarget = this.createOpticsTarget();
       changed = null;

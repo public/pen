@@ -38,7 +38,7 @@ export const highlighter = {
       streaks: 0.65,
       fullFilm: FULL_FILM,
       feedRate: 190,
-      felt: { seepage: SEEPAGE, lifting: FASTEST_LIFTING * settings.smearing, releasing: RELEASING },
+      felt: { seepage: SEEPAGE, lifting: FASTEST_LIFTING * settings.smearing, releasing: RELEASING, scrubbing: 1 },
       pressureFlow: 0,
       liquidShare: 1,
       skipping: settings.tooth * 0.35,

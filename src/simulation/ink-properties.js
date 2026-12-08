@@ -39,6 +39,16 @@ export function describeThickInk(settings) {
 const ROUNDING_MM = 0.2;
 export const FILM_UNIT_MM = 0.055;
 
+/** Grams per cubic metre, from copy paper of 70.5 g/m² that is 90 microns thick and 80.3 g/m² that is 110. */
+const PAPER_DENSITY = 750_000;
+/** Ballpoint grooves measured 31 to 39 microns deep in office paper, about a third of its thickness. */
+const DEEPEST_DENT_SHARE = 0.35;
+
+/** How far a pen can crush this paper, in mm. */
+export function findDeepestDent({ paperWeight }) {
+  return (paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE;
+}
+
 /**
  * When a film lets go of the paper, and how fast it then draws back in mm per second. Its edge gets flatter as it thins,
  * and it lets go once the edge is flatter than the receding angle. Viscosity in mPa·s, surface tension in mN/m.
@@ -61,6 +71,7 @@ export function describeInkPhysics(settings) {
 
   return {
     softness: settings.softness,
+    deepestDent: findDeepestDent(settings) / FILM_UNIT_MM,
     // How fast liquid runs to even out the film, in mm² per second. Any faster, and fresh ink runs along the damp lines it crosses,
     // which real pen lines do not show.
     levelling: settings.levelling ?? 0.045,

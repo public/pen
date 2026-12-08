@@ -36,7 +36,7 @@ export const PEN_PRESETS = [
       inkColor: "#4b2a86", strength: 1.15, thickColor: "#8041be", sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, dryingTime: 10, nibWidth: 1.2, stub: 0.6, flow: 0.38, letterSize: 7,
     },
   },
-  { name: "Dry pen, dents only", values: { flow: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, skipping: 0, pressure: 0.85, impression: 2.4, letterSize: 6 } },
+  { name: "Embossing tool", values: { pen: "embossing-tool", inkColor: "#d9d4c6", sheen: 0, recedingAngle: 0, nibWidth: 1.4, pressure: 0.8, pressureVariation: 0.3, letterSize: 8 } },
   { name: "Rollerball, black", values: describeRollerball("#17171c") },
   { name: "Rollerball, blue", values: describeRollerball("#5f86d8") },
   { name: "Gel, blue", values: describeGel("#1b368f") },

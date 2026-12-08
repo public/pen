@@ -111,7 +111,7 @@ function keepInkVisible(scene, settings, changes) {
     changes.paperColor = DEFAULT_SETTINGS.paperColor;
   }
 
-  if (scene.draw !== "nothing" && scene.set?.flow !== 0 && Math.abs(measureBrightness(changes.paperColor ?? paperColor) - measureBrightness(inkColor)) < 0.2) {
+  if (scene.draw !== "nothing" && !scene.embosses && scene.set?.flow !== 0 && Math.abs(measureBrightness(changes.paperColor ?? paperColor) - measureBrightness(inkColor)) < 0.2) {
     changes.inkColor = DEFAULT_SETTINGS.inkColor;
   }
 }
@@ -126,8 +126,8 @@ function findChanges(control, scene, settings) {
     }
   }
 
-  // These show what a pen that writes does. A highlighter has hardly any of it.
-  if (control.key !== "pen" && scene.draw !== "nothing" && (changes.pen ?? settings.pen) === "highlighter") {
+  // These show what a pen that writes does. A highlighter has hardly any of it, and an embossing tool has no ink.
+  if (control.key !== "pen" && scene.draw !== "nothing" && !scene.embosses && ["highlighter", "embossing-tool"].includes(changes.pen ?? settings.pen)) {
     changes.pen = "fountain-pen";
   }
 

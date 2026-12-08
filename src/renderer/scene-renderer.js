@@ -300,7 +300,7 @@ vec3 looseStrands(vec2 point) {
 // and the edges of fibres still show inside a groove.
 float grainLeft(float height, float dent) {
   float spread = u_bumpiness * GRAIN_SPREAD + 1e-4;
-  return 1.0 - 0.8 * dent * smoothstep(-0.5, 1.5, height / spread);
+  return 1.0 - 0.8 * min(dent, 1.0) * smoothstep(-0.5, 1.5, height / spread);
 }
 
 float paperHeight(vec2 point) {
@@ -310,7 +310,7 @@ float paperHeight(vec2 point) {
 
   float dent = textureLod(u_extent, point / u_page + 0.5, 0.0).a * (1.0 - u_fade);
   float height = paperSurface(point, max(u_pixelSize, 0.02)).x;
-  return height - 0.8 * dent * max(height, 0.0) - dent * u_deepestDent;
+  return height - 0.8 * min(dent, 1.0) * max(height, 0.0) - dent * u_deepestDent;
 }
 
 vec2 dentSlope(vec2 uv, float reach, float level) {
@@ -523,7 +523,8 @@ vec3 shadePaper(vec2 point, out float opacity) {
   // The last of the liquid sits in the hollows, so the drying front follows the grain.
   float wet = smoothstep(0.01, 0.14, film - bumps.x * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
-  float dent = extent.a * (1.0 - u_fade);
+  // Above 1 the fibres are crushed flat, and the sheet bends down further.
+  float dent = min(extent.a, 1.0) * (1.0 - u_fade);
   vec3 ink = transmission.rgb;
 
   // Light enters the paper in one place and leaves in another. Measured paper spreads it as
@@ -658,7 +659,9 @@ ${normals === "paper" ? "  return paperNormal;" : ""}
   }
 
   // Less of the room reaches the bottom of a hollow.
-  float openness = 1.0 + bumps.x * 7.0;
+  // A groove 1.4 mm wide and 0.3 mm deep hides about an eighth of it.
+  float bent = max(extent.a - 1.0, 0.0) * u_deepestDent * (1.0 - u_fade);
+  float openness = (1.0 + bumps.x * 7.0) / (1.0 + 0.5 * bent);
   vec3 ambient = vec3(0.40, 0.405, 0.42) * u_fill * openness;
   vec3 arriving = u_lightColor * light * 1.05 + ambient;
   vec3 color = (reflectance + pigment) * arriving;

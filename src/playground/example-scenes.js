@@ -9,6 +9,7 @@
 //   needs    raised to this, or set to it, when the setting would otherwise do nothing
 //   set      always set to this, to make the difference easy to see
 //   liquidInk  true when a gel pen would show little of it, so a fountain pen draws instead
+//   embosses  true when an embossing tool shows it best
 //   names    what to call the samples, for colours. The two least like the current one are shown
 //   filter   CSS that makes a faint difference visible. Say so in the note
 //   note     describes those changes, where a list of settings would be unclear
@@ -37,6 +38,7 @@ export const EXAMPLE_SCENES = {
   flow: { ...LETTERS, liquidInk: true },
   feedSpeed: { ...LETTERS, samples: [0.5, 2, 8], needs: { flow: 0.4 }, liquidInk: true },
   pressureFlow: { ...LETTERS, set: { pressureVariation: 1, downstrokes: 1.5, flex: 0, feedSpeed: 8 }, needs: { pen: "fountain-pen" } },
+  impression: { ...CLOSE, samples: [0, 1, 3], set: { ...LOW_LIGHT, pen: "embossing-tool" }, embosses: true },
   skipping: { ...CLOSE, set: { pressing: 0 }, needs: { tooth: 0.9 } },
 
   inkColor: { ...LETTERS, samples: ["#c22a2a", "#1f7a4c", "#22409a"], names: ["Red", "Green", "Blue"] },

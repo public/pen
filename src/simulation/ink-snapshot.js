@@ -130,7 +130,7 @@ function makeTexture(gl, { blocks, values }, sheetWidth, sheetHeight) {
 }
 
 export function takeInk(simulation) {
-  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, finish, drying } = simulation;
+  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, isEmbossed, finish, drying } = simulation;
   const pixels = new Float32Array(width * height * 4);
   const layers = {};
 
@@ -151,6 +151,7 @@ export function takeInk(simulation) {
     inkedRuns: inkedTiles.listRuns(wholeSheet, true),
     markedMargin,
     hasCover,
+    isEmbossed,
     hasKeptFinish: finish.hasKept,
     hasKeptDrying: drying.hasKept,
     layers,
@@ -162,6 +163,7 @@ export function putInkBack(simulation, ink) {
 
   simulation.clear();
   simulation.hasCover = ink.hasCover;
+  simulation.isEmbossed = ink.isEmbossed ?? false;
   simulation.finish.hasKept = ink.hasKeptFinish;
   simulation.drying.hasKept = ink.hasKeptDrying;
 
