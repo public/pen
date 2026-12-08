@@ -5,6 +5,8 @@ import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriti
 import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
+import { ModelOverlay } from "./model-overlay.js";
+import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { describeLine, putPenDown } from "./pen-contact.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
@@ -61,6 +63,7 @@ class Playground {
       this.redrawAll = true;
       this.needsDrawing = true;
     });
+    this.overlay = new ModelOverlay(gl);
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
     this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
@@ -553,6 +556,7 @@ class Playground {
       this.renderer.draw(this.simulation, scene, "everything", changed);
     }
 
+    this.overlay.draw(this.simulation, this.shownView);
     this.needsDrawing = false;
   }
 
@@ -694,20 +698,23 @@ function connectView(playground, panelRefresh) {
   return { refresh };
 }
 
+/** Where on the sheet a place in the window is, in mm from the middle. */
+function findPagePoint({ canvas, page, shownView }, { clientX, clientY }) {
+  const bounds = canvas.getBoundingClientRect();
+
+  return {
+    x: shownView.x + (((clientX - bounds.left) / bounds.width - 0.5) * page.width) / shownView.zoom,
+    y: shownView.y + ((0.5 - (clientY - bounds.top) / bounds.height) * page.height) / shownView.zoom,
+  };
+}
+
 function connectPointer(playground, transport, viewControls) {
   const { canvas, settings } = playground;
   const touches = new Map();
   let panFrom = null;
 
   function pagePoint(event) {
-    const bounds = canvas.getBoundingClientRect();
-
-    const { page, shownView } = playground;
-
-    return {
-      x: shownView.x + (((event.clientX - bounds.left) / bounds.width - 0.5) * page.width) / shownView.zoom,
-      y: shownView.y + ((0.5 - (event.clientY - bounds.top) / bounds.height) * page.height) / shownView.zoom,
-    };
+    return findPagePoint(playground, event);
   }
 
   function readPressure(event) {
@@ -942,6 +949,15 @@ function start() {
     panel.refreshOne("lightElevation");
   });
   const viewControls = connectView(playground, panel.refresh);
+  const modelReadout = connectModelReadout({
+    select: byId("model-view"),
+    card: byId("model-card"),
+    canvas,
+    overlay: playground.overlay,
+    onChange() {
+      playground.needsDrawing = true;
+    },
+  });
 
   connectPointer(playground, transport, viewControls);
   connectActions(playground, () => {
@@ -976,6 +992,8 @@ function start() {
       showProblem(error.message);
       throw error;
     }
+
+    modelReadout.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
 
     const { line, penHeight } = playground;
 
