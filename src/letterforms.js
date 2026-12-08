@@ -1,8 +1,11 @@
+import { canDraw, drawAccents, measureLetter, replacesDot, splitAccents } from "./accents.js";
+import { parseStroke } from "./stroke-notation.js";
+
 /**
  * Single-line letterforms, drawn for this project.
  *
  * Units: baseline 0, x-height 1, ascenders about 2, descenders about -1.
- * "!" marks a point where the pen turns sharply instead of flowing through.
+ * Strokes are written as in stroke-notation.js.
  * `body` strokes of lowercase letters join to the next letter. `late` strokes
  * (dots and crossbars) are added once the word is finished.
  */
@@ -32,6 +35,11 @@ const LOWERCASE = {
   w: { width: 1.4, body: ".12,.95! .16,.3 .34,.02 .55,.3 .62,.9! .64,.3 .84,.02 1.08,.4 1.12,.95 1.2,.82 1.38,.85" },
   x: { width: 0.92, body: ".1,.85 .25,.98 .45,.5 .65,.02 .9,.2", late: [".76,.98 .08,0"] },
   y: { width: 1.1, body: ".15,.95! .14,.35 .34,.05 .58,.25 .75,.95! .72,0 .62,-.8 .36,-1 .2,-.75 .55,-.2 1.05,.2" },
+  æ: { width: 1.45, body: ".7,.86! .45,1 .14,.72 .1,.3 .3,.02 .55,.25 .74,.9! .74,.4 1.15,.66 1.1,1 .82,.82 .74,.35 1,0 1.4,.2" },
+  œ: { width: 1.5, body: ".6,.92! .42,1 .12,.7 .12,.25 .4,0 .7,.28 .76,.5 1.18,.66 1.12,1 .84,.82 .76,.35 1.02,0 1.45,.2" },
+  ß: { width: 1.05, body: ".15,0! .2,1.5 .42,2.05 .7,1.85 .62,1.4 .42,1.1 .74,.75 .78,.25 .5,0 .34,.12! .6,0 1,.2" },
+  ð: { width: 1, body: ".62,.85! .4,1 .12,.7 .12,.25 .4,0 .74,.35 .72,1.1 .25,2! .72,1.1 .76,.4 .98,.2", late: [".2,1.4 .72,1.68"] },
+  þ: { width: 1.05, body: ".2,2! .16,.5 .1,-1! .2,.3 .35,.85 .6,1 .8,.7 .72,.2 .45,0 .26,.12! .6,.01 1,.2" },
   z: { width: 0.88, body: ".12,.92! .65,.95! .12,.03! .48,.05 .84,.16" },
 };
 
@@ -109,21 +117,17 @@ const SEPARATE = {
   "`": { width: 0.45, strokes: [".1,2.05 .28,1.7"] },
   "¬": { width: 1, strokes: [".1,.85 .85,.87! .84,.48"] },
   "±": { width: 1, strokes: [".1,.95 .85,.97", ".48,1.35 .46,.55", ".1,.2 .85,.22"] },
+  "¡": { width: 0.5, strokes: [".28,1.04 .25,1", ".24,.5 .18,-.8"] },
+  "¿": { width: 1, strokes: [".58,1.04 .55,1", ".54,.5 .48,.05 .15,-.4 .48,-.85 .85,-.5"] },
+  "«": { width: 0.95, strokes: [".42,.95 .12,.55! .4,.15", ".8,.95 .5,.55! .78,.15"] },
+  "»": { width: 0.95, strokes: [".12,.95 .42,.55! .1,.15", ".5,.95 .8,.55! .48,.15"] },
+  "°": { width: 0.6, strokes: [".28,2 .15,1.94 .1,1.8 .15,1.66 .28,1.6 .41,1.66 .46,1.8 .41,1.94 .28,2"] },
+  Æ: { width: 1.9, strokes: [".05,0 .95,2! .98,.02! 1.75,.04", ".95,1.98 1.7,1.97", ".42,.75 .95,.77", ".98,1.05 1.55,1.07"] },
+  Œ: { width: 2.1, strokes: ["1.05,1.8 .7,2 .25,1.65 .1,.95 .3,.2 .7,0 1.05,.2", "1.9,1.97 1.08,1.98! 1.06,.02! 1.95,.04", "1.08,1.05 1.75,1.07"] },
+  ẞ: { width: 1.2, strokes: [".15,0 .18,1.5 .5,2 .9,1.85! .55,1.2 .95,.9 1.02,.35 .7,0 .4,.12"] },
+  Þ: { width: 1.15, strokes: [".2,2 .17,0", ".2,1.5 .75,1.52 1.02,1.1 .75,.6 .2,.5"] },
   "§": { width: 0.95, strokes: [".75,1.75 .45,2 .2,1.75 .4,1.4 .75,1.05 .7,.72 .5,.62", ".4,1.35 .15,1.05 .25,.75 .65,.4 .72,.1 .45,-.2 .12,0"] },
 };
-
-function parseStroke(source) {
-  const points = [];
-
-  for (const token of source.split(" ")) {
-    const corner = token.endsWith("!");
-    const [x, y] = (corner ? token.slice(0, -1) : token).split(",");
-
-    points.push({ x: Number(x), y: Number(y), corner });
-  }
-
-  return points;
-}
 
 function parseStrokes(sources) {
   const strokes = [];
@@ -152,10 +156,32 @@ for (const [character, form] of Object.entries(SEPARATE)) {
 
 const TYPOGRAPHIC_SWAPS = { "’": "'", "‘": "'", "“": '"', "”": '"', "–": "-", "—": "-" };
 
-/** Accented letters fall back to their base letter; anything unknown returns undefined. */
+/** Adds the marks to a letter. Any we cannot draw are left out. */
+function addAccents(form, letter, marks) {
+  const drawn = form.strokes.flat();
+  const tallest = Math.max(...drawn.map(({ y }) => y));
+  const accents = drawAccents(letter, marks, measureLetter(drawn, tallest));
+
+  if (!form.joins) {
+    return { ...form, strokes: [...form.strokes, ...accents] };
+  }
+
+  const dots = "ij".includes(letter) && replacesDot(marks) ? [] : form.late;
+
+  return { ...form, late: [...dots, ...accents] };
+}
+
+/** Anything unknown returns undefined. */
 export function findLetterform(character) {
   const swapped = TYPOGRAPHIC_SWAPS[character] ?? character;
-  const base = swapped.normalize("NFD")[0];
 
-  return letterforms.get(swapped) ?? letterforms.get(base);
+  if (!letterforms.has(swapped)) {
+    const { letter, marks } = splitAccents(swapped);
+    const form = letterforms.get(letter);
+    const drawable = marks.filter(canDraw);
+
+    letterforms.set(swapped, form && drawable.length > 0 ? addAccents(form, letter, drawable) : form);
+  }
+
+  return letterforms.get(swapped);
 }

@@ -25,7 +25,7 @@ function breakIntoLines(text, maxWidth, learnedWords) {
   const lines = [];
   let wordIndex = 0;
 
-  for (const paragraph of text.split("\n")) {
+  for (const paragraph of text.normalize("NFC").split("\n")) {
     let words = [];
     let width = 0;
 

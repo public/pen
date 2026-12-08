@@ -1,5 +1,6 @@
 // PenGPT's handwriting model, copied from web/index.html in its repository. Apache-2.0, see LICENSE in this folder.
 // Changed: only the part that writes is kept, without the drawing model's word encoder, its worker and its page.
+// write() also tells which letter each point belongs to.
 
 const DIRECTIONS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]]
 const DOWN = 8, UP = 9, N_BASE = 10, EPS = 1.1920929e-7, FORMAT = 2
@@ -176,7 +177,7 @@ function rotate(x, cos, sin, H) {
   }
 }
 
-function attend(q, K, V, n, H) {
+function attend(q, K, V, n, H, watched = [], looks = null) {
   const C = q.length, hd = C / H, out = new Float32Array(C), p = new Float32Array(n), scale = hd ** -0.5
   for (let h = 0; h < H; h++) {
     const o = h * hd
@@ -190,6 +191,7 @@ function attend(q, K, V, n, H) {
     for (let j = 0; j < n; j++) total += p[j] = Math.exp(p[j] - top)
     for (let j = 0; j < n; j++) {
       const w = p[j] / total
+      if (watched.includes(h)) looks[j] += w
       for (let d = 0, at = j * C + o; d < hd; d++) out[o + d] += w * V[at + d]
     }
   }
@@ -209,6 +211,9 @@ export function mulberry(seed) {
     return ((t ^ t >>> 14) >>> 0) / 4294967296
   }
 }
+
+// Of all the layers and heads, these four follow a word most closely, letter by letter, in the hands we use.
+const LETTER_HEADS = {2: [1], 3: [1, 3], 4: [1]}
 
 const tick = () => new Promise(done => {
   const c = new MessageChannel()
@@ -232,6 +237,7 @@ export class Pen {
       w[k] = a.shape.length === 2 ? {q: a.data, s: z[k + '.scale'].data, r: a.shape[0], c: a.shape[1]} : a.data
     }
     this.writers = z.writers.data
+    this.letters = []
     const m = z.merges.data, n = N_BASE + m.length / 3
     Object.assign(this, {PAD: n, END: n + 1, WORD: n + 2, BOS: n + 3})
     this.paths = Array.from({length: n + 4}, (_, i) => i < 8 ? [DIRECTIONS[i]] : [])
@@ -340,6 +346,7 @@ export class Pen {
         }
         add(e, matvec(w['pen_pos_proj.weight'], feats))
       }
+      const looks = new Float32Array(cross[0][0].n)
       const x0 = rms(e), [cos, sin] = this.rotary(t, px, py), xs = cross.map(() => x0.slice())
       this.layers.forEach((L, i) => {
         const a0 = w['resid_scale'][i], b0 = w['x0_scale'][i]
@@ -353,7 +360,7 @@ export class Pen {
           V[i][s].set(kv.subarray(C), t * C)
           add(x, matvec(L['attn.proj'], attend(q, K[i][s], V[i][s], t + 1, H)))
           const cq = headnorm(matvec(L['cross_attn.q'], rms(x)), L['cross_attn.q_norm'], H), told = cross[s][i]
-          add(x, matvec(L['cross_attn.proj'], attend(cq, told.K, told.V, told.n, H)))
+          add(x, matvec(L['cross_attn.proj'], attend(cq, told.K, told.V, told.n, H, s ? [] : LETTER_HEADS[i], looks)))
           const h = matvec(L['fc'], rms(x))
           for (let d = 0; d < h.length; d++) h[d] = Math.max(h[d], 0) ** 2
           add(x, matvec(L['fc_out'], h))
@@ -379,14 +386,28 @@ export class Pen {
         for (let i = 1; i < mixed.length; i++) if (mixed[i] > mixed[next]) next = i
       }
       seq.push(next)
+      // The first place looked at holds the writer, and the letters follow.
+      let letter = 0
+      for (let j = 1; j < text.length; j++) if (looks[j + 1] > looks[letter + 1]) letter = j
+      this.letters.push(letter)
       yield next
       if (next === this.END) return
     }
   }
 
   tokens(...args) {
-    const out = [...this.raw(...args)], done = out[out.length - 1] === this.END, words = [[]]
-    for (const t of done ? out.slice(0, -1) : out) t === this.WORD ? words.push([]) : words[words.length - 1].push(t)
+    this.letters = []
+    const out = [...this.raw(...args)], done = out[out.length - 1] === this.END, words = [[]], letters = [[]]
+    for (const [i, t] of (done ? out.slice(0, -1) : out).entries()) {
+      if (t === this.WORD) {
+        words.push([])
+        letters.push([])
+      } else {
+        words[words.length - 1].push(t)
+        letters[letters.length - 1].push(this.letters[i])
+      }
+    }
+    words.forEach((word, i) => word.letters = letters[i])
     return words.filter(u => u.length).slice(0, done ? undefined : -1)
   }
 
@@ -420,6 +441,25 @@ export class Pen {
     return Float32Array.from(out)
   }
 
+  // For each point that decode returns, which letter of the word it belongs to.
+  owners(tokens, start) {
+    const out = []
+    let down = false
+    tokens.forEach((t, i) => {
+      const letter = tokens.letters[i] - start
+      if (t === DOWN) {
+        down = true
+        out.push(letter)
+      } else if (t === UP) {
+        if (down) out.push(letter)
+        down = false
+      } else if (down) {
+        for (const _ of this.paths[t]) out.push(letter)
+      }
+    })
+    return out
+  }
+
   async *draw(text, source = '', temperature = 0.6, topK = null, rng = Math.random, guidance = null, ink = null, strokes = null, live = null, every = 8) {
     const tokens = []
     for (const t of this.raw(text, source, [], temperature, topK, rng, guidance, ink, strokes, live)) {
@@ -439,9 +479,10 @@ export class Pen {
       const chunk = texts.slice(i, i + nAtATime)
       if (bytes([...prior, ...chunk].join(' ')) > this.max_text_length) [prior, priorTokens] = [[], []]
       let tokens = this.tokens([...prior, ...chunk].join(' '), writer, priorTokens, temperature, topK, rng)
+      const starts = chunk.map((_, k) => k < tokens.length ? [...prior, ...chunk.slice(0, k), ''].join(' ').length : 0)
       for (const word of chunk.slice(tokens.length)) tokens.push(this.tokens(word, writer, [], temperature, topK, rng)[0] || [])
       tokens = tokens.slice(0, chunk.length)
-      for (const t of tokens) yield this.decode(t)
+      for (const [k, t] of tokens.entries()) yield {points: this.decode(t), letters: this.owners(t, starts[k])}
       await tick()
       ;[prior, priorTokens] = tokens.every(t => t.length) ? [chunk.slice(-1), tokens.slice(-1)] : [[], []]
     }

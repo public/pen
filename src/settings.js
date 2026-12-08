@@ -83,7 +83,7 @@ export const CONTROL_GROUPS = [
     title: "Hand",
     open: true,
     controls: [
-      { key: "letters", label: "Letters", type: "choice", options: [["own", "Built in"], ["sam", "Learned 1"], ["6djta", "Learned 2"], ["26h2y", "Learned 3"], ["p8m7r", "Learned 4"], ["v9xbz", "Learned 5"], ["j323n", "Learned 6"]], hint: "Built-in letters are put together one by one. Learned hands copy how real people write whole words, and use built-in letters for accents and symbols" },
+      { key: "letters", label: "Letters", type: "choice", options: [["own", "Built in"], ["sam", "Learned 1"], ["6djta", "Learned 2"], ["26h2y", "Learned 3"], ["p8m7r", "Learned 4"], ["v9xbz", "Learned 5"], ["j323n", "Learned 6"]], hint: "Built-in letters are put together one by one. Learned hands copy how real people write whole words, with built-in accents and symbols" },
       { key: "pace", label: "Pace", min: 0.3, max: 3, step: 0.01, unit: "×", hint: "How fast the hand moves. Faster strokes leave less ink if the feed is slow" },
       { key: "fluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Low stops between strokes, high flows through them" },
       { key: "cornerCutting", label: "Corner rounding", min: 0, max: 40, step: 1, unit: "ms", hint: "How much quick turns are rounded off. At 0 corners stay sharp" },

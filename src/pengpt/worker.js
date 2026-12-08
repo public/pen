@@ -26,13 +26,13 @@ self.addEventListener("message", async ({ data: { id, text, hand } }) => {
     const pen = await loading;
     const words = [];
 
-    for await (const points of pen.write(text, hand)) {
+    for await (const word of pen.write(text, hand)) {
       // Typing asks again before the last answer is done.
       if (id !== newest) {
         return;
       }
 
-      words.push(points);
+      words.push(word);
     }
 
     self.postMessage({ id, words });
