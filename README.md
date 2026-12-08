@@ -189,6 +189,16 @@ The simulation and renderer are WebGL2 fragment shaders over floating-point text
 - **Drying is hurried.** Our ink dries sooner than most real ink, to suit an interactive tool.
 - **One sheet.** There is no blotting and no bleeding through to a second page.
 
+## Links
+
+The address of the playground always describes what it shows, so it can be copied or written by hand:
+
+- [`#example=owl`](https://public.github.io/pen/#example=owl) draws an example.
+- [`#write=Hello+there`](https://public.github.io/pen/#write=Hello+there) writes a text. Write spaces as `+`.
+- [`#draw`](https://public.github.io/pen/#draw) opens an empty sheet to draw on. What you draw is not part of the link.
+
+Add a pen, a paper and any settings with `&`, as in [`#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20`](https://public.github.io/pen/#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20). Presets are named as in the panel, in lower case with hyphens. Whatever a link leaves out has its usual value, except quality, which stays as it is on each computer. **Copy link** gives the full link for what is on screen.
+
 ## Running it locally
 
 There is nothing to install or build. Serve the folder and open it in a browser with WebGL2:

@@ -26,6 +26,7 @@ import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
+import { SettingsLink, chooseSettings } from "./settings-link.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
 import { WebPage } from "./web-page.js";
 
@@ -70,7 +71,7 @@ class Playground {
   constructor(gl, canvas) {
     this.gl = gl;
     this.canvas = canvas;
-    this.settings = loadSettings();
+    this.settings = chooseSettings(loadSettings(), location.hash);
     this.toolSettings = this.settings;
     /** What the pen in use keeps from before a preset was chosen, or null if it follows the settings. */
     this.tool = null;
@@ -414,6 +415,7 @@ class Playground {
     }
 
     this.lastTool ??= tool;
+    Object.assign(settings, settings.ownPen);
 
     for (const key of PEN_PRESET_KEYS) {
       settings[key] = preset.values[key] ?? DEFAULT_SETTINGS[key];
@@ -475,6 +477,16 @@ class Playground {
 
     this.needsDrawing = true;
     saveSettings(this.settings);
+  }
+
+  /** Swaps every setting at once and starts on a clean sheet. */
+  useSettings(settings) {
+    Object.assign(this.settings, settings);
+    this.view = { x: 0, y: 0 };
+    this.applySurface();
+    this.simulation.makePaper(this.settings);
+    this.change("quality", settings.quality);
+    this.restart();
   }
 
   describeTool(tool) {
@@ -1050,27 +1062,27 @@ function connectQuality(playground) {
   return { report };
 }
 
-function connectActions(playground, refreshAll) {
-  byId("copy-settings").addEventListener("click", async (event) => {
-    const button = event.currentTarget;
+function connectCopying(button, describe) {
+  const label = button.textContent;
 
+  button.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(playground.settings, null, 2));
+      await navigator.clipboard.writeText(describe());
       button.textContent = "Copied";
     } catch {
       button.textContent = "Copy was blocked";
     }
 
-    setTimeout(() => (button.textContent = "Copy settings"), 1600);
+    setTimeout(() => (button.textContent = label), 1600);
   });
+}
+
+function connectActions(playground, link, refreshAll) {
+  connectCopying(byId("copy-link"), () => link.address);
+  connectCopying(byId("copy-settings"), () => JSON.stringify(playground.settings, null, 2));
 
   byId("reset").addEventListener("click", () => {
-    Object.assign(playground.settings, DEFAULT_SETTINGS);
-    playground.view = { x: 0, y: 0 };
-    playground.applySurface();
-    playground.simulation.makePaper(playground.settings);
-    playground.change("quality", "auto");
-    playground.restart();
+    playground.useSettings(DEFAULT_SETTINGS);
     refreshAll();
   });
 }
@@ -1140,7 +1152,12 @@ function start() {
   }
 
   connectPointer(playground, transport, viewControls);
-  connectActions(playground, refreshAll);
+  const link = new SettingsLink(settings, (linked) => {
+    playground.useSettings(linked);
+    refreshAll();
+  });
+
+  connectActions(playground, link, refreshAll);
   connectSaving(playground, byId("save"), byId("save-panel"));
   connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
 
@@ -1186,6 +1203,7 @@ function start() {
 
     if (now - reportedAt > 500) {
       quality.report();
+      link.update();
       reportedAt = now;
     }
 

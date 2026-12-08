@@ -1,0 +1,228 @@
+import { EXAMPLE_GROUPS, findExample } from "../hand/examples.js";
+import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
+import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
+import { CONTROL_GROUPS } from "./control-groups.js";
+import { DEFAULT_SETTINGS } from "./settings.js";
+
+const LONGEST_TEXT = 400;
+const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
+const COLOR = /^[0-9a-f]{6}$/i;
+
+/** In a link, "pen" is a preset, so the setting of that name needs another. */
+const NAMES_IN_LINK = { pen: "penType" };
+
+const CONTROLS = [
+  ...CONTROL_GROUPS.flatMap(({ controls }) => controls),
+  { key: "speed", type: "speed" },
+  { key: "loop", type: "toggle" },
+  { key: "zoom", min: 1, max: 16 },
+  { key: "follow", type: "toggle" },
+];
+const CONTROL_KEYS = new Set(CONTROLS.map(({ key }) => key));
+
+function nameInLink(key) {
+  return NAMES_IN_LINK[key] ?? key;
+}
+
+function namePreset({ name }) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+}
+
+function readPreset({ values }, keys) {
+  return Object.fromEntries(keys.map((key) => [key, values[key] ?? DEFAULT_SETTINGS[key]]));
+}
+
+/** The preset that leaves least to spell out. What has no control can only come from a preset, so that decides first. */
+function findNearestPreset(presets, keys, settings) {
+  let nearest = presets[0];
+  let fewest = Infinity;
+
+  for (const preset of presets) {
+    const values = readPreset(preset, keys);
+    let differences = 0;
+
+    for (const key of keys) {
+      if (values[key] !== settings[key]) {
+        differences += CONTROL_KEYS.has(key) ? 1 : keys.length;
+      }
+    }
+
+    if (differences < fewest) {
+      nearest = preset;
+      fewest = differences;
+    }
+  }
+
+  return nearest;
+}
+
+/** The settings that these presets give, with an example in the nib and hand it asks for. */
+function combine(content, pen, paper) {
+  const settings = { ...DEFAULT_SETTINGS, ...content, ...readPreset(pen, PEN_PRESET_KEYS), ...readPreset(paper, PAPER_PRESET_KEYS), ownPen: {} };
+  const examplePen = settings.content === "sketch" ? (findExample(settings.sketch).pen ?? {}) : {};
+
+  for (const [key, value] of Object.entries(examplePen)) {
+    settings.ownPen[key] = settings[key];
+    settings[key] = value;
+  }
+
+  return settings;
+}
+
+function writeValue(value) {
+  if (typeof value === "number") {
+    return String(Number(value.toPrecision(4)));
+  }
+
+  return String(value).replace("#", "");
+}
+
+/** The value a link gives for a setting, or undefined if it is not one the control could be set to. */
+function readValue({ type, min, max, options }, written) {
+  if (type === "toggle") {
+    return written === "true" || written === "false" ? written === "true" : undefined;
+  }
+
+  if (type === "speed") {
+    return SPEEDS.includes(Number(written)) ? Number(written) : undefined;
+  }
+
+  if (type === "color") {
+    return COLOR.test(written) ? `#${written.toLowerCase()}` : undefined;
+  }
+
+  if (type === "choice") {
+    return options.some(([value]) => value === written) ? written : undefined;
+  }
+
+  const number = written.trim() === "" ? NaN : Number(written);
+
+  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : undefined;
+}
+
+/**
+ * Describes what is being written or drawn, the pen, the paper and everything else that differs from them, such as
+ * "write=Hello&pen=gel-pink&slant=20". Quality is left out, because it depends on the computer.
+ */
+export function describeInLink(settings) {
+  const { content, text, sketch } = settings;
+  const parameters = new URLSearchParams();
+
+  if (content === "sketch") {
+    parameters.set("example", findExample(sketch).id);
+  } else if (content === "freehand") {
+    parameters.set("draw", "");
+  } else {
+    parameters.set("write", text);
+  }
+
+  const pen = findNearestPreset(PEN_PRESETS, PEN_PRESET_KEYS, { ...settings, ...settings.ownPen });
+  const paper = findNearestPreset(PAPER_PRESETS, PAPER_PRESET_KEYS, settings);
+  const expected = combine({ content, sketch }, pen, paper);
+
+  if (pen !== PEN_PRESETS[0]) {
+    parameters.set("pen", namePreset(pen));
+  }
+
+  if (paper !== PAPER_PRESETS[0]) {
+    parameters.set("paper", namePreset(paper));
+  }
+
+  for (const { key } of CONTROLS) {
+    if (writeValue(settings[key]) !== writeValue(expected[key])) {
+      parameters.set(nameInLink(key), writeValue(settings[key]));
+    }
+  }
+
+  // Chat apps leave a full stop at the end out of the link.
+  return parameters.toString().replace(/\.$/, "%2E");
+}
+
+/** The settings a link asks for, with the usual ones for all it leaves out, or null if it asks for nothing. */
+export function readLink(link) {
+  const parameters = new URLSearchParams(link.replace(/^#/, ""));
+  const example = EXAMPLE_GROUPS.flatMap(({ examples }) => examples).find(({ id }) => id === parameters.get("example"));
+  const pen = PEN_PRESETS.find((preset) => namePreset(preset) === parameters.get("pen"));
+  const paper = PAPER_PRESETS.find((preset) => namePreset(preset) === parameters.get("paper"));
+  const content = {};
+  const changes = {};
+
+  if (example) {
+    Object.assign(content, { content: "sketch", sketch: example.id });
+  } else if (parameters.has("write")) {
+    Object.assign(content, { content: "text", text: parameters.get("write").slice(0, LONGEST_TEXT) });
+  } else if (parameters.has("draw")) {
+    content.content = "freehand";
+  }
+
+  for (const control of CONTROLS) {
+    const written = parameters.get(nameInLink(control.key));
+    const value = written === null ? undefined : readValue(control, written);
+
+    if (value !== undefined) {
+      changes[control.key] = value;
+    }
+  }
+
+  if (!pen && !paper && !Object.keys(content).length && !Object.keys(changes).length) {
+    return null;
+  }
+
+  return { ...combine(content, pen ?? PEN_PRESETS[0], paper ?? PAPER_PRESETS[0]), ...changes };
+}
+
+/** What to start with: the link if there is one, or else what this browser remembers. */
+export function chooseSettings(remembered, link) {
+  const linked = readLink(link);
+
+  // After a reload the link says what is remembered, which also holds your own pen from before an example.
+  if (!linked || describeInLink(linked) === describeInLink(remembered)) {
+    return remembered;
+  }
+
+  return { ...linked, quality: remembered.quality };
+}
+
+/** Keeps the address up to date, so that it can be copied at any time, and follows links opened while the page is. */
+export class SettingsLink {
+  constructor(settings, onOpen) {
+    this.settings = settings;
+    this.inFrame = window.top !== window;
+    this.shown = describeInLink(settings);
+
+    // A plain address stays plain until something differs from what everyone gets.
+    if (location.hash || this.shown !== describeInLink(DEFAULT_SETTINGS)) {
+      this.showInAddress();
+    }
+
+    window.addEventListener("hashchange", () => {
+      const linked = readLink(location.hash);
+
+      if (linked) {
+        onOpen({ ...linked, quality: settings.quality });
+      }
+    });
+  }
+
+  /** The address of a page inside a frame is not one to share, so a link from there leads to the public page. */
+  get address() {
+    const page = this.inFrame ? document.querySelector('meta[property="og:url"]').content : location.href.split("#")[0];
+
+    return `${page}#${describeInLink(this.settings)}`;
+  }
+
+  showInAddress() {
+    if (!this.inFrame) {
+      history.replaceState(history.state, "", `#${this.shown}`);
+    }
+  }
+
+  update() {
+    const link = describeInLink(this.settings);
+
+    if (link !== this.shown) {
+      this.shown = link;
+      this.showInAddress();
+    }
+  }
+}
