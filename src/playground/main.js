@@ -13,7 +13,7 @@ import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
 import { putInkBack, takeInk } from "../simulation/ink-snapshot.js";
-import { describeLine, putPenDown } from "../simulation/pen-contact.js";
+import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS } from "../simulation/pens.js";
 import { SheetRecording, countSteps } from "../simulation/sheet-recording.js";
 import { createControlPanel } from "./control-panel.js";
@@ -124,6 +124,8 @@ class Playground {
     this.penPressure = 0;
     /** In mm above the paper, or null when a mouse or finger moves the pen and nothing says how high it is. */
     this.penHeight = 0;
+    /** Degrees from how the pen is usually held. */
+    this.penTurn = 0;
     this.penDirection = { x: 1, y: 0 };
     this.line = null;
     this.redrawAll = true;
@@ -532,14 +534,14 @@ class Playground {
     return { tool: held, until: Infinity };
   }
 
-  putPenDown(fromX, fromY, toX, toY, seconds, pressure) {
-    const footprint = this.medium.footprint(this.toolSettings, pressure);
+  putPenDown(fromX, fromY, toX, toY, seconds, pressure, turn = 0) {
+    const footprint = findFootprint(this.medium, this.toolSettings, pressure, turn);
 
     putPenDown(this.simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
   }
 
   readPerformance(time) {
-    const { x, y, height, pressure } = this.performance;
+    const { x, y, height, pressure, turn } = this.performance;
     const position = Math.min(x.length - 1.001, Math.max(0, time * SAMPLES_PER_SECOND));
     const index = Math.floor(position);
     const fraction = position - index;
@@ -550,6 +552,7 @@ class Playground {
       y: y[index] + (y[index + 1] - y[index]) * fraction + shake.y,
       height: height[index] + (height[index + 1] - height[index]) * fraction,
       pressure: pressure[index],
+      turn: turn[index] + (turn[index + 1] - turn[index]) * fraction,
       touching: height[index] === 0 && height[index + 1] === 0,
     };
   }
@@ -573,7 +576,7 @@ class Playground {
       const next = this.readPerformance(time + span);
 
       if (previous.touching && next.touching) {
-        this.putPenDown(previous.x, previous.y, next.x, next.y, span, next.pressure);
+        this.putPenDown(previous.x, previous.y, next.x, next.y, span, next.pressure, next.turn);
       }
 
       travelled += Math.hypot(next.x - previous.x, next.y - previous.y);
@@ -583,6 +586,7 @@ class Playground {
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
     this.penPressure = previous.touching ? previous.pressure : 0;
     this.penHeight = previous.height;
+    this.penTurn = previous.turn;
     this.turnPen(previous.x - first.x, previous.y - first.y);
     this.time = end;
     this.tip = { x: previous.x, y: previous.y };
@@ -601,6 +605,7 @@ class Playground {
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
     this.penPressure = down ? this.freehand.pressure : 0;
     this.penHeight = down ? 0 : null;
+    this.penTurn = 0;
     this.turnPen(motion.x - start.x, motion.y - start.y);
     this.tip = { x: motion.x, y: motion.y };
   }
@@ -659,8 +664,8 @@ class Playground {
       return null;
     }
 
-    const { medium, toolSettings, penPressure: pressure } = this;
-    const { width, depth } = describeLine(medium.footprint(toolSettings, pressure), medium.delivery(toolSettings), { ...this.penDirection, speed: this.penSpeed, pressure });
+    const { medium, toolSettings, penPressure: pressure, penTurn } = this;
+    const { width, depth } = describeLine(findFootprint(medium, toolSettings, pressure, penTurn), medium.delivery(toolSettings), { ...this.penDirection, speed: this.penSpeed, pressure });
 
     return { width, ink: depth * FILM_UNIT_MM * 1000, colour: medium === highlighter ? toolSettings.highlightColor : toolSettings.inkColor };
   }

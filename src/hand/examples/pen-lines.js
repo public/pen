@@ -3,15 +3,19 @@ import { createPenPath } from "../pen-path.js";
 
 const SHORTEST_PIECE_MM = 0.6;
 
-/** Reads "x,y x,y! x,y" in millimetres. "!" marks a sharp turn. */
+/**
+ * Reads "x,y x,y! x,y@20" in millimetres. "!" marks a sharp corner. "@" turns the pen itself by that many degrees from how it is usually held,
+ * anticlockwise, and it turns smoothly between the points that say so.
+ */
 export function readPoints(source) {
   const points = [];
 
   for (const token of source.trim().split(/\s+/)) {
     const corner = token.endsWith("!");
-    const [x, y] = (corner ? token.slice(0, -1) : token).split(",");
+    const [place, turn] = (corner ? token.slice(0, -1) : token).split("@");
+    const [x, y] = place.split(",");
 
-    points.push({ x: Number(x), y: Number(y), corner });
+    points.push({ x: Number(x), y: Number(y), corner, turn: turn === undefined ? undefined : Number(turn) });
   }
 
   return points;

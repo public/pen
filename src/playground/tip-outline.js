@@ -1,6 +1,6 @@
 import { pressWith } from "../hand/pen-motion.js";
 import { highlighter } from "../simulation/highlighter.js";
-import { outlineFootprint } from "../simulation/pen-contact.js";
+import { findFootprint, outlineFootprint } from "../simulation/pen-contact.js";
 import { PENS } from "../simulation/pens.js";
 
 /** In pixels from the middle. A fine tip is only a few pixels wide, so marks around it help you find it. */
@@ -34,8 +34,8 @@ class TipOutline {
   }
 
   /** The place is in pixels from the corner of the stage. */
-  show(place, { medium, settings, pressure }, pixels) {
-    const footprint = medium.footprint(settings, pressure);
+  show(place, { medium, settings, pressure, turn = 0 }, pixels) {
+    const footprint = findFootprint(medium, settings, pressure, turn);
     const marked = findReach(medium.footprint(settings, USUAL_PRESSURE), pixels) < MARKED_BELOW;
     const points = outlineFootprint(footprint).map(({ x, y }) => `${(x * pixels).toFixed(2)},${(-y * pixels).toFixed(2)}`);
     const shape = `M${points.join("L")}Z${marked ? drawMarks(findReach(footprint, pixels)) : ""}`;
@@ -99,7 +99,7 @@ export class TipOutlines {
     own.show({ x: pointer.clientX - bounds.left, y: pointer.clientY - bounds.top }, { medium, settings, pressure }, pixels);
   }
 
-  showPlayed({ shownView, tip, isPlayingPen, medium, toolSettings, penPressure }, bounds, pixels) {
+  showPlayed({ shownView, tip, isPlayingPen, medium, toolSettings, penPressure, penTurn }, bounds, pixels) {
     const { played } = this;
 
     if (!isPlayingPen) {
@@ -110,6 +110,6 @@ export class TipOutlines {
     const place = { x: bounds.width / 2 + (tip.x - shownView.x) * pixels, y: bounds.height / 2 - (tip.y - shownView.y) * pixels };
 
     played.group.classList.toggle("lifted", penPressure === 0);
-    played.show(place, { medium, settings: toolSettings, pressure: penPressure }, pixels);
+    played.show(place, { medium, settings: toolSettings, pressure: penPressure, turn: penTurn }, pixels);
   }
 }
