@@ -184,7 +184,7 @@ The simulation and renderer are WebGL2 fragment shaders over floating-point text
 ## 5 Limitations
 
 - **Not validated against photographs of pens.** Parts of the model are fitted to scans and published measurements, as stated above. We have not tested whether people take the result for a photograph. During development one observer chose between versions in blind pairs, which shows preference and not realism.
-- **Drawing back is too abrupt.** On smooth, even strokes the retreating film can stop at a hard border and leave a dark bead. Figures 3 and 5 show such steps, for example along the top of the loops.
+- **Drawing back can show a line while wet.** On smooth, even strokes the edge of the retreating film can cross the stroke as a faint line for a few seconds. It has mostly gone once the ink is dry.
 - **Guessed constants.** What separates rollerball and gel ink from fountain pen ink is largely a guess, as is how easily wet ink smears.
 - **Drying is hurried.** Our ink dries sooner than most real ink, to suit an interactive tool.
 - **One sheet.** There is no blotting and no bleeding through to a second page.

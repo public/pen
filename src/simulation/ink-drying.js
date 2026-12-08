@@ -13,22 +13,27 @@ uniform sampler2D u_keptFlow;
 uniform float u_spread;
 uniform float u_fullFilm;
 uniform float u_dyeSplit;
+uniform sampler2D u_keptHold;
+uniform float u_retreat;
 
 struct FlowingInk {
   float spread;
   float fullFilm;
   float dyeSplit;
+  float retreat;
 };
 
 FlowingInk flowingInkAt(ivec2 cell) {
   vec3 flow = vec3(u_spread, u_fullFilm, u_dyeSplit);
+  float retreat = u_retreat;
 
   if (u_hasKeptDrying) {
     vec4 kept = texelFetch(u_keptFlow, cell, 0);
     flow = kept.rgb + flow * (1.0 - kept.a);
+    retreat = texelFetch(u_keptHold, cell, 0).g + retreat * (1.0 - kept.a);
   }
 
-  return FlowingInk(flow.x, flow.y, flow.z);
+  return FlowingInk(flow.x, flow.y, flow.z, retreat);
 }`;
 
 /** How fast water leaves the film. Needs FLOWING_INK. */

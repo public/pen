@@ -652,3 +652,11 @@ Lines stray in eight waves that get smaller by one rule, instead of a bow and an
 
 **Votes, 8 Dec: 0.35 won 8 to 0**, 4 to 0 against 0.6 and 4 to 0 against 0.8. Both repeats consistent. **Stays at 0.35.**
 The question was which looked drawn by someone who draws well. So an ordinary person's errors (about 1) are too large for that, although their finer waves helped. Nothing below 0.35 has been compared since lines began aiming at the ink.
+
+## Ink: smoother drawing back (`pen-99`: on)
+Drying film that let go of the paper moved a fixed fifth of a cell each step, whatever the ink or the resolution. It piled up at a hard border and left a dark bead. It now moves at the pace of its own edge, and ink that has let go does not climb into deeper ink that has also let go.
+
+- **Blind test `drawing-back`:** pale ink, writing and a wavy line, dry, and a wavy line still wet after 3 seconds. Six pairs and two repeats. Only the drawing back differs within a pair.
+
+**Votes, 8 Dec: smoother drawing back 6, before 0.** Both repeats consistent. **On.**
+Still there: teal ink on smooth paper shows a faint line across the stroke while wet, at Finest. README Figure 2 therefore keeps the effect off.
