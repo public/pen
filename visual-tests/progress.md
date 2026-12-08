@@ -463,4 +463,6 @@ Blind test `back-of-page` was stopped: one page had writing on its back and the 
 
 **Opacity:** datasheets give 80 g/m² office paper 90 to 94%. With an assumed scattering of 0.05 m²/g, our white papers had only 84 to 89%. Scattering is now solved from the paper's colour so that an 80 g/m² sheet has 93%. Held up to the light, the writing is as strong as before, since all the light then comes through the back.
 
-Blind test `show-through` has writing on the back in both pictures and compares only the strength. It waits for Alex.
+Blind test `show-through` has writing on the back in both pictures and compares only the strength.
+
+**Result:** the fainter writing (datasheet opacity) won 5 to 1, and both repeats agreed. The one loss was teal at reading size, where Alex chose the stronger writing both times. The test says which strength looks more real, not whether a page should have writing on its back.
