@@ -37,15 +37,18 @@
         <p data-hint>Point at the page for its numbers.</p>
         <dl></dl>
       </div>
-      <div class="view-bar">
-        <button type="button" data-view="1 0">Page</button>
-        <button type="button" data-view="3.4 1">Close</button>
-        <button type="button" data-view="9 1">Macro</button>
-        <label>Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
-        <label class="check"><input id="follow" type="checkbox" /> Follow line</label>
-        <select id="model-view" aria-label="Show the model" title="Colours the page by what the model holds in each ink cell">
-          <option value="">Model view: off</option>
-        </select>
+      <div class="stage-foot">
+        <div class="view-bar">
+          <button type="button" data-view="1 0">Page</button>
+          <button type="button" data-view="3.4 1">Close</button>
+          <button type="button" data-view="9 1">Macro</button>
+          <label>Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
+          <label class="check"><input id="follow" type="checkbox" /> Follow line</label>
+          <select id="model-view" aria-label="Show the model" title="Colours the page by what the model holds in each ink cell">
+            <option value="">Model view: off</option>
+          </select>
+        </div>
+        <div id="scale-ruler"><span></span><i></i></div>
       </div>
     </main>
 
