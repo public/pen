@@ -19,7 +19,6 @@ import { SheetRecording, countSteps } from "../simulation/sheet-recording.js";
 import { createControlPanel } from "./control-panel.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { connectLightPad } from "./light-pad.js";
-import { LinePaths } from "./line-paths.js";
 import { ModelOverlay } from "./model-overlay.js";
 import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
@@ -119,8 +118,6 @@ class Playground {
     this.shownView = { x: 0, y: 0, zoom: this.settings.zoom };
     this.freehand = null;
     this.drawnLines = [];
-    /** For each line on the sheet drawn by hand, the ways of the mouse and of the ink. */
-    this.linePaths = [];
     /** True on a new sheet for your own lines. The last ones are kept until you draw, so that they can still be replayed. */
     this.blank = false;
     this.penSpeed = 0;
@@ -297,7 +294,6 @@ class Playground {
     this.finishedFor = 0;
     this.playing = true;
     this.freehand = null;
-    this.linePaths = [];
     this.opened = false;
 
     if (fade) {
@@ -374,7 +370,6 @@ class Playground {
     this.lastMedium = highlightedLast ? highlighter : PENS[this.describeTool(lastTool).pen];
     this.medium = this.lastMedium;
     this.freehand = null;
-    this.linePaths = [];
     this.freshSheet = null;
     this.opened = true;
     this.playing = true;
@@ -621,7 +616,6 @@ class Playground {
     }
 
     this.putPenDown(from.x, from.y, x, y, span, pen.pressure);
-    this.linePaths.at(-1).ink.push({ x, y });
     this.rememberPoint(0.35);
   }
 
@@ -797,7 +791,6 @@ function connectTransport(playground, onPenChange) {
   const contentButtons = document.querySelectorAll("[data-content]");
   const speedSelect = byId("speed");
   const loopInput = byId("loop");
-  const showPathsInput = byId("show-paths");
 
   for (const { label, examples } of EXAMPLE_GROUPS) {
     const group = document.createElement("optgroup");
@@ -816,11 +809,9 @@ function connectTransport(playground, onPenChange) {
     sketchSelect.value = findExample(settings.sketch).id;
     speedSelect.value = String(settings.speed);
     loopInput.checked = settings.loop;
-    showPathsInput.checked = settings.showPaths;
     textInput.hidden = settings.content !== "text";
     sketchSelect.hidden = settings.content !== "sketch";
     byId("freehand-hint").hidden = settings.content !== "freehand";
-    byId("show-paths-label").hidden = settings.content !== "freehand";
     replayButton.hidden = settings.content !== "freehand";
     replayButton.disabled = playground.drawnLines.length === 0;
 
@@ -858,7 +849,6 @@ function connectTransport(playground, onPenChange) {
   });
   speedSelect.addEventListener("change", () => playground.change("speed", Number(speedSelect.value)));
   loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
-  showPathsInput.addEventListener("change", () => playground.change("showPaths", showPathsInput.checked));
 
   for (const button of contentButtons) {
     button.addEventListener("click", () => {
@@ -955,7 +945,6 @@ function connectPointer(playground, transport, viewControls) {
     playground.tool = null;
     playground.toolSettings = settings;
 
-    playground.linePaths.push({ mouse: [point], ink: [point] });
     playground.freehand = {
       motion: new SpringyPen(point),
       pressure: 0.1,
@@ -1018,13 +1007,7 @@ function connectPointer(playground, transport, viewControls) {
       const moves = event.getCoalescedEvents?.() ?? [];
 
       for (const move of moves.length > 0 ? moves : [event]) {
-        const point = pagePoint(move);
-
-        playground.freehand.motion.follow(point);
-
-        if (touch) {
-          playground.linePaths.at(-1).mouse.push(point);
-        }
+        playground.freehand.motion.follow(pagePoint(move));
       }
 
       playground.freehand.stylusPressure = readPressure(event);
@@ -1198,7 +1181,6 @@ function start() {
   }).observe(canvas);
 
   const ruler = new ScaleRuler(byId("scale-ruler"));
-  const linePaths = new LinePaths(byId("line-paths"), canvas.parentElement);
   const tipOutline = new TipOutline(byId("tip-outline"), canvas);
   let previous = performance.now();
   let reportedAt = 0;
@@ -1211,7 +1193,6 @@ function start() {
       const drew = playground.frame(Math.min(elapsed / 1000, 0.05));
 
       ruler.update(playground);
-      linePaths.update(playground);
       tipOutline.update(playground);
 
       if (drew) {
