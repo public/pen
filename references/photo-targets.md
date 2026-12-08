@@ -3,7 +3,7 @@
 Real pictures we judge renders against, at the same scale. This is move 1 of [plateau-advice.md](plateau-advice.md).
 
 ## Reading size: Waterman Serenity Blue, flat scans
-`~/Pictures/mountain-of-ink/images/waterman-serenity-blue/`. The blog's copyright: compare only. Same ink, five nibs, dry.
+`samples/mountain-of-ink/images/waterman-serenity-blue/`. The blog's copyright: compare only. Same ink, five nibs, dry.
 Scale assumes the usual 5 mm between dots: about 58 µm per pixel, close to our default zoom.
 
 | Scan | Paper | Our shot |

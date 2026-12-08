@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 HERE = pathlib.Path(__file__).resolve().parent
-SCANS = pathlib.Path.home() / "Pictures/mountain-of-ink/images/waterman-serenity-blue"
+SCANS = pathlib.Path.home() / "Documents/code/pen-playground/references/samples/mountain-of-ink/images/waterman-serenity-blue"
 WRITING = (900, 190)
 BARE = (460, 190)
 # Number of the scan, then left and top of: one line of joined writing, another line by a different nib, bare paper.

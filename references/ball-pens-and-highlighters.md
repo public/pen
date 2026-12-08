@@ -1,6 +1,6 @@
 # Rollerball, gel and highlighter: what real samples show
 
-Looked at on 7 December 2026, in close-ups from the pen blog pictures saved on this Mac in `~/Pictures/pen-blogs/samples`. Going by file names, the collection has 167 rollerball, 319 gel and 64 highlighter pictures. The pictures belong to the blogs, so only numbers are kept here.
+Looked at on 7 December 2026, in close-ups from the pen blog pictures in `samples/pen-blogs/samples`. Going by file names, the collection has 167 rollerball, 319 gel and 64 highlighter pictures. The pictures belong to the blogs, so only numbers are kept here.
 
 ## By eye
 - **Liquid rollerball (uni-ball eye type):** one even width, very dark throughout, rounded ends, almost no shading.
