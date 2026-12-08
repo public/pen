@@ -563,3 +563,14 @@ Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). 
 - **Tie-break by Fable, blind, on the same pairs beside real photos: new 4, old 2, can't tell 4**, 60 to 65% sure. New in yellow writing at both sizes, ink over ink and highlighter over pens, for the smearing and the duller mixes. Old in highlighter over highlighter (yellow across pink shows there) and gel. Both repeats were "can't tell" again. Merged.
 - **The gel pair was unclear:** nothing said the bottom row was opaque white gel. The old version shows it as a grey ghost. Name the pens in later tests.
 - **Fable on what is still wrong, most important first:** smears are a grey wash with a separate bar at the stroke's end, where real ones trail from each letter in the pen's colour; highlighter edges are too soft and even, without rims or streaks; stroke ends lack a round pool; red over green goes black instead of brown; the second pass is too even, and orange turns towards salmon.
+
+## Highlighter overlaps and smears (branch `highlighter-smears`)
+
+- **Overlaps:** yellow across pink came out paler than pink, and a second orange sweep turned salmon. Strong light is bleached towards white, and the ink's own glow set that off. Glow no longer counts.
+- **Smears:** the tip now grips unevenly, so dragged ink forms streaks. Some ink clings to the tip and trails just behind each letter, the rest tints whole words. A resting tip leaves a rounded pool.
+- **Wet ink:** comes away about five times as easily as dry ink (a guess, no photo found). Before, only dry ink was lifted.
+- **Other pens:** eight looks without highlighter are the same to the pixel.
+- **Speed:** no clear difference on High, but the timings were noisy: medians of 0.7 to 2.7 ms on paper in the branch against 1.1 to 2.4, and 3.4 to 4.0 on the web page against 2.5 to 3.5.
+- **Fable, blind, beside about 14 real photos: new 7, old 0, can't tell 2**, 55 to 80% sure. Afterwards, smears were made to start behind the line they come from, as it had noticed.
+- **Fable on what is still wrong, most important first:** wet smears are too even across the stroke; writing under the highlighter does not soften or feather; edges and fill are too regular; some overlaps with orange are too red.
+- Blind test `highlighter-smears`, seven shots of smears: not voted on yet.
