@@ -1,9 +1,12 @@
 // Draws marks people make on a page with our pen, at several loosenesses. Reads and writes JSON for compare-shapes.py.
 
 import { readFileSync } from "node:fs";
-import { createPenPath } from "../src/pen-path.js";
-import { performPaths } from "../src/pen-motion.js";
-import { DEFAULT_SETTINGS } from "../src/settings.js";
+import { resolve } from "node:path";
+
+const source = process.argv[2] ? resolve(process.argv[2]) : new URL("../src", import.meta.url).pathname;
+const { createPenPath } = await import(`${source}/pen-path.js`);
+const { performPaths } = await import(`${source}/pen-motion.js`);
+const { DEFAULT_SETTINGS } = await import(`${source}/settings.js`);
 
 const PAGE = { width: 200, height: 150 };
 
@@ -19,7 +22,7 @@ function perform({ shape, looseness, fluency = DEFAULT_SETTINGS.drawingFluency, 
     paths.push({ ...path, mayStray });
   }
 
-  const { x, y, height } = performPaths(paths, { ...DEFAULT_SETTINGS, drawingLooseness: looseness, drawingFluency: fluency }, PAGE, seed);
+  const { x, y, height } = performPaths(paths, { ...DEFAULT_SETTINGS, looseness, drawingLooseness: looseness, drawingFluency: fluency }, PAGE, seed);
   const strokes = [];
   let stroke = [];
 

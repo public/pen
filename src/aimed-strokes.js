@@ -2,19 +2,27 @@
  * A hand does not run along a curve as if on rails. It aims each stroke at the next bend, misses a little, and starts the next stroke
  * before the last one ends. The line is whatever those strokes add up to, so fast bends flatten and circles do not quite close.
  *
- * Each error is for a hand at looseness 1, a quick one. Circles and lines then stray up to about as far as people's do
- * with a mouse or finger: see visual-tests/measure-shapes.py.
+ * Each error is for a hand at looseness 1, a quick one, as a share of the stroke's length. At 0.8 lines, circles and boxes stray about
+ * as far as people's do with a stylus: see visual-tests/measure-stylus-shapes.py.
  */
 const MISSES_ALONG = 0.03;
 const MISSES_ACROSS = 0.022;
+// Corners have nothing to steer by but the eye, so boxes come out less square than curves come out smooth.
+const CORNER_MISSES = 0.07;
 // How much of the last miss is still there at the next bend. The eye corrects the rest.
 const KEPT_MISS = 0.4;
 const BOW = 0.02;
 const S_SHAPE = 0.006;
-const ROUNDNESS = 0.22;
-// People usually run past the start of a closed shape, and sometimes stop short.
-const CLOSING_OVERRUN = 0.02;
-const CLOSING_SPREAD = 0.025;
+const ROUNDNESS = 0.32;
+// Flat and bulging parts within one bend, as a share of how far it bulges. Straight lines have none.
+const LUMPS = [0.075, 0.075, 0.06];
+// People stop short of closing a shape about as often as they run past its start.
+const CLOSING_SPREAD = 0.1;
+
+// Errors grow in proportion up to this length, then slowly: people's closing gaps are 1.8, 2.2 and 2.6 mm on shapes 15, 30 and 45 mm
+// across (Tu 2012), and long pencil lines drift no further than short ones (AlMeraj 2009).
+const STEADY_FROM_MM = 30;
+const GROWTH_BEYOND = 0.35;
 
 // The eye keeps a line clear of the one beside it, as in a spiral. A stroke's end and its middle may each use this much of the gap.
 const SHARE_OF_GAP = 0.2;
@@ -25,17 +33,37 @@ function boundedNormal(random) {
   return Math.max(-2, Math.min(2, random.normal()));
 }
 
+function lengthForErrors(distance) {
+  return distance > STEADY_FROM_MM ? STEADY_FROM_MM * Math.pow(distance / STEADY_FROM_MM, GROWTH_BEYOND) : distance;
+}
+
+function isClosed({ xs, ys, length }) {
+  const last = xs.length - 1;
+
+  return last >= 19 && Math.hypot(xs[last] - xs[0], ys[last] - ys[0]) <= length * 0.04;
+}
+
+/** A curve that goes round many times is no harder to close than one turn of it. */
+function lengthAround({ xs, ys, length }) {
+  let furthest = 0;
+
+  for (let index = 0; index < xs.length; index += 1) {
+    furthest = Math.max(furthest, Math.hypot(xs[index] - xs[0], ys[index] - ys[0]));
+  }
+
+  return Math.min(length, furthest * Math.PI);
+}
+
 /** Runs a closed path on past its start, or stops it short. Leaves open paths as they are. */
 export function closeLoosely(path, looseness, random) {
   const { xs, ys } = path;
   const count = xs.length;
-  const gap = Math.hypot(xs[count - 1] - xs[0], ys[count - 1] - ys[0]);
 
-  if (count < 20 || gap > path.length * 0.04) {
+  if (!isClosed(path)) {
     return path;
   }
 
-  const overrun = (CLOSING_OVERRUN + boundedNormal(random) * CLOSING_SPREAD) * looseness;
+  const overrun = (boundedNormal(random) * CLOSING_SPREAD * looseness * lengthForErrors(lengthAround(path))) / path.length;
   const turns = turnsSharply(path);
   const extra = Math.round(overrun * (turns ? 0.4 : 1) * (count - 1));
   const newCount = count + extra;
@@ -60,6 +88,7 @@ export function closeLoosely(path, looseness, random) {
 
   return {
     ...path,
+    endsAtCorner: turns,
     xs: newXs,
     ys: newYs,
     corners: path.corners.filter((corner) => corner < newCount - 1),
@@ -67,11 +96,11 @@ export function closeLoosely(path, looseness, random) {
   };
 }
 
+/** Looks only at the very ends, so that a narrow loop does not pass for a corner. */
 function turnsSharply({ xs, ys }) {
   const last = xs.length - 1;
-  const reach = Math.max(1, Math.round(last * 0.01));
-  const arriving = Math.atan2(ys[last] - ys[last - reach], xs[last] - xs[last - reach]);
-  const leaving = Math.atan2(ys[reach] - ys[0], xs[reach] - xs[0]);
+  const arriving = Math.atan2(ys[last] - ys[last - 1], xs[last] - xs[last - 1]);
+  const leaving = Math.atan2(ys[1] - ys[0], xs[1] - xs[0]);
 
   return Math.cos(arriving - leaving) < 0.7;
 }
@@ -155,6 +184,7 @@ export function aimStrokes(path, boundaries, looseness, random) {
   // Someone who draws one side of a circle too flat tends to draw the other side flat too.
   const habit = boundedNormal(random);
   const gaps = findGaps(path);
+  const corners = new Set(path.corners);
   const aimed = [];
   let fromX = xs[0];
   let fromY = ys[0];
@@ -169,11 +199,14 @@ export function aimStrokes(path, boundaries, looseness, random) {
       continue;
     }
 
-    const distance = (last - first) * spacing;
+    const strokeLength = (last - first) * spacing;
+    const distance = lengthForErrors(strokeLength);
+    const steadiness = distance / strokeLength;
+    const atCorner = corners.has(last) || (path.endsAtCorner && last === xs.length - 1);
     const reach = Math.min(3, last - first);
     const heading = Math.atan2(ys[last] - ys[last - reach], xs[last] - xs[last - reach]);
-    const along = boundedNormal(random) * MISSES_ALONG * looseness * distance;
-    const across = boundedNormal(random) * MISSES_ACROSS * looseness * distance;
+    const along = boundedNormal(random) * (atCorner ? CORNER_MISSES : MISSES_ALONG) * looseness * distance;
+    const across = boundedNormal(random) * (atCorner ? CORNER_MISSES : MISSES_ACROSS) * looseness * distance;
 
     missX = missX * KEPT_MISS + Math.cos(heading) * along - Math.sin(heading) * across;
     missY = missY * KEPT_MISS + Math.sin(heading) * along + Math.cos(heading) * across;
@@ -187,10 +220,13 @@ export function aimStrokes(path, boundaries, looseness, random) {
     const toX = xs[last] + missX;
     const toY = ys[last] + missY;
 
-    const rounder = (habit * 0.7 + boundedNormal(random) * 0.7) * ROUNDNESS * looseness;
+    const rounder = (habit * 0.7 + boundedNormal(random) * 0.7) * ROUNDNESS * looseness * steadiness;
     const bow = boundedNormal(random) * BOW * looseness * distance;
     const sShape = boundedNormal(random) * S_SHAPE * looseness * distance;
-    const keptBend = shrinkToFit(Math.abs(rounder) * measureBulge(path, first, last) + Math.abs(bow) + Math.abs(sShape), limit);
+    const bulge = measureBulge(path, first, last);
+    const lumps = LUMPS.map((size) => boundedNormal(random) * size * looseness * steadiness * bulge);
+    const bend = Math.abs(rounder) * bulge + Math.abs(bow) + Math.abs(sShape) + Math.hypot(...lumps);
+    const keptBend = shrinkToFit(bend, limit);
 
     aimed.push({
       first,
@@ -200,6 +236,7 @@ export function aimStrokes(path, boundaries, looseness, random) {
       roundness: 1 + rounder * keptBend,
       bow: bow * keptBend,
       sShape: sShape * keptBend,
+      lumps: lumps.map((lump) => lump * keptBend),
     });
 
     fromX = toX;
@@ -212,11 +249,7 @@ export function aimStrokes(path, boundaries, looseness, random) {
 /** How far a stroke has moved the pen once it has covered `progress` of its length, from 0 to 1. */
 export function moveAlongStroke({ xs, ys }, stroke, progress) {
   const { first, last, moveX, moveY } = stroke;
-  const position = first + (last - first) * progress;
-  const cell = Math.min(last - 1, Math.floor(position));
-  const fraction = position - cell;
-  const x = xs[cell] + (xs[cell + 1] - xs[cell]) * fraction - xs[first];
-  const y = ys[cell] + (ys[cell + 1] - ys[cell]) * fraction - ys[first];
+  const { x, y } = moveWithoutErrors({ xs, ys }, stroke, progress);
   const chordX = xs[last] - xs[first];
   const chordY = ys[last] - ys[first];
   const chord = Math.hypot(chordX, chordY);
@@ -228,10 +261,27 @@ export function moveAlongStroke({ xs, ys }, stroke, progress) {
   // The part of the curve along the line to its end, and the part that bulges away from it.
   const forward = (x * chordX + y * chordY) / chord;
   const bulge = (y * chordX - x * chordY) / chord;
-  const bent = bulge * stroke.roundness + stroke.bow * Math.sin(Math.PI * progress) + stroke.sShape * Math.sin(2 * Math.PI * progress);
+  let bent = bulge * stroke.roundness + stroke.bow * Math.sin(Math.PI * progress) + stroke.sShape * Math.sin(2 * Math.PI * progress);
+
+  for (const [index, lump] of stroke.lumps.entries()) {
+    bent += lump * Math.sin((index + 2) * Math.PI * progress);
+  }
+
   const straightX = (forward * chordX - bent * chordY) / chord;
   const straightY = (forward * chordY + bent * chordX) / chord;
 
   // Shift it steadily on the way, so that it arrives where the hand was aiming.
   return { x: straightX + (moveX - chordX) * progress, y: straightY + (moveY - chordY) * progress };
+}
+
+/** The same for a stroke that goes exactly where it was meant to. */
+export function moveWithoutErrors({ xs, ys }, { first, last }, progress) {
+  const position = first + (last - first) * progress;
+  const cell = Math.min(last - 1, Math.floor(position));
+  const fraction = position - cell;
+
+  return {
+    x: xs[cell] + (xs[cell + 1] - xs[cell]) * fraction - xs[first],
+    y: ys[cell] + (ys[cell + 1] - ys[cell]) * fraction - ys[first],
+  };
 }

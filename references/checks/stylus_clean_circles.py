@@ -35,7 +35,7 @@ def main(folder):
 
         print(f"{f'{pace}, {seconds:.2f} s, {len(medians)} people':30}", np.median(medians, axis=0).round(2), "spread, middle half", np.quantile(medians[:, 1], [0.25, 0.75]).round(2))
 
-        for fluency in (0.42, 0.65):
+        for fluency in (0.42, 0.6):
             print(f"{f'  ours, fluency {fluency}':30}", np.median(draw_circles(seconds, fluency), axis=0).round(2))
 
 

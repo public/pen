@@ -183,8 +183,10 @@ export const DEFAULT_SETTINGS = {
   cornerCutting: 9,
   variation: 0.8,
   looseness: 0,
-  drawingLooseness: 0,
-  drawingFluency: 0.42,
+  // Quick marks stray as far as 0.8. Pictures are drawn with more care, or their lines would not meet.
+  drawingLooseness: 0.35,
+  // People go round a circle at nearly constant speed, which takes more overlap than writing.
+  drawingFluency: 0.6,
   tremor: 0.012,
   pressure: 0.5,
   pressureVariation: 0.55,

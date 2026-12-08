@@ -50,8 +50,9 @@ def squiggle():
     return [along(lambda t: (48 * t - 5 * np.sin(10 * np.pi * t), 5 * np.cos(10 * np.pi * t)), 121)]
 
 
-def perform(requests):
-    answer = subprocess.run(["node", HERE / "perform-shapes.js"], input=json.dumps(requests), capture_output=True, text=True, check=True)
+def perform(requests, source=None):
+    """`source` is the src folder of another version, to compare with."""
+    answer = subprocess.run(["node", HERE / "perform-shapes.js", *([source] if source else [])], input=json.dumps(requests), capture_output=True, text=True, check=True)
 
     return [[np.array(stroke) for stroke in strokes] for strokes in json.loads(answer.stdout)]
 

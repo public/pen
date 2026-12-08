@@ -27,18 +27,24 @@ import { drawMountains, drawRosette, drawSphere, drawSprig } from "./sketches.js
 /** For drawings with lines too close together for a wider nib. */
 const FINE_PEN = { pen: "fountain-pen", nibWidth: 0.3, stub: 0, flex: 0.3 };
 
+/** Lettering is practised, so it follows its shapes exactly. */
+const PRACTISED_HAND = { drawingLooseness: 0, drawingFluency: 0.42 };
+
 /** Swells on downstrokes and leaves hairlines going up. */
 const POINTED_PEN = {
+  ...PRACTISED_HAND,
   pen: "fountain-pen", nibWidth: 0.55, stub: 0, flex: 1.2, skipping: 0, pressure: 0.42, pressureVariation: 1, downstrokes: 0.85, pace: 0.8,
 };
 
 /** A flat edge held at a steady angle, so each line's thickness comes from its direction. */
 const BROAD_EDGE = {
+  ...PRACTISED_HAND,
   pen: "fountain-pen", nibWidth: 2.4, stub: 1, nibAngle: 45, flex: 0.1, skipping: 0.1, pressure: 0.5, pressureVariation: 0.2, downstrokes: 0, pace: 0.7,
 };
 
 /** As near to a brush as the pens get: wide, soft and round. */
 const BRUSH = {
+  ...PRACTISED_HAND,
   pen: "fountain-pen", nibWidth: 3, stub: 0, flex: 0.9, skipping: 0.4, pressure: 0.5, pressureVariation: 0.8, downstrokes: 0.8, pace: 0.6,
 };
 
