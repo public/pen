@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image
 
 HERE = pathlib.Path(__file__).resolve().parent
-SCANS = pathlib.Path.home() / "Pictures/mountain-of-ink/images/waterman-serenity-blue"
+SCANS = pathlib.Path.home() / "Documents/code/pen-playground/references/samples/mountain-of-ink/images/waterman-serenity-blue"
 SIZE = (560, 320)
 # Shot name, number of the scan, left and top of the crop.
 TARGETS = [("scan-cream", 4, 620, 1180), ("scan-smooth-white", 6, 640, 1180), ("scan-copy-paper", 10, 650, 1180)]

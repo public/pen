@@ -1,3 +1,4 @@
+import { FLUORESCENCE } from "./ink-mixing.js";
 import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { FIBRE_UPTAKE, SURFACE_TILE_MM } from "./paper-surface.js";
@@ -59,8 +60,8 @@ uniform int u_scatterTaps;
 uniform int u_ruling;
 uniform vec3 u_sheenColor;
 uniform float u_sheen;
-uniform float u_opacity;
-uniform vec3 u_pigmentColor;
+uniform sampler2D u_cover;
+uniform bool u_hasCover;
 uniform float u_shimmer;
 
 uniform vec3 u_lightDirection;
@@ -110,7 +111,6 @@ const int WHISKERS_PER_SQUARE = 5;
 const float WHISKER_WIDTH_MM = 0.045;
 const float WHISKER_STEPS = 5.0;
 const float WHISKER_STRENGTH = 0.9;
-const float FLUORESCENT_YIELD = 0.95;
 const float NEAREST_SHADOW_MM = 0.0465;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
 
@@ -413,11 +413,7 @@ vec4 whiskers(vec2 point, float level) {
   return found;
 }
 
-// Fluorescent dye soaks up blue and ultraviolet and gives it back as its own colour, so it can be
-// brighter than the paper. Other ink mixed in or underneath still absorbs some of that light.
-vec3 fluoresce(vec3 ink) {
-  return ink * dot(1.0 - ink, vec3(0.1, 0.35, 0.55));
-}
+${FLUORESCENCE}
 
 vec3 encode(vec3 color) {
   return mix(color * 12.92, 1.055 * pow(max(color, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, color));
@@ -555,10 +551,16 @@ vec3 shadePaper(vec2 point) {
   vec3 reflectance = paper * bothWays * (1.0 - turnedBack * paper) / (1.0 - turnedBack * paper * trapped);
 
   // Pigment sends light back itself, so it hides what is under it.
-  float opaqueShare = clamp(surface.y / max(extent.r, 0.05), 0.0, 1.0);
-  float hiding = u_opacity * sharp * opaqueShare * (1.0 - u_fade);
+  vec4 cover = vec4(0.0);
+
+  if (INKED && u_hasCover) {
+    cover = mix(textureLod(u_cover, uv, baseLevel), smoothSample(u_cover, uv, 0), closeUp);
+    cover *= sharp * (1.0 - u_fade);
+  }
+
+  float hiding = cover.a;
+  vec3 pigment = cover.rgb;
   reflectance *= 1.0 - hiding;
-  vec3 pigment = u_pigmentColor * hiding;
 
   // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
   // Water fills in around the fibres and softens that relief.
@@ -843,6 +845,8 @@ export class SceneRenderer {
         u_transmission: simulation.opticsTarget.textures[0],
         u_surface: simulation.opticsTarget.textures[1],
         u_extent: simulation.opticsTarget.textures[2],
+        u_cover: simulation.opticsTarget.textures[3],
+        u_hasCover: simulation.hasCover,
         u_paper: simulation.paperTarget.textures[0],
         u_paperSurface: simulation.paperSurface.texture,
         u_pile: simulation.paperSurface.pile,

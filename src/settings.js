@@ -40,6 +40,7 @@ export const CONTROL_GROUPS = [
       { key: "highlightColor", label: "Colour", type: "color" },
       { key: "highlightWidth", label: "Tip width", min: 1, max: 10, step: 0.1, unit: "mm" },
       { key: "fluorescence", label: "Fluorescence", min: 0, max: 1, step: 0.01, hint: "Turns absorbed blue and ultraviolet light into a glow" },
+      { key: "smearing", label: "Smearing", min: 0, max: 1, step: 0.01, hint: "How easily the wet tip lifts dried fountain pen and rollerball ink" },
     ],
   },
   {
@@ -144,6 +145,7 @@ export const DEFAULT_SETTINGS = {
   highlightColor: "#f3f768",
   highlightWidth: 5,
   fluorescence: 0.8,
+  smearing: 0.5,
 
   surface: "paper",
   paperColor: "#f5f0e3",
@@ -356,6 +358,9 @@ export function toLinearColor(hex) {
 
   return channels;
 }
+
+/** Film of a normal line, in which ink has about the colour in the picker. */
+export const USUAL_DOSE = 0.5;
 
 export function describeInkAbsorbance(settings) {
   const inkAbsorbance = [];

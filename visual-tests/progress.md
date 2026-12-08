@@ -495,3 +495,71 @@ Ink creeping along single fibres. Compared with bagasse office paper (few, 0.1 t
 - **Default look:** identical to main in the two shots compared.
 - **Speed:** 0.3 to 0.6 ms more a frame at 1600x1130. Close up at 2335x2570, 5.7 ms against 4.3.
 - Blind test `whiskers` compares none with the presets' values, on the same writing. **Whiskers won 6 to 1**, and both repeats agreed. The one loss was the notepad at reading size. Other lengths were not tested.
+
+## Ragged edges follow the drawn fibres (branch `fibre-edges`)
+
+The nib's outline and the close-up edge used an invented fibre pattern. Both now read the fibres that make the paper's bumps. Whiskers and the spread of ink through the sheet still have fibres of their own.
+
+| Paper, High | Fine wobble µm: main, branch, real (10% to 90%) | Medium µm: main, branch, real |
+|---|---|---|
+| Copy | 7.4, 7.4, 5.2 to 7.1 | 13.1, 13.0, 9.2 to 11.8 |
+| Cream | 5.7, 5.2, 4.2 to 5.3 | 8.6, 8.4, 8.4 to 10.1 |
+| Smooth white | 3.6, 3.2, 2.8 to 3.8 | 6.3, 6.1, 6.9 to 8.9 |
+
+- **Strength:** drawn fibres are thinner than an ink cell, so averaging weakens them. The outline's factor went from 3.5 to 5.2 to make up for it.
+- **Ink:** the pictures are at most 2% darker. On Medium, cream is a little too smooth (3.9). Low was not measured (pen-71).
+- **Copy paper is too ragged on main too.** It was 6.2 and 9.4 at r128. Whiskers are not the cause; the cause is not known.
+- **Speed:** no difference.
+- **What shows:** clear close up on washi, slight on other papers, nothing seen at reading size.
+- Blind test `fibre-edges`: main against the branch, on the same writing. **No clear result:** the branch won 5 to 2, but both repeats (notepad, near and at reading size) flipped. Both close-up washi pairs went to main, where the change shows most. Not merged.
+- **Washi was not matched first:** its edges came out 12 to 23% smoother in fine wobble and 8 to 23% in medium (30 and 15 µm pixels, close-ups; medium at 14x and 30 µm only 4%). Its thinner fibres lose more to averaging. That may be why it lost, but the copy close-up also got smoother and won.
+- **Tie-break by Fable, blind, on the same 9 pairs beside real edges: still a tie.** Branch 2, main 2, can't tell 5, at most 60% sure. It chose the branch in both washi close-ups and main in both copy close-ups, the reverse of Alex. It saw no difference in any notepad or reading-size pair. Left unmerged.
+- **Fable on both versions, most important first:** paper-coloured holes and slits where strokes meet, which the real crops do not have (the branch's copy close-ups have a larger round one); edges cut too hard; notches that do not line up with visible fibres; whiskers too even, like bristles; a blue rim of the same width all round.
+
+## Wet ink fills narrow gaps and corners (branch `joins`)
+
+Where strokes met, ink left small paper-coloured holes, because it only moved onto dry paper when it was deep enough to spill. Wet ink is now also drawn onto a cell when enough of the paper around it is inked.
+
+| Paper, High | Gaps of 0.15 to 0.3 line widths, per 100 widths: main, branch, real | Square corner fill, line widths: main, branch, real |
+|---|---|---|
+| Copy | 0.47, 0.45, 0.13 | 0.27, 0.22, 0.22 |
+| Cream | 0.09, 0.02, 0.03 | 0.10, 0.13, 0.21 |
+| Smooth white | 0.00, 0.00, 0.03 | 0.08, 0.08, 0.19 |
+
+- **Not matched:** copy paper's gaps hardly change. Most of those looked at are slits inside narrow loops. Square corners on cream and smooth white still fill too little, and sharp ones slightly too far (0.25 and 0.24 against 0.20 and 0.12). Some small loops on cream now close completely.
+- **Edges:** fine wobble is closer to the scans on cream (5.7 to 4.8 µm, real median 4.8), copy (7.4 to 7.1) and smooth white (3.6 to 3.4). Cream pages have 2 to 3% more inked area.
+- **Other levels:** the reach is a fixed distance on the paper. Low still shows a few faint pale spots in filled corners.
+- **Speed:** the ink step takes 0.71 to 0.83 ms against 0.62 to 0.69. Whole frames differ by less than 0.15 ms.
+- Blind test `joins`: main against the branch, on the same writing. **Close: the branch won 4 to 3**, and both repeats agreed (royal blue, teal). Not merged.
+- **Won:** royal blue, teal and washi close up, and royal blue at reading size. **Lost:** "kettle" on cream, where small loops close completely; burgundy with the broad stub, where the edges get visibly smoother; the notepad, where little changes. Those reasons are guesses from the pictures.
+
+### Second version: small loops stay open
+
+Filled cells counted as inked for their neighbours, so filling spread: it closed small loops from their ends and smoothed ragged edges. Now only paper the nib touched counts, within 0.29 mm at every quality level.
+
+| Paper, High | Gaps of 0.15 to 0.3 line widths: before, first, second, real | Fine wobble µm: before, first, second, real median |
+|---|---|---|
+| Copy | 0.47, 0.45, 0.46, 0.13 | 7.4, 7.1, 7.3, 6.1 |
+| Cream | 0.09, 0.02, 0.02, 0.03 | 5.7, 4.8, 5.5, 4.8 |
+| Smooth white | 0.00, 0.00, 0.00, 0.03 | 3.6, 3.4, 3.5, 3.1 |
+
+- **Trade-off:** edges stay ragged, as the votes seemed to prefer, but the first version was closer to the scans there.
+- **Not matched:** square corners still fill too little on cream (0.11 against 0.21) and smooth white (0.06 against 0.19). Copy paper's gaps have not changed. The narrowest loops, such as the top of a small "k", still close.
+- **Total ink:** within 0.1% of before. **Speed:** the ink step takes 0.72 to 0.81 ms against 0.62 to 0.65. The pale patches on Low are gone.
+- Blind test `joins-open`: 0bf1f0a, where the branch starts, against the second version. Main has since changed how inks mix, so it is not a fair "before". **The second version won 5 to 1.** Kettle and burgundy, which the first version lost, both won. The loss was royal blue "xtk" close up. One of two repeats agreed: washi did, reading size flipped. **Merged.**
+- **With ink mixing on main:** what the nib touched is kept beside its dents. Colours match main, and gel and highlighter look the same apart from the joins. A frame takes 1.28 ms against 1.22. `measureDye` totals from before the mixing work cannot be compared with later ones: the dye is now stored in other units.
+
+## Ink mixing and highlighters (branch `mixing`, merged)
+
+Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). Each gel mark keeps its own colour and opacity, so later highlighter tints it. The highlighter's tip seeps where it rests, and lifts dried ink and carries it along (`src/felt-tip.js`, new setting "Smearing"). Evidence: `references/ball-pens-and-highlighters.md`, "Mixing, overlaps and smearing".
+
+- **One ink alone:** in eight looks, six shift by at most 0.5 levels of 255 on average. "Cheap notepad" (strong colour separation) is 1.5 darker and "Gel, pink" 1.5 lighter in green.
+- **A different ink over dry ink** now goes down in full. The same ink still lays 15% (`layering`).
+- **Highlighter strength:** one sweep was about 1.4 times as deep as the colour picked. It is paler now, but still deeper than the picker in pink and orange.
+- **Known weak spot:** yellow across pink or orange hardly shows. The old version did turn it red-orange, so the screen's limit on red is not the whole reason. Cause not found yet.
+- **Speed:** writing 0.5 ms a frame on High in both versions, highlighted web page 0.9 in both, gel 0.54 against 0.46 (small window).
+- **Bench numbers:** `middle` and `dye` are now in units of hue (line middle 3.208, was 3.855), so don't compare them with earlier versions.
+- **Blind test `highlighter-mixing`: Alex 5 to 5**, both repeats the same. New in yellow writing at both sizes, ink over ink, highlighter over highlighter and highlighter over pens. Old in pink writing, orange over fountain pen at both sizes, gel and repeated passes. Alex asked Fable to break the tie, because this test turns on colour.
+- **Tie-break by Fable, blind, on the same pairs beside real photos: new 4, old 2, can't tell 4**, 60 to 65% sure. New in yellow writing at both sizes, ink over ink and highlighter over pens, for the smearing and the duller mixes. Old in highlighter over highlighter (yellow across pink shows there) and gel. Both repeats were "can't tell" again. Merged.
+- **The gel pair was unclear:** nothing said the bottom row was opaque white gel. The old version shows it as a grey ghost. Name the pens in later tests.
+- **Fable on what is still wrong, most important first:** smears are a grey wash with a separate bar at the stroke's end, where real ones trail from each letter in the pen's colour; highlighter edges are too soft and even, without rims or streaks; stroke ends lack a round pool; red over green goes black instead of brown; the second pass is too even, and orange turns towards salmon.

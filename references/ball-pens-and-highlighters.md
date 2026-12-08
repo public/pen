@@ -1,6 +1,6 @@
 # Rollerball, gel and highlighter: what real samples show
 
-Looked at on 7 December 2026, in close-ups from the pen blog pictures saved on this Mac in `~/Pictures/pen-blogs/samples`. Going by file names, the collection has 167 rollerball, 319 gel and 64 highlighter pictures. The pictures belong to the blogs, so only numbers are kept here.
+Looked at on 7 December 2026, in close-ups from the pen blog pictures in `samples/pen-blogs/samples`. Going by file names, the collection has 167 rollerball, 319 gel and 64 highlighter pictures. The pictures belong to the blogs, so only numbers are kept here.
 
 ## By eye
 - **Liquid rollerball (uni-ball eye type):** one even width, very dark throughout, rounded ends, almost no shading.
@@ -27,4 +27,15 @@ How much ink stays liquid, how much pressure matters, skipping and denting in `s
 
 ## Known limits
 - A sheet has one gel colour and one opacity. Changing either changes the gel already on the page.
-- Highlighter does not tint gel, so white gel under highlighter would stay white.
+- How strongly highlighter over gel glows. It tints gel and glows on it as on white paper; no photo of that was found.
+
+## Mixing, overlaps and smearing
+Looked at on 8 December 2026, in pen blog photos and five scans of an ink mix beside its two ingredients.
+
+- **Mixes in the bottle:** adding up dyes misses the real colour by 19.7 on average, mixing hue by Kubelka and Munk's rule with filter-like depth by 7.1 (CIE76, depth fitted). Splitting light into 31 bands gives about 5, for a lot more work.
+- **One stroke over another:** measured at eight overlaps in two photos, one of which looks wrongly picked. The two rules are about level, so the new one rests on the bottled mixes. Real overlaps are often darker than either rule says.
+- **Ends:** most strokes end in a small darker patch where the tip rested, some with a rim.
+- **Smearing:** one photo has an orange highlighter over six kinds of writing. Fountain pen ink drags in streaks and collects at the ends, rollerball less, gel slightly, ballpoint and marker hardly.
+
+### Still guessed
+How fast the tip seeps, lifts ink and lets it go (`src/highlighter.js`). They were set by eye against that photo.

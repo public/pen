@@ -17,7 +17,7 @@ from PIL import Image
 from scipy import ndimage
 
 HERE = pathlib.Path(__file__).parent
-LIBRARY = pathlib.Path.home() / "Pictures/mountain-of-ink/images"
+LIBRARY = pathlib.Path.home() / "Documents/code/pen-playground/references/samples/mountain-of-ink/images"
 SHEET_WIDTH = 2500
 # In pixels.
 SMALLEST_LETTER = 250

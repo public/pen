@@ -2,6 +2,8 @@
 
     python3 visual-tests/prepare.py version r81
     python3 visual-tests/prepare.py test trapped-light r81 "Before" r90 "Trapped light" [shot ...]
+
+A captions.json in the first round, from shot to text, tells the judge what each pair shows.
 """
 
 import json
@@ -31,7 +33,9 @@ def unpack_version(tag):
 
 def build_test(name, first_round, first_label, second_round, second_label, *chosen):
     rounds = [HERE / "rounds" / first_round, HERE / "rounds" / second_round]
-    files = {path.stem: path.name for path in rounds[0].glob("*.*") if (rounds[1] / path.name).exists()}
+    files = {path.stem: path.name for path in rounds[0].glob("*.*") if path.suffix != ".json" and (rounds[1] / path.name).exists()}
+    written = rounds[0] / "captions.json"
+    captions = json.loads(written.read_text()) if written.exists() else {}
     shots = sorted(files)
 
     if chosen:
@@ -68,7 +72,7 @@ def build_test(name, first_round, first_label, second_round, second_label, *chos
             os.utime(target / picture, (0, 0))
             pictures.append(picture)
 
-        pairs.append({"pictures": pictures, "realSize": shot.startswith(SEEN_AT_REAL_SIZE)})
+        pairs.append({"pictures": pictures, "realSize": shot.startswith(SEEN_AT_REAL_SIZE), "caption": captions.get(shot)})
         answers.append({"shot": shot, "order": [1, 0] if swapped else [0, 1], "again": again})
 
     (target / "pairs.json").write_text(json.dumps(pairs))
