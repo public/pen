@@ -171,7 +171,7 @@ function drawCircle(page) {
       points.push({ x: middle * page.width + Math.cos(angle) * radius, y: Math.sin(angle) * radius });
     }
 
-    paths.push(createPenPath(points, { detail: radius * 2, pressureSeed: 3 + paths.length }));
+    paths.push(createPenPath(points, { detail: radius * 2, pressureSeed: 3 + paths.length, isDrawing: true }));
   }
 
   return paths;
