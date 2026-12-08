@@ -2,8 +2,9 @@
  * How each ink runs, soaks in and dries. Ink from the pen in use follows the settings. Ink still wet when another pen starts to write
  * goes on drying as it would have.
  */
-import { FULLSCREEN_VERTEX, createProgram } from "./gl.js";
+import { createProgram } from "./gl.js";
 import { KeptLayer } from "./kept-layer.js";
+import { GRID_VERTEX } from "./wet-tiles.js";
 
 /** How fast water and dye cross between cells. Both cells of a pair must agree, or ink would be made or lost. */
 export const FLOWING_INK = `
@@ -130,7 +131,7 @@ void main() {
 
 export class InkDrying {
   constructor(gl) {
-    this.keepProgram = createProgram(gl, FULLSCREEN_VERTEX, KEEP_FRAGMENT);
+    this.keepProgram = createProgram(gl, GRID_VERTEX, KEEP_FRAGMENT);
     this.kept = new KeptLayer(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F]);
     /** True while ink from an earlier pen is still wet. */
     this.hasKept = false;

@@ -1,6 +1,7 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { INK_FLOW, MATCHED_CELL, WETTED_SHARE } from "./ink-simulation.js";
 import { FILM_UNIT_MM } from "./settings.js";
+import { GRID_VERTEX } from "./wet-tiles.js";
 
 const MICRONS = FILM_UNIT_MM * 1000;
 
@@ -299,7 +300,7 @@ export class ModelOverlay {
     const [water, suspended, mobile, fixed] = simulation.state.textures;
     const target = this.findMeasured(simulation.width, simulation.height, true);
 
-    simulation.drawFullscreen(createProgram(gl, FULLSCREEN_VERTEX, writeMeasureFragment(view)), target, null, {
+    simulation.drawGrid(createProgram(gl, GRID_VERTEX, writeMeasureFragment(view)), target, null, {
       u_water: water,
       u_suspended: suspended,
       u_mobile: mobile,

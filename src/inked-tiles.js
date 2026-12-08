@@ -33,8 +33,11 @@ export class InkedTiles {
     this.inked.fill(0);
   }
 
-  /** Left, right, bottom and top in mm for each row of neighbouring tiles that are all inked, or all blank, within an area. */
-  listRuns(area, wantInked) {
+  /**
+   * Left, right, bottom and top in mm for each row of neighbouring tiles that are all inked, or all blank, within an area.
+   * `longest` limits the tiles in each.
+   */
+  listRuns(area, wantInked, longest = Infinity) {
     const { page, columns, inked } = this;
     const { firstColumn, lastColumn, firstRow, lastRow } = this.findTiles(area);
     const wanted = wantInked ? 1 : 0;
@@ -50,9 +53,9 @@ export class InkedTiles {
 
         if (matches && start < 0) {
           start = column;
-        } else if (!matches && start >= 0) {
+        } else if (start >= 0 && (!matches || column - start >= longest)) {
           runs.push(start * TILE_MM - page.width / 2, column * TILE_MM - page.width / 2, bottom, top);
-          start = -1;
+          start = matches ? column : -1;
         }
       }
     }

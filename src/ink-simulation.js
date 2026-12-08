@@ -1,4 +1,4 @@
-import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
+import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
 import { FELT, FeltTip } from "./felt-tip.js";
 import { DRYING_INK, FLOWING_INK, HOLDING_INK, InkDrying } from "./ink-drying.js";
@@ -8,6 +8,7 @@ import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
 import { FIBRE_UPTAKE, PaperSurface, SURFACE_TILE_MM } from "./paper-surface.js";
 import { TOUCHING } from "./pen-contact.js";
+import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
 
 /**
  * Ink on a grid covering the sheet. Each cell stores:
@@ -939,17 +940,18 @@ export class InkSimulation {
     this.stateFormat = gl.getExtension("EXT_color_buffer_float") ? gl.RGBA32F : gl.RGBA16F;
     gl.getExtension("EXT_color_buffer_half_float");
 
-    this.paperProgram = createProgram(gl, FULLSCREEN_VERTEX, PAPER_FRAGMENT);
+    this.paperProgram = createProgram(gl, GRID_VERTEX, PAPER_FRAGMENT);
     this.stampProgram = createProgram(gl, STAMP_VERTEX, STAMP_FRAGMENT);
-    this.shapeProgram = createProgram(gl, FULLSCREEN_VERTEX, SHAPE_FRAGMENT);
-    this.stepProgram = createProgram(gl, FULLSCREEN_VERTEX, STEP_FRAGMENT);
-    this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
-    this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
+    this.shapeProgram = createProgram(gl, GRID_VERTEX, SHAPE_FRAGMENT);
+    this.stepProgram = createProgram(gl, GRID_VERTEX, STEP_FRAGMENT);
+    this.opticsProgram = createProgram(gl, GRID_VERTEX, OPTICS_FRAGMENT);
+    this.copyProgram = createProgram(gl, GRID_VERTEX, COPY_FRAGMENT);
     this.feltTip = new FeltTip(gl);
     this.finish = new InkFinish(gl);
     this.drying = new InkDrying(gl);
-    this.dentProgram = createProgram(gl, FULLSCREEN_VERTEX, DENT_FRAGMENT);
-    this.coverProgram = createProgram(gl, FULLSCREEN_VERTEX, COVER_FRAGMENT);
+    this.wetTiles = new WetTiles(gl);
+    this.dentProgram = createProgram(gl, GRID_VERTEX, DENT_FRAGMENT);
+    this.coverProgram = createProgram(gl, GRID_VERTEX, COVER_FRAGMENT);
 
     this.paperSurface = new PaperSurface(gl);
     this.paperStrands = new PaperStrands(gl);
@@ -1004,6 +1006,7 @@ export class InkSimulation {
     this.width = width;
     this.height = height;
     this.cell = page.width / width;
+    this.wetTiles.resize(width, height, this.cell);
 
     if (previous) {
       this.copyTextures(previous.textures, next);
@@ -1045,24 +1048,27 @@ export class InkSimulation {
   /** Takes up to four textures. */
   copyTextures([first, second = first, third = first, fourth = first], target) {
     // Every slot is set, because one left over from an earlier draw can hold the texture that is being written.
-    this.drawFullscreen(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth });
+    this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth });
   }
 
-  drawFullscreen(program, target, area, uniforms) {
+  /** Draws all of a target the size of the grid, or only the tiles within `area` that are wet. */
+  drawGrid(program, target, area, uniforms) {
     const { gl } = this;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(0, 0, this.width, this.height);
+    gl.useProgram(program.program);
+    setUniforms(gl, program, { ...uniforms, ...this.wetTiles.describe(), u_skipDry: false });
+    gl.bindVertexArray(this.emptyArray);
 
-    if (area) {
-      gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(area.x, area.y, area.width, area.height);
+    if (!area) {
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      return;
     }
 
-    gl.useProgram(program.program);
-    setUniforms(gl, program, uniforms);
-    gl.bindVertexArray(this.emptyArray);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(area.x, area.y, area.width, area.height);
+    this.wetTiles.draw(program, area);
     gl.disable(gl.SCISSOR_TEST);
   }
 
@@ -1071,7 +1077,7 @@ export class InkSimulation {
 
     this.paperSurface.make(settings);
     this.paperStrands.make(this.page, settings);
-    this.drawFullscreen(this.paperProgram, this.paperTarget, null, {
+    this.drawGrid(this.paperProgram, this.paperTarget, null, {
       u_page: [this.page.width, this.page.height],
       u_fibres: settings.fibres,
       u_laid: settings.laid,
@@ -1096,6 +1102,7 @@ export class InkSimulation {
     this.hasCover = false;
     this.finish.clear();
     this.drying.clear();
+    this.wetTiles.fill(0);
     this.feltTip.clean();
     this.inkedTiles.clear();
     this.markedMargin = 0;
@@ -1323,6 +1330,23 @@ export class InkSimulation {
     };
   }
 
+  /** The box around the touches to be drawn, in cells, with the same room around each as its stamp. */
+  findTouched() {
+    const touched = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
+
+    for (let stamp = 0; stamp < this.stampCount; stamp += 1) {
+      const [x, y, across, along] = this.stampData.subarray(stamp * STAMP_FLOATS, stamp * STAMP_FLOATS + 4);
+      const reach = Math.max(across, along) + this.cell * 2;
+
+      touched.left = Math.min(touched.left, (x - reach + this.page.width / 2) / this.cell);
+      touched.right = Math.max(touched.right, (x + reach + this.page.width / 2) / this.cell);
+      touched.bottom = Math.min(touched.bottom, (y - reach + this.page.height / 2) / this.cell);
+      touched.top = Math.max(touched.top, (y + reach + this.page.height / 2) / this.cell);
+    }
+
+    return touched;
+  }
+
   drawStamps(area, physics, delivery) {
     const { gl } = this;
 
@@ -1368,7 +1392,7 @@ export class InkSimulation {
 
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
-    this.drawFullscreen(this.dentProgram, this.dents, area, {
+    this.drawGrid(this.dentProgram, this.dents, area, {
       u_contact: this.contactTarget.textures[0],
       u_water: this.state.textures[0],
       u_paper: this.paperTarget.textures[0],
@@ -1389,7 +1413,7 @@ export class InkSimulation {
     this.hasCover = true;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.drawFullscreen(this.coverProgram, this.cover, area, {
+    this.drawGrid(this.coverProgram, this.cover, area, {
       u_contact: this.contactTarget.textures[0],
       u_paper: this.paperTarget.textures[0],
       u_water: water,
@@ -1433,8 +1457,18 @@ export class InkSimulation {
 
     this.markInkedTiles(physics);
 
+    const touched = depositing ? this.findTouched() : null;
+
     if (depositing) {
       this.drawStamps(area, physics, delivery);
+    }
+
+    // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
+    const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
+
+    this.wetTiles.find(area, evenSteps, { water: this.state.textures[0], contact: this.contactTarget.textures[0], touched });
+
+    if (depositing) {
       this.dentPaper(area, physics, delivery);
 
       if (this.drying.hasKept) {
@@ -1455,9 +1489,6 @@ export class InkSimulation {
       this.feltTip.carry({ page, contact, water, suspended, mobile, fixed }, touch, this.touch.seconds, inkHues, delivery);
     }
 
-    // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
-    const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
-
     // Kept for the overlay, which shows where the ink is going.
     this.flowing = {
       u_dt: seconds / evenSteps,
@@ -1476,7 +1507,7 @@ export class InkSimulation {
     for (let step = 0; step < evenSteps; step += 1) {
       const [water, suspended, mobile, fixed] = this.state.textures;
 
-      this.drawFullscreen(this.shapeProgram, this.spareShape, area, {
+      this.drawGrid(this.shapeProgram, this.spareShape, area, {
         u_shape: this.shape.textures[0],
         u_water: water,
         u_mobile: mobile,
@@ -1494,7 +1525,7 @@ export class InkSimulation {
 
       [this.shape, this.spareShape] = [this.spareShape, this.shape];
 
-      this.drawFullscreen(this.stepProgram, this.spare, area, {
+      this.drawGrid(this.stepProgram, this.spare, area, {
         u_water: water,
         u_suspended: suspended,
         u_mobile: mobile,
@@ -1551,7 +1582,7 @@ export class InkSimulation {
     const { gl } = this;
     const [water, suspended, mobile, fixed] = this.state.textures;
 
-    this.drawFullscreen(this.opticsProgram, this.opticsTarget, area, {
+    this.drawGrid(this.opticsProgram, this.opticsTarget, area, {
       u_water: water,
       u_suspended: suspended,
       u_mobile: mobile,

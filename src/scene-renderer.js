@@ -3,15 +3,27 @@ import { createProgram, createTarget, createTexture, deleteTarget, setUniforms }
 import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { FIBRE_UPTAKE, SURFACE_TILE_MM } from "./paper-surface.js";
 import { ReflectedRoom, SHARPEST_ROUGHNESS } from "./reflected-room.js";
+import { NEAR_WET_TILE } from "./wet-tiles.js";
 
 /** Rows of tiles, in mm from the middle of the sheet. */
 const TILES_VERTEX = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
 layout(location = 0) in vec4 a_tiles;
 uniform vec2 u_viewCentre;
 uniform vec2 u_viewSize;
+uniform vec2 u_page;
+uniform bool u_changedOnly;
+${NEAR_WET_TILE}
 
 void main() {
   vec2 point = vec2((gl_VertexID & 1) == 0 ? a_tiles.x : a_tiles.y, (gl_VertexID & 2) == 0 ? a_tiles.z : a_tiles.w);
+
+  if (u_changedOnly && !nearWetTile(a_tiles.xz + 0.5 * u_page, a_tiles.yw + 0.5 * u_page)) {
+    point = a_tiles.xz;
+  }
+
   gl_Position = vec4((point - u_viewCentre) / u_viewSize * 2.0, 0.0, 1.0);
 }`;
 
@@ -761,8 +773,9 @@ void main() {
 const LAYERS = ["everything", "ink", "light"];
 /** What a layer over a web page looks like where there is no ink. */
 const BLANK_LAYERS = { ink: 1, light: 0 };
-/** Light spreads a little past the ink that changed. */
+/** Light spreads a little past the ink that changed, and further in paper that lets it. */
 const CHANGE_REACH_MM = 1;
+const CHANGE_REACH_SCATTERS = 4;
 
 /** Draws the sheet from directly above. Zoom 1 shows all of it. */
 export class SceneRenderer {
@@ -842,6 +855,9 @@ export class SceneRenderer {
       u_strands: simulation.paperStrands.texture,
       u_page: [page.width, page.height],
       u_reflectedRoom: this.reflectedRoom.texture,
+      u_changedOnly: false,
+      u_changeReach: CHANGE_REACH_MM + CHANGE_REACH_SCATTERS * uniforms.u_scatterLength,
+      ...simulation.wetTiles.describe(),
       ...uniforms,
     };
   }
@@ -885,7 +901,9 @@ export class SceneRenderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, picture.target.framebuffer);
     gl.viewport(0, 0, width, height);
 
-    if (changed && picture.drawnFor === drawnFor) {
+    const changedOnly = changed !== null && picture.drawnFor === drawnFor;
+
+    if (changedOnly) {
       shown.left = Math.max(shown.left, changed.left - CHANGE_REACH_MM);
       shown.right = Math.min(shown.right, changed.right + CHANGE_REACH_MM);
       shown.bottom = Math.max(shown.bottom, changed.bottom - CHANGE_REACH_MM);
@@ -904,14 +922,16 @@ export class SceneRenderer {
       const bottom = Math.max(0, Math.floor(((shown.bottom - view.y) / viewSize[1] + 0.5) * height));
       const right = Math.min(width, Math.ceil(((shown.right - view.x) / viewSize[0] + 0.5) * width));
       const top = Math.min(height, Math.ceil(((shown.top - view.y) / viewSize[1] + 0.5) * height));
-      const values = this.listValues(simulation, { view, uniforms }, layer);
+      const values = { ...this.listValues(simulation, { view, uniforms }, layer), u_changedOnly: changedOnly };
+      // Single tiles can be skipped where nothing is wet.
+      const longest = changedOnly ? 1 : Infinity;
 
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(left, bottom, right - left, top - bottom);
-      this.drawTiles(this.inkedProgram, inkedTiles.listRuns(shown, true), values);
+      this.drawTiles(this.inkedProgram, inkedTiles.listRuns(shown, true, longest), values);
 
       if (!(layer in BLANK_LAYERS)) {
-        this.drawTiles(this.blankProgram, inkedTiles.listRuns(shown, false), values);
+        this.drawTiles(this.blankProgram, inkedTiles.listRuns(shown, false, longest), values);
       }
 
       gl.disable(gl.SCISSOR_TEST);
