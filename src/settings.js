@@ -382,7 +382,7 @@ export function describeThickInk(settings) {
 }
 
 const ROUNDING_MM = 0.2;
-const FILM_UNIT_MM = 0.055;
+export const FILM_UNIT_MM = 0.055;
 
 /**
  * When a film lets go of the paper, and how fast it then draws back in mm per second. Its edge gets flatter as it thins,

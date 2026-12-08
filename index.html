@@ -62,11 +62,21 @@
         <label class="check"><input id="loop" type="checkbox" /> Repeat</label>
       </div>
       <div class="graph">
-        <canvas id="motion-graph" aria-hidden="true"></canvas>
-        <dl>
-          <div><dt>Speed</dt><dd id="speed-now">0 mm/s</dd></div>
-          <div><dt>Pressure</dt><dd id="pressure-now">0%</dd></div>
-        </dl>
+        <div class="trace" title="Filled: speed. Line: pressure.">
+          <canvas id="motion-graph" aria-hidden="true"></canvas>
+          <dl>
+            <div><dt>Speed</dt><dd id="speed-now">0 mm/s</dd></div>
+            <div><dt>Pressure</dt><dd id="pressure-now">0%</dd></div>
+          </dl>
+        </div>
+        <div class="trace" title="The line pulled straight: its width, darker where more ink is laid. The thin line is the pen's height between strokes.">
+          <canvas id="line-graph" aria-hidden="true"></canvas>
+          <dl>
+            <div><dt>Width</dt><dd id="width-now">–</dd></div>
+            <div><dt>Ink</dt><dd id="ink-now">–</dd></div>
+            <div><dt>Height</dt><dd id="height-now">–</dd></div>
+          </dl>
+        </div>
       </div>
     </section>
 

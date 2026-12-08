@@ -7,15 +7,16 @@ import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriti
 import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation, LAID_RELIEF_MM } from "./ink-simulation.js";
 import { connectLightPad } from "./light-pad.js";
-import { MotionGraph } from "./motion-graph.js";
+import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { LAYERS_OF_FIBRES } from "./paper-surface.js";
-import { putPenDown } from "./pen-contact.js";
+import { describeLine, putPenDown } from "./pen-contact.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
 import { ROOMS } from "./reflected-room.js";
 import { SceneRenderer } from "./scene-renderer.js";
 import {
   DEFAULT_SETTINGS,
+  FILM_UNIT_MM,
   QUALITY_LEVELS,
   describeInkPhysics,
   loadSettings,
@@ -91,6 +92,7 @@ class Playground {
     this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
     this.graph = new MotionGraph(byId("motion-graph"));
+    this.lineGraph = new LineGraph(byId("line-graph"));
     this.tip = { x: 0, y: 0 };
     this.page = this.measurePage();
 
@@ -105,6 +107,10 @@ class Playground {
     this.drawnLines = [];
     this.penSpeed = 0;
     this.penPressure = 0;
+    /** In mm above the paper, or null when a mouse or finger moves the pen and nothing says how high it is. */
+    this.penHeight = 0;
+    this.penDirection = { x: 1, y: 0 };
+    this.line = null;
     this.redrawAll = true;
     this.needsDrawing = true;
 
@@ -386,7 +392,8 @@ class Playground {
     this.medium = highlighting ? highlighter : PENS[this.toolSettings.pen];
 
     const step = 1 / SAMPLES_PER_SECOND;
-    let previous = this.readPerformance(this.time);
+    const first = this.readPerformance(this.time);
+    let previous = first;
     let travelled = 0;
 
     for (let time = this.time; time < end; time += step) {
@@ -403,6 +410,8 @@ class Playground {
 
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
     this.penPressure = previous.touching ? previous.pressure : 0;
+    this.penHeight = previous.height;
+    this.turnPen(previous.x - first.x, previous.y - first.y);
     this.time = end;
     this.tip = { x: previous.x, y: previous.y };
   }
@@ -414,6 +423,7 @@ class Playground {
     const steps = Math.max(1, Math.ceil(seconds * SAMPLES_PER_SECOND));
     const span = seconds / steps;
     const stiffness = 75;
+    const start = { x: pen.x, y: pen.y };
     let travelled = 0;
 
     for (let step = 0; step < steps; step += 1) {
@@ -448,7 +458,28 @@ class Playground {
 
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
     this.penPressure = pen.down ? pen.pressure : 0;
+    this.penHeight = pen.down ? 0 : null;
+    this.turnPen(pen.x - start.x, pen.y - start.y);
     this.tip = { x: pen.x, y: pen.y };
+  }
+
+  /** A pen that stands still keeps the direction it last moved in. */
+  turnPen(x, y) {
+    if (Math.hypot(x, y) > 1e-4) {
+      this.penDirection = { x, y };
+    }
+  }
+
+  /** Width in mm and ink depth in microns of the line now being drawn, or null with the pen off the paper. */
+  readLine() {
+    if (this.penPressure <= 0) {
+      return null;
+    }
+
+    const { medium, toolSettings, penPressure: pressure } = this;
+    const { width, depth } = describeLine(medium.footprint(toolSettings, pressure), medium.delivery(toolSettings), { ...this.penDirection, speed: this.penSpeed, pressure });
+
+    return { width, ink: depth * FILM_UNIT_MM * 1000, colour: medium === highlighter ? toolSettings.highlightColor : toolSettings.inkColor };
   }
 
   /** Moves everything on by real `seconds`; the speed setting stretches or squeezes it. */
@@ -482,6 +513,8 @@ class Playground {
     }
 
     this.graph.add(scaled, this.penSpeed, this.penPressure);
+    this.line = this.readLine();
+    this.lineGraph.add(scaled, this.line, this.penHeight);
 
     const steps = Math.min(this.quality.steps * 4, this.quality.steps * Math.max(1, (scaled * 60) / 1.5));
     const changed = this.simulation.advance(
@@ -1018,7 +1051,13 @@ function start() {
       throw error;
     }
 
+    const { line, penHeight } = playground;
+
     playground.graph.draw();
+    playground.lineGraph.draw();
+    byId("width-now").textContent = line ? `${line.width.toFixed(2)} mm` : "–";
+    byId("ink-now").textContent = line ? `${Math.round(line.ink)} µm` : "–";
+    byId("height-now").textContent = penHeight === null ? "–" : `${penHeight.toFixed(1)} mm`;
     byId("speed-now").textContent = `${Math.round(playground.penSpeed)} mm/s`;
     byId("pressure-now").textContent = `${Math.round(playground.penPressure * 100)}%`;
 

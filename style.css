@@ -108,7 +108,7 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var
 .transport {
   grid-row: 2;
   display: grid;
-  grid-template-columns: auto minmax(220px, 1fr) auto minmax(180px, 280px);
+  grid-template-columns: auto minmax(220px, 1fr) auto minmax(500px, 580px);
   gap: 12px 20px;
   align-items: center;
   padding: 12px 16px;
@@ -124,9 +124,10 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var
 .tabs { display: flex; flex: none; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .tabs button { border: 0; border-radius: 0; min-height: 38px; padding: 0 12px; }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
-.graph { display: grid; grid-template-columns: minmax(0, 1fr) 124px; gap: 12px; align-items: center; }
-#motion-graph { width: 100%; height: 44px; border-bottom: 1px solid var(--line); }
-.graph dl { margin: 0; font-size: 14px; line-height: 1.35; }
+.graph { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.trace { flex: 1 1 240px; display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 12px; align-items: center; }
+.trace canvas { width: 100%; height: 48px; border-bottom: 1px solid var(--line); }
+.graph dl { margin: 0; font-size: 14px; line-height: 1.2; }
 .graph dl div { display: flex; justify-content: space-between; gap: 8px; }
 .graph dt { color: var(--quiet); }
 .graph dd { margin: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
