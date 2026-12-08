@@ -45,6 +45,8 @@ button:disabled { opacity: 0.45; pointer-events: none; }
 #scene { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
 #light-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: plus-lighter; }
 .over-web-page #scene { mix-blend-mode: multiply; }
+#guide-line { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#guide-line polyline { fill: none; stroke: #808080; stroke-width: 1; stroke-linecap: round; stroke-linejoin: round; }
 .stage:not(.over-web-page) :is(#web-page, #light-layer) { display: none; }
 #web-page {
   position: absolute;

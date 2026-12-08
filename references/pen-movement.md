@@ -171,7 +171,7 @@ No set passes every test. No pressure below is calibrated in newtons. Tablet pre
 
 ## Live drawing with a mouse or stylus
 
-**What we do now [R]:** a critically damped spring (stiffness 75 a second) follows the pointer, and pressure follows with a 22 ms time constant. At steady speed the line trails by 2 ÷ 75 = 27 ms, or about 2 mm at 70 mm/s [I].
+**What we do now [R]:** Google's spring (`src/playground/springy-pen.js`), with its averaging of slow jitter, every pointer sample, and lines that run on to where the pointer let go. Pressure follows with a 22 ms time constant. Until 8 December 2026 it was a critically damped spring, stiffness 75 a second, called "ours" or "today" below. With "Neaten lines" on, `neat-pen.js` takes over.
 
 | Idea | Who does it | For us |
 |---|---|---|
@@ -181,7 +181,7 @@ No set passes every test. No pressure below is calibrated in newtons. Tablet pre
 | Finish the line when the pen lifts | Krita [S] | Check that a fast flick reaches the pointer |
 | Tidy the line after it is drawn | Clip Studio [S] | No, once ink is down. But ink could wait a moment before it goes down: see below |
 | A pressure curve per user | Clip Studio, Hej Stylus [S] | **Yes**, one curve, because pens differ |
-| All pointer samples between frames (`getCoalescedEvents`) | A browser feature [I] | **Yes.** Not used in `src/` today [R] |
+| All pointer samples between frames (`getCoalescedEvents`) | A browser feature [I] | Done |
 
 **1€ filter** ([code](https://github.com/casiez/OneEuroFilter), BSD) [S]: a low-pass filter whose cutoff rises with speed.
 ```
@@ -198,7 +198,7 @@ It looks lively, but measured force does not follow speed, and our ink already r
 
 ## Curve fixing with a mouse (`pen-103`)
 
-8 December 2026. Nothing built.
+8 December 2026. Two things built: Google's spring (`pen-104`) and "Neaten lines" (`pen-105`), off by default. Neither has been tried on real mouse writing yet.
 
 **Two different problems, with opposite cures.** Jitter is a shaky line, worst when slow. Untidiness is a badly shaped line, worst when fast.
 
@@ -288,6 +288,13 @@ The same 3 mm arches, now slowing at bends as people do. Our own versions of eac
 - **Smoothest movement past the bends our finder picks:** clearly better. Round bowls and flowing joins, and letters keep their shape. It used the whole line at once; live, it would have to run a bend or so behind [I].
 - **The same, pulled to even heights and one slant:** tidier in "summer wine", but flat tops and broken letters in "hello alice". A simple rule is not enough.
 - **A broad nib hides little.** It shows off a good path and clogs a bad one.
+
+### "Neaten lines", as built
+
+- **Ink trails the pointer by 0.2 s**, with a thin grey line across the gap. What has ink on it never moves.
+- **In that gap it finds the least change in acceleration** past where the pointer went. It holds on tighter and bends more freely where the line turns sharply, so corners stay corners.
+- **Speed does not matter, only shape:** it works along the line's length. Zoomed in, it corrects smaller errors, because the same shake of the mouse is smaller on paper.
+- **On the made-up writing it looks like the whole-line trial above**, though it only sees 0.2 s ahead. Its strengths were chosen by eye on two phrases.
 
 ### Order of work
 

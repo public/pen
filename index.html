@@ -26,6 +26,7 @@
       </article>
       <canvas id="scene" aria-label="Ink lines being drawn"></canvas>
       <canvas id="light-layer" aria-hidden="true"></canvas>
+      <svg id="guide-line" aria-hidden="true"><polyline /></svg>
       <div id="problem" role="alert" hidden><p id="problem-text"></p></div>
       <div class="light" title="Drag to move the light. The exact angles are under Light.">
         <div id="light-pad" aria-hidden="true"><i></i></div>
@@ -69,6 +70,7 @@
         <select id="sketch" aria-label="Example to draw"></select>
         <button type="button" id="replay" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
         <p id="freehand-hint" hidden>Draw on the page.</p>
+        <label id="neaten-label" class="check" title="Redraws your lines as smooth, round curves. The ink follows a moment behind the pointer" hidden><input id="neaten" type="checkbox" /> Neaten lines</label>
       </div>
       <div class="pace">
         <label>Speed
