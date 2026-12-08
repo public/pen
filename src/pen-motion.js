@@ -236,9 +236,8 @@ export function pressWith(settings, sway) {
 }
 
 /** `meant` is the line in a perfect picture. `path` is the same line moved to suit the ink already on the page. */
-function appendPenDown(track, meant, path, settings, random, seed, drawnLines) {
+function appendPenDown(track, meant, path, plan, settings, random, seed, drawnLines) {
   const { looseness } = settings;
-  const plan = findStrokeBoundaries(meant);
   const strokes = planStrokes(meant, settings, random, plan);
   const aimed = looseness > 0 ? aimStrokes(path, plan.boundaries, looseness, random) : null;
   const sweep = settings.lift * Math.min(1, Math.max(0, path.length / SHORTEST_SWEEP_MM - 1));
@@ -378,11 +377,12 @@ export function performPaths(paths, settings, page, seed) {
 
     const hand = chooseHand(path, settings);
     const meant = hand.looseness > 0 ? closeLoosely(path, hand.looseness, random) : path;
-    const aimed = hand.looseness > 0 && path.isDrawing ? drawnLines.aimAtInk(meant) : meant;
+    const plan = findStrokeBoundaries(meant);
+    const aimed = hand.looseness > 0 && path.isDrawing ? drawnLines.aimAtInk(meant, plan.boundaries.map(({ index }) => index)) : meant;
     const start = { x: aimed.xs[0], y: aimed.ys[0], height: 0 };
 
     appendPenUp(track, start, path.pauseBefore, settings, carriesOn);
-    appendPenDown(track, meant, aimed, hand, random, seed + Math.round(path.xs[0] * 100), drawnLines);
+    appendPenDown(track, meant, aimed, plan, hand, random, seed + Math.round(path.xs[0] * 100), drawnLines);
     carriesOn = hand.lift > 0;
   }
 
