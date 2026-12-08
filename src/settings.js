@@ -58,6 +58,7 @@ export const CONTROL_GROUPS = [
       { key: "absorbency", label: "Absorbency", min: 0, max: 1, step: 0.01 },
       { key: "feathering", label: "Feathering", min: 0, max: 1, step: 0.01 },
       { key: "wicking", label: "Ragged edges", min: 0, max: 0.15, step: 0.005, unit: "mm", hint: "How far ink runs out along the fibres at its edge. About 0.04 on smooth paper and 0.11 on copy paper" },
+      { key: "whiskers", label: "Whiskers", min: 0, max: 0.8, step: 0.01, unit: "mm", hint: "How far ink creeps along single fibres. About 0.2 on cheap office paper and 0.5 on absorbent washi" },
       { key: "tooth", label: "Roughness", min: 0, max: 1, step: 0.01 },
       { key: "toothSize", label: "Grain size", min: 0.12, max: 1.2, step: 0.01, unit: "mm" },
       { key: "pressing", label: "Pressed smooth", min: 0, max: 1, step: 0.01, hint: "Rollers flatten the smallest bumps most. 0 is copy paper, 1 is Rhodia" },
@@ -148,6 +149,7 @@ export const DEFAULT_SETTINGS = {
   ruling: "none",
   absorbency: 0.17,
   feathering: 0.07,
+  whiskers: 0,
   wicking: 0.08,
   tooth: 0.5,
   toothSize: 0.12,
@@ -231,13 +233,13 @@ export const LOOKS = [
     name: "Cheap notepad",
     values: {
       inkColor: "#15307e", strength: 1, thickColor: "#ae5d73", sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
-      absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.055, edgeDarkening: 0, pace: 1.25,
+      absorbency: 0.85, feathering: 0.4, wicking: 0.06, whiskers: 0.25, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.055, edgeDarkening: 0, pace: 1.25,
     },
   },
   {
     name: "Washi, blue-black",
     values: {
-      inkColor: "#1c2536", strength: 1, sheen: 0, nibWidth: 0.6, edgeDarkening: 0.05, paperColor: "#e6dfd1", paperWeight: 45, absorbency: 0.6, feathering: 0.3, wicking: 0.12,
+      inkColor: "#1c2536", strength: 1, sheen: 0, nibWidth: 0.6, edgeDarkening: 0.05, paperColor: "#e6dfd1", paperWeight: 45, absorbency: 0.6, feathering: 0.3, wicking: 0.12, whiskers: 0.45,
       tooth: 0.65, toothSize: 0.14, pressing: 0, mottle: 2.2, fibreLength: 3, fibreWidth: 20, fibreAlignment: 0.2, fibres: 1, strands: 0.8, scatter: 0.17, letterSize: 6,
     },
   },

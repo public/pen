@@ -7,6 +7,7 @@ import { drawRuler } from "./ruler.js";
 const RECEIVER = "http://localhost:4748";
 const { LOOKS } = await import(new URL("src/settings.js", document.baseURI));
 const WASHI = LOOKS.find(({ name }) => name.startsWith("Washi")).values;
+const NOTEPAD = LOOKS.find(({ name }) => name === "Cheap notepad").values;
 
 /** moved: mm from where the shot normally looks. */
 function renderClose(changes, moved) {
@@ -32,6 +33,10 @@ function renderClose(changes, moved) {
 
 const PICTURES = {
   close: (washi) => renderClose({ ...washi, zoom: 7 }),
+  "edges-washi": (washi) => renderClose({ ...washi, zoom: 9 }, { x: 1.5, y: -1 }),
+  "edges-notepad": (_, { whiskers = 0.25 }) => renderClose({ ...NOTEPAD, whiskers, text: "Wet ink on cheap paper", zoom: 9 }, { x: -2.5, y: 0 }),
+  "reading-notepad": (_, { whiskers = 0.25 }) => renderHandwriting("royal-blue-dry", "double", { ...NOTEPAD, whiskers, letterSize: 4 }),
+  "near-notepad": (_, { whiskers = 0.25 }) => renderClose({ ...NOTEPAD, whiskers, text: "Wet ink on cheap paper", zoom: 4 }, { x: -2.5, y: 0 }),
   crossing: (washi) => renderClose({ ...washi, zoom: 8 }, { x: 13.8, y: 3 }),
   "low-light": (washi) => renderClose({ ...washi, zoom: 5, lightElevation: 22 }),
   page: (washi) => renderClose({ ...washi, zoom: 2 }),
@@ -50,7 +55,7 @@ export async function captureWashi(round, changes = {}, only = Object.keys(PICTU
   await waitForRoom();
 
   for (const name of only) {
-    const picture = PICTURES[name](washi);
+    const picture = PICTURES[name](washi, changes);
     const blob = await new Promise((resolve) => picture.toBlob(resolve, "image/jpeg", 0.95));
     const { ok } = await fetch(`${RECEIVER}/rounds/${round}/${name}`, { method: "POST", body: blob });
 
