@@ -15,8 +15,11 @@ void main() {
   gl_Position = vec4((point - u_viewCentre) / u_viewSize * 2.0, 0.0, 1.0);
 }`;
 
-/** Paper without ink nearby gives the same picture with most of the work left out. */
-function writeSceneFragment(inked) {
+/**
+ * Paper without ink nearby gives the same picture with most of the work left out.
+ * `normals` gives the way a surface faces in place of its colour: "paper" for what light falls on, "shine" for what reflects it.
+ */
+function writeSceneFragment(inked, normals = null) {
   return `#version 300 es
 precision highp float;
 const bool INKED = ${inked};
@@ -569,6 +572,7 @@ vec3 shadePaper(vec2 point) {
   float showing = exp(-film * FILM_THICKNESS_MM / (u_bumpiness + 0.004));
   float filled = wet * (1.0 - showing);
   vec3 paperNormal = normalize(vec3(-paperSlope * (1.0 - 0.5 * filled), 1.0));
+${normals === "paper" ? "  return paperNormal;" : ""}
   vec2 shadows = mix(reliefShadow(point, lightDirection), vec2(1.0), 0.5 * filled);
   float shadow = shadows.x;
   vec3 light = vec3(max(dot(paperNormal, lightDirection), 0.0) * shadow);
@@ -659,6 +663,7 @@ vec3 shadePaper(vec2 point) {
   slope *= 1.0 - 0.5 * crust;
 
   vec3 normal = normalize(vec3(-slope, 1.0));
+${normals === "shine" ? "  return normal;" : ""}
   float facing = max(dot(normal, VIEW), 0.0);
   vec3 bounce = reflect(-VIEW, normal);
   vec3 base = mix(vec3(mix(0.04, 0.02, wet)), u_sheenColor * 0.36, crust);
@@ -734,7 +739,7 @@ vec3 toDisplay(vec3 color, vec3 glowing) {
 
 void main() {
   vec3 color = shadePaper(u_viewCentre + (gl_FragCoord.xy / u_canvasSize - 0.5) * u_viewSize);
-  float dither = u_layer == 0 ? (hash12(gl_FragCoord.xy) - 0.5) / 255.0 : 0.0;
+  float dither = u_layer == 0 && ${normals === null} ? (hash12(gl_FragCoord.xy) - 0.5) / 255.0 : 0.0;
   o_color = vec4(color + dither, 1.0);
 }`;
 }
@@ -799,6 +804,49 @@ export class SceneRenderer {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, runs.length / 4);
   }
 
+  listValues(simulation, { view, uniforms }, layer) {
+    const { page } = simulation;
+    const width = this.gl.drawingBufferWidth;
+
+    return {
+      u_layer: LAYERS.indexOf(layer),
+      u_viewCentre: [view.x, view.y],
+      u_viewSize: [page.width / view.zoom, page.height / view.zoom],
+      u_canvasSize: [width, this.gl.drawingBufferHeight],
+      u_pixelSize: page.width / view.zoom / width,
+      u_transmission: simulation.opticsTarget.textures[0],
+      u_surface: simulation.opticsTarget.textures[1],
+      u_extent: simulation.opticsTarget.textures[2],
+      u_cover: simulation.opticsTarget.textures[3],
+      u_hasCover: simulation.hasCover,
+      u_paper: simulation.paperTarget.textures[0],
+      u_paperSurface: simulation.paperSurface.texture,
+      u_pile: simulation.paperSurface.pile,
+      u_strands: simulation.paperStrands.texture,
+      u_page: [page.width, page.height],
+      u_reflectedRoom: this.reflectedRoom.texture,
+      ...uniforms,
+    };
+  }
+
+  /** Draws which way each pixel faces, the size of the canvas, into a target that can hold numbers below 0. `surface` is "paper" or "shine". */
+  drawNormals(simulation, scene, surface, target) {
+    const { gl } = this;
+    const { page, inkedTiles } = simulation;
+    const { view } = scene;
+    const reachX = page.width / view.zoom / 2;
+    const reachY = page.height / view.zoom / 2;
+    const shown = { left: view.x - reachX, right: view.x + reachX, bottom: view.y - reachY, top: view.y + reachY };
+    const values = this.listValues(simulation, scene, "everything");
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+
+    for (const inked of [true, false]) {
+      this.drawTiles(createProgram(gl, TILES_VERTEX, writeSceneFragment(inked, surface)), inkedTiles.listRuns(shown, inked), values);
+    }
+  }
+
   /** changed is the part of the sheet with new ink since the last picture, in mm from its middle, or null to draw everything. */
   draw(simulation, { view, uniforms }, layer, changed) {
     const { gl } = this;
@@ -839,25 +887,7 @@ export class SceneRenderer {
       const bottom = Math.max(0, Math.floor(((shown.bottom - view.y) / viewSize[1] + 0.5) * height));
       const right = Math.min(width, Math.ceil(((shown.right - view.x) / viewSize[0] + 0.5) * width));
       const top = Math.min(height, Math.ceil(((shown.top - view.y) / viewSize[1] + 0.5) * height));
-      const values = {
-        u_layer: LAYERS.indexOf(layer),
-        u_viewCentre: [view.x, view.y],
-        u_viewSize: viewSize,
-        u_canvasSize: [width, height],
-        u_pixelSize: page.width / view.zoom / width,
-        u_transmission: simulation.opticsTarget.textures[0],
-        u_surface: simulation.opticsTarget.textures[1],
-        u_extent: simulation.opticsTarget.textures[2],
-        u_cover: simulation.opticsTarget.textures[3],
-        u_hasCover: simulation.hasCover,
-        u_paper: simulation.paperTarget.textures[0],
-        u_paperSurface: simulation.paperSurface.texture,
-        u_pile: simulation.paperSurface.pile,
-        u_strands: simulation.paperStrands.texture,
-        u_page: [page.width, page.height],
-        u_reflectedRoom: this.reflectedRoom.texture,
-        ...uniforms,
-      };
+      const values = this.listValues(simulation, { view, uniforms }, layer);
 
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(left, bottom, right - left, top - bottom);
