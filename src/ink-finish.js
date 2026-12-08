@@ -2,9 +2,10 @@
  * Looks that belong to an ink but are not part of its dye: sheen, shimmer, dark rims, and how its colour changes with thickness.
  * Ink from the pen in use follows the settings. When another pen starts to write, what is already on the sheet keeps the looks it had.
  */
-import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
+import { createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
 import { KeptLayer } from "./kept-layer.js";
 import { describeThickInk, toLinearColor } from "./settings.js";
+import { GRID_VERTEX } from "./wet-tiles.js";
 
 /** How a cell's looks are put together from what it kept and the pen in use. The alpha of each kept texture is the share that was kept. */
 export const THICK_INK = `
@@ -105,8 +106,8 @@ export function describeShine(settings) {
 export class InkFinish {
   constructor(gl) {
     this.gl = gl;
-    this.keepProgram = createProgram(gl, FULLSCREEN_VERTEX, KEEP_FRAGMENT);
-    this.showProgram = createProgram(gl, FULLSCREEN_VERTEX, SHOW_FRAGMENT);
+    this.keepProgram = createProgram(gl, GRID_VERTEX, KEEP_FRAGMENT);
+    this.showProgram = createProgram(gl, GRID_VERTEX, SHOW_FRAGMENT);
     // The last one can be below 0.
     this.kept = new KeptLayer(gl, [gl.RGBA8, gl.RGBA8, gl.RGBA16F, gl.RGBA16F]);
     this.shown = null;
@@ -160,7 +161,7 @@ export class InkFinish {
 
     const { gl } = this;
 
-    simulation.drawFullscreen(this.showProgram, this.shown, area, {
+    simulation.drawGrid(this.showProgram, this.shown, area, {
       u_mobile: simulation.state.textures[2],
       u_keptSheenColor: this.kept.textures[0],
       u_keptShine: this.kept.textures[1],

@@ -1,5 +1,6 @@
-import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
+import { createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
 import { TOUCHING } from "./pen-contact.js";
+import { GRID_VERTEX } from "./wet-tiles.js";
 
 const WRITE_OVER_FRAGMENT = `#version 300 es
 precision highp float;
@@ -40,7 +41,7 @@ export class KeptLayer {
     this.gl = gl;
     this.formats = formats;
     this.target = null;
-    this.writeOverProgram = createProgram(gl, FULLSCREEN_VERTEX, WRITE_OVER_FRAGMENT);
+    this.writeOverProgram = createProgram(gl, GRID_VERTEX, WRITE_OVER_FRAGMENT);
   }
 
   get textures() {
@@ -73,7 +74,7 @@ export class KeptLayer {
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
-    simulation.drawFullscreen(program, this.target, area, uniforms);
+    simulation.drawGrid(program, this.target, area, uniforms);
     gl.disable(gl.BLEND);
   }
 
@@ -83,7 +84,7 @@ export class KeptLayer {
 
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-    simulation.drawFullscreen(this.writeOverProgram, this.target, area, {
+    simulation.drawGrid(this.writeOverProgram, this.target, area, {
       u_contact: simulation.contactTarget.textures[0],
       u_paper: simulation.paperTarget.textures[0],
       u_skipping: delivery.skipping,
