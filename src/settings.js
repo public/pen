@@ -238,7 +238,7 @@ export const LOOKS = [
     name: "Washi, blue-black",
     values: {
       inkColor: "#1c2536", strength: 1, sheen: 0, nibWidth: 0.6, edgeDarkening: 0.05, paperColor: "#e6dfd1", paperWeight: 45, absorbency: 0.6, feathering: 0.3, wicking: 0.12,
-      tooth: 0.65, toothSize: 0.14, pressing: 0, mottle: 2.2, fibreLength: 3, fibreWidth: 20, fibreAlignment: 0.2, fibres: 1, strands: 0.5, scatter: 0.17, letterSize: 6,
+      tooth: 0.65, toothSize: 0.14, pressing: 0, mottle: 2.2, fibreLength: 3, fibreWidth: 20, fibreAlignment: 0.2, fibres: 1, strands: 0.8, scatter: 0.17, letterSize: 6,
     },
   },
   {
