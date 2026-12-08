@@ -198,7 +198,7 @@ It looks lively, but measured force does not follow speed, and our ink already r
 
 ## Curve fixing with a mouse (`pen-103`)
 
-8 December 2026. Two things built: Google's spring (`pen-104`), which we kept, and "Neaten lines" (`pen-105`), which we removed the same day. "Show paths" compares the mouse with the ink.
+8 December 2026. Two things built: Google's spring (`pen-104`), which we kept, and "Neaten lines" (`pen-105`), which we removed the same day.
 
 **Two different problems, with opposite cures.** Jitter is a shaky line, worst when slow. Untidiness is a badly shaped line, worst when fast.
 
