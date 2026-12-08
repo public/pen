@@ -7,12 +7,13 @@ export const SAMPLES_PER_SECOND = 500;
 const REFERENCE_STROKE_MM = 4;
 const FASTEST_AVERAGE_MM_PER_SECOND = 170;
 const BEARING_DOWN_SECONDS = 0.05;
-// One artist's drawn strokes took 150 ms to reach 80% of their pressure, then rose a little to the end. Those strokes lasted 0.4 s or
+// One artist's drawn strokes took 150 ms to reach 80% of their pressure. Those strokes lasted 0.4 s or
 // more. For shorter ones, such as hatching, the share of the stroke is a guess.
 const BUILD_UP_SECONDS = 0.21;
 const MOST_OF_STROKE_BUILDING = 0.4;
 const LANDING_PRESSURE = 0.35;
-const RISE_THROUGH_STROKE = 0.3;
+// With the slow swell of writing gone, the hand's own wandering has to do more.
+const WANDERS_MORE = 1;
 // How much of the cut a hand at looseness 1 leaves in.
 const CUT_BENDS = 0.25;
 // A speed curve has a long slow tail. These are where the pen lifts on it, in standard deviations: at its very end, or still moving.
@@ -300,8 +301,8 @@ function appendPenDown(track, meant, path, settings, random, seed, drawnLines) {
     const rampIn = Math.min(1, (time + 0.006) / 0.035);
     const rampOut = Math.min(1, (total - time + 0.004) / 0.03);
     const built = 1 - settings.buildUp * (1 - LANDING_PRESSURE) * (1 - Math.min(1, time / buildingFor));
-    const rise = settings.buildUp * RISE_THROUGH_STROKE * (time / total - 0.5);
-    const sway = habit(time * 5.1) * 0.3 + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes + rise;
+    const wander = habit(time * 5.1) * 0.3 * (1 + settings.buildUp * WANDERS_MORE);
+    const sway = wander + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes;
 
     appendSample(track, xs[index], ys[index], 0, pressWith(settings, sway) * built * rampIn * rampOut);
   }
