@@ -2,10 +2,11 @@
 // Usage in each version's page: (await import("/visual-tests/capture-hand-waves.js")).captureHandWaves("hand-waves-old")
 
 import { keepOwnSettings, renderHandwriting, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
 const RECEIVER = "http://localhost:4748";
 const { playground } = window.penPlayground;
-const { findExample } = await import(new URL("src/examples.js", document.baseURI));
+const { findExample } = await loadFromPage("examples");
 
 const SHOTS = {
   "reading-lighthouse": { sketch: "lighthouse", drawingLooseness: 0.35 },

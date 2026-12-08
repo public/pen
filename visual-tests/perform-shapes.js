@@ -2,11 +2,12 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
-const source = process.argv[2] ? resolve(process.argv[2]) : new URL("../src", import.meta.url).pathname;
-const { createPenPath } = await import(`${source}/pen-path.js`);
-const { performPaths } = await import(`${source}/pen-motion.js`);
-const { DEFAULT_SETTINGS } = await import(`${source}/settings.js`);
+import { loadFrom } from "./load-version.js";
+
+const source = process.argv[2] ? pathToFileURL(`${resolve(process.argv[2])}/`) : new URL("../src/", import.meta.url);
+const { DEFAULT_SETTINGS, createPenPath, performPaths } = await loadFrom(source, "pen-path", "pen-motion", "settings");
 
 const PAGE = { width: 200, height: 150 };
 

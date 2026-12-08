@@ -58,14 +58,14 @@ for (const path of ["index.html", "style.css", "src"]) {
   cpSync(join(root, path), join(built, path), { recursive: true });
 }
 
-rmSync(join(built, "src/pengpt/hand.npz"));
-rmSync(join(built, "src/pengpt/LICENSE"));
-cpSync(join(root, "src/pengpt/LICENSE"), join(built, "src/pengpt/LICENSE.txt"));
+rmSync(join(built, "src/hand/pengpt/hand.npz"));
+rmSync(join(built, "src/hand/pengpt/LICENSE"));
+cpSync(join(root, "src/hand/pengpt/LICENSE"), join(built, "src/hand/pengpt/LICENSE.txt"));
 
-const arrays = listArrays(readFileSync(join(root, "src/pengpt/hand.npz")));
+const arrays = listArrays(readFileSync(join(root, "src/hand/pengpt/hand.npz")));
 const photo = readFileSync(join(root, "rooms/brown_photostudio_02_2k.hdr"));
 
-writeFileSync(join(built, "src/pengpt/hand.json"), `[\n${arrays.map((array) => JSON.stringify(array)).join(",\n")}\n]\n`);
+writeFileSync(join(built, "src/hand/pengpt/hand.json"), `[\n${arrays.map((array) => JSON.stringify(array)).join(",\n")}\n]\n`);
 writeFileSync(join(built, "rooms/brown_photostudio_02_2k.json"), JSON.stringify([{ hdr: photo.toString("base64") }]));
 writeFileSync(
   join(built, "src/base64.js"),
@@ -73,14 +73,14 @@ writeFileSync(
 );
 
 change("index.html", [["<title>Pen playground</title>", `<title>Pen playground</title>\n    <meta name="claude:search" content="${ABOUT}" />`]]);
-change("src/reflected-room.js", [["brown_photostudio_02_2k.hdr", "brown_photostudio_02_2k.json"]]);
-change("src/room-photo.js", [
-  ["const HEADER_SIZE", 'import { decodeBase64 } from "./base64.js";\n\nconst HEADER_SIZE'],
+change("src/renderer/reflected-room.js", [["brown_photostudio_02_2k.hdr", "brown_photostudio_02_2k.json"]]);
+change("src/renderer/room-photo.js", [
+  ["const HEADER_SIZE", 'import { decodeBase64 } from "../base64.js";\n\nconst HEADER_SIZE'],
   ["new Uint8Array(await response.arrayBuffer())", "decodeBase64((await response.json())[0].hdr)"],
 ]);
-change("src/pengpt/pen.js", [["see LICENSE in this folder", "see LICENSE.txt in this folder"], ["function npy(b)", "export function npy(b)"]]);
-change("src/pengpt/worker.js", [
-  ['import { accelerate, npz, Pen } from "./pen.js";', 'import { decodeBase64 } from "../base64.js";\nimport { accelerate, npy, Pen } from "./pen.js";'],
+change("src/hand/pengpt/pen.js", [["see LICENSE in this folder", "see LICENSE.txt in this folder"], ["function npy(b)", "export function npy(b)"]]);
+change("src/hand/pengpt/worker.js", [
+  ['import { accelerate, npz, Pen } from "./pen.js";', 'import { decodeBase64 } from "../../base64.js";\nimport { accelerate, npy, Pen } from "./pen.js";'],
   ["./hand.npz", "./hand.json"],
   ["new Pen(await npz(await response.arrayBuffer()))", "new Pen(Object.fromEntries((await response.json()).map(({ name, npy: bytes }) => [name, npy(decodeBase64(bytes))])))"],
 ]);

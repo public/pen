@@ -1,13 +1,14 @@
 // Draws the same strokes every time, from light to hard, to judge the dents they press into the sheet.
 // Usage in the page: (await import("./visual-tests/capture-dents.js")).captureDents("dents-a", { only: ["dry-low"] })
 
+import { loadFromPage } from "./load-version.js";
 import { drawRuler } from "./ruler.js";
 
 const RECEIVER = "http://localhost:4748";
 const PEN_SPEED = 30;
-const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await import(new URL("src/settings.js", document.baseURI));
-const { SceneRenderer } = await import(new URL("src/scene-renderer.js", document.baseURI));
-const { fountainPen } = await import(new URL("src/fountain-pen.js", document.baseURI));
+const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await loadFromPage("settings");
+const { SceneRenderer } = await loadFromPage("scene-renderer");
+const { fountainPen } = await loadFromPage("fountain-pen");
 const { playground } = window.penPlayground;
 
 const DRY = { look: "Dry pen, dents only", changes: {} };

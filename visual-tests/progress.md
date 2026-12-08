@@ -210,7 +210,7 @@ Ink draws back 5, r130 1, can't tell 0. Repeats consistent 1 of 2. Counting repe
 
 ## A hand that aims at curves (first version, off by default)
 New slider "Looseness". At 0 the pen runs exactly along the curve, as before: the track is identical for text and the sprig, 3 seeds each. Above 0 each stroke
-aims at the next bend and misses a little (`src/aimed-strokes.js`). It works on any curve.
+aims at the next bend and misses a little (`src/hand/aimed-strokes.js`). It works on any curve.
 
 - Errors were set from about 2,900 circles and 3,600 level lines in Google's Quick, Draw! data (CC BY 4.0), drawn in a hurry with a mouse, trackpad or finger.
   At looseness 1, medians for circle stretch, overrun, gap at the join, and line bow are near people's. Our circles are about half as lumpy. Not compared with real pens.
@@ -309,7 +309,7 @@ The two are easy to tell apart, so this shows which Alex finds more real, not wh
 
 Drawing the picture took over 80% of a frame, spread evenly over the shader, so no single effect was worth cutting. Two changes, with the picture kept the same:
 
-- **Tiles:** the sheet is split into 2 mm tiles (`src/inked-tiles.js`). Tiles that no ink or tinted light can reach use a shorter shader, or nothing at all over a web page.
+- **Tiles:** the sheet is split into 2 mm tiles (`src/simulation/inked-tiles.js`). Tiles that no ink or tinted light can reach use a shorter shader, or nothing at all over a web page.
 - **Only what changed:** while the camera, light and settings stay the same, only the part with wet ink is drawn again. The last picture of each layer is kept, about 24 MB each at High.
 
 Milliseconds on an M5 Pro, canvas 2335x2570 (Medium 1537x1692, Ultra 2538x2794), from `measure-speed.js`:
@@ -552,7 +552,7 @@ Filled cells counted as inked for their neighbours, so filling spread: it closed
 
 ## Ink mixing and highlighters (branch `mixing`, merged)
 
-Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). Each gel mark keeps its own colour and opacity, so later highlighter tints it. The highlighter's tip seeps where it rests, and lifts dried ink and carries it along (`src/felt-tip.js`, new setting "Smearing"). Evidence: `references/ball-pens-and-highlighters.md`, "Mixing, overlaps and smearing".
+Inks now mix by hue and amount instead of adding up dyes (`src/simulation/ink-mixing.js`). Each gel mark keeps its own colour and opacity, so later highlighter tints it. The highlighter's tip seeps where it rests, and lifts dried ink and carries it along (`src/simulation/felt-tip.js`, new setting "Smearing"). Evidence: `references/ball-pens-and-highlighters.md`, "Mixing, overlaps and smearing".
 
 - **One ink alone:** in eight looks, six shift by at most 0.5 levels of 255 on average. "Cheap notepad" (strong colour separation) is 1.5 darker and "Gel, pink" 1.5 lighter in green.
 - **A different ink over dry ink** now goes down in full. The same ink still lays 15% (`layering`).
@@ -609,7 +609,7 @@ The page now writes whole words with PenGPT's handwriting model, in one of six h
 - **Wait:** 1.1 to 1.3 s for a sentence or two, off the main thread. The sheet stays blank until then. If the model fails, built-in letters are used.
 - **Still wrong:** words are much wider, so lines break sooner; some i dots are missing; a few words are hard to read; accents, symbols and numbers such as 3.50 use built-in letters.
 - **Captures and measurements use built-in letters,** so they stay comparable with earlier ones.
-- **Licence:** the model comes from an Apache-2.0 repository. Keep `src/pengpt/LICENSE` with it.
+- **Licence:** the model comes from an Apache-2.0 repository. Keep `src/hand/pengpt/LICENSE` with it.
 
 ## Drawing: aim, pressure, speed and lift (branch `drawing-motion`, merged 8 Dec with lift and pressure off)
 Drawings only. Handwriting and all 11 calligraphy pieces have identical pen tracks, 3 seeds each.

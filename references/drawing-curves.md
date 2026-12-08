@@ -13,7 +13,7 @@
 
 **Do not quote AlMeraj as proof that the path fools people.** Their pictures were often taken as real (42% of all answers were wrong), but the generated ones followed real drawings' paths. So it tested pencil texture, not path [R].
 
-## Against our hand (`src/aimed-strokes.js`)
+## Against our hand (`src/hand/aimed-strokes.js`)
 
 - **Same idea as Berio 2018:** targets at bends, overlapping lognormal strokes, added as vectors. Ours keeps the given curve's shape between targets instead of an arc, so it can follow any curve [I].
 - **Ours alone, with no source:** the misses, how much of a miss is kept, the bows and the overrun. They were sized from Quick, Draw!, which is mouse, trackpad and finger.
@@ -235,6 +235,6 @@ A line's sideways error as a sum of waves that fit its length, `size × sin(kπs
 | Ours at 1, with the rule | 0.657 | 0.264 | 0.141 | 0.089 | 0.069 | 0.048 | 0.033 | 0.028 |
 
 - **Size falls as the wave number to the power 1.53**, within 9% for every wave. The slowest third of lines give 1.34 and the fastest 1.77, so slow lines have more fine waves.
-- **In `src/aimed-strokes.js`** the rule replaces the separate bow and S, for each stroke of any curve. Pace changes the power. Ours treats pace 1 as an ordinary person's, although our pen is faster in mm/s [I].
+- **In `src/hand/aimed-strokes.js`** the rule replaces the separate bow and S, for each stroke of any curve. Pace changes the power. Ours treats pace 1 as an ordinary person's, although our pen is faster in mm/s [I].
 - **Limits:** people's waves are not fully independent (correlation up to 0.54); ours are. Fitted on straight lines only. Circles hardly change.
 - **Errors may grow faster with length than ours:** the first wave is 0.50 mm on edges of 30 to 45 mm and 0.98 on 60 to 120 [R]. Ours grow slowly beyond 30 mm, after Tu 2012 and AlMeraj 2009. Not changed.

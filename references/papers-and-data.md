@@ -14,7 +14,7 @@ Text of the papers searched for what we need, not read in full. The files are in
 
 None covers ink flow, wetting or drying.
 
-Our drawn fibres (`fibreLayer` in `src/ink-simulation.js`) come out roughly 40 to 250 µm wide, so most are several times wider than real ones.
+Our drawn fibres (`fibreLayer` in `src/simulation/ink-simulation.js`) come out roughly 40 to 250 µm wide, so most are several times wider than real ones.
 A grid cell is 64 µm, so real widths would have to be drawn in the shader.
 
 ## Mountain of Ink blog pictures

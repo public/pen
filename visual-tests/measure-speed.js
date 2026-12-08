@@ -3,8 +3,9 @@
 // For another version, open /visual-tests/versions/<version>/index.html first. Compare versions in the same window size, one after the other.
 
 import { keepOwnSettings, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
-const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await import(new URL("src/settings.js", document.baseURI));
+const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await loadFromPage("settings");
 const { playground } = window.penPlayground;
 const TEXT = "The ink is still wet where the pen slowed down, and it dries from the thin parts first.";
 const REPEATS = 12;

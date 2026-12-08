@@ -23,7 +23,7 @@ These are photos in unknown light, so they are rough targets.
 - Black rollerball has not been measured.
 
 ## What is guessed
-How much ink stays liquid, how much pressure matters, skipping and denting in `src/ball-pens.js`, and the opacity of the gel looks. None of these has been measured.
+How much ink stays liquid, how much pressure matters, skipping and denting in `src/simulation/ball-pens.js`, and the opacity of the gel looks. None of these has been measured.
 
 ## Known limits
 - A sheet has one gel colour and one opacity. Changing either changes the gel already on the page.
@@ -40,4 +40,4 @@ Looked at on 8 December 2026, in pen blog photos and five scans of an ink mix be
 - **Wet ink:** no photo found of highlighter over ink that had not dried.
 
 ### Still guessed
-How fast the tip seeps, lifts ink and lets it go (`src/highlighter.js`). They were set by eye against those photos. How much more easily wet and damp ink come away than dry ink (`src/felt-tip.js`) is a guess without any photo.
+How fast the tip seeps, lifts ink and lets it go (`src/simulation/highlighter.js`). They were set by eye against those photos. How much more easily wet and damp ink come away than dry ink (`src/simulation/felt-tip.js`) is a guess without any photo.

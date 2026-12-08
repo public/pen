@@ -1,9 +1,9 @@
 // Runs our pen along curves read from standard input, in millimetres. Writes time-stamped strokes for recorded_strokes.py and stylus_speed.py.
 
 import { readFileSync } from "node:fs";
-import { SAMPLES_PER_SECOND, performPaths } from "../../src/pen-motion.js";
-import { createPenPath } from "../../src/pen-path.js";
-import { DEFAULT_SETTINGS } from "../../src/settings.js";
+import { SAMPLES_PER_SECOND, performPaths } from "../../src/hand/pen-motion.js";
+import { createPenPath } from "../../src/hand/pen-path.js";
+import { DEFAULT_SETTINGS } from "../../src/playground/settings.js";
 
 const PAGE = { width: 400, height: 400 };
 

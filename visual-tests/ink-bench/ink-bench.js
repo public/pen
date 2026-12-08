@@ -1,4 +1,4 @@
-import { putPenDown } from "../../src/pen-contact.js";
+import { putPenDown } from "../../src/simulation/pen-contact.js";
 
 const LAYERS = ["water", "suspended", "mobile", "fixed"];
 

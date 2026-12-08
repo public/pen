@@ -1,7 +1,7 @@
 // A film of the coloured pelican on washi, for posting:
 //   node visual-tests/ink-bench/run.js --film --plan pelican-film --grid 4608 --finer 2 --width 1920 --plain --out folder
 
-import { findExample } from "../../src/examples.js";
+import { findExample } from "../../src/hand/examples.js";
 
 const SKETCH = "coloured-pelican";
 const PLANNED_PER_SECOND = 10;

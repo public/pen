@@ -1,10 +1,12 @@
 // Draws whole examples in ink, each with its own pen, and leaves them to dry.
 // Usage in the page: (await import("./visual-tests/capture-examples.js")).captureExamples("examples", ["pelican"])
 
+import { loadFromPage } from "./load-version.js";
+
 const RECEIVER = "http://localhost:4748";
 const DRYING_SECONDS = 25;
-const { DEFAULT_SETTINGS } = await import(new URL("src/settings.js", document.baseURI));
-const { findExample } = await import(new URL("src/examples.js", document.baseURI));
+const { DEFAULT_SETTINGS } = await loadFromPage("settings");
+const { findExample } = await loadFromPage("examples");
 
 const { playground, jumpTo } = window.penPlayground;
 

@@ -2,11 +2,12 @@
 // Usage in the page: (await import("/visual-tests/capture-looseness.js")).captureLooseness("looseness")
 
 import { keepOwnSettings, renderHandwriting, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
 const RECEIVER = "http://localhost:4748";
 const USUAL = 0.35;
 const { playground } = window.penPlayground;
-const { findExample } = await import(new URL("src/examples.js", document.baseURI));
+const { findExample } = await loadFromPage("examples");
 
 const SKETCHES = ["teacup", "cat", "houses", "lighthouse"];
 // A seed of its own for each comparison, so the usual drawing is never seen twice.

@@ -6,10 +6,11 @@
 // Progress is saved to visual-tests/fits/<name>.json.
 
 import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
 const RECEIVER = "http://localhost:4748";
 
-const { DEFAULT_SETTINGS } = await import(new URL("src/settings.js", document.baseURI));
+const { DEFAULT_SETTINGS } = await loadFromPage("settings");
 
 // Added from outside, so that frozen versions without this setting can be fitted with it too.
 if (!("feedSpeed" in DEFAULT_SETTINGS)) {

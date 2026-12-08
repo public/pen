@@ -1,0 +1,53 @@
+import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
+
+/** Every parameter of the model, and what the playground itself remembers. */
+export const DEFAULT_SETTINGS = {
+  ...DEFAULT_PARAMETERS,
+
+  content: "text",
+  text: "The ink is still wet where the pen slowed down.",
+  sketch: "sprig",
+  // Your own nib and hand, kept while an example uses its own.
+  ownPen: {},
+  speed: 1,
+  loop: true,
+
+  zoom: 1,
+  follow: false,
+
+  quality: "auto",
+};
+
+const STORAGE_KEY = "pen-playground-settings";
+
+export function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    const settings = { ...DEFAULT_SETTINGS };
+
+    for (const key of Object.keys(DEFAULT_SETTINGS)) {
+      if (typeof saved[key] === typeof DEFAULT_SETTINGS[key]) {
+        settings[key] = saved[key];
+      }
+    }
+
+    // Drawings used to share these with handwriting, so keep any you had changed.
+    for (const [shared, drawing] of [["looseness", "drawingLooseness"], ["fluency", "drawingFluency"], ["downstrokes", "drawingDownstrokes"]]) {
+      if (saved[drawing] === undefined && settings[shared] !== DEFAULT_SETTINGS[shared]) {
+        settings[drawing] = settings[shared];
+      }
+    }
+
+    return settings;
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export function saveSettings(settings) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  } catch {
+    // Storage can be blocked; the playground works without it.
+  }
+}
