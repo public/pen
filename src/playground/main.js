@@ -29,7 +29,7 @@ import { createSettingHelp } from "./setting-help.js";
 import { SettingsLink, chooseSettings } from "./settings-link.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
 import { SpringyPen } from "./springy-pen.js";
-import { TipOutline } from "./tip-outline.js";
+import { TipOutlines } from "./tip-outline.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -140,6 +140,11 @@ class Playground {
 
   get quality() {
     return QUALITY_LEVELS[this.qualityName];
+  }
+
+  /** True from the first mark to the last of a text, an example or a replay, even while paused. */
+  get isPlayingPen() {
+    return !this.freehand && !this.blank && this.time > 0 && this.time < this.playedDuration;
   }
 
   /** The highlighter's part is always planned, so it can be switched on after the writing is done. Lines drawn by hand are all played. */
@@ -1181,7 +1186,7 @@ function start() {
   }).observe(canvas);
 
   const ruler = new ScaleRuler(byId("scale-ruler"));
-  const tipOutline = new TipOutline(byId("tip-outline"), canvas);
+  const tipOutlines = new TipOutlines(byId("tip-outlines"), canvas);
   let previous = performance.now();
   let reportedAt = 0;
 
@@ -1193,7 +1198,7 @@ function start() {
       const drew = playground.frame(Math.min(elapsed / 1000, 0.05));
 
       ruler.update(playground);
-      tipOutline.update(playground);
+      tipOutlines.update(playground);
 
       if (drew) {
         playground.timer.recordFrame(elapsed);

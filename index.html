@@ -26,7 +26,10 @@
       </article>
       <canvas id="scene" aria-label="Ink lines being drawn"></canvas>
       <canvas id="light-layer" aria-hidden="true"></canvas>
-      <svg id="tip-outline" aria-hidden="true"><g><path class="halo" /><path /></g></svg>
+      <svg id="tip-outlines" aria-hidden="true">
+        <g class="played" display="none"><path class="halo" /><path /></g>
+        <g class="own" display="none"><path class="halo" /><path /></g>
+      </svg>
       <div id="problem" role="alert" hidden><p id="problem-text"></p></div>
       <div class="light" title="Drag to move the light. The exact angles are under Light.">
         <div id="light-pad" aria-hidden="true"><i></i></div>
