@@ -49,6 +49,7 @@ uniform float u_laidThinning;
 uniform float u_inkFromBehind;
 uniform float u_edgeRoughness;
 uniform float u_wicking;
+uniform float u_whiskers;
 uniform float u_rim;
 uniform float u_feathering;
 
@@ -104,6 +105,12 @@ const float BACKLIT_WHITE = 0.72;
 const float STRAND_HEIGHT_MM = 0.012;
 const float STRAND_PALENESS = 0.55;
 const float STRAND_RESISTS_INK = 0.5;
+// Fibres that ink can creep along: how far apart their middles are, how many there are for each square of that size, and their width.
+const float WHISKER_SPACING_MM = 0.8;
+const int WHISKERS_PER_SQUARE = 5;
+const float WHISKER_WIDTH_MM = 0.045;
+const float WHISKER_STEPS = 5.0;
+const float WHISKER_STRENGTH = 0.9;
 const float FLUORESCENT_YIELD = 0.95;
 const float NEAREST_SHADOW_MM = 0.0465;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
@@ -332,6 +339,81 @@ vec2 reliefShadow(vec2 point, vec3 lightDirection) {
   );
 }
 
+// How far a fibre strays from a straight line. Fibres are crooked, not smoothly curved.
+float fibreBend(float place, vec2 chance) {
+  return (chance.y - 0.5) * 1.6 * place * place + 0.011 * sin(place * (14.0 + 12.0 * chance.x) + chance.y * 40.0) + 0.003 * sin(place * 47.0 + chance.x * 60.0);
+}
+
+// Ink drawn out of a line along one fibre. The fibre is thinner than an ink cell, so it is drawn here: if this place is on a
+// fibre, look along it both ways for the line it would have drunk from. Returns the ink's colour, and how much of it is here.
+vec4 whiskers(vec2 point, float level) {
+  vec4 found = vec4(1.0, 1.0, 1.0, 0.0);
+  vec2 home = floor(point / WHISKER_SPACING_MM);
+
+  for (int index = 0; index < 9 * WHISKERS_PER_SQUARE; index++) {
+    vec2 key = home + vec2(index % 3 - 1, (index / 3) % 3 - 1);
+    float number = float(index / 9) * 17.3;
+    vec2 middle = (key + hash22(key + number + 5.1)) * WHISKER_SPACING_MM;
+    vec2 chance = hash22(key + number + 63.7);
+    float angle = chance.x * 3.14159;
+    vec2 along = vec2(cos(angle), sin(angle));
+    vec2 side = vec2(-along.y, along.x);
+    float place = dot(point - middle, along);
+    float across = abs(dot(point - middle, side) - fibreBend(place, chance));
+    float halfWidth = 0.5 * WHISKER_WIDTH_MM;
+
+    if (abs(place) > WHISKER_SPACING_MM || across > 3.0 * max(halfWidth, 0.5 * u_pixelSize)) {
+      continue;
+    }
+
+    // Most fibres take up little, and in places the paper's sizing keeps ink out altogether.
+    float luck = hash12(key * 1.3 + number + 211.0);
+    float reach = u_whiskers * luck * luck * smoothstep(0.3, 0.65, valueNoise(middle * 0.7 + 90.0));
+
+    if (reach < 0.02) {
+      continue;
+    }
+
+    for (float way = -1.0; way < 2.0; way += 2.0) {
+      float before = 0.0;
+
+      for (float step = 0.0; step <= WHISKER_STEPS; step++) {
+        float there = place + way * reach * step / WHISKER_STEPS;
+        vec2 uv = (middle + along * there + side * fibreBend(there, chance)) / u_page + 0.5;
+        float inked = abs(there) > WHISKER_SPACING_MM ? 0.0 : textureLod(u_extent, uv, level).r;
+
+        if (inked < 0.5) {
+          before = inked;
+          continue;
+        }
+
+        // The edge of the line lies between this step and the last.
+        float distance = reach * max(0.0, step - (inked - 0.5) / max(inked - before, 0.01)) / WHISKER_STEPS;
+        vec4 source = textureLod(u_transmission, uv, level);
+        // A fibre only draws ink in as the film beside it soaks away.
+        float drawn = max(exp(-3.0 * source.a), smoothstep(0.02, 0.3, textureLod(u_surface, uv, level).z));
+        float left = clamp(1.0 - distance / (reach * drawn + 0.001), 0.0, 1.0);
+        // Ink fills the gap beside the fibre unevenly, and ends bluntly where it ran out.
+        float filled = halfWidth * (0.55 + 0.45 * left) * (0.7 + 0.6 * valueNoise(vec2(place * 22.0, number + chance.x * 50.0)));
+        float spread = max(filled, 0.5 * u_pixelSize);
+        // Seen from far off, the whisker fills only part of a pixel.
+        float amount = exp(-across * across / (spread * spread)) * min(1.0, filled / spread) * WHISKER_STRENGTH * smoothstep(0.0, 0.35, left);
+
+        if (amount > found.a) {
+          vec3 ink = max((source.rgb - 1.0) / inked + 1.0, 1e-3);
+
+          // Thinner ink towards the tip is paler and stronger in colour.
+          found = vec4(pow(ink, vec3(0.25 + 0.6 * left)), amount);
+        }
+
+        break;
+      }
+    }
+  }
+
+  return found;
+}
+
 // Fluorescent dye soaks up blue and ultraviolet and gives it back as its own colour, so it can be
 // brighter than the paper. Other ink mixed in or underneath still absorbs some of that light.
 vec3 fluoresce(vec3 ink) {
@@ -391,6 +473,12 @@ vec3 shadePaper(vec2 point) {
 
     transmission.rgb = mix(vec3(1.0), fullInk, sharp);
     transmission.a *= sharp / max(inked, 0.2);
+  }
+
+  // Only beside a line. The blurred copy tells whether there is one near enough.
+  if (INKED && u_whiskers > 0.0 && sharp < 0.95 && textureLod(u_extent, uv, log2(max(u_whiskers / cellSize, 1.0)) + 0.5).r > 0.002) {
+    vec4 whisker = whiskers(point, baseLevel);
+    transmission.rgb = mix(transmission.rgb, min(transmission.rgb, whisker.rgb), whisker.a * (1.0 - sharp));
   }
 
   transmission = mix(transmission, vec4(1.0, 1.0, 1.0, 0.0), u_fade);
