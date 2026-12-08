@@ -515,3 +515,20 @@ The nib's outline and the close-up edge used an invented fibre pattern. Both now
 - **Washi was not matched first:** its edges came out 12 to 23% smoother in fine wobble and 8 to 23% in medium (30 and 15 µm pixels, close-ups; medium at 14x and 30 µm only 4%). Its thinner fibres lose more to averaging. That may be why it lost, but the copy close-up also got smoother and won.
 - **Tie-break by Fable, blind, on the same 9 pairs beside real edges: still a tie.** Branch 2, main 2, can't tell 5, at most 60% sure. It chose the branch in both washi close-ups and main in both copy close-ups, the reverse of Alex. It saw no difference in any notepad or reading-size pair. Left unmerged.
 - **Fable on both versions, most important first:** paper-coloured holes and slits where strokes meet, which the real crops do not have (the branch's copy close-ups have a larger round one); edges cut too hard; notches that do not line up with visible fibres; whiskers too even, like bristles; a blue rim of the same width all round.
+
+## Wet ink fills narrow gaps and corners (branch `joins`)
+
+Where strokes met, ink left small paper-coloured holes, because it only moved onto dry paper when it was deep enough to spill. Wet ink is now also drawn onto a cell when enough of the paper around it is inked.
+
+| Paper, High | Gaps of 0.15 to 0.3 line widths, per 100 widths: main, branch, real | Square corner fill, line widths: main, branch, real |
+|---|---|---|
+| Copy | 0.47, 0.45, 0.13 | 0.27, 0.22, 0.22 |
+| Cream | 0.09, 0.02, 0.03 | 0.10, 0.13, 0.21 |
+| Smooth white | 0.00, 0.00, 0.03 | 0.08, 0.08, 0.19 |
+
+- **Not matched:** copy paper's gaps hardly change. Most of those looked at are slits inside narrow loops. Square corners on cream and smooth white still fill too little, and sharp ones slightly too far (0.25 and 0.24 against 0.20 and 0.12). Some small loops on cream now close completely.
+- **Edges:** fine wobble is closer to the scans on cream (5.7 to 4.8 µm, real median 4.8), copy (7.4 to 7.1) and smooth white (3.6 to 3.4). Cream pages have 2 to 3% more inked area.
+- **Other levels:** the reach is a fixed distance on the paper. Low still shows a few faint pale spots in filled corners.
+- **Speed:** the ink step takes 0.71 to 0.83 ms against 0.62 to 0.69. Whole frames differ by less than 0.15 ms.
+- Blind test `joins`: main against the branch, on the same writing. **Close: the branch won 4 to 3**, and both repeats agreed (royal blue, teal). Not merged.
+- **Won:** royal blue, teal and washi close up, and royal blue at reading size. **Lost:** "kettle" on cream, where small loops close completely; burgundy with the broad stub, where the edges get visibly smoother; the notepad, where little changes. Those reasons are guesses from the pictures.
