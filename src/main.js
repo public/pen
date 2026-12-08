@@ -14,6 +14,7 @@ import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPa
 import { createPenPath } from "./pen-path.js";
 import { ROOMS } from "./reflected-room.js";
 import { SceneRenderer } from "./scene-renderer.js";
+import { createSettingHelp } from "./setting-help.js";
 import {
   DEFAULT_SETTINGS,
   FILM_UNIT_MM,
@@ -911,6 +912,9 @@ function connectPointer(playground, transport, viewControls) {
 
 function connectQuality(playground) {
   const select = byId("quality");
+  const help = "How finely ink and paper are worked out. Higher levels show more detail and need a faster graphics card. Automatic picks a level that runs smoothly";
+
+  document.querySelector('label[for="quality"]').after(createSettingHelp("Level", help));
 
   select.append(new Option("Automatic", "auto"));
 
