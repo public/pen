@@ -16,8 +16,8 @@ const PASSAGES = {
   "reading-double-3": { hand: "j323n", size: "double", text: "Meeting moved\nto 10 on Monday,\nbring your notes." },
 };
 const FILMS = {
-  "film-1": { hand: "sam", text: "still a little wet", seconds: 12 },
-  "film-2": { hand: "p8m7r", text: "see you on Monday", seconds: 12 },
+  "film-1": { hand: "sam", text: "still\nwet here", seconds: 12 },
+  "film-2": { hand: "p8m7r", text: "see you\nMonday", seconds: 12 },
 };
 
 async function waitForWords(text, hand) {
@@ -70,7 +70,7 @@ export async function captureLetters(round, { only = [...Object.keys(PASSAGES), 
 
         await send("rounds", `${round}-${side}`, name, await new Promise((resolve) => picture.toBlob(resolve, "image/jpeg", 0.95)));
       } else {
-        const film = filmClip({ look: "Royal blue", changes: { zoom: 1.13 }, from: 0, seconds: passage.seconds, middle: { x: 0, y: 0 } }, extra);
+        const film = filmClip({ look: "Royal blue", changes: { zoom: 1.13, letterSize: 2.8 }, from: 0, seconds: passage.seconds, middle: { x: 0, y: 0 } }, extra);
 
         await send("clips", `${round}-${side}`, name, film);
       }
