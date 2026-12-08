@@ -184,6 +184,7 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var
 }
 h1 { margin: 0; font-size: 28px; font-weight: 500; line-height: 1.05; letter-spacing: -0.015em; }
 .medium { margin: 4px 0 14px; color: var(--quiet); }
+.medium a { color: inherit; }
 .panel h2 { margin: 0 0 6px; font-size: 18px; font-weight: 500; }
 .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
 .preset {
@@ -287,7 +288,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   .stage { position: sticky; top: 0; height: 46svh; z-index: 1; background: var(--sheet); }
   .view-bar { left: 8px; bottom: 8px; padding: 0 8px 0 2px; }
   .view-bar label { display: none; }
-  .view-bar select { max-width: 130px; }
+  .view-bar select { max-width: 150px; }
   #model-card { top: 8px; right: auto; left: 8px; width: 190px; padding: 6px 10px; }
   #model-card :is(dl, p[data-hint], label) { display: none; }
   .light { top: 8px; right: 8px; padding: 6px; }
