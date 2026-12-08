@@ -333,7 +333,6 @@ uniform float u_seepage;
 uniform float u_lifting;
 uniform float u_releasing;
 uniform sampler2D u_carried;
-uniform sampler2D u_carriedBefore;
 uniform vec2 u_page;
 uniform vec4 u_tip;
 uniform vec2 u_tipSize;
@@ -581,7 +580,7 @@ void main() {
     glowArriving += laid * u_inkDoses * u_fluorescence;
 
     if (u_lifting > 0.0) {
-      float carried = carriedBy(u_carriedBefore, onTip.x);
+      float carried = carriedBy(u_carried, onTip.x);
       vec3 shares = liftedShares(suspended.rgb, mobile.rgb, fixedDye, dosesPerDye, u_inkHues, carried, contact.x * u_lifting, onTip.x);
       vec2 letGo = 1.0 - keptInTip(contact.x * pooling, u_releasing);
       vec4 left = texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25)) * letGo.x;
@@ -1385,8 +1384,8 @@ export class InkSimulation {
         u_seepage: felt ? felt.seepage : 0,
         u_lifting: felt ? felt.lifting : 0,
         u_releasing: felt ? felt.releasing : 0,
-        u_carried: this.feltTip.carried.textures[0],
-        u_carriedBefore: this.feltTip.spare.textures[0],
+        // What the tip held before this step. With what it lifts now, a smear would start ahead of the line it comes from.
+        u_carried: this.feltTip.spare.textures[0],
         u_page: page,
         u_tip: touch.tip,
         u_tipSize: touch.size,
