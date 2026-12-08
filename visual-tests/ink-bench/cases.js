@@ -47,6 +47,33 @@ function describeDrying(history) {
   };
 }
 
+const CROSS_GAPS = [0.2, 0.5, 1, 2, 4, 10];
+const CROSS_COLUMNS = 6;
+const CROSS_ROWS = 4;
+const CROSS_REACH = 3;
+
+/** Crosses whose second line starts this long after the first one ends. Writing is never quite upright or level, and never at one speed. */
+function describeCrosses(gap) {
+  return {
+    page: { width: CROSS_COLUMNS * 9, height: CROSS_ROWS * 9 },
+    filmZoom: 1,
+    filmSeconds: 8,
+    async draw(bench) {
+      for (let index = 0; index < CROSS_COLUMNS * CROSS_ROWS; index += 1) {
+        const x = ((index % CROSS_COLUMNS) - (CROSS_COLUMNS - 1) / 2) * 9;
+        const y = (Math.floor(index / CROSS_COLUMNS) - (CROSS_ROWS - 1) / 2) * 9;
+        const lean = (-0.1 + 0.07 * (index % 5)) * CROSS_REACH;
+        const rise = (-0.1 + 0.1 * (index % 4)) * CROSS_REACH;
+        const seconds = [0.15, 0.2, 0.25][index % 3];
+
+        await bench.press({ x: x + lean, y: y + CROSS_REACH }, { x: x - lean, y: y - CROSS_REACH }, seconds, PRESSURE);
+        await bench.waitUntil(bench.time + gap);
+        await bench.press({ x: x - CROSS_REACH, y: y - rise }, { x: x + CROSS_REACH, y: y + rise }, seconds, PRESSURE);
+      }
+    },
+  };
+}
+
 /** draw moves the pen. measure follows, where there is something to measure, and filmSeconds is how long a film of it lasts. */
 export const CASES = {
   /** The pen rests on the paper for 0.2 s, at places that fall differently on the cells and the grain. Results are for one drop. */
@@ -96,4 +123,6 @@ export const CASES = {
       await bench.perform(playground);
     },
   },
+  /** cross-0.2, cross-0.5 and so on, only for pictures. Measure them with measure-crossings.py: at --width 947 a pixel is 57 microns, as in the scans. */
+  ...Object.fromEntries(CROSS_GAPS.map((gap) => [`cross-${gap}`, describeCrosses(gap)])),
 };
