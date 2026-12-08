@@ -108,7 +108,7 @@ function createPresets(element, { presets, keys, settings, isShown = () => true,
 }
 
 function paintPenSwatch(swatch, values) {
-  swatch.style.background = values.highlight ? values.highlightColor : values.inkColor;
+  swatch.style.background = values.pen === "highlighter" ? values.highlightColor : values.inkColor;
   swatch.style.borderColor = values.sheen > 0.5 ? values.sheenColor : "transparent";
 }
 
@@ -132,7 +132,6 @@ export function createControlPanel({ pensElement, papersElement, groupsElement, 
 
   for (const group of CONTROL_GROUPS) {
     const details = createElement("details");
-    details.open = group.open;
     details.append(createElement("summary", "", group.title));
 
     for (const control of group.controls) {

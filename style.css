@@ -50,6 +50,7 @@ button:disabled { opacity: 0.45; pointer-events: none; }
 /* Dark on light, so that it shows on any ink or paper. */
 #tip-outlines path { fill: none; stroke: #222; stroke-width: 1; }
 #tip-outlines .halo { stroke: #fff; stroke-width: 3; opacity: 0.7; }
+#tip-outlines .guides { opacity: 0.6; }
 #tip-outlines .lifted { opacity: 0.4; }
 .stage:not(.over-web-page) :is(#web-page, #light-layer) { display: none; }
 #web-page {

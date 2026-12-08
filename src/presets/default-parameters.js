@@ -34,7 +34,8 @@ export const DEFAULT_PARAMETERS = {
   sheenColor: "#c8324e",
   shimmer: 0,
 
-  highlight: false,
+  // Goes over some words of a text once they are written, whatever pen wrote them.
+  highlightWords: false,
   highlightColor: "#f3f768",
   highlightWidth: 5,
   fluorescence: 0.8,

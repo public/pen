@@ -83,7 +83,7 @@ export async function compareRenderers(olderVersion, { only = Object.keys(CASES)
     playground.applySurface();
     playground.planPerformance();
 
-    const from = values.highlight ? playground.performance.duration - 1 : seconds;
+    const from = values.highlightWords ? playground.performance.duration - 1 : seconds;
 
     // The camera stays where the pen will end up, because a moving one has everything drawn again.
     jumpTo(from + frames / 60);

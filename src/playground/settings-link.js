@@ -2,6 +2,7 @@ import { EXAMPLE_GROUPS, findExample } from "../hand/examples.js";
 import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { CONTROL_GROUPS } from "./control-groups.js";
+import { OLDER_HIGHLIGHTER_PENS, updateOlderSettings } from "./older-highlighter.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
 const LONGEST_TEXT = 400;
@@ -15,6 +16,7 @@ const CONTROLS = [
   ...CONTROL_GROUPS.flatMap(({ controls }) => controls),
   { key: "speed", type: "speed" },
   { key: "loop", type: "toggle" },
+  { key: "calligraphy", type: "toggle" },
   { key: "zoom", min: 1, max: 16 },
   { key: "follow", type: "toggle" },
 ];
@@ -24,8 +26,8 @@ function nameInLink(key) {
   return NAMES_IN_LINK[key] ?? key;
 }
 
-function namePreset({ name }) {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+function namePreset({ name, nameInLink }) {
+  return nameInLink ?? name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
 function readPreset({ values }, keys) {
@@ -142,7 +144,9 @@ export function describeInLink(settings) {
 export function readLink(link) {
   const parameters = new URLSearchParams(link.replace(/^#/, ""));
   const example = EXAMPLE_GROUPS.flatMap(({ examples }) => examples).find(({ id }) => id === parameters.get("example"));
-  const pen = PEN_PRESETS.find((preset) => namePreset(preset) === parameters.get("pen"));
+  const olderPen = Object.hasOwn(OLDER_HIGHLIGHTER_PENS, parameters.get("pen")) ? OLDER_HIGHLIGHTER_PENS[parameters.get("pen")] : undefined;
+  const pen = olderPen ?? PEN_PRESETS.find((preset) => namePreset(preset) === parameters.get("pen"));
+  const highlight = parameters.has("highlight") ? parameters.get("highlight") === "true" : olderPen !== undefined;
   const paper = PAPER_PRESETS.find((preset) => namePreset(preset) === parameters.get("paper"));
   const content = {};
   const changes = {};
@@ -164,11 +168,11 @@ export function readLink(link) {
     }
   }
 
-  if (!pen && !paper && !Object.keys(content).length && !Object.keys(changes).length) {
+  if (!pen && !paper && !highlight && !Object.keys(content).length && !Object.keys(changes).length) {
     return null;
   }
 
-  return { ...combine(content, pen ?? PEN_PRESETS[0], paper ?? PAPER_PRESETS[0]), ...changes };
+  return updateOlderSettings({ ...combine(content, pen ?? PEN_PRESETS[0], paper ?? PAPER_PRESETS[0]), ...changes, highlight });
 }
 
 /** What to start with: the link if there is one, or else what this browser remembers. */

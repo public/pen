@@ -27,6 +27,7 @@
       <canvas id="scene" aria-label="Ink lines being drawn"></canvas>
       <canvas id="light-layer" aria-hidden="true"></canvas>
       <svg id="tip-outlines" aria-hidden="true">
+        <g class="guides"><path class="halo" /><path /></g>
         <g class="played" display="none"><path class="halo" /><path /></g>
         <g class="own" display="none"><path class="halo" /><path /></g>
       </svg>
@@ -73,6 +74,7 @@
         <select id="sketch" aria-label="Example to draw"></select>
         <button type="button" id="replay" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
         <p id="freehand-hint" hidden>Draw on the page.</p>
+        <label id="calligraphy-label" class="check" title="Smooths your lines as you draw, presses a flexible nib on the way down, and turns a broad one. The ink follows a little behind. Its settings are in the panel, under Calligraphy" hidden><input id="calligraphy" type="checkbox" /> Calligraphy</label>
       </div>
       <div class="pace">
         <label>Speed
@@ -115,7 +117,7 @@
       <h2 id="papers-title">Paper</h2>
       <div id="paper-presets" class="presets" role="group" aria-labelledby="papers-title"></div>
       <div id="groups"></div>
-      <details open>
+      <details>
         <summary>Quality</summary>
         <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
         <p id="quality-report" class="note"></p>

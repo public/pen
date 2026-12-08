@@ -1,4 +1,5 @@
 import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
+import { updateOlderSettings } from "./older-highlighter.js";
 
 /** Every parameter of the model, and what the playground itself remembers. */
 export const DEFAULT_SETTINGS = {
@@ -11,6 +12,12 @@ export const DEFAULT_SETTINGS = {
   ownPen: {},
   speed: 1,
   loop: true,
+  // Tidies the lines you draw yourself, and presses for you.
+  calligraphy: false,
+  calligraphySmoothing: 4,
+  calligraphySwell: 1,
+  calligraphyTurning: 1,
+  calligraphyTrailing: 0.65,
 
   zoom: 1,
   follow: false,
@@ -38,7 +45,7 @@ export function loadSettings() {
       }
     }
 
-    return settings;
+    return updateOlderSettings({ ...settings, highlight: saved.highlight });
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
