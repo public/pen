@@ -13,6 +13,10 @@ export const DEFAULT_SETTINGS = {
   loop: true,
   // Tidies the lines you draw yourself, and presses for you.
   calligraphy: false,
+  calligraphySmoothing: 4,
+  calligraphySwell: 1,
+  calligraphyTurning: 1,
+  calligraphyTrailing: 0.65,
 
   zoom: 1,
   follow: false,

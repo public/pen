@@ -1,176 +1,153 @@
-import { pressWith, SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
-import { pressLikeCopybook } from "./copybook-pressure.js";
-import { fairLine, measureLength, measureSize } from "./fair-line.js";
+import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
+import { GrowingLine } from "./growing-line.js";
 
-/** How far the ink may stray from what was drawn, as a share of its size. */
-const LEEWAY = 0.04;
 const DOT_MM = 0.6;
 const DOT_SECONDS = 0.08;
+const KEPT_EVERY_MM = 0.35;
 
-// Writes small letters at about 70 mm/s, and sweeps faster through large ones, slower round tight bends.
+// Before you have drawn anything, letters are taken to be this big. After that, a little smaller than your last ones.
+const USUAL_SIZE_MM = 8;
+const EXPECTED_SHARE = 0.7;
+
+/** The pen closes most of the gap to where it may go in this time. */
+const CATCH_UP_SECONDS = 0.06;
+const CREEP = 15;
+const FASTEST = 400;
+// Once you lift, the rest is written at a steady pace: about 70 mm/s for small letters, and faster for large ones.
 const PACE = 45;
 const PACE_PER_MM = 3.5;
-const FASTEST_PACE = 220;
-const SLOWEST_SHARE = 0.35;
-const EASED_SHARE = 0.25;
-
-/** Places for the pen along a line, each with the seconds it takes to get there. */
-function planTiming(points, size) {
-  const pace = Math.min(FASTEST_PACE, PACE + PACE_PER_MM * size);
-  const length = measureLength(points);
-  let travelled = 0;
-
-  return points.map((point, index) => {
-    if (index === 0) {
-      return { ...point, seconds: 0 };
-    }
-
-    const before = points[index - 1];
-    const after = points[Math.min(points.length - 1, index + 1)];
-    const step = Math.hypot(point.x - before.x, point.y - before.y);
-    const turn = Math.abs(
-      Math.atan2(
-        (point.x - before.x) * (after.y - point.y) - (point.y - before.y) * (after.x - point.x),
-        (point.x - before.x) * (after.x - point.x) + (point.y - before.y) * (after.y - point.y),
-      ),
-    );
-
-    travelled += step;
-
-    // Hands slow with the cube root of how tightly a line bends.
-    const bend = Math.min(1, Math.cbrt(step / Math.max(turn, 1e-6) / (size * 0.5)));
-    const nearEnd = Math.min(travelled, length - travelled + step) / (size * EASED_SHARE);
-    const speed = pace * Math.max(SLOWEST_SHARE, Math.min(bend, Math.sqrt(nearEnd)));
-
-    return { ...point, seconds: step / speed };
-  });
-}
-
-function readShare(values, share) {
-  const place = share * (values.length - 1);
-  const index = Math.min(values.length - 1, Math.floor(place));
-
-  return values[index] + (values[Math.min(values.length - 1, index + 1)] - values[index]) * (place - index);
-}
-
-/** A dot is where it was put, held still for a moment. */
-function planDot(point, pressure) {
-  return [{ ...point, pressure, seconds: 0 }, { ...point, pressure, seconds: DOT_SECONDS }];
-}
 
 /**
- * Waits for the end of each line you draw, then writes it as a calligrapher might have meant it: smooth, and pressed as copybooks taught.
- * Lines wait their turn, so you can draw the next while the last is being written.
+ * Follows a little behind the pointer and writes the line as a calligrapher might have meant it: smooth, and held as the handbooks taught.
+ * Lines wait their turn, so you can draw the next before the last is done.
  */
 export class CalligraphyPen {
   constructor() {
     this.x = 0;
     this.y = 0;
     this.pressure = 0;
-    /** The line being drawn, or null. */
-    this.drawn = null;
-    /** Lines still to be written, the first perhaps partly. */
+    this.turn = 0;
+    this.expectedSize = USUAL_SIZE_MM;
+    /** The line being drawn, or null. It is also the last of those waiting. */
+    this.drawing = null;
+    /** Lines not yet fully written, the first perhaps partly. */
     this.waiting = [];
   }
 
-  get isWriting() {
-    return this.waiting.length > 0;
+  get isOnPaper() {
+    return this.waiting.length > 0 && this.waiting[0].inked.length > 0;
   }
 
-  begin(point, stylusPressure) {
-    this.drawn = { points: [point], pressures: [stylusPressure] };
+  /** `kept` is where the line is remembered for a replay. It is handed back with each step. */
+  begin(point, stylusPressure, settings, kept) {
+    this.drawing = new GrowingLine(point, stylusPressure, this.expectedSize, settings);
+    this.drawing.kept = kept;
+    this.waiting.push(this.drawing);
   }
 
   follow(point, stylusPressure) {
-    const { points, pressures } = this.drawn;
-    const last = points.at(-1);
-
-    if (point.x !== last.x || point.y !== last.y) {
-      points.push(point);
-      pressures.push(stylusPressure);
-    }
+    this.drawing?.follow(point, stylusPressure);
   }
 
+  finish() {
+    const line = this.drawing;
+
+    this.drawing = null;
+    line.finish();
+
+    if (line.length < DOT_MM) {
+      line.markDot();
+    } else {
+      line.plan();
+      this.expectedSize += (line.size * EXPECTED_SHARE - this.expectedSize) / 2;
+    }
+
+    this.keep(line);
+  }
+
+  /** Stops where the ink is, because the drawing turned out to be meant for moving the view. */
   forget() {
-    this.drawn = null;
-  }
+    const line = this.drawing;
 
-  /** `line` is handed back with each step, to say which line it belongs to. Returns where the pen will go. */
-  finish(settings, line) {
-    const { points, pressures } = this.drawn;
-    const usual = pressWith(settings, 0);
-    const hasStylus = pressures[0] !== null;
-
-    this.drawn = null;
-
-    if (measureLength(points) < DOT_MM) {
-      this.waiting.push({ line, places: planDot(points[0], hasStylus ? Math.max(...pressures) : usual), next: 1, share: 0 });
-
-      return [points[0]];
-    }
-
-    const faired = fairLine(points, LEEWAY);
-    const lastIndex = faired.points.length - 1;
-    const pressed = hasStylus ? faired.points.map((_, index) => readShare(pressures, index / lastIndex)) : pressLikeCopybook(faired.points, faired.corners, settings);
-    const places = planTiming(faired.points, measureSize(points)).map((place, index) => ({ ...place, pressure: pressed[index] }));
-
-    this.waiting.push({ line, places, next: 1, share: 0 });
-
-    return faired.points;
-  }
-
-  /** Calls `onStep` with the line, where each short step began and how long it took. The pen is then at its end. */
-  move(seconds, onStep) {
-    // Catches up when lines are drawn faster than they can be written.
-    const hurry = Math.max(1, this.waiting.length - 1);
-    let left = seconds * hurry;
-
-    while (left > 1e-9 && this.waiting.length > 0) {
-      left -= this.step(Math.min(left, hurry / SAMPLES_PER_SECOND), hurry, onStep);
+    if (line) {
+      this.drawing = null;
+      this.waiting.pop();
+      line.ahead = [];
+      this.keep(line);
     }
   }
 
-  step(most, hurry, onStep) {
-    const current = this.waiting[0];
-    const from = current.places[current.next - 1];
-    const to = current.places[current.next];
-    const start = { x: from.x + (to.x - from.x) * current.share, y: from.y + (to.y - from.y) * current.share };
-    const left = to.seconds * (1 - current.share);
-    const span = Math.min(most, left);
+  keep({ kept, inked, ahead }) {
+    for (const { x, y } of [...inked, ...ahead]) {
+      const last = kept.points.at(-1);
 
-    current.share = span >= left ? 1 : current.share + span / to.seconds;
-    this.x = from.x + (to.x - from.x) * current.share;
-    this.y = from.y + (to.y - from.y) * current.share;
-    this.pressure = from.pressure + (to.pressure - from.pressure) * current.share;
-
-    onStep(current.line, start, span / hurry);
-
-    if (current.share === 1) {
-      current.next += 1;
-      current.share = 0;
-
-      if (current.next === current.places.length) {
-        this.waiting.shift();
+      if (!last || Math.hypot(x - last.x, y - last.y) > KEPT_EVERY_MM) {
+        kept.points.push({ x, y });
       }
     }
-
-    return span;
   }
 
+  /** Calls `onStep` with what is kept of the line, where each short step began and how long it took. The pen is then at its end. */
+  move(seconds, onStep) {
+    const steps = Math.max(1, Math.ceil(seconds * SAMPLES_PER_SECOND));
+
+    this.drawing?.plan();
+
+    for (let step = 0; step < steps && this.waiting.length > 0; step += 1) {
+      this.step(seconds / steps, onStep);
+    }
+  }
+
+  step(span, onStep) {
+    const line = this.waiting[0];
+    const speed = this.findSpeed(line);
+    let left = speed * span;
+
+    if (line.isDot) {
+      this.take(line.ahead[0]);
+      onStep(line.kept, this, DOT_SECONDS);
+      this.waiting.shift();
+      return;
+    }
+
+    for (let next = line.findNext(); next && (left > 0 || line.inked.length === 0); next = line.findNext()) {
+      const from = line.inked.at(-1);
+      const distance = from ? Math.hypot(next.x - from.x, next.y - from.y) : 0;
+      const reached = line.advance(distance > left ? left / distance : 1);
+
+      this.take(reached);
+
+      if (from) {
+        onStep(line.kept, from, Math.min(distance, left) / speed);
+      }
+
+      left -= distance;
+    }
+
+    if (line.finished && line.ahead.length === 0) {
+      this.waiting.shift();
+    }
+  }
+
+  findSpeed(line) {
+    const chasing = Math.min(FASTEST, CREEP + line.measureGap() / CATCH_UP_SECONDS);
+
+    return line.finished ? Math.min(chasing, (PACE + PACE_PER_MM * line.size) * this.waiting.length) : chasing;
+  }
+
+  take({ x, y, pressure, turn }) {
+    Object.assign(this, { x, y, pressure, turn });
+  }
+
+  /** Writes at once all that has been drawn to its end. */
   writeAll(onStep) {
-    while (this.waiting.length > 0) {
-      this.step(1 / SAMPLES_PER_SECOND, 1, onStep);
+    while (this.waiting[0]?.finished) {
+      this.step(1 / SAMPLES_PER_SECOND, onStep);
     }
   }
 
-  /** What to show until the ink is there: the line being drawn, and what is left of those waiting. */
+  /** What to show until the ink is there. */
   listGuides() {
-    const guides = this.waiting.map(({ places, next }, index) => (index === 0 ? [{ x: this.x, y: this.y }, ...places.slice(next)] : places));
-
-    if (this.waiting[0]?.next === 1 && this.waiting[0].share === 0) {
-      guides[0] = this.waiting[0].places;
-    }
-
-    return this.drawn ? [...guides, this.drawn.points] : guides;
+    return this.waiting.map(({ inked, ahead }) => [...inked.slice(-1), ...ahead]).filter((guide) => guide.length > 0);
   }
 }

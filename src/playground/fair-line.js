@@ -5,7 +5,6 @@
 const SPACING_SHARE = 1 / 90;
 const FINEST_SPACING_MM = 0.06;
 const COARSEST_SPACING_MM = 0.4;
-const MOST_POINTS = 1500;
 
 // A corner turns this far, in radians, within a short stretch. Anything rounder is a bend, and can be moved.
 const CORNER_TURN = 1.3;
@@ -16,54 +15,33 @@ const HOOK_SHARE = 0.12;
 
 const ROUNDS = 40;
 const STIFFNESS = 2e7;
-const HOLD_ENDS = 30;
+/** Far stronger than the stiffness, so the point stays where it is. */
+const PINNED = 1e11;
 
-export function measureLength(points) {
-  let length = 0;
+/** From 0 to 1, starting and stopping gently. */
+export function ease(value) {
+  const share = Math.min(1, Math.max(0, value));
+
+  return share * share * (3 - 2 * share);
+}
+
+/** How far along the line each point is. */
+export function measureAlong(points) {
+  const along = [0];
 
   for (let index = 1; index < points.length; index += 1) {
-    length += Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y);
+    along.push(along[index - 1] + Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y));
   }
 
-  return length;
+  return along;
 }
 
 /** The shorter side of a long word is the height of its letters, which is the size that matters. */
-export function measureSize(points) {
-  const xs = points.map((point) => point.x);
-  const ys = points.map((point) => point.y);
-  const width = Math.max(...xs) - Math.min(...xs);
-  const height = Math.max(...ys) - Math.min(...ys);
+export function measureSize({ left, right, bottom, top }) {
+  const width = right - left;
+  const height = top - bottom;
 
   return Math.max(Math.min(width, height), Math.max(width, height) * 0.3);
-}
-
-export function spaceEvenly(points, spacing) {
-  const length = measureLength(points);
-  const count = Math.max(2, Math.min(MOST_POINTS, Math.round(length / spacing) + 1));
-  const spaced = [];
-  let index = 1;
-  let passed = 0;
-
-  for (let step = 0; step < count; step += 1) {
-    const target = (length * step) / (count - 1);
-    let gap = Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y);
-
-    while (index < points.length - 1 && passed + gap < target) {
-      passed += gap;
-      index += 1;
-      gap = Math.hypot(points[index].x - points[index - 1].x, points[index].y - points[index - 1].y);
-    }
-
-    const share = gap > 0 ? Math.min(1, (target - passed) / gap) : 0;
-
-    spaced.push({
-      x: points[index - 1].x + (points[index].x - points[index - 1].x) * share,
-      y: points[index - 1].y + (points[index].y - points[index - 1].y) * share,
-    });
-  }
-
-  return spaced;
 }
 
 function turnBetween(a, b, c) {
@@ -104,14 +82,15 @@ export function findCorners(points, reach) {
   return corners;
 }
 
-function dropHooks(corners, longest) {
+/** A hook at the start or end is left out, so the line starts or ends at the corner next to it. */
+export function dropHooks(corners, longest, { start, end }) {
   const kept = [...corners];
 
-  if (kept.length > 2 && kept[1] - kept[0] < longest) {
+  if (start && kept.length > 2 && kept[1] - kept[0] < longest) {
     kept.shift();
   }
 
-  if (kept.length > 2 && kept.at(-1) - kept.at(-2) < longest) {
+  if (end && kept.length > 2 && kept.at(-1) - kept.at(-2) < longest) {
     kept.pop();
   }
 
@@ -174,7 +153,7 @@ function relax(points, weights, stiffness) {
   return points.map((_, index) => ({ x: xs[index], y: ys[index] }));
 }
 
-/** Pulls harder, round by round, only where the smooth line has strayed too far. */
+/** Pulls harder, round by round, only where the smooth line has strayed too far. Both ends stay put. */
 function fairPiece(points, leeway) {
   if (points.length < 5) {
     return points;
@@ -183,15 +162,15 @@ function fairPiece(points, leeway) {
   const weights = new Float64Array(points.length).fill(1);
   let faired = points;
 
-  weights[0] = HOLD_ENDS;
-  weights[points.length - 1] = HOLD_ENDS;
+  weights[0] = PINNED;
+  weights[points.length - 1] = PINNED;
 
   for (let round = 0; round < ROUNDS; round += 1) {
     faired = relax(points, weights, STIFFNESS);
 
     let furthest = 0;
 
-    for (let index = 0; index < points.length; index += 1) {
+    for (let index = 1; index < points.length - 1; index += 1) {
       const strayed = Math.hypot(faired[index].x - points[index].x, faired[index].y - points[index].y) / leeway;
 
       furthest = Math.max(furthest, strayed);
@@ -203,35 +182,29 @@ function fairPiece(points, leeway) {
     }
   }
 
-  // The ends of a piece are corners or the ends of the line, and must meet what comes next.
-  const first = { x: points[0].x - faired[0].x, y: points[0].y - faired[0].y };
-  const last = { x: points.at(-1).x - faired.at(-1).x, y: points.at(-1).y - faired.at(-1).y };
-
-  return faired.map((point, index) => {
-    const share = index / (points.length - 1);
-
-    return { x: point.x + first.x * (1 - share) + last.x * share, y: point.y + first.y * (1 - share) + last.y * share };
-  });
+  return faired;
 }
 
-/** `strength` is how far the line may move, as a share of its size. */
-export function fairLine(points, strength) {
-  const size = measureSize(points);
-  const spacing = Math.min(COARSEST_SPACING_MM, Math.max(FINEST_SPACING_MM, size * SPACING_SHARE));
+export function chooseSpacing(size) {
+  return Math.min(COARSEST_SPACING_MM, Math.max(FINEST_SPACING_MM, size * SPACING_SHARE));
+}
 
-  if (measureLength(points) < spacing * 6) {
-    return { points, corners: [0, points.length - 1] };
-  }
+/** How many points either side show whether a place is a corner. */
+export function chooseCornerReach(size, spacing) {
+  return Math.max(2, Math.round((size * CORNER_SHARE) / spacing));
+}
 
-  const spaced = spaceEvenly(points, spacing);
-  const corners = dropHooks(findCorners(spaced, Math.max(2, Math.round((size * CORNER_SHARE) / spacing))), (size * HOOK_SHARE) / spacing);
-  const faired = [spaced[corners[0]]];
-  const kept = [0];
+export function chooseLongestHook(size, spacing) {
+  return (size * HOOK_SHARE) / spacing;
+}
+
+/** Smooths evenly spaced points between `corners`, which include both ends. `leeway` is how far the line may move, in mm. */
+export function fairLine(points, corners, leeway) {
+  const faired = [points[corners[0]]];
 
   for (let index = 1; index < corners.length; index += 1) {
-    faired.push(...fairPiece(spaced.slice(corners[index - 1], corners[index] + 1), size * strength).slice(1));
-    kept.push(faired.length - 1);
+    faired.push(...fairPiece(points.slice(corners[index - 1], corners[index] + 1), leeway).slice(1));
   }
 
-  return { points: faired, corners: kept };
+  return faired;
 }

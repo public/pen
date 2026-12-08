@@ -109,6 +109,16 @@ export const CONTROL_GROUPS = [
     ],
   },
   {
+    title: "Calligraphy, on your own lines",
+    open: true,
+    controls: [
+      { key: "calligraphySmoothing", label: "Smoothing", min: 0, max: 10, step: 0.5, unit: "%", hint: "Needs Calligraphy on, under Yours. How far the ink may move from your line to make a smoother one, as a share of its size" },
+      { key: "calligraphySwell", label: "Swell", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and a flexible nib. Presses on the way down and lets go before a turn. At 0 the pressure stays even" },
+      { key: "calligraphyTurning", label: "Turn the pen", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and some stub. Holds a broad nib steeper on diagonals and turns it to finish the ends. At 0 the angle never changes" },
+      { key: "calligraphyTrailing", label: "Stay behind", min: 0.2, max: 2, step: 0.05, unit: "×", hint: "Needs Calligraphy on. How far the ink follows behind the mouse, as a share of the size of what you draw. Further behind is smoother" },
+    ],
+  },
+  {
     title: "Light",
     open: false,
     controls: [

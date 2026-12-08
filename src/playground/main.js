@@ -39,7 +39,6 @@ const FRESH_SHEET_SECONDS = 0.45;
 const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
-const KEPT_EVERY_MM = 0.35;
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -149,7 +148,7 @@ class Playground {
   /** True from the first mark to the last of a text, an example, a replay or a calligraphy line, even while paused. */
   get isPlayingPen() {
     if (this.freehand) {
-      return this.freehand.calligraphy?.isWriting ?? false;
+      return this.freehand.calligraphy?.isOnPaper ?? false;
     }
 
     return !this.blank && this.time > 0 && this.time < this.playedDuration;
@@ -604,7 +603,7 @@ class Playground {
   moveCalligraphyPen(seconds) {
     const { calligraphy } = this.freehand;
 
-    if (!calligraphy.isWriting) {
+    if (calligraphy.waiting.length === 0) {
       this.penSpeed = 0;
       this.penPressure = 0;
       this.penHeight = null;
@@ -621,38 +620,23 @@ class Playground {
     });
 
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
-    this.penPressure = calligraphy.pressure;
-    this.penHeight = 0;
-    this.penTurn = 0;
+    this.penPressure = calligraphy.isOnPaper ? calligraphy.pressure : 0;
+    this.penHeight = calligraphy.isOnPaper ? 0 : null;
+    this.penTurn = calligraphy.turn;
     this.turnPen(direction.x, direction.y);
     this.tip = { x: calligraphy.x, y: calligraphy.y };
   }
 
   writeCalligraphyStep(line, from, span) {
-    const { x, y, pressure } = this.freehand.calligraphy;
+    const { x, y, pressure, turn } = this.freehand.calligraphy;
 
     this.medium = line.highlighter ? highlighter : PENS[this.settings.pen];
-    this.putPenDown(from.x, from.y, x, y, span, pressure);
+    this.putPenDown(from.x, from.y, x, y, span, pressure, turn);
   }
 
   /** Finishes at once any lines that the calligraphy pen has not got to yet. */
   writeWaitingLines() {
     this.freehand?.calligraphy?.writeAll((line, from, span) => this.writeCalligraphyStep(line, from, span));
-  }
-
-  finishCalligraphyLine() {
-    const { calligraphy } = this.freehand;
-    const line = { points: [], highlighter: this.settings.highlight, tool: null };
-
-    for (const point of calligraphy.finish(this.settings, line)) {
-      const last = line.points.at(-1);
-
-      if (!last || Math.hypot(point.x - last.x, point.y - last.y) > KEPT_EVERY_MM) {
-        line.points.push({ x: point.x, y: point.y });
-      }
-    }
-
-    this.drawnLines.push(line);
   }
 
   moveFreehandPen(seconds) {
@@ -689,7 +673,7 @@ class Playground {
     }
 
     this.putPenDown(from.x, from.y, x, y, span, pen.pressure);
-    this.rememberPoint(KEPT_EVERY_MM);
+    this.rememberPoint(0.35);
   }
 
   /** Keeps where the pen is for replaying the line, if it is this many mm from the last place kept. */
@@ -709,7 +693,7 @@ class Playground {
 
     if (pen?.calligraphy) {
       if (pen.down) {
-        this.finishCalligraphyLine();
+        pen.calligraphy.finish();
         pen.down = false;
       }
 
@@ -1035,14 +1019,17 @@ function connectPointer(playground, transport, viewControls) {
     playground.tool = null;
     playground.toolSettings = settings;
 
+    const kept = { points: [], highlighter: settings.highlight, tool: null };
+
+    playground.drawnLines.push(kept);
+
     if (settings.calligraphy) {
       const calligraphy = playground.freehand?.calligraphy ?? new CalligraphyPen();
 
-      calligraphy.begin(point, readPressure(event));
+      calligraphy.begin(point, readPressure(event), settings, kept);
       playground.freehand = { calligraphy, pressure: pressWith(settings, 0), down: true };
     } else {
       playground.writeWaitingLines();
-      playground.drawnLines.push({ points: [], highlighter: settings.highlight, tool: null });
       playground.freehand = {
         motion: new SpringyPen(point),
         pressure: 0.1,

@@ -336,15 +336,18 @@ Read in the originals, both out of copyright. Texts are in `references/papers/ca
 
 ### Calligraphy on your own lines (`pen-109`)
 
-8 December 2026. A switch under **Yours**. It waits until you lift, then writes the line again: smoother, and pressed by the handbook.
+8 December 2026. A switch under **Yours**, with four sliders. The ink follows behind the pointer, smoother than you drew it and held by the handbooks.
 
-- **Shape:** the line with the least change in bend that stays within 4% of the line's size of what you drew. Sharp corners stay. Tiny hooks at the ends go.
-- **Why this works where "Neaten lines" did not:** it has the whole line, and its leeway grows with the drawing, so it can move a lump in a large "o".
-- **Pressure:** only going down, heaviest in the middle, released before turns, and lighter on short strokes. The sizes are ours, chosen by eye. A stylus keeps its own pressure.
-- **Not followed:** "most downstrokes stay fine". Every long downstroke swells.
+- **Shape:** the line with the least change in bend that stays within 4% of the line's size of what you drew. Sharp corners stay.
+- **Following:** the first version waited for the lift. It need not: ink kept 0.65 of the line's size behind looks almost the same. On test words the middle gap was 8 mm, and ink was done 0.13 s after the lift.
+- **What made that work:** smoothing the recent part of the line again each time, then easing the pen onto the new plan. Fixing the plan to the ink already laid made it wobble after sharp turns.
+- **Why this works where "Neaten lines" did not:** its leeway and its distance behind grow with the drawing, so it can move a lump in a large "o".
+- **Flexible nib:** pressed only going down, heaviest in the middle, released before turns, lighter on short strokes. A stylus keeps its own pressure.
+- **Broad nib:** even pressure. On straight diagonals it is 12 to 18° steeper, and 10° flatter for the middle of a z. Uprights start and end level, and level strokes end nearly upright. Curves keep the usual angle. The z has not been tested.
+- **Ours, chosen by eye:** all the sizes and angles.
+- **Not followed:** "most downstrokes stay fine", and steeper uprights in M and N, which would need to know the letter.
 - **Tested on** strangers' lines from Quick, Draw! (CC BY 4.0), including words they wrote, and letters from MMG. Judged by eye by Claude only. No joined writing was tested.
-- **Wait:** nothing is inked until you lift. Then most strokes in those words took 0.3 to 0.6 s to write, and a long one 1.2 s.
-- **Limits:** it cannot fix proportions, spacing or uneven letters. Shallow bends that were meant get rounded.
+- **Limits:** it cannot fix proportions, spacing or uneven letters. Shallow bends that were meant get rounded. A hook at the very start stays if the ink has begun before it can be told apart. Replay uses its own pressure and angle.
 
 Scripts and pictures: `references/papers/pen-movement/calligraphy-pen/` (not in git).
 
