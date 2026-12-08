@@ -844,7 +844,8 @@ export class SceneRenderer {
       u_transmission: simulation.opticsTarget.textures[0],
       u_surface: simulation.opticsTarget.textures[1],
       u_extent: simulation.opticsTarget.textures[2],
-      u_cover: simulation.opticsTarget.textures[3],
+      // Without cover it is never read, but a sampler still needs a texture.
+      u_cover: simulation.opticsTarget.textures[3] ?? simulation.opticsTarget.textures[0],
       u_hasCover: simulation.hasCover,
       u_hasKept: simulation.finish.hasKept,
       u_inkSheenColor: simulation.finish.shown.textures[0],

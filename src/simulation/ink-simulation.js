@@ -8,6 +8,7 @@ import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
 import { FIBRE_UPTAKE, SURFACE_TILE_MM, PaperSurface } from "./paper-surface.js";
 import { TOUCHING } from "./pen-contact.js";
+import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
 
 /**
@@ -514,7 +515,8 @@ void main() {
   }
 
   if (nearbyWater < 1e-5) {
-    o_water = water;
+    // A trace too small to move or dry would keep its tile among the wet ones.
+    o_water = vec4(0.0, 0.0, water.zw);
     o_suspended = suspended;
     o_mobile = mobile;
     o_fixed = fixedDye;
@@ -955,6 +957,8 @@ export class InkSimulation {
 
     this.paperSurface = new PaperSurface(gl);
     this.paperStrands = new PaperStrands(gl);
+    this.cover = new SheetLayer(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F]);
+    this.hasCover = false;
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -1003,7 +1007,6 @@ export class InkSimulation {
     const next = createStateTarget(gl, width, height, this.stateFormat);
     const spare = createStateTarget(gl, width, height, this.stateFormat);
     const dents = createTarget(gl, [createTexture(gl, width, height, gl.RG16F, { filter: gl.LINEAR })]);
-    const cover = createTarget(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F].map((format) => createTexture(gl, width, height, format)));
 
     this.width = width;
     this.height = height;
@@ -1014,9 +1017,8 @@ export class InkSimulation {
       this.copyTextures(previous.textures, next);
       this.copyTextures(previous.textures, spare);
       this.copyTextures(this.dents.textures, dents);
-      this.copyTextures(this.cover.textures, cover);
 
-      for (const target of [previous, this.dents, this.cover, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
+      for (const target of [previous, this.dents, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
         deleteTarget(gl, target);
       }
     }
@@ -1024,20 +1026,13 @@ export class InkSimulation {
     this.state = next;
     this.spare = spare;
     this.dents = dents;
-    this.cover = cover;
     this.shape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR, mipmaps: true })]);
     this.contactTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F)]);
 
-    const opticsTextures = [];
-
-    for (const format of [gl.RGBA16F, gl.RGBA16F, gl.RGBA8, gl.RGBA16F]) {
-      opticsTextures.push(createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true }));
-    }
-
-    this.opticsTarget = createTarget(gl, opticsTextures);
-
+    this.opticsTarget = this.createOpticsTarget();
+    this.cover.resize(width, height, (textures, target) => this.copyTextures(textures, target));
     this.finish.resize(width, height, (textures, target) => this.copyTextures(textures, target));
     this.drying.kept.resize(width, height, (textures, target) => this.copyTextures(textures, target));
 
@@ -1045,6 +1040,18 @@ export class InkSimulation {
       this.inkedTiles = new InkedTiles(page);
       this.clear();
     }
+  }
+
+  /** The last texture is only there once the sheet has pigment that hides what is under it. */
+  createOpticsTarget() {
+    const { gl, width, height } = this;
+    const formats = [gl.RGBA16F, gl.RGBA16F, gl.RGBA8];
+
+    if (this.hasCover) {
+      formats.push(gl.RGBA16F);
+    }
+
+    return createTarget(gl, formats.map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
   }
 
   /** Takes up to four textures. Those from a sheet of another size, `from`, go in the middle. */
@@ -1101,7 +1108,7 @@ export class InkSimulation {
   clear() {
     const { gl } = this;
 
-    for (const target of [this.state, this.spare, this.dents, this.cover, this.shape, this.spareShape]) {
+    for (const target of [this.state, this.spare, this.dents, this.shape, this.spareShape]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1109,6 +1116,7 @@ export class InkSimulation {
 
     this.recording?.clear();
     this.hasCover = false;
+    this.cover.release();
     this.finish.clear();
     this.drying.clear();
     this.wetTiles.fill(0);
@@ -1424,9 +1432,10 @@ export class InkSimulation {
     const [water, suspended, mobile, fixed] = this.state.textures;
 
     this.hasCover = true;
+    this.cover.makeRoom();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.drawGrid(this.coverProgram, this.cover, area, {
+    this.drawGrid(this.coverProgram, this.cover.target, area, {
       u_contact: this.contactTarget.textures[0],
       u_paper: this.paperTarget.textures[0],
       u_water: water,
@@ -1597,8 +1606,16 @@ export class InkSimulation {
 
     const { gl } = this;
     const [water, suspended, mobile, fixed] = this.state.textures;
+    const showsCover = this.opticsTarget.textures.length === 4;
+    let changed = area;
 
-    this.drawGrid(this.opticsProgram, this.opticsTarget, area, {
+    if (showsCover !== this.hasCover) {
+      deleteTarget(gl, this.opticsTarget);
+      this.opticsTarget = this.createOpticsTarget();
+      changed = null;
+    }
+
+    this.drawGrid(this.opticsProgram, this.opticsTarget, changed, {
       u_water: water,
       u_suspended: suspended,
       u_mobile: mobile,
@@ -1612,9 +1629,7 @@ export class InkSimulation {
       ...this.finish.describeThickInk(settings),
     });
 
-    const [transmission, surface, extent, cover] = this.opticsTarget.textures;
-
-    for (const texture of this.hasCover ? [transmission, surface, extent, cover] : [transmission, surface, extent]) {
+    for (const texture of this.opticsTarget.textures) {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.generateMipmap(gl.TEXTURE_2D);
     }
