@@ -43,15 +43,7 @@ uniform sampler2D u_pile;
 // Average pulp in the sheet, as its power to scatter light, and how much each half of it varies from fibre to fibre.
 uniform float u_sheetScattering;
 uniform float u_pileVariation;
-// The share of light that would cross an office sheet if its pulp absorbed none.
-uniform float u_officeLightThrough;
 uniform float u_laidThinning;
-// 0: more of the same paper. 1: a dark desk.
-uniform int u_underneath;
-uniform bool u_writtenBehind;
-uniform sampler2D u_backOfPage;
-uniform vec3 u_backInk;
-uniform float u_inkDepth;
 uniform float u_inkFromBehind;
 uniform float u_edgeRoughness;
 uniform float u_wicking;
@@ -103,11 +95,8 @@ const float EVENED_SHARE = 0.5;
 const float SPREAD_THROUGH_MM = 0.17;
 // How much pulp is in the clumps. A guess: well-made paper is only a little less even than fibres dropped at random.
 const float CLUMPING = 0.2;
-// Dark varnished wood. A guess.
-const vec3 DESK = vec3(0.05, 0.035, 0.026);
-// Light that comes back from under the sheet has crossed it twice, so it has spread farther.
-const float SPREAD_THERE_AND_BACK_MM = 0.24;
-// The lamp behind is as bright as leaves room above an office sheet for thin spots.
+// Share of light that crosses a white office sheet. The lamp behind is as bright as leaves room above that sheet for thin spots.
+const float OFFICE_LIGHT_THROUGH = 0.2;
 const float BACKLIT_WHITE = 0.72;
 const float FLUORESCENT_YIELD = 0.95;
 const float NEAREST_SHADOW_MM = 0.0465;
@@ -247,52 +236,14 @@ float farPulp(vec2 point, float width) {
   return pileExcess(mat2(0.943, 0.333, -0.333, 0.943) * point + vec2(5.3, 9.1), width);
 }
 
-// All the pulp between us and what is behind the sheet, as a share of its average.
-float sheetPulp(vec2 point, float nearBlur, float farBlur) {
-  float pulp = 1.0 + 0.5 * (nearPulp(point, max(u_pixelSize, nearBlur)) + farPulp(point, max(u_pixelSize, farBlur)));
-  pulp += texture(u_paper, point / u_page + 0.5).a * CLUMPING;
-  // The mould's wires leave the sheet thinner.
-  pulp -= (pow(laidLines(point + 0.5 * u_page), 4.0) - 0.2) * u_laidThinning;
-
-  return max(pulp, 0.1);
-}
-
-// Kubelka and Munk's sheet. The colour of a thick pile of it tells how much of each colour the pulp absorbs.
-void describePulp(out vec3 a, out vec3 b) {
-  vec3 color = clamp(u_paperColor, 0.01, 0.995);
-  a = 0.5 * (1.0 / color + color);
-  b = 0.5 * (1.0 / color - color);
-}
-
-// The share of light that crosses a sheet.
+// Kubelka and Munk's share of light that crosses a sheet. Its colour tells how much of each the pulp absorbs.
 vec3 lightThrough(float scattering) {
-  vec3 a, b;
-  describePulp(a, b);
+  vec3 color = clamp(u_paperColor, 0.01, 0.995);
+  vec3 a = 0.5 * (1.0 / color + color);
+  vec3 b = 0.5 * (1.0 / color - color);
   vec3 depth = min(b * scattering, 20.0);
 
   return b / (a * sinh(depth) + b * cosh(depth));
-}
-
-// The share of light that comes back from a sheet with something under it.
-vec3 lightBack(float scattering, vec3 under) {
-  vec3 a, b;
-  describePulp(a, b);
-  vec3 cotangent = b / tanh(min(b * scattering, 20.0));
-
-  return (1.0 - under * (a - cotangent)) / (a + cotangent - under);
-}
-
-// How much ink is on the other side, blurred by the sheet.
-float inkBehind(vec2 point) {
-  if (!u_writtenBehind) {
-    return 0.0;
-  }
-
-  float texel = u_page.x / float(textureSize(u_backOfPage, 0).x);
-  // The smooth reading blurs by about two texels of its own.
-  float level = log2(max(max(u_pixelSize, 0.5 * SPREAD_THERE_AND_BACK_MM) / texel, 1.0));
-
-  return smoothSample(u_backOfPage, point / u_page + 0.5, int(round(level))).r * (1.0 - u_fade);
 }
 
 // Share of the grain's slope left where a nib pressed. Only the high points touch the nib and are flattened, so hollows
@@ -461,18 +412,6 @@ vec3 shadePaper(vec2 point) {
   // Pulp lies unevenly in a sheet, and less light comes back where it is thin.
   // Only patches up to about 2 mm were measured, so wider ones are left out.
   paper *= 1.0 + (nearPulp(point, max(u_pixelSize, 0.13)) - nearPulp(point, 1.2)) * u_mottle;
-
-  // The paper's colour is that of a thick pile, so only something else under the sheet changes it.
-  // Ink on the back darkens what lies there, and reaches a little way into the sheet towards us.
-  float behind = inkBehind(point);
-
-  if (u_underneath > 0 || behind > 0.0) {
-    vec3 pile = clamp(u_paperColor, 0.01, 0.995);
-    vec3 under = (u_underneath == 1 ? DESK : pile) * mix(vec3(1.0), u_backInk, behind);
-    float pulp = sheetPulp(point, SPREAD_THERE_AND_BACK_MM, SPREAD_THERE_AND_BACK_MM) * (1.0 - u_inkDepth * behind);
-    paper *= lightBack(u_sheetScattering * pulp, under) / pile;
-  }
-
   paper = pow(paper, vec3(1.0 + damp * 0.5 + dent * 0.1));
 
   // A web page brings its own colour, so treat it as plain white and let the browser multiply.
@@ -579,9 +518,13 @@ vec3 shadePaper(vec2 point) {
 
   if (u_backlight > 0.0) {
     // The near half of the sheet shades the light sharply. What the far half did has blurred by the time it comes out.
-    vec3 through = lightThrough(u_sheetScattering * sheetPulp(point, 0.03, SPREAD_THROUGH_MM)) / u_officeLightThrough * BACKLIT_WHITE;
+    float pulp = 1.0 + 0.5 * (nearPulp(point, max(u_pixelSize, 0.03)) + farPulp(point, max(u_pixelSize, SPREAD_THROUGH_MM)));
+    pulp += textureLod(u_paper, uv, baseLevel).a * CLUMPING;
+    // The mould's wires leave the sheet thinner.
+    pulp -= (pow(laidLines(point + 0.5 * u_page), 4.0) - 0.2) * u_laidThinning;
+
+    vec3 through = lightThrough(u_sheetScattering * max(pulp, 0.1)) / OFFICE_LIGHT_THROUGH * BACKLIT_WHITE;
     through *= mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
-    through *= pow(mix(vec3(1.0), u_backInk, behind), vec3(u_inkFromBehind));
     // Crushed fibres leave less air to scatter light, so a groove lets more through and shines slightly.
     through *= 1.0 + 0.35 * dent;
     color += u_backlight * through * pow(clamp(reflectance / max(paper, 1e-3), 1e-4, 1.0), vec3(u_inkFromBehind));

@@ -1,4 +1,3 @@
-import { BackOfPage } from "./back-of-page.js";
 import { gelPen, rollerball } from "./ball-pens.js";
 import { createControlPanel } from "./control-panel.js";
 import { EXAMPLE_GROUPS, findExample, layOutExample } from "./examples.js";
@@ -32,7 +31,6 @@ const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const PENS = { [fountainPen.id]: fountainPen, [rollerball.id]: rollerball, [gelPen.id]: gelPen };
 const RULINGS = ["none", "lines", "dots", "grid"];
-const UNDERNEATH = ["paper", "desk"];
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -45,37 +43,12 @@ const PATCH_SPREAD = 0.08;
 const PAPER_DENSITY = 750_000;
 /** Ballpoint grooves measured 31 to 39 microns deep in office paper, about a third of its thickness. */
 const DEEPEST_DENT_SHARE = 0.35;
-/** Datasheets give office paper of 80 g/m² an opacity of 90 to 94%: how bright it is on black, against on a pile of itself. */
-const OFFICE_OPACITY = 0.93;
-const OFFICE_WEIGHT = 80;
-/** Square metres per gram. Pulp outside this range is not paper, whatever its colour. */
-const SCATTERING_RANGE = [0.04, 0.12];
+/** Square metres per gram, a typical figure for white paper and not from a measurement we hold. */
+const PAPER_SCATTERING = 0.05;
 /** Grams per square metre of one layer of fibres, 25 microns wide and 0.15 mg for each metre. */
 const FIBRE_LAYER_WEIGHT = 6;
 /** How much thinner laid lines are on the most strongly marked paper. A guess. */
 const LAID_THINNING = 0.35;
-
-/** Finds how strongly pulp of this colour must scatter light for an office sheet of it to be as opaque as real ones. */
-function findScattering(paperColor) {
-  const [red, green, blue] = toLinearColor(paperColor);
-  const pile = Math.min(0.995, Math.max(0.01, 0.2126 * red + 0.7152 * green + 0.0722 * blue));
-  const a = (1 / pile + pile) / 2;
-  const b = (1 / pile - pile) / 2;
-  let [low, high] = SCATTERING_RANGE;
-
-  for (let step = 0; step < 20; step += 1) {
-    const middle = (low + high) / 2;
-    const onBlack = 1 / (a + b / Math.tanh(b * middle * OFFICE_WEIGHT));
-
-    if (onBlack / pile < OFFICE_OPACITY) {
-      low = middle;
-    } else {
-      high = middle;
-    }
-  }
-
-  return (low + high) / 2;
-}
 
 /**
  * The power that turns how dark ink looks from the front into how dark it looks with light behind it. Light from behind
@@ -83,12 +56,9 @@ function findScattering(paperColor) {
  * layers, with ink 8% to 30% of the way into the sheet. Those depths are a guess.
  */
 function darknessFromBehind(absorbency) {
-  return 0.5 + 2.4 * inkDepth(absorbency);
-}
+  const depth = 0.08 + 0.22 * absorbency;
 
-/** How far into the sheet ink soaks, as a share of its thickness. */
-function inkDepth(absorbency) {
-  return 0.08 + 0.22 * absorbency;
+  return 0.5 + 2.4 * depth;
 }
 
 function byId(id) {
@@ -112,7 +82,6 @@ class Playground {
       this.redrawAll = true;
       this.needsDrawing = true;
     });
-    this.backOfPage = new BackOfPage(gl);
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
     this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
@@ -534,7 +503,6 @@ class Playground {
     const roughness = settings.tooth * (1 - 0.65 * settings.pressing);
     const progress = this.freshSheet ? Math.min(1, this.freshSheet.elapsed / FRESH_SHEET_SECONDS) : 0;
 
-    const scattering = findScattering(settings.paperColor);
     // The more layers of fibres in each half of the sheet, the more their gaps even out.
     const pileVariation = Math.sqrt((LAYERS_OF_FIBRES * FIBRE_LAYER_WEIGHT) / (settings.paperWeight / 2));
 
@@ -546,14 +514,8 @@ class Playground {
         u_bumpiness: roughness * 0.028,
         u_mottle: settings.mottle / 100 / (PATCH_SPREAD * pileVariation),
         u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
-        u_sheetScattering: scattering * settings.paperWeight,
-        u_officeLightThrough: 1 / (1 + scattering * OFFICE_WEIGHT),
+        u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
         u_pileVariation: pileVariation,
-        u_underneath: UNDERNEATH.indexOf(settings.underneath),
-        u_writtenBehind: Number(settings.writtenBehind),
-        u_backOfPage: this.backOfPage.texture,
-        u_backInk: toLinearColor(settings.inkColor),
-        u_inkDepth: inkDepth(settings.absorbency),
         u_laidThinning: settings.laid * LAID_THINNING,
         u_inkFromBehind: darknessFromBehind(settings.absorbency),
         u_edgeRoughness: 0.06 + roughness * 0.25 + settings.feathering * 0.5,
@@ -591,10 +553,6 @@ class Playground {
       this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.settings);
       this.redrawAll = false;
       this.changedArea = null;
-    }
-
-    if (this.settings.writtenBehind) {
-      this.backOfPage.write(this.page, this.settings);
     }
 
     const scene = this.describeScene();
