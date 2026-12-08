@@ -103,6 +103,9 @@ export const CONTROL_GROUPS = [
     controls: [
       { key: "drawingLooseness", label: "Looseness", min: 0, max: 1.5, step: 0.01, hint: "Follows a curve exactly at zero. Higher aims at it by eye, so bends flatten and circles do not quite close" },
       { key: "drawingFluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Higher keeps a steadier speed" },
+      { key: "drawingLift", label: "Lift while moving", min: 0, max: 1, step: 0.01, hint: "At 0 the pen slows to a stop before it lifts. Higher lifts it while it is still moving" },
+      { key: "drawingBuildUp", label: "Press in gradually", min: 0, max: 1, step: 0.01, hint: "Lines start light and get firmer. At 0 the pen presses fully as soon as it lands" },
+      { key: "drawingDownstrokes", label: "Press on downstrokes", min: 0, max: 1.5, step: 0.01, hint: "Presses harder going down than going up, as in copperplate. Needs some pressure changes" },
     ],
   },
   {
@@ -197,6 +200,11 @@ export const DEFAULT_SETTINGS = {
   drawingLooseness: 0.35,
   // People go round a circle at nearly constant speed, which takes more overlap than writing.
   drawingFluency: 0.6,
+  // People spend 15 to 18% of the time on the last 15% of a drawn line. So does this, or close to it.
+  drawingLift: 0.7,
+  // In recorded drawings, pressure builds through each line and does not follow downstrokes as it does in writing.
+  drawingBuildUp: 1,
+  drawingDownstrokes: 0,
   tremor: 0.012,
   pressure: 0.5,
   pressureVariation: 0.55,

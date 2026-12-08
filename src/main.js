@@ -33,7 +33,7 @@ const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 
 const REPLAN_KEYS = new Set([
-  "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "pressure", "pressureVariation", "downstrokes", "hesitation",
+  "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "letters", "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
 /** What a line drawn by hand keeps when another preset is chosen, so that replaying the sheet looks the same. */

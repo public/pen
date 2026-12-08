@@ -15,6 +15,9 @@ import numpy as np
 HERE = pathlib.Path(__file__).resolve().parent
 MM = 0.238
 RATE = 100
+# Other drawing settings to try, as JSON, after the folder.
+CHANGES = json.loads(sys.argv[2]) if len(sys.argv) > 2 else {}
+FLUENCIES = (0.42, 0.6)
 SMOOTH = ("circle", "left_curly_brace", "right_curly_brace", "question_mark", "pigtail")
 CORNERED = ("rectangle", "triangle", "star", "arrow", "caret", "v", "x", "delete_mark", "left_sq_bracket", "right_sq_bracket", "check")
 
@@ -78,7 +81,7 @@ def perform(strokes, paces, fluency):
             if np.hypot(point[0] - points[-1][0], point[1] - points[-1][1]) > 0.8:
                 points.append(list(point))
 
-        requests.append({"points": points, "looseness": 0, "seed": seed + 1, "settings": {"pace": pace, "fluency": fluency}})
+        requests.append({"points": points, "looseness": 0, "seed": seed + 1, "settings": {"pace": pace, "drawingFluency": fluency, **CHANGES}})
 
     answer = subprocess.run(["node", HERE / "recorded_strokes.js"], input=json.dumps(requests), capture_output=True, text=True, check=True)
 
@@ -96,7 +99,7 @@ def as_screen(samples, times):
 def main(folder):
     for group, names in (("smooth", SMOOTH), ("cornered", CORNERED)):
         for pace in ("slow", "medium", "fast"):
-            columns = {"people": [], "ours 0.42": [], "ours 0.55": [], "ours 0.65": []}
+            columns = {"people": [], **{f"ours {fluency}": [] for fluency in FLUENCIES}}
 
             for subject in sorted(folder.iterdir()):
                 strokes = [read(path) for name in names for path in sorted((subject / pace).glob(f"{name}0[1-4].xml"))]
@@ -107,7 +110,7 @@ def main(folder):
 
                 columns["people"].append([list(measure(stroke).values()) for stroke in strokes])
 
-                for fluency in (0.42, 0.55, 0.65):
+                for fluency in FLUENCIES:
                     paces = np.ones(len(strokes))
 
                     for _ in range(3):

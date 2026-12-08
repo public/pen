@@ -175,7 +175,7 @@ def perform(strokes, looseness, settings=None):
 
 def main(folder):
     random = np.random.default_rng(1)
-    groups = {"theirs": [], "ours": [], "ours, uneven sampling": [], "ours, looseness 0.8": [], "ours, fluency 0.6": []}
+    groups = {"theirs": [], "ours": [], "ours, uneven sampling": [], "ours, looseness 0.8": [], "ours, fluency 0.42": []}
     count = 0
 
     for path in sorted(pathlib.Path(folder).glob("*.json"), key=lambda path: int(path.stem)):
@@ -191,7 +191,7 @@ def main(folder):
         groups["ours"].append(summarise([record(samples, random, 0) for samples in on_curve]))
         groups["ours, uneven sampling"].append(summarise([record(samples, random, 0.004) for samples in on_curve]))
         groups["ours, looseness 0.8"].append(summarise([record(samples, random, 0) for samples in loose]))
-        groups["ours, fluency 0.6"].append(summarise([record(samples, random, 0) for samples in perform(strokes, 0, {"fluency": 0.6})]))
+        groups["ours, fluency 0.42"].append(summarise([record(samples, random, 0) for samples in perform(strokes, 0, {"drawingFluency": 0.42})]))
 
     print(f"{len(groups['theirs'])} paintings, {count} strokes. Median painting, with the middle half of theirs")
 

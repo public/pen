@@ -28,24 +28,24 @@ import { drawMountains, drawRosette, drawSphere, drawSprig } from "./sketches.js
 const FINE_PEN = { pen: "fountain-pen", nibWidth: 0.3, stub: 0, flex: 0.3 };
 
 /** Lettering is practised, so it follows its shapes exactly. */
-const PRACTISED_HAND = { drawingLooseness: 0, drawingFluency: 0.42 };
+const PRACTISED_HAND = { drawingLooseness: 0, drawingFluency: 0.42, drawingLift: 0, drawingBuildUp: 0 };
 
 /** Swells on downstrokes and leaves hairlines going up. */
 const POINTED_PEN = {
   ...PRACTISED_HAND,
-  pen: "fountain-pen", nibWidth: 0.55, stub: 0, flex: 1.2, skipping: 0, pressure: 0.42, pressureVariation: 1, downstrokes: 0.85, pace: 0.8,
+  pen: "fountain-pen", nibWidth: 0.55, stub: 0, flex: 1.2, skipping: 0, pressure: 0.42, pressureVariation: 1, drawingDownstrokes: 0.85, pace: 0.8,
 };
 
 /** A flat edge held at a steady angle, so each line's thickness comes from its direction. */
 const BROAD_EDGE = {
   ...PRACTISED_HAND,
-  pen: "fountain-pen", nibWidth: 2.4, stub: 1, nibAngle: 45, flex: 0.1, skipping: 0.1, pressure: 0.5, pressureVariation: 0.2, downstrokes: 0, pace: 0.7,
+  pen: "fountain-pen", nibWidth: 2.4, stub: 1, nibAngle: 45, flex: 0.1, skipping: 0.1, pressure: 0.5, pressureVariation: 0.2, drawingDownstrokes: 0, pace: 0.7,
 };
 
 /** As near to a brush as the pens get: wide, soft and round. */
 const BRUSH = {
   ...PRACTISED_HAND,
-  pen: "fountain-pen", nibWidth: 3, stub: 0, flex: 0.9, skipping: 0.4, pressure: 0.5, pressureVariation: 0.8, downstrokes: 0.8, pace: 0.6,
+  pen: "fountain-pen", nibWidth: 3, stub: 0, flex: 0.9, skipping: 0.4, pressure: 0.5, pressureVariation: 0.8, drawingDownstrokes: 0.8, pace: 0.6,
 };
 
 /** `pen` is the nib and hand a piece needs. Pieces without one use whatever pen is set. */
@@ -100,11 +100,11 @@ export const EXAMPLE_GROUPS = [
       { id: "uncial", label: "Uncial", draw: drawUncial, pen: { ...BROAD_EDGE, nibWidth: 2.6, nibAngle: 18 } },
       { id: "blackletter", label: "Blackletter", draw: drawBlackletter, pen: { ...BROAD_EDGE, nibWidth: 3, nibAngle: 42 } },
       { id: "roman", label: "Roman capitals", draw: drawRomanCapitals, pen: { ...BROAD_EDGE, nibWidth: 3, nibAngle: 28 } },
-      { id: "copperplate", label: "Copperplate", draw: drawCopperplate, pen: { ...POINTED_PEN, nibWidth: 0.7, downstrokes: 1.2, pace: 0.9 } },
+      { id: "copperplate", label: "Copperplate", draw: drawCopperplate, pen: { ...POINTED_PEN, nibWidth: 0.7, drawingDownstrokes: 1.2, pace: 0.9 } },
       { id: "ampersand", label: "Ampersand", draw: drawAmpersand, pen: { ...BROAD_EDGE, nibWidth: 3, nibAngle: 40 } },
       { id: "scrollwork", label: "Scrollwork", draw: drawScrollwork, pen: POINTED_PEN },
       { id: "yong", label: "永, forever", draw: drawYong, pen: BRUSH },
-      { id: "enso", label: "Ensō circle", draw: drawEnso, pen: { ...BRUSH, flex: 1.2, skipping: 1, pressure: 0.75, pressureVariation: 0.5, downstrokes: 0.3, pace: 0.9 } },
+      { id: "enso", label: "Ensō circle", draw: drawEnso, pen: { ...BRUSH, flex: 1.2, skipping: 1, pressure: 0.75, pressureVariation: 0.5, drawingDownstrokes: 0.3, pace: 0.9 } },
     ],
   },
 ];

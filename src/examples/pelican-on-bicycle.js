@@ -29,7 +29,7 @@ function drawWheel(hub) {
 }
 
 const POUCH = "20,35 32,32.8 44,28.4 53.4,24 43,18.6 33,16 24,17.6 18.4,24 17,32 20,35";
-const WASH = { pen: "fountain-pen", stub: 0, flex: 0.2, flow: 0.12, pressure: 0.5, pressureVariation: 0.2, downstrokes: 0, skipping: 0, strength: 0.7 };
+const WASH = { pen: "fountain-pen", stub: 0, flex: 0.2, flow: 0.12, pressure: 0.5, pressureVariation: 0.2, drawingDownstrokes: 0, skipping: 0, strength: 0.7 };
 
 function drawParts() {
   const body = drawLine(BODY);

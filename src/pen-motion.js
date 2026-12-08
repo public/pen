@@ -1,4 +1,5 @@
 import { aimStrokes, closeLoosely, moveAlongStroke, moveWithoutErrors } from "./aimed-strokes.js";
+import { DrawnLines } from "./drawn-lines.js";
 import { createRandom, createSmoothNoise } from "./random.js";
 
 export const SAMPLES_PER_SECOND = 500;
@@ -6,8 +7,19 @@ export const SAMPLES_PER_SECOND = 500;
 const REFERENCE_STROKE_MM = 4;
 const FASTEST_AVERAGE_MM_PER_SECOND = 170;
 const BEARING_DOWN_SECONDS = 0.05;
+// One artist's drawn strokes took 150 ms to reach 80% of their pressure, then rose a little to the end. Those strokes lasted 0.4 s or
+// more. For shorter ones, such as hatching, the share of the stroke is a guess.
+const BUILD_UP_SECONDS = 0.21;
+const MOST_OF_STROKE_BUILDING = 0.4;
+const LANDING_PRESSURE = 0.35;
+const RISE_THROUGH_STROKE = 0.3;
 // How much of the cut a hand at looseness 1 leaves in.
 const CUT_BENDS = 0.25;
+// A speed curve has a long slow tail. These are where the pen lifts on it, in standard deviations: at its very end, or still moving.
+const TAIL_END = 3;
+const MOVING_LIFT = 0.8;
+// Dots and ticks shorter than this are pressed in place, not swept.
+const SHORTEST_SWEEP_MM = 2;
 
 /** Error function, accurate to about 1e-7 (Abramowitz and Stegun 7.1.26). */
 function erf(x) {
@@ -89,13 +101,26 @@ function planStrokes(path, settings, random, { boundaries, spacing }) {
     const sigma = Math.sqrt(-Math.log(1 - skew));
     const mu = 3 * sigma - Math.log((Math.exp(6 * sigma) - 1) / duration);
 
-    strokes.push({ distance, sigma, mu, origin: start - Math.exp(mu - 3 * sigma), end: start + duration });
+    strokes.push({ distance, sigma, mu, origin: start - Math.exp(mu - 3 * sigma), end: start + duration, covers: 1 });
 
     const overlap = settings.fluency * (1 - boundaries[index].sharpness * 0.8);
     start += duration * (1 - overlap);
   }
 
   return strokes;
+}
+
+/** Ends the line while the pen still moves. Strokes still under way go a little further by then, so the line keeps its length. */
+function liftEarly(strokes, amount) {
+  const last = strokes[strokes.length - 1];
+  const lift = last.origin + Math.exp(last.mu + last.sigma * (TAIL_END + (MOVING_LIFT - TAIL_END) * amount));
+
+  for (const stroke of strokes) {
+    if (stroke.end > lift) {
+      stroke.covers = progressOfStroke(stroke, lift);
+      stroke.end = lift;
+    }
+  }
 }
 
 function progressOfStroke(stroke, time) {
@@ -112,7 +137,7 @@ function progressOfStroke(stroke, time) {
   const progress = 0.5 * (1 + erf((Math.log(elapsed) - stroke.mu) / (stroke.sigma * Math.SQRT2)));
 
   // The lognormal is cut at three standard deviations, so rescale it to cover the whole stroke.
-  return Math.min(1, Math.max(0, (progress - 0.00135) / 0.9973));
+  return Math.min(1, Math.max(0, (progress - 0.00135) / 0.9973) / stroke.covers);
 }
 
 /** On rails: strokes set only how far along the path the pen is. */
@@ -209,13 +234,18 @@ export function pressWith(settings, sway) {
   return Math.max(0.04, Math.min(1, settings.pressure * (1 + sway * settings.pressureVariation * 1.6)));
 }
 
-function appendPenDown(track, wantedPath, settings, random, seed) {
+/** `meant` is the line in a perfect picture. `path` is the same line moved to suit the ink already on the page. */
+function appendPenDown(track, meant, path, settings, random, seed, drawnLines) {
   const { looseness } = settings;
-  const path = looseness > 0 ? closeLoosely(wantedPath, looseness, random) : wantedPath;
-  const plan = findStrokeBoundaries(path);
-  const strokes = planStrokes(path, settings, random, plan);
+  const plan = findStrokeBoundaries(meant);
+  const strokes = planStrokes(meant, settings, random, plan);
   const aimed = looseness > 0 ? aimStrokes(path, plan.boundaries, looseness, random) : null;
+  const sweep = settings.lift * Math.min(1, Math.max(0, path.length / SHORTEST_SWEEP_MM - 1));
   let moving = 0;
+
+  if (sweep > 0 && strokes.length > 0) {
+    liftEarly(strokes, sweep);
+  }
 
   for (const stroke of strokes) {
     moving = Math.max(moving, stroke.end);
@@ -223,7 +253,7 @@ function appendPenDown(track, wantedPath, settings, random, seed) {
 
   // The nib rests for a moment as it lands and before it lifts, which is where ink pools.
   const landing = 0.018 + Math.abs(random.normal()) * 0.012 * settings.hesitation;
-  const leaving = 0.012 + Math.abs(random.normal()) * 0.014 * settings.hesitation;
+  const leaving = (0.012 + Math.abs(random.normal()) * 0.014 * settings.hesitation) * (1 - sweep);
   const total = landing + moving + leaving;
   const count = Math.max(4, Math.ceil(total * SAMPLES_PER_SECOND));
   let xs = new Float32Array(count);
@@ -242,6 +272,20 @@ function appendPenDown(track, wantedPath, settings, random, seed) {
   xs = smoothOverTime(xs, cornerSamples);
   ys = smoothOverTime(ys, cornerSamples);
 
+  if (aimed) {
+    const perfect = { xs: new Float32Array(count), ys: new Float32Array(count) };
+
+    for (let index = 0; index < count; index += 1) {
+      const place = followPath(meant, strokes, Math.max(0, index / SAMPLES_PER_SECOND - landing));
+
+      perfect.xs[index] = place.x;
+      perfect.ys[index] = place.y;
+    }
+
+    drawnLines.remember(perfect, { xs, ys });
+  }
+
+  const buildingFor = Math.min(BUILD_UP_SECONDS, total * MOST_OF_STROKE_BUILDING);
   const habit = createSmoothNoise(path.pressureSeed);
   const mood = createSmoothNoise(seed);
   let bearing = 0;
@@ -255,13 +299,15 @@ function appendPenDown(track, wantedPath, settings, random, seed) {
 
     const rampIn = Math.min(1, (time + 0.006) / 0.035);
     const rampOut = Math.min(1, (total - time + 0.004) / 0.03);
-    const sway = habit(time * 5.1) * 0.3 + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes;
+    const built = 1 - settings.buildUp * (1 - LANDING_PRESSURE) * (1 - Math.min(1, time / buildingFor));
+    const rise = settings.buildUp * RISE_THROUGH_STROKE * (time / total - 0.5);
+    const sway = habit(time * 5.1) * 0.3 + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes + rise;
 
-    appendSample(track, xs[index], ys[index], 0, pressWith(settings, sway) * rampIn * rampOut);
+    appendSample(track, xs[index], ys[index], 0, pressWith(settings, sway) * built * rampIn * rampOut);
   }
 }
 
-function appendPenUp(track, to, pause, settings) {
+function appendPenUp(track, to, pause, settings, carriesOn) {
   const last = track.x.length - 1;
   const fromX = track.x[last];
   const fromY = track.y[last];
@@ -270,6 +316,9 @@ function appendPenUp(track, to, pause, settings) {
   const duration = (0.1 + 0.055 * Math.sqrt(distance)) / Math.sqrt(settings.pace) + pause;
   const peak = Math.min(11, 1.1 + distance * 0.13 + pause * 4);
   const count = Math.ceil(duration * SAMPLES_PER_SECOND);
+  // A pen lifted on the move carries on for a moment.
+  const carryX = carriesOn ? (fromX - track.x[last - 1]) * count : 0;
+  const carryY = carriesOn ? (fromY - track.y[last - 1]) * count : 0;
 
   for (let index = 1; index <= count; index += 1) {
     const t = index / count;
@@ -277,12 +326,13 @@ function appendPenUp(track, to, pause, settings) {
     // Arm movements through the air leave quickly and settle slowly.
     const skewed = Math.pow(t, 0.82);
     const eased = skewed * skewed * skewed * (10 - 15 * skewed + 6 * skewed * skewed);
+    const carried = t * Math.pow(1 - t, 3) * (1 + 3 * t);
     const arc = Math.pow(Math.sin(Math.PI * Math.pow(t, 0.8)), 0.8) * peak;
 
     appendSample(
       track,
-      fromX + (to.x - fromX) * eased,
-      fromY + (to.y - fromY) * eased,
+      fromX + (to.x - fromX) * eased + carryX * carried,
+      fromY + (to.y - fromY) * eased + carryY * carried,
       Math.max(0, fromHeight * (1 - eased) + to.height * eased + arc),
       0,
     );
@@ -292,7 +342,18 @@ function appendPenUp(track, to, pause, settings) {
 function chooseHand(path, settings) {
   const hand = { ...settings, ...path.tool };
 
-  return path.isDrawing ? { ...hand, looseness: hand.drawingLooseness, fluency: hand.drawingFluency } : hand;
+  if (!path.isDrawing) {
+    return { ...hand, lift: 0, buildUp: 0 };
+  }
+
+  return {
+    ...hand,
+    looseness: hand.drawingLooseness,
+    fluency: hand.drawingFluency,
+    downstrokes: hand.drawingDownstrokes,
+    buildUp: hand.drawingBuildUp,
+    lift: hand.drawingLift,
+  };
 }
 
 /** The whole performance, sampled at a fixed rate so it can be replayed exactly. */
@@ -303,6 +364,8 @@ export function performPaths(paths, settings, page, seed) {
 
   const tools = [];
   let tool = null;
+  let carriesOn = false;
+  const drawnLines = new DrawnLines();
 
   appendSample(track, rest.x, rest.y, rest.height, 0);
 
@@ -312,13 +375,17 @@ export function performPaths(paths, settings, page, seed) {
       tools.push({ from: (track.x.length - 1) / SAMPLES_PER_SECOND, tool });
     }
 
-    const start = { x: path.xs[0], y: path.ys[0], height: 0 };
+    const hand = chooseHand(path, settings);
+    const meant = hand.looseness > 0 ? closeLoosely(path, hand.looseness, random) : path;
+    const aimed = hand.looseness > 0 && path.isDrawing ? drawnLines.aimAtInk(meant) : meant;
+    const start = { x: aimed.xs[0], y: aimed.ys[0], height: 0 };
 
-    appendPenUp(track, start, path.pauseBefore, settings);
-    appendPenDown(track, path, chooseHand(path, settings), random, seed + Math.round(path.xs[0] * 100));
+    appendPenUp(track, start, path.pauseBefore, settings, carriesOn);
+    appendPenDown(track, meant, aimed, hand, random, seed + Math.round(path.xs[0] * 100), drawnLines);
+    carriesOn = hand.lift > 0;
   }
 
-  appendPenUp(track, rest, 0.25, settings);
+  appendPenUp(track, rest, 0.25, settings, carriesOn);
 
   return {
     x: Float32Array.from(track.x),
