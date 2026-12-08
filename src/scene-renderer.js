@@ -420,7 +420,7 @@ vec3 encode(vec3 color) {
   return mix(color * 12.92, 1.055 * pow(max(color, 0.0), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, color));
 }
 
-vec3 toDisplay(vec3 color);
+vec3 toDisplay(vec3 color, vec3 glowing);
 
 // Returns the colour to show, already encoded for the display.
 vec3 shadePaper(vec2 point) {
@@ -633,7 +633,8 @@ vec3 shadePaper(vec2 point) {
   float glow = around.b / max(around.r, 0.02) * (1.0 - u_fade);
   float exciting = dot(arriving, vec3(0.1, 0.3, 0.6)) + u_backlight * 0.35;
   vec3 emitted = paper * mix(fluoresce(ink), fluoresce(entering) * ink, 0.35) * glow * FLUORESCENT_YIELD * (1.0 - hiding);
-  color += emitted * exciting;
+  vec3 glowing = emitted * exciting;
+  color += glowing;
 
   if (u_backlight > 0.0) {
     // The near half of the sheet shades the light sharply. What the far half did has blurred by the time it comes out.
@@ -705,7 +706,7 @@ vec3 shadePaper(vec2 point) {
     vec2 offCentre = gl_FragCoord.xy / u_canvasSize - 0.5;
     vec3 exposed = (color + shine) * (1.0 - 0.14 * dot(offCentre, offCentre));
     exposed += (hash12(gl_FragCoord.xy + 17.0) - 0.5) * 0.025 * sqrt(max(exposed, 0.0));
-    return toDisplay(max(exposed, 0.0));
+    return toDisplay(max(exposed, 0.0), glowing);
   }
 
   // Everything is relative to the bare page, which must come out unchanged.
@@ -721,12 +722,14 @@ vec3 shadePaper(vec2 point) {
   return encode(min(passed + reflected, 1.0)) - encode(passed);
 }
 
-vec3 toDisplay(vec3 color) {
+vec3 toDisplay(vec3 color, vec3 glowing) {
   // Roll off only the highlights, by brightness rather than per channel, so the paper keeps its hue.
   float brightest = max(max(color.r, color.g), max(color.b, 1e-4));
   float over = max(brightest - 0.8, 0.0);
   vec3 rolled = color * (min(brightest, 0.8) + 0.2 * (1.0 - exp(-over / 0.2))) / brightest;
-  rolled = mix(rolled, vec3(1.0), 0.8 * smoothstep(1.0, 3.0, brightest));
+  // Strong light bleaches to white, as in a photo. Glowing ink keeps its colour, or two layers of highlighter would look paler than one.
+  vec3 lit = color - glowing;
+  rolled = mix(rolled, vec3(1.0), 0.8 * smoothstep(1.0, 3.0, max(lit.r, max(lit.g, lit.b))));
   return encode(rolled);
 }
 
