@@ -39,7 +39,7 @@ export const fountainPen = {
       // Smooth paper has no hollows to miss.
       skipping: settings.skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
       // The same force on a finer point presses harder on each fibre.
-      impression: Math.min(1.5, Math.pow(0.6 / (settings.nibWidth * (1 - settings.stub * 0.5)), 0.8)),
+      impression: settings.impression * Math.min(1.5, Math.pow(0.6 / (settings.nibWidth * (1 - settings.stub * 0.5)), 0.8)),
       cover: null,
     };
   },

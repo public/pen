@@ -1,6 +1,7 @@
+import { PAPER_PRESETS, PAPER_PRESET_KEYS, PEN_PRESETS, PEN_PRESET_KEYS } from "./presets.js";
 import { showSettingExample } from "./setting-example.js";
 import { createSettingHelp } from "./setting-help.js";
-import { CONTROL_GROUPS, DEFAULT_SETTINGS, LOOKS, formatValue } from "./settings.js";
+import { CONTROL_GROUPS, DEFAULT_SETTINGS, formatValue } from "./settings.js";
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -80,20 +81,52 @@ function createRow(control, settings, onChange) {
   return { row, refresh };
 }
 
+/** Adds a button for each preset, and marks the one whose settings are all in use. */
+function createPresets(element, { presets, keys, settings, isShown = () => true, paintSwatch, onChoose }) {
+  const buttons = [];
+
+  for (const preset of presets) {
+    const values = { ...DEFAULT_SETTINGS, ...preset.values };
+    const button = createElement("button", "preset");
+    const swatch = createElement("i");
+
+    button.type = "button";
+    paintSwatch(swatch, values);
+    button.append(swatch, preset.name);
+    button.addEventListener("click", () => onChoose(preset));
+    element.append(button);
+    buttons.push({ button, values });
+  }
+
+  return function refresh() {
+    for (const { button, values } of buttons) {
+      button.setAttribute("aria-pressed", String(isShown() && keys.every((key) => settings[key] === values[key])));
+    }
+  };
+}
+
+function paintPenSwatch(swatch, values) {
+  swatch.style.background = values.highlight ? values.highlightColor : values.inkColor;
+  swatch.style.borderColor = values.sheen > 0.5 ? values.sheenColor : "transparent";
+}
+
+function paintPaperSwatch(swatch, values) {
+  swatch.style.background = values.paperColor;
+}
+
 /** Builds the panel from the settings table, so a new setting only needs a new table row. */
-export function createControlPanel({ looksElement, groupsElement, settings, onChange, onLook }) {
+export function createControlPanel({ pensElement, papersElement, groupsElement, settings, onChange, onPen, onPaper }) {
   const rows = new Map();
 
-  for (const look of LOOKS) {
-    const button = createElement("button", "look");
-    const swatch = createElement("i");
-    button.type = "button";
-    swatch.style.background = look.values.highlight ? (look.values.highlightColor ?? DEFAULT_SETTINGS.highlightColor) : (look.values.inkColor ?? DEFAULT_SETTINGS.inkColor);
-    swatch.style.borderColor = look.values.sheen > 0.5 ? look.values.sheenColor : "transparent";
-    button.append(swatch, look.name);
-    button.addEventListener("click", () => onLook(look));
-    looksElement.append(button);
-  }
+  const refreshPens = createPresets(pensElement, { presets: PEN_PRESETS, keys: PEN_PRESET_KEYS, settings, paintSwatch: paintPenSwatch, onChoose: onPen });
+  const refreshPapers = createPresets(papersElement, {
+    presets: PAPER_PRESETS,
+    keys: PAPER_PRESET_KEYS,
+    settings,
+    isShown: () => settings.surface === "paper",
+    paintSwatch: paintPaperSwatch,
+    onChoose: onPaper,
+  });
 
   for (const group of CONTROL_GROUPS) {
     const details = createElement("details");
@@ -113,10 +146,15 @@ export function createControlPanel({ looksElement, groupsElement, settings, onCh
     for (const entry of rows.values()) {
       entry.refresh();
     }
+
+    refreshPens();
+    refreshPapers();
   }
 
   function refreshOne(key) {
     rows.get(key)?.refresh();
+    refreshPens();
+    refreshPapers();
   }
 
   refresh();
