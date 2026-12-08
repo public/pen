@@ -12,8 +12,8 @@ const TIP_ANGLE = (79 * Math.PI) / 180;
  * It also lifts dried ink and lets it go again, both as shares a second.
  */
 const SEEPAGE = 2.5;
-const FASTEST_LIFTING = 14;
-const RELEASING = 8;
+const FASTEST_LIFTING = 50;
+const RELEASING = 5;
 
 /** A felt chisel tip: the same width whatever the pressure, with a thin, even layer of fluorescent ink. */
 export const highlighter = {

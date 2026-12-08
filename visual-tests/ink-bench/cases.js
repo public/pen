@@ -192,6 +192,30 @@ async function drawPensAndHighlighter(bench) {
   await bench.waitUntil(bench.time + DRY_SECONDS);
 }
 
+const WAITS = [0.3, 2, 5, 15, 60];
+
+/** Three pens, each with highlighter over it after a longer wait in every row. */
+async function drawHighlighterOverWetInk(bench) {
+  for (const [row, wait] of WAITS.entries()) {
+    for (const [column, tool] of [FOUNTAIN_BLUE, FOUNTAIN_BLACK, ROLLERBALL_BLACK].entries()) {
+      const left = -38 + column * 27;
+      const y = 16 - row * 8;
+
+      bench.pickUp(tool);
+
+      for (const x of [2, 4, 9]) {
+        await bench.press({ x: left + x, y: y + 3 }, { x: left + x, y: y - 3 }, 0.25, PRESSURE);
+      }
+
+      await bench.waitUntil(bench.time + wait);
+      bench.pickUp({ pen: "highlighter", highlightColor: HIGHLIGHTERS.yellow, highlightWidth: 4 });
+      await sweepFelt(bench, { x: left - 1, y }, { x: left + 21, y }, 0.45);
+    }
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+}
+
 const MIXES = [
   ["#1d429c", "#f2b705"],
   ["#38506e", "#f2b705"],
@@ -281,6 +305,7 @@ export const CASES = {
   highlighters: { page: { width: 60, height: 60 }, filmZoom: 1, filmSeconds: 20, draw: drawHighlighterChart },
   "highlighter-passes": { page: { width: 90, height: 54 }, filmZoom: 1, filmSeconds: 20, draw: drawPasses },
   "pens-and-highlighter": { page: { width: 90, height: 48 }, filmZoom: 1, filmSeconds: 20, draw: drawPensAndHighlighter },
+  "highlighter-over-wet-ink": { page: { width: 90, height: 48 }, filmZoom: 1, filmSeconds: 20, draw: drawHighlighterOverWetInk },
   mixes: { page: { width: 90, height: 48 }, filmZoom: 1, filmSeconds: 20, draw: drawMixes },
   /** cross-0.2, cross-0.5 and so on, only for pictures. Measure them with measure-crossings.py: at --width 947 a pixel is 57 microns, as in the scans. */
   ...Object.fromEntries(CROSS_GAPS.map((gap) => [`cross-${gap}`, describeCrosses(gap)])),
