@@ -1,7 +1,6 @@
 export const CONTROL_GROUPS = [
   {
     title: "Nib",
-    open: true,
     controls: [
       { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put" },
       { key: "nibWidth", label: "Width", min: 0.15, max: 3, step: 0.05, unit: "mm", hint: "How wide a line the pen draws at medium pressure" },
@@ -16,7 +15,6 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Ink",
-    open: true,
     controls: [
       { key: "inkColor", label: "Colour", type: "color", hint: "The colour a normal line dries to. Thin ink is paler and pooled ink is darker" },
       { key: "strength", label: "Strength", min: 0.2, max: 2.5, step: 0.01, hint: "How much dye is in the ink. Low is watery and pale, high is dark and hides its shading" },
@@ -34,7 +32,6 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Highlighter",
-    open: true,
     controls: [
       { key: "highlight", label: "Use highlighter", type: "toggle", hint: "Goes over some words with a highlighter once the writing is done. Also makes your own lines highlighter lines" },
       { key: "highlightColor", label: "Colour", type: "color", hint: "The colour of the highlighter ink" },
@@ -45,7 +42,6 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Paper",
-    open: true,
     controls: [
       { key: "surface", label: "Draw on", type: "choice", options: [["paper", "Paper"], ["web", "A web page"]], hint: "Paper, or a web page with the ink drawn over its text. A web page keeps its own colour" },
       { key: "paperColor", label: "Colour", type: "color", hint: "The colour of the sheet. Has no effect on a web page" },
@@ -78,7 +74,6 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Hand",
-    open: true,
     controls: [
       { key: "letters", label: "Letters", type: "choice", options: [["own", "Built in"], ["sam", "Learned 1"], ["6djta", "Learned 2"], ["26h2y", "Learned 3"], ["p8m7r", "Learned 4"], ["v9xbz", "Learned 5"], ["j323n", "Learned 6"]], hint: "Built-in letters are put together one by one. Learned hands copy how real people write whole words, with built-in accents and symbols" },
       { key: "pace", label: "Pace", min: 0.3, max: 3, step: 0.01, unit: "×", hint: "How fast the hand moves. Faster strokes leave less ink if the feed is slow" },
@@ -99,7 +94,6 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Hand, when drawing",
-    open: true,
     controls: [
       { key: "drawingLooseness", label: "Looseness", min: 0, max: 1.5, step: 0.01, hint: "Follows a curve exactly at zero. Higher aims at it by eye, so bends flatten and circles do not quite close" },
       { key: "drawingFluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Higher keeps a steadier speed" },
@@ -110,7 +104,6 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Calligraphy, on your own lines",
-    open: true,
     controls: [
       { key: "calligraphySmoothing", label: "Smoothing", min: 0, max: 10, step: 0.5, unit: "%", hint: "Needs Calligraphy on, under Yours. How far the ink may move from your line to make a smoother one, as a share of its size" },
       { key: "calligraphySwell", label: "Swell", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and a flexible nib. Presses on the way down and lets go before a turn. At 0 the pressure stays even" },
@@ -120,7 +113,6 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Light",
-    open: false,
     controls: [
       { key: "lightAzimuth", label: "Direction", min: 0, max: 360, step: 1, unit: "°", hint: "Where the light comes from: 0 is the right, 90 the top, 180 the left and 270 the bottom" },
       { key: "lightElevation", label: "Height", min: 12, max: 88, step: 1, unit: "°", hint: "How high the light is. Low light shows grooves and paper grain, 88 is almost straight above" },

@@ -132,7 +132,6 @@ export function createControlPanel({ pensElement, papersElement, groupsElement, 
 
   for (const group of CONTROL_GROUPS) {
     const details = createElement("details");
-    details.open = group.open;
     details.append(createElement("summary", "", group.title));
 
     for (const control of group.controls) {
