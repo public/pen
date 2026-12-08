@@ -58,7 +58,7 @@ export const OVERLAY_GROUPS = [
       { id: "openness", label: "How easily ink passes", kind: "amount", measure: "paper.g", shown: "true", from: 0.4, to: 1.6, unit: "" },
       { id: "resistance", label: "How damp before ink passes", kind: "amount", measure: "paper.b * 100.0", shown: "true", from: 10, to: 40, unit: "%" },
       { id: "dents", label: "Dents from the nib", kind: "amount", measure: "dents.r * 100.0", shown: "dents.r > 0.001", from: 0, to: 60, stretched: true, unit: "%" },
-      { id: "bends", label: "How far the sheet is bent", kind: "amount", measure: `bentAt(ivec2(gl_FragCoord.xy)) * ${MICRONS.toFixed(1)}`, shown: "u_isBent && value > 1.0", from: 0, to: 300, unit: "µm" },
+      { id: "bends", label: "How far the sheet is bent", kind: "amount", measure: `bentAt(ivec2(gl_FragCoord.xy)).x * ${MICRONS.toFixed(1)}`, shown: "u_isBent && value > 1.0", from: 0, to: 300, unit: "µm" },
     ],
   },
   {
@@ -311,8 +311,8 @@ export class ModelOverlay {
       u_shape: simulation.shape.textures[0],
       u_dents: simulation.dents.textures[0],
       u_page: [page.width, page.height],
-      ...simulation.bentSheet.describe(),
       ...(simulation.flowing ?? STILL),
+      ...simulation.bentSheet.describeDepths(),
       u_cell: simulation.cell,
     });
     gl.bindTexture(gl.TEXTURE_2D, target.textures[0]);

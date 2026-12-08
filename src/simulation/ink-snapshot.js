@@ -198,6 +198,7 @@ export function putInkBack(simulation, ink) {
     }
   }
 
+  simulation.bentSheet.changeAll();
   simulation.clock = ink.clock;
   simulation.wetAreas = ink.wetAreas;
   simulation.weakSpots = ink.weakSpots;

@@ -344,7 +344,7 @@ uniform float u_cell;
 uniform float u_levelling;
 uniform float u_deepFlow;
 uniform float u_stain;
-uniform sampler2D u_bent;
+uniform sampler2D u_depths;
 uniform bool u_isBent;
 ${FLOWING_INK}
 
@@ -429,9 +429,9 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
   return running * shapeBetween(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
 }
 
-// How far down the sheet is bent, in the same unit as the film.
-float bentAt(ivec2 cell) {
-  return textureLod(u_bent, (vec2(cell) + 0.5) / vec2(textureSize(u_dents, 0)), 0.0).r / ${FILM_UNIT_MM};
+// How far down the sheet is bent, and how much that changes from one cell to the next, in the same unit as the film.
+vec2 bentAt(ivec2 cell) {
+  return texelFetch(u_depths, cell, 0).rg / ${FILM_UNIT_MM};
 }
 
 // Ink runs down into a groove where the sheet was bent, until its surface is level. A pen's own dents are too shallow to matter.
@@ -440,10 +440,16 @@ float sinkingFlow(float film, float otherFilm, float coverage, float otherCovera
     return 0.0;
   }
 
-  float deeper = bentAt(here) - bentAt(there);
-  float wetted = deeper > 0.0 ? coverage : otherCoverage;
+  vec2 bent = bentAt(here);
+  vec2 otherBent = bentAt(there);
+  float deeper = bent.x - otherBent.x;
+  bool arriving = deeper > 0.0;
+  float giving = arriving ? otherFilm : film;
+  float steepest = max(arriving ? otherBent.y : bent.y, abs(deeper));
+  float running = min(0.24, u_levelling * (u_dt / (u_cell * u_cell)));
 
-  return wetted * clamp(min(0.24, u_levelling * (u_dt / (u_cell * u_cell))) * deeper, -FASTEST_SINKING * film, FASTEST_SINKING * otherFilm);
+  // The limit is on the whole flow. With one for each direction, ink would run along the grid instead of straight down the slope.
+  return (arriving ? coverage : otherCoverage) * deeper * min(running, FASTEST_SINKING * giving / max(steepest, 1e-9));
 }
 
 // Each cell gives how soaked it is, its row of u_paper, how deeply it is dented and how its ink flows.
@@ -1522,6 +1528,7 @@ export class InkSimulation {
   advance(seconds, steps, physics, delivery) {
     this.clock += seconds;
     this.bendSheet(delivery);
+    this.bentSheet.settle(this);
 
     const area = this.findWetArea(physics);
 
@@ -1582,8 +1589,7 @@ export class InkSimulation {
       u_retreat: physics.retreat,
       u_spread: physics.spread,
       u_dyeSplit: physics.dyeSplit,
-      u_bent: this.bentSheet.target.textures[0],
-      u_isBent: this.bentSheet.isBent,
+      ...this.bentSheet.describeDepths(),
       ...this.drying.describe(),
     };
 
@@ -1663,6 +1669,7 @@ export class InkSimulation {
 
   /** Turns the ink state into what the renderer needs: transmission, film, sheen, damp share, inked share, damp, glow and dents. `settings` are those of the pen in use. */
   updateOptics(area, settings) {
+    this.bentSheet.settle(this);
     this.finish.show(this, area, settings);
 
     const { gl } = this;
