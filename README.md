@@ -199,9 +199,21 @@ python3 -m http.server 4747
 
 Then go to <http://localhost:4747>. Draw on the page with a mouse or stylus, or pick something for the simulated hand to draw.
 
+## Code layout
+
+| Folder | What it holds | Uses |
+|---|---|---|
+| [`src/simulation`](src/simulation) | Ink, paper and pens: what happens on the sheet | |
+| [`src/renderer`](src/renderer) | Light, reflections and the picture | simulation |
+| [`src/hand`](src/hand) | Movement, handwriting and the example drawings | |
+| [`src/presets`](src/presets) | Plain values: default parameters, pens, papers and quality levels | |
+| [`src/playground`](src/playground) | The page: controls, saving and the frame loop | all of the above |
+
+The simulation, renderer and hand take their parameters as arguments. None of them imports a preset or anything from the playground.
+
 ## Acknowledgements
 
-Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/pengpt/LICENSE)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
+Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/hand/pengpt/LICENSE)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
 
 ## References
 

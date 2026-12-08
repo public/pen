@@ -1,11 +1,11 @@
-// Measures the letter height and slant of PenGPT's hands, for the table in src/learned-hands.js, and the gap between our own words.
+// Measures the letter height and slant of PenGPT's hands, for the table in src/hand/learned-hands.js, and the gap between our own words.
 //
 //     node measure-hands.js sam f9zyt …
 
 import { readFileSync } from "node:fs";
-import { layOutHandwriting, listWords } from "../src/handwriting.js";
-import { accelerate, npz, Pen, spans } from "../src/pengpt/pen.js";
-import { DEFAULT_SETTINGS } from "../src/settings.js";
+import { layOutHandwriting, listWords } from "../src/hand/handwriting.js";
+import { accelerate, npz, Pen, spans } from "../src/hand/pengpt/pen.js";
+import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 
 const SHORT_LETTERS = "summer once never sour cream woman concern ear raccoon";
 const SAMPLE = "The ink is still wet where the pen slowed down. Thank you for everything, it was lovely to see you";
@@ -88,7 +88,7 @@ function measureOwnWordGap() {
   return findMedian(gaps);
 }
 
-const file = readFileSync(new URL("../src/pengpt/hand.npz", import.meta.url));
+const file = readFileSync(new URL("../src/hand/pengpt/hand.npz", import.meta.url));
 const pen = await accelerate(new Pen(await npz(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength))));
 
 console.log(`our gap between words ${measureOwnWordGap().toFixed(2)} letter heights`);

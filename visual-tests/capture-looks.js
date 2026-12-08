@@ -3,8 +3,9 @@
 // For an old version, open /visual-tests/versions/<version>/ first. The second argument changes the settings of every look.
 
 import { keepOwnSettings, renderLines, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
-const { DEFAULT_SETTINGS, LOOKS } = await import(new URL("src/settings.js", document.baseURI));
+const { DEFAULT_SETTINGS, LOOKS } = await loadFromPage("settings");
 
 const RECEIVER = "http://localhost:4748";
 const TEXT = "The quick brown fox jumps over the lazy dog while seven big wizards mix pale ink";

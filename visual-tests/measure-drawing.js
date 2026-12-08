@@ -1,7 +1,9 @@
 // Time to draw one whole picture, ink standing still. The versions can only be compared at the same canvas size.
 // Usage in the page: (await import("/visual-tests/versions/paper-sheet/visual-tests/measure-drawing.js")).measureDrawing()
 
-const { DEFAULT_SETTINGS } = await import(new URL("src/settings.js", document.baseURI));
+import { loadFromPage } from "./load-version.js";
+
+const { DEFAULT_SETTINGS } = await loadFromPage("settings");
 const WARM_UP = 10;
 const PICTURES = 60;
 

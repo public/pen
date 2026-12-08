@@ -1,5 +1,6 @@
 // Runs the cases named in the address. Open it in any browser for the numbers, or use run.js, which also saves films and stills.
 
+import { loadFrom } from "../load-version.js";
 import { Camera } from "./camera.js";
 import { CASES } from "./cases.js";
 import { InkBench } from "./ink-bench.js";
@@ -25,14 +26,12 @@ const USUAL = { detail: Number(options.grid ?? 2304), framesPerSecond: 60, steps
 
 async function loadSource() {
   const base = new URL(`${root}/src/`, location.origin);
-  const names = ["ink-simulation", "fountain-pen", "scene-renderer", "settings"];
-  const modules = await Promise.all(names.map((name) => import(new URL(`${name}.js`, base))));
-  const source = Object.assign({}, ...modules);
+  const source = await loadFrom(base, "ink-simulation", "fountain-pen", "scene-renderer", "settings");
 
   // Versions before r136 had only the fountain pen.
-  const ballPens = "pen" in source.DEFAULT_SETTINGS ? await import(new URL("ball-pens.js", base)) : {};
+  const ballPens = "pen" in source.DEFAULT_SETTINGS ? await loadFrom(base, "ball-pens") : {};
 
-  const { highlighter } = await import(new URL("highlighter.js", base));
+  const { highlighter } = await loadFrom(base, "highlighter");
 
   return { ...source, pens: [source.fountainPen, ...Object.values(ballPens), highlighter] };
 }

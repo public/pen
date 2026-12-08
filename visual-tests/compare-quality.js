@@ -2,7 +2,9 @@
 // Usage in the page: (await import("/visual-tests/compare-quality.js")).compareQuality({ edgeDarkening: 0 })
 // Open the page at 127.0.0.1 to keep it away from the settings saved for localhost.
 
-const { DEFAULT_SETTINGS, QUALITY_LEVELS, describeInkPhysics } = await import(new URL("src/settings.js", document.baseURI));
+import { loadFromPage } from "./load-version.js";
+
+const { DEFAULT_SETTINGS, QUALITY_LEVELS, describeInkPhysics } = await loadFromPage("settings");
 
 const { playground } = window.penPlayground;
 

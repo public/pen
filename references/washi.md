@@ -23,7 +23,7 @@ From search summaries of the pages, not read in full.
 
 ## What we do
 
-- **Long strands** (`src/paper-strands.js`): bundles 8 to 40 mm long, drawn over the whole page so that none repeat. Paler than the sheet, slightly raised, darker when held up to light. Ink runs along them.
+- **Long strands** (`src/simulation/paper-strands.js`): bundles 8 to 40 mm long, drawn over the whole page so that none repeat. Paler than the sheet, slightly raised, darker when held up to light. Ink runs along them.
 - **Fine fibres:** the usual ones, 3 mm long. Longer ones hide the mesh, because bumps were fitted to office paper.
 - **Light spread:** 0.17 mm, from `visual-tests/simulate-light-in-stack.py` with guessed scattering for 30 g/m².
 

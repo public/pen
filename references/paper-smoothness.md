@@ -47,7 +47,7 @@ Tone, waves of 0.3 to 1.9 mm: Leuchtturm 0.45%, Tomoe River 0.51, Rhodia 0.76, c
 The scanner blurs fine detail and its light angle is unknown, so trust the mix of sizes more than the strength.
 
 ## The sheet we built
-One repeating 16.4 mm square of drawn fibres at 8 µm, apart from the ink grid (`src/paper-surface.js`). Its bumps are scaled band by band to measured heights.
+One repeating 16.4 mm square of drawn fibres at 8 µm, apart from the ink grid (`src/simulation/paper-surface.js`). Its bumps are scaled band by band to measured heights.
 
 | | Real | Ours, unpressed |
 |---|---|---|

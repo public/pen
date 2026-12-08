@@ -1,11 +1,11 @@
 // Moves our pen along PenGPT's words and along our own, for compare-letters.py. Reads and writes JSON.
 
 import { readFileSync } from "node:fs";
-import { layOutHandwriting, listWords } from "../src/handwriting.js";
-import { performPaths } from "../src/pen-motion.js";
-import { createPenPath } from "../src/pen-path.js";
+import { layOutHandwriting, listWords } from "../src/hand/handwriting.js";
+import { performPaths } from "../src/hand/pen-motion.js";
+import { createPenPath } from "../src/hand/pen-path.js";
 import { createRandom, hashText } from "../src/random.js";
-import { DEFAULT_SETTINGS } from "../src/settings.js";
+import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 
 const PAGE = { width: 300, height: 200 };
 

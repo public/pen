@@ -2,11 +2,12 @@
 // Usage in the page: (await import("./visual-tests/capture-drawing-hand.js")).captureDrawingHand("drawing-hand-2")
 
 import { filmClip, keepOwnSettings, renderHandwriting, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
 const RECEIVER = "http://localhost:4748";
 const { playground } = window.penPlayground;
-const { findExample } = await import(new URL("src/examples.js", document.baseURI));
-const { DrawnLines } = await import(new URL("src/drawn-lines.js", document.baseURI));
+const { findExample } = await loadFromPage("examples");
+const { DrawnLines } = await loadFromPage("drawn-lines");
 const aimAtInk = DrawnLines.prototype.aimAtInk;
 
 // The hand as it was voted on. Lift and pressure lost, so they are now off by default.

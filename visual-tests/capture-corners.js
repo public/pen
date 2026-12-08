@@ -2,10 +2,11 @@
 // Usage in the page: (await import("./visual-tests/capture-corners.js")).captureCorners("corners-0")
 
 import { keepOwnSettings, renderShot, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 import { drawRuler } from "./ruler.js";
 
 const RECEIVER = "http://localhost:4748";
-const { LOOKS } = await import(new URL("src/settings.js", document.baseURI));
+const { LOOKS } = await loadFromPage("settings");
 
 function findLook(name) {
   return LOOKS.find((look) => look.name.startsWith(name)).values;

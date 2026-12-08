@@ -13,9 +13,11 @@
     <script type="module">
       // Every tooltip example once, run to the end. ?look=Name uses a preset, and ?only=key,key only some settings.
       // ?try=[["key", {scene}], …] shows those scenes instead, to compare ideas for one.
-      import { EXAMPLE_SCENES } from "../src/example-scenes.js";
-      import { showSettingExample } from "../src/setting-example.js";
-      import { CONTROL_GROUPS, DEFAULT_SETTINGS, LOOKS } from "../src/settings.js";
+      import { EXAMPLE_SCENES } from "../src/playground/example-scenes.js";
+      import { showSettingExample } from "../src/playground/setting-example.js";
+      import { CONTROL_GROUPS } from "../src/playground/control-groups.js";
+      import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
+      import { LOOKS } from "../src/presets/matched-looks.js";
 
       const options = new URLSearchParams(location.search);
       const look = LOOKS.find(({ name }) => name === options.get("look"));

@@ -3,7 +3,9 @@
 // Usage in the page, at 127.0.0.1: (await import("/visual-tests/measure-strokes.js")).measureCrossing({}, { levelling: 0.1 })
 // The first argument changes settings and the second changes what describeInkPhysics returns.
 
-const { DEFAULT_SETTINGS, QUALITY_LEVELS, describeInkPhysics } = await import(new URL("src/settings.js", document.baseURI));
+import { loadFromPage } from "./load-version.js";
+
+const { DEFAULT_SETTINGS, QUALITY_LEVELS, describeInkPhysics } = await loadFromPage("settings");
 
 const { playground } = window.penPlayground;
 

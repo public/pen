@@ -16,7 +16,7 @@
 
 ## What we do today
 
-[R], from `src/letterforms.js`, `src/handwriting.js` and `src/pen-motion.js`.
+[R], from `src/hand/letterforms.js`, `src/hand/handwriting.js` and `src/hand/pen-motion.js`.
 
 - Neighbouring letters are put end to end, and one smooth curve runs through all their points.
 - Most letters end near 0.2 of x-height; b, o, v and w end near 0.85. The next letter starts at its own fixed point. So in "oe" the pen drops from 0.85 to 0.35, and every a, d, g and q opens with the same corner.
@@ -69,12 +69,12 @@ IAM-OnDB, the data behind most Graves copies, is for non-commercial research onl
 
 | Part | inkField | Ours | Better for a fountain pen |
 |---|---|---|---|
-| Spread (`feedback.frag` in `shader.js`) | Shift = (force map − 0.5) × force × 0.2 pixels. Keep the darker of the pixel and the shifted one, and repeat | `src/ink-simulation.js` moves ink with equal and opposite flows | Ours. Theirs grows dark areas without using up ink |
+| Spread (`feedback.frag` in `shader.js`) | Shift = (force map − 0.5) × force × 0.2 pixels. Keep the darker of the pixel and the shifted one, and repeat | `src/simulation/ink-simulation.js` moves ink with equal and opposite flows | Ours. Theirs grows dark areas without using up ink |
 | Dark rims (same shader) | Sum brightness differences to four neighbours, threshold, darken, and mask with slow noise so only parts show | Drying carries dye to the edge | Ours. Their broken rims are worth checking against scans |
 | Colour mixing (`encode.frag`) | Mix, multiply or darkest. "Spectral" mode: 38 bands, old^0.35 × new^0.65, then saturation × 1.2 | RGB absorbance, shown as `exp(-dye)` | Ours for one ink. Theirs may help when two colours mix |
 | Width (`script.js`) | Base size − speed × 0.9 to 3. Pressure scales it by 0.7 + 0.4 × min(p / 0.7, 1) | Force and nib model | Ours. Measured force does not follow speed (`pen-movement.md`) |
 | Input (`script.js`) | Brush follows the pointer on a damped spring. Pressure is the median of the last three samples | Planned path, or the pointer | Borrow the median |
-| Wet look | I found no film depth, drying, shine or paper light | Wet film, reflections and relief in `src/scene-renderer.js` | Ours |
+| Wet look | I found no film depth, drying, shine or paper light | Wet film, reflections and relief in `src/renderer/scene-renderer.js` | Ours |
 
 **Correction:** its gallery also holds recorded strokes, missed here. See [drawing-curves.md](drawing-curves.md).
 

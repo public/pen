@@ -3,8 +3,9 @@
 // (await import("/visual-tests/compare-renderers.js")).compareRenderers("/visual-tests/versions/r132/")
 
 import { keepOwnSettings, waitForRoom } from "./capture.js";
+import { loadFrom, loadFromPage } from "./load-version.js";
 
-const { DEFAULT_SETTINGS, LOOKS } = await import(new URL("src/settings.js", document.baseURI));
+const { DEFAULT_SETTINGS, LOOKS } = await loadFromPage("settings");
 const { playground, jumpTo } = window.penPlayground;
 
 const CASES = {
@@ -66,7 +67,7 @@ function countDifferences(first, second) {
 /** Writes for a while frame by frame, as on screen, then compares the picture built up that way with one drawn at once by the old renderer. */
 export async function compareRenderers(olderVersion, { only = Object.keys(CASES), seconds = 3, frames = 90 } = {}) {
   const ownSettings = { ...localStorage };
-  const older = await import(new URL("src/scene-renderer.js", new URL(olderVersion, location.href)));
+  const older = await loadFrom(new URL("src/", new URL(olderVersion, location.href)), "scene-renderer");
   const olderRenderer = new older.SceneRenderer(playground.gl, () => {});
   const report = {};
 

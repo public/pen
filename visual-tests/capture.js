@@ -1,10 +1,11 @@
 // Takes the same set of pictures from whichever version of the playground this is loaded into.
 // Usage in the page: (await import("/visual-tests/capture.js")).captureRound("r90", { only: ["web-wet"] })
 
+import { loadFromPage } from "./load-version.js";
 import { drawRuler } from "./ruler.js";
 
 const RECEIVER = "http://localhost:4748";
-const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await import(new URL("src/settings.js", document.baseURI));
+const { DEFAULT_SETTINGS, LOOKS, describeInkPhysics } = await loadFromPage("settings");
 
 const BACKLIT = { backlight: 1, brightness: 0.08, fill: 0.2 };
 const ROUGH = { tooth: 1, toothSize: 0.5, fibres: 0.45, lightElevation: 12 };

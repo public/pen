@@ -2,9 +2,10 @@
 // Usage in the page, at 127.0.0.1: (await import("/visual-tests/capture-drying.js")).captureDrying("drying-new", "Royal blue")
 
 import { keepOwnSettings, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
 const RECEIVER = "http://localhost:4748";
-const { DEFAULT_SETTINGS, LOOKS } = await import(new URL("src/settings.js", document.baseURI));
+const { DEFAULT_SETTINGS, LOOKS } = await loadFromPage("settings");
 const { playground } = window.penPlayground;
 const FRAME = [640, 480];
 const COLUMNS = 3;

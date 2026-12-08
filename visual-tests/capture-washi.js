@@ -2,10 +2,11 @@
 // Usage in the page: (await import("./visual-tests/capture-washi.js")).captureWashi("washi-1", { strands: 0.2 })
 
 import { keepOwnSettings, renderHandwriting, renderShot, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 import { drawRuler } from "./ruler.js";
 
 const RECEIVER = "http://localhost:4748";
-const { LOOKS } = await import(new URL("src/settings.js", document.baseURI));
+const { LOOKS } = await loadFromPage("settings");
 const WASHI = LOOKS.find(({ name }) => name.startsWith("Washi")).values;
 const NOTEPAD = LOOKS.find(({ name }) => name === "Cheap notepad").values;
 

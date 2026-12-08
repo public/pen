@@ -2,9 +2,10 @@
 // Usage in the page: (await import("./visual-tests/capture-paper.js")).capturePaper("bare-paper", { default: {}, rough: { tooth: 1 } })
 
 import { keepOwnSettings, waitForRoom } from "./capture.js";
+import { loadFromPage } from "./load-version.js";
 
 const RECEIVER = "http://localhost:4748";
-const { DEFAULT_SETTINGS } = await import(new URL("src/settings.js", document.baseURI));
+const { DEFAULT_SETTINGS } = await loadFromPage("settings");
 
 // The scan of real paper is 600 dpi.
 const SCAN_MICRONS = 25400 / 600;
