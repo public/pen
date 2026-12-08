@@ -157,6 +157,38 @@ h1 { margin: 0; font-size: 28px; font-weight: 500; line-height: 1.05; letter-spa
 details { border-top: 1px solid var(--line); padding-bottom: 8px; }
 summary { padding: 12px 0 8px; font-size: 18px; font-weight: 500; cursor: pointer; list-style-position: outside; margin-left: 16px; }
 .control { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; font-size: 15px; }
+.control-name { display: flex; align-items: center; gap: 6px; }
+.help {
+  position: relative;
+  flex: none;
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  padding: 0;
+  border-color: currentColor;
+  border-radius: 50%;
+  color: var(--quiet);
+  font-size: 11px;
+  line-height: 1;
+  cursor: help;
+}
+.help::after { content: ""; position: absolute; inset: -6px; }
+.help:hover, .help:focus-visible { color: var(--leather); }
+.help-text {
+  position: fixed;
+  inset: auto;
+  width: max-content;
+  max-width: min(260px, calc(100vw - 16px));
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1.35;
+  pointer-events: none;
+}
 .control-range { padding: 4px 0; }
 .control-range input { grid-column: 1 / -1; }
 .control-color, .control-toggle, .control-choice { min-height: 44px; }

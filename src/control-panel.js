@@ -1,3 +1,4 @@
+import { createSettingHelp } from "./setting-help.js";
 import { CONTROL_GROUPS, DEFAULT_SETTINGS, LOOKS } from "./settings.js";
 
 function formatValue(control, value) {
@@ -22,13 +23,12 @@ function createElement(tag, className, text) {
 }
 
 function createRow(control, settings, onChange) {
-  const row = createElement("label", `control control-${control.type ?? "range"}`);
-  const name = createElement("span", "control-name", control.label);
+  const row = createElement("div", `control control-${control.type ?? "range"}`);
+  const name = createElement("span", "control-name");
+  const label = createElement("label", "", control.label);
+  label.htmlFor = control.key;
+  name.append(label, createSettingHelp(control.label, control.hint));
   row.append(name);
-
-  if (control.hint) {
-    row.title = control.hint;
-  }
 
   if (control.type === "color") {
     const input = createElement("input");
