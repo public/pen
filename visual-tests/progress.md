@@ -496,7 +496,7 @@ Ink creeping along single fibres. Compared with bagasse office paper (few, 0.1 t
 - **Speed:** 0.3 to 0.6 ms more a frame at 1600x1130. Close up at 2335x2570, 5.7 ms against 4.3.
 - Blind test `whiskers` compares none with the presets' values, on the same writing. **Whiskers won 6 to 1**, and both repeats agreed. The one loss was the notepad at reading size. Other lengths were not tested.
 
-## Ragged edges follow the drawn fibres (branch `fibre-edges`)
+## Ragged edges follow the drawn fibres
 
 The nib's outline and the close-up edge used an invented fibre pattern. Both now read the fibres that make the paper's bumps. Whiskers and the spread of ink through the sheet still have fibres of their own.
 
@@ -513,7 +513,8 @@ The nib's outline and the close-up edge used an invented fibre pattern. Both now
 - **What shows:** clear close up on washi, slight on other papers, nothing seen at reading size.
 - Blind test `fibre-edges`: main against the branch, on the same writing. **No clear result:** the branch won 5 to 2, but both repeats (notepad, near and at reading size) flipped. Both close-up washi pairs went to main, where the change shows most. Not merged.
 - **Washi was not matched first:** its edges came out 12 to 23% smoother in fine wobble and 8 to 23% in medium (30 and 15 µm pixels, close-ups; medium at 14x and 30 µm only 4%). Its thinner fibres lose more to averaging. That may be why it lost, but the copy close-up also got smoother and won.
-- **Tie-break by Fable, blind, on the same 9 pairs beside real edges: still a tie.** Branch 2, main 2, can't tell 5, at most 60% sure. It chose the branch in both washi close-ups and main in both copy close-ups, the reverse of Alex. It saw no difference in any notepad or reading-size pair. Left unmerged.
+- **Tie-break by Fable, blind, on the same 9 pairs beside real edges: still a tie.** Branch 2, main 2, can't tell 5, at most 60% sure. It chose the branch in both washi close-ups and main in both copy close-ups, the reverse of Alex. It saw no difference in any notepad or reading-size pair.
+- **Merged on Alex's decision:** the votes were too hard to call, and edges that follow the visible fibres make more sense. With the filled gaps, fine wobble is 5.0 µm on cream and 3.2 on smooth white, both inside the real range, and 7.6 on copy, still above it. Washi was not made rougher to match its old look.
 - **Fable on both versions, most important first:** paper-coloured holes and slits where strokes meet, which the real crops do not have (the branch's copy close-ups have a larger round one); edges cut too hard; notches that do not line up with visible fibres; whiskers too even, like bristles; a blue rim of the same width all round.
 
 ## Wet ink fills narrow gaps and corners (branch `joins`)
