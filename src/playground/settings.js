@@ -12,6 +12,7 @@ export const DEFAULT_SETTINGS = {
   speed: 1,
   loop: true,
   neaten: false,
+  showPaths: false,
 
   zoom: 1,
   follow: false,

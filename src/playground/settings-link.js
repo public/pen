@@ -16,6 +16,7 @@ const CONTROLS = [
   { key: "speed", type: "speed" },
   { key: "loop", type: "toggle" },
   { key: "neaten", type: "toggle" },
+  { key: "showPaths", type: "toggle" },
   { key: "zoom", min: 1, max: 16 },
   { key: "follow", type: "toggle" },
 ];
