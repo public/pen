@@ -1,4 +1,14 @@
+import { toLinearColor } from "../simulation/ink-properties.js";
+
 const LONGEST_PIXELS = 110;
+/** Share of light a sheet gives back, below which black marks are hard to see on it. */
+const DARK_PAPER = 0.18;
+
+function isDark(color) {
+  const [red, green, blue] = toLinearColor(color);
+
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue < DARK_PAPER;
+}
 
 /** The longest 1, 2 or 5 times a power of ten that fits, and how many parts its marks split it into. */
 function chooseLength(longest) {
@@ -14,12 +24,21 @@ function chooseLength(longest) {
 /** Shows how long a round number of millimetres is on the sheet as it is zoomed now. */
 export class ScaleRuler {
   constructor(element) {
+    this.element = element;
     this.label = element.querySelector("span");
     this.marks = element.querySelector("i");
     this.shownFor = 0;
+    this.shownOn = "";
   }
 
-  update({ canvas, page, shownView }) {
+  update({ canvas, page, shownView, settings, overWebPage }) {
+    const background = overWebPage ? "#ffffff" : settings.paperColor;
+
+    if (background !== this.shownOn) {
+      this.element.classList.toggle("on-dark", isDark(background));
+      this.shownOn = background;
+    }
+
     const pixelsPerMillimetre = (canvas.clientWidth * shownView.zoom) / page.width;
 
     if (!pixelsPerMillimetre || Math.abs(pixelsPerMillimetre / this.shownFor - 1) < 1e-3) {
