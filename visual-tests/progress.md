@@ -575,3 +575,27 @@ Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). 
 - **Fable, blind, beside about 14 real photos: new 7, old 0, can't tell 2**, 55 to 80% sure. Afterwards, smears were made to start behind the line they come from, as it had noticed.
 - **Fable on what is still wrong, most important first:** wet smears are too even across the stroke; writing under the highlighter does not soften or feather; edges and fill are too regular; some overlaps with orange are too red.
 - **Blind test `highlighter-smears`, seven shots of smears: Alex chose the new version 7 to 0**, and again in both repeats. Merged. Together with the filled gaps from `joins`, the shots look the same as those voted on (0.4 levels of 255 or less on average).
+
+## Drawings get their own hand (branch drawing-hand, awaiting votes)
+Drawings now have their own looseness and fluency. Handwriting and calligraphy are unchanged: identical pen tracks, 3 seeds each.
+
+- **Speed:** fluency 0.6 for drawings. Speed spread round a circle falls from 0.45, 0.40, 0.31 to 0.21, 0.18, 0.12 (people 0.15, 0.12, 0.15: careful, normal, fast).
+  The slow finish remains, and is slightly worse: 0.33 to 0.34 of the time on the last 15%, from 0.28 to 0.30 (people 0.21 to 0.23).
+- **Shapes at looseness 0.8**, from `measure-shape-sizes.py`, medians, with people's from `measure-stylus-shapes.py`:
+  circle lumpiness 0.036 at 24 mm (was 0.019, people 0.038 to 0.055); box corners 4.3° off square at 30 mm (was 1.4, people 5.3 to 5.9);
+  circle ends 2.4 mm apart at 24 mm (was 1.6, people 3.4 to 3.6, but 2.0 with a pen in Tu 2012, so this sits between). 3 cm lines are unchanged.
+- **Size:** errors grow in proportion up to 30 mm of stroke, then slowly. Circle gaps are 2.1, 2.7 and 3.1 mm at 15, 30 and 45 mm across (Tu 1.8, 2.2, 2.6).
+  Box gaps are 1.4, 2.4 and 2.9, so small boxes still close a little too well.
+- **Bends:** overlapping strokes cut bends short in proportion to size, so a nautilus shell came out smaller than its ribs. The hand now allows for most of that.
+- **Pictures use 0.35, not 0.8.** At 0.8, lines that should meet miss each other. 0.35 was chosen by eye. No spiral crosses itself (40 at each of 4 loosenesses).
+- Lines are still aimed at where earlier lines should have been, not where they went, so some hatching runs past its outline.
+
+Blind tests: `quick-marks` (plain lines at 0.8, before against new) and `drawn-pictures` (dry ink, exact against 0.35).
+
+## Blind A/B by the user (8 Dec): the drawing hand
+- `quick-marks`: new hand 5, before 3. Repeats consistent 2 of 2. It won the box, arrow, long underline, ring and page 1. It lost the circle, the big ring and page 2 (a ring and two underlines).
+- `drawn-pictures`: drawn by hand 6, exact 2. Repeats consistent 1 of 2. It lost the teacup, and the mountains once; they won on the repeat.
+- So corners and lines are better. Most losses have large round shapes, so the lumps fitted to stylus drawings are probably too strong for paper. That is a reading of few votes.
+
+Softened after the votes, at the user's request: lumps halved, ovalness from 0.32 to 0.25. At 24 mm, lumpiness is now 0.023 and long over short axis 1.13
+(people 0.038 to 0.055, and 1.17 to 1.27). Boxes, lines and closing are unchanged. Looked at beside the old hand, not voted on.

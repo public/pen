@@ -97,6 +97,14 @@ export const CONTROL_GROUPS = [
     ],
   },
   {
+    title: "Hand, when drawing",
+    open: true,
+    controls: [
+      { key: "drawingLooseness", label: "Looseness", min: 0, max: 1.5, step: 0.01, hint: "Follows a curve exactly at zero. Higher aims at it by eye, so bends flatten and circles do not quite close" },
+      { key: "drawingFluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Higher keeps a steadier speed" },
+    ],
+  },
+  {
     title: "Light",
     open: false,
     controls: [
@@ -176,6 +184,10 @@ export const DEFAULT_SETTINGS = {
   cornerCutting: 9,
   variation: 0.8,
   looseness: 0,
+  // Quick marks stray as far as 0.8. Pictures are drawn with more care, or their lines would not meet.
+  drawingLooseness: 0.35,
+  // People go round a circle at nearly constant speed, which takes more overlap than writing.
+  drawingFluency: 0.6,
   tremor: 0.012,
   pressure: 0.5,
   pressureVariation: 0.55,
@@ -332,6 +344,13 @@ export function loadSettings() {
     for (const key of Object.keys(DEFAULT_SETTINGS)) {
       if (typeof saved[key] === typeof DEFAULT_SETTINGS[key]) {
         settings[key] = saved[key];
+      }
+    }
+
+    // Drawings used to share these with handwriting, so keep any you had changed.
+    for (const [shared, drawing] of [["looseness", "drawingLooseness"], ["fluency", "drawingFluency"]]) {
+      if (saved[drawing] === undefined && settings[shared] !== DEFAULT_SETTINGS[shared]) {
+        settings[drawing] = settings[shared];
       }
     }
 

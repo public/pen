@@ -1,25 +1,28 @@
 // Draws marks people make on a page with our pen, at several loosenesses. Reads and writes JSON for compare-shapes.py.
 
 import { readFileSync } from "node:fs";
-import { createPenPath } from "../src/pen-path.js";
-import { performPaths } from "../src/pen-motion.js";
-import { DEFAULT_SETTINGS } from "../src/settings.js";
+import { resolve } from "node:path";
+
+const source = process.argv[2] ? resolve(process.argv[2]) : new URL("../src", import.meta.url).pathname;
+const { createPenPath } = await import(`${source}/pen-path.js`);
+const { performPaths } = await import(`${source}/pen-motion.js`);
+const { DEFAULT_SETTINGS } = await import(`${source}/settings.js`);
 
 const PAGE = { width: 200, height: 150 };
 
-function perform({ shape, looseness, seed, mayStray }) {
+function perform({ shape, looseness, fluency = DEFAULT_SETTINGS.drawingFluency, seed, mayStray }) {
   const paths = [];
 
   for (const [index, points] of shape.entries()) {
     const controlPoints = points.map(([x, y, corner]) => ({ x, y, corner: Boolean(corner) }));
     const detail = Math.max(...points.map(([x]) => x)) - Math.min(...points.map(([x]) => x));
 
-    const path = createPenPath(controlPoints, { pressureSeed: index + 3, detail: Math.max(2, Math.min(8, detail / 3)) });
+    const path = createPenPath(controlPoints, { pressureSeed: index + 3, detail: Math.max(2, Math.min(8, detail / 3)), isDrawing: true });
 
     paths.push({ ...path, mayStray });
   }
 
-  const { x, y, height } = performPaths(paths, { ...DEFAULT_SETTINGS, looseness }, PAGE, seed);
+  const { x, y, height } = performPaths(paths, { ...DEFAULT_SETTINGS, looseness, drawingLooseness: looseness, drawingFluency: fluency }, PAGE, seed);
   const strokes = [];
   let stroke = [];
 
