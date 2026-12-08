@@ -36,6 +36,11 @@ const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
+/** What a line drawn by hand keeps when another preset is chosen, so that replaying the sheet looks the same. */
+const PEN_KEYS = [
+  "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength",
+  "highlightColor", "highlightWidth", "fluorescence", "pressure", "pressureVariation", "downstrokes",
+];
 const PAPER_KEYS = new Set(["fibres", "strands", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
 /** How much the density of the pulp varies between patches up to 2 mm wide, as a share of its variation from fibre to fibre. */
 const PATCH_SPREAD = 0.08;
@@ -114,9 +119,11 @@ class Playground {
     return QUALITY_LEVELS[name];
   }
 
-  /** The highlighter's part is always planned, so it can be switched on after the writing is done. */
+  /** The highlighter's part is always planned, so it can be switched on after the writing is done. Lines drawn by hand are all played. */
   get playedDuration() {
-    return this.settings.highlight ? this.performance.duration : this.performance.highlightFrom;
+    const { highlight, content } = this.settings;
+
+    return highlight || content === "freehand" ? this.performance.duration : this.performance.highlightFrom;
   }
 
   measurePage() {
@@ -217,7 +224,7 @@ class Playground {
 
       for (const line of this.drawnLines) {
         const group = line.highlighter ? sweeps : paths;
-        group.push(createPenPath(line.points, { pressureSeed: 5 + group.length, detail: 5 }));
+        group.push(createPenPath(line.points, { pressureSeed: 5 + group.length, detail: 5, tool: line.tool }));
       }
     } else if (this.overWebPage) {
       paths = this.writeInNoteArea();
@@ -272,6 +279,28 @@ class Playground {
     }
 
     this.needsDrawing = true;
+    saveSettings(settings);
+  }
+
+  /** Swaps pen, ink and paper, and leaves the ink on the sheet. Writing under way goes on with the new pen. */
+  applyLook(look) {
+    const { settings } = this;
+    const tool = Object.fromEntries(PEN_KEYS.map((key) => [key, settings[key]]));
+
+    for (const line of this.drawnLines) {
+      line.tool ??= tool;
+    }
+
+    for (const key of LOOK_KEYS) {
+      settings[key] = look.values[key] ?? DEFAULT_SETTINGS[key];
+    }
+
+    settings.ownPen = {};
+    this.pickUpPen();
+    this.applySurface();
+    this.simulation.makePaper(settings);
+    this.finishedFor = 0;
+    this.redrawAll = true;
     saveSettings(settings);
   }
 
@@ -353,7 +382,7 @@ class Playground {
     const { tool, until } = this.findTool(this.time);
     const end = Math.min(highlighting ? this.performance.duration : this.performance.highlightFrom, until, this.time + seconds);
 
-    this.toolSettings = tool && !highlighting ? { ...this.settings, ...tool } : this.settings;
+    this.toolSettings = tool ? { ...this.settings, ...tool } : this.settings;
     this.medium = highlighting ? highlighter : PENS[this.toolSettings.pen];
 
     const step = 1 / SAMPLES_PER_SECOND;
@@ -739,7 +768,7 @@ function connectPointer(playground, transport, viewControls) {
 
     playground.freshSheet = null;
     playground.playing = true;
-    playground.drawnLines.push({ points: [], highlighter: settings.highlight });
+    playground.drawnLines.push({ points: [], highlighter: settings.highlight, tool: null });
     playground.medium = settings.highlight ? highlighter : PENS[settings.pen];
     playground.freehand = {
       x: point.x,
@@ -940,16 +969,7 @@ function start() {
       lightPad.refresh();
     },
     onLook(look) {
-      for (const key of LOOK_KEYS) {
-        settings[key] = look.values[key] ?? DEFAULT_SETTINGS[key];
-      }
-
-      settings.ownPen = {};
-      playground.pickUpPen();
-      playground.applySurface();
-      playground.simulation.makePaper(settings);
-      playground.restart();
-      saveSettings(settings);
+      playground.applyLook(look);
       panel.refresh();
       transport.refresh();
     },

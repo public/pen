@@ -318,7 +318,13 @@ export function performPaths(paths, settings, page, seed) {
 
 /** Plays the highlighter after the writing. `highlightFrom` is when the pens change over. */
 export function joinPerformances(writing, highlighting) {
-  const joined = { highlightFrom: writing.duration, tools: writing.tools };
+  const tools = [...writing.tools, { from: writing.duration, tool: null }];
+
+  for (const { from, tool } of highlighting.tools) {
+    tools.push({ from: from + writing.x.length / SAMPLES_PER_SECOND, tool });
+  }
+
+  const joined = { highlightFrom: writing.duration, tools };
 
   for (const channel of ["x", "y", "height", "pressure"]) {
     joined[channel] = new Float32Array(writing[channel].length + highlighting[channel].length);
