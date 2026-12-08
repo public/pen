@@ -192,6 +192,36 @@ float wettedShare(vec4 water, float inked) {
 }`;
 
 /**
+ * How far surface tension pulls nearby liquid over this cell: 1 in a narrow gap or sharp corner between strokes, 0 beside a straight line.
+ * It depends on how much of the paper around it has been inked. A straight edge gives half, and the corner between two crossing lines three quarters.
+ * It also fills the narrowest notches of a ragged edge, as real ink does. Needs MATCHED_CELL and u_mobile.
+ */
+const DRAWN_IN = `
+const float CORNER_FILLS_FROM = 0.57;
+
+float drawnIn(ivec2 here) {
+  float inked = 0.0;
+  float whole = 0.0;
+  float apart = max(1.0, MATCHED_CELL_MM / u_cell);
+  // The circle keeps its size on the paper when the cells are larger, so it then covers fewer of them.
+  float coarser = max(1.0, u_cell / MATCHED_CELL_MM);
+  ivec2 limit = textureSize(u_mobile, 0) - 1;
+
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      float weight = 1.0 - float(x * x + y * y) * coarser * coarser / 6.8;
+
+      if (weight > 0.0 && (x != 0 || y != 0)) {
+        inked += weight * texelFetch(u_mobile, clamp(here + ivec2(round(vec2(x, y) * apart)), ivec2(0), limit), 0).a;
+        whole += weight;
+      }
+    }
+  }
+
+  return smoothstep(CORNER_FILLS_FROM, CORNER_FILLS_FROM + 0.08, inked / whole);
+}`;
+
+/**
  * The height a film would settle to inside its outline, relaxed a little further each step: an arch across a pen line,
  * flat further from the edge than the rounding distance.
  *
@@ -219,6 +249,7 @@ uniform float u_rounding;
 uniform float u_reach;
 ${MATCHED_CELL}
 ${WETTED_SHARE}
+${DRAWN_IN}
 
 vec4 shapeAt(ivec2 cell) {
   return texelFetch(u_shape, clamp(cell, ivec2(0), textureSize(u_shape, 0) - 1), 0);
@@ -242,6 +273,10 @@ void main() {
   vec4 left = shapeAt(here - ivec2(1, 0));
   vec4 above = shapeAt(here + ivec2(0, 1));
   vec4 below = shapeAt(here - ivec2(0, 1));
+
+  if (wetted < 1.0 && max(max(right.r, left.r), max(above.r, below.r)) > 0.0) {
+    wetted = max(wetted, drawnIn(here));
+  }
 
   if (wetted <= 0.0) {
     // A released cell that has dried still counts while the ink beside it is wet, or the edge would stop there.
@@ -348,6 +383,7 @@ const float DRAWING_BACK = 0.2;
 const float EDGE_MM = 0.1;
 ${MATCHED_CELL}
 ${WETTED_SHARE}
+${DRAWN_IN}
 ${TOUCHING}
 
 // Height of the settled film where liquid crosses between two cells: the lower of the two on the matched grid.
@@ -576,6 +612,10 @@ void main() {
   vec3 bound = soakedDye * binding;
   soakedDye -= bound;
   fixedDye.rgb += bound;
+
+  if (film > WET && coverage < 1.0) {
+    coverage = max(coverage, drawnIn(here));
+  }
 
   coverage = film > 0.0 ? clamp(max(coverage, film / PINNED_DEPTH), 0.0, 1.0) : 0.0;
 
