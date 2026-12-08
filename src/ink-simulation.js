@@ -972,6 +972,8 @@ export class InkSimulation {
     gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
 
+    /** Set to a SheetRecording to keep what happens to the sheet. */
+    this.recording = null;
     this.wetAreas = [];
     /** What decides how fast ink runs, as of the last step. */
     this.flowing = null;
@@ -1079,6 +1081,8 @@ export class InkSimulation {
   makePaper(settings) {
     const { gl } = this;
 
+    this.recording?.changePaper(settings);
+
     this.paperSurface.make(settings);
     this.paperStrands.make(this.page, settings);
     this.drawGrid(this.paperProgram, this.paperTarget, null, {
@@ -1103,6 +1107,7 @@ export class InkSimulation {
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
+    this.recording?.clear();
     this.hasCover = false;
     this.finish.clear();
     this.drying.clear();
@@ -1189,6 +1194,8 @@ export class InkSimulation {
     if (this.stampCount >= MAX_STAMPS) {
       return;
     }
+
+    this.recording?.addTouch(x, y, footprint, seconds, pressure);
 
     if (this.stampCount === 0) {
       this.touch = { from: { x, y }, to: { x, y }, footprint, seconds: 0 };
@@ -1300,6 +1307,8 @@ export class InkSimulation {
    * All three describe the pen it came from.
    */
   keepInk(settings, physics, delivery) {
+    this.recording?.keepInk(settings, physics, delivery);
+
     if (!this.inkedTiles.inked.includes(1)) {
       return;
     }
@@ -1453,9 +1462,12 @@ export class InkSimulation {
     this.drying.hasKept &&= this.wetAreas.some((wetArea) => wetArea.physics);
 
     if (!area) {
+      this.recording?.wait(seconds, physics, delivery);
       this.stampCount = 0;
       return null;
     }
+
+    this.recording?.step(seconds, physics, delivery);
 
     const depositing = this.stampCount > 0;
 

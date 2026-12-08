@@ -1,0 +1,138 @@
+import { FinerSheet } from "./finer-sheet.js";
+import { drawPreview, keepDrawing } from "./saved-drawings.js";
+import { QUALITY_LEVELS } from "./settings.js";
+
+const PICTURE_SCALES = [1, 2, 3];
+
+function download(blob) {
+  const link = document.createElement("a");
+
+  link.href = URL.createObjectURL(blob);
+  link.download = "pen-playground.png";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+
+function measurePicture({ canvas }, scale) {
+  const pixels = (window.devicePixelRatio || 1) * scale;
+
+  return { width: Math.round(canvas.clientWidth * pixels), height: Math.round(canvas.clientHeight * pixels) };
+}
+
+/** Takes the sheet as it is now, and calls `use` with a copy of it in the wanted quality. */
+async function withCopy(playground, qualityName, onProgress, use) {
+  const asDrawn = qualityName === playground.qualityName;
+  const drawing = playground.takeDrawing({ withInk: asDrawn || !playground.simulation.recording.complete });
+  const sheet = new FinerSheet(drawing, QUALITY_LEVELS[qualityName]);
+
+  try {
+    await sheet.make(onProgress);
+
+    return await use(sheet, drawing);
+  } finally {
+    sheet.close();
+  }
+}
+
+async function savePicture(playground, qualityName, scale, onProgress) {
+  const { width, height } = measurePicture(playground, scale);
+
+  download(await withCopy(playground, qualityName, onProgress, (sheet) => sheet.drawPicture(width, height)));
+}
+
+async function saveDrawing(playground, qualityName, onProgress) {
+  playground.draw();
+
+  // Started before anything else waits, so that it shows the same moment as the ink.
+  const drawingPreview = drawPreview(playground.canvas);
+
+  if (qualityName === playground.qualityName) {
+    const drawing = playground.takeDrawing({ withInk: true });
+
+    await keepDrawing(drawing, await drawingPreview);
+    return;
+  }
+
+  const finer = await withCopy(playground, qualityName, onProgress, (sheet, drawing) => ({ ...drawing, quality: qualityName, ink: sheet.takeInk() }));
+
+  await keepDrawing(finer, await drawingPreview);
+}
+
+export function connectSaving(playground, button, panel) {
+  const { quality, size } = panel.elements;
+  const note = panel.querySelector("[data-quality-note]");
+
+  // Hosted previews block downloads, so only offer this when the page is open by itself.
+  panel.querySelector('[value="picture"]').hidden = window.top !== window;
+  size.parentElement.hidden = window.top !== window;
+
+  function explainQuality() {
+    const asDrawn = quality.value === playground.qualityName;
+
+    if (asDrawn) {
+      note.textContent = "The ink as it is on the sheet.";
+    } else if (playground.simulation.recording.complete) {
+      note.textContent = "Every stroke is drawn again with finer ink. This can take a while, and you can carry on meanwhile.";
+    } else {
+      note.textContent = "This drawing was saved before strokes were recorded, so only the paper gets finer.";
+    }
+  }
+
+  function refresh() {
+    const wanted = quality.value;
+    const scale = size.value || "1";
+    const levels = Object.entries(QUALITY_LEVELS).filter(([, level]) => level.detail >= playground.quality.detail);
+
+    quality.replaceChildren(...levels.map(([name, level]) => new Option(name === playground.qualityName ? `${level.label}, as drawn` : level.label, name)));
+    quality.value = levels.some(([name]) => name === wanted) ? wanted : playground.qualityName;
+
+    size.replaceChildren(
+      ...PICTURE_SCALES.map((choice) => {
+        const { width, height } = measurePicture(playground, choice);
+
+        return new Option(`${width} × ${height}${choice === 1 ? ", as on screen" : ""}`, choice);
+      }),
+    );
+    size.value = scale;
+    explainQuality();
+  }
+
+  function showProgress(share) {
+    button.textContent = `${Math.floor(share * 100)}%`;
+  }
+
+  quality.addEventListener("change", explainQuality);
+
+  button.addEventListener("click", () => {
+    refresh();
+    panel.showPopover();
+  });
+
+  panel.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    panel.hidePopover();
+    button.disabled = true;
+    button.textContent = "Saving";
+    button.title = "";
+
+    // Lets the button change before the page is busy.
+    await new Promise((resolve) => setTimeout(resolve, 30));
+
+    try {
+      if (event.submitter.value === "picture") {
+        await savePicture(playground, quality.value, Number(size.value), showProgress);
+      } else {
+        await saveDrawing(playground, quality.value, showProgress);
+      }
+
+      button.textContent = "Saved";
+    } catch (error) {
+      console.error(error);
+      button.textContent = "Not saved";
+      button.title = error.message;
+    }
+
+    button.disabled = false;
+    setTimeout(() => (button.textContent = "Save"), 2500);
+  });
+}

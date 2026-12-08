@@ -46,7 +46,7 @@
       <div class="buttons">
         <button type="button" id="play" class="primary">Pause</button>
         <button type="button" id="restart">New sheet</button>
-        <button type="button" id="save" title="Keeps the drawing in this browser">Save</button>
+        <button type="button" id="save">Save</button>
         <button type="button" id="open">Open</button>
       </div>
       <div class="content">
@@ -105,12 +105,22 @@
         <p id="quality-report" class="note"></p>
       </details>
       <div class="actions">
-        <button type="button" id="save-image">Save image</button>
         <button type="button" id="copy-settings">Copy settings</button>
         <button type="button" id="reset">Reset</button>
       </div>
       <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
     </aside>
+    <form id="save-panel" popover aria-labelledby="save-title">
+      <h2 id="save-title">Save</h2>
+      <label>Quality <select name="quality"></select></label>
+      <p class="note" data-quality-note></p>
+      <label>Picture size <select name="size"></select></label>
+      <div class="buttons">
+        <button type="submit" value="picture" class="primary">Download picture</button>
+        <button type="submit" value="drawing">Keep drawing</button>
+      </div>
+      <p class="note">Keep drawing stores it in this browser, so you can open it and carry on.</p>
+    </form>
     <div id="saved-drawings" popover aria-labelledby="saved-title">
       <h2 id="saved-title">Saved drawings</h2>
       <p class="note" role="status"></p>

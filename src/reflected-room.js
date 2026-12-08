@@ -217,7 +217,8 @@ export class ReflectedRoom {
     this.gl = gl;
     this.onPhotoLoaded = onPhotoLoaded;
     this.photo = null;
-    this.photoRequested = false;
+    /** Settles once the photo is ready or has failed, or null if none is needed. */
+    this.loading = null;
     this.photoProgram = createProgram(gl, FULLSCREEN_VERTEX, PHOTO_FRAGMENT);
     this.roomProgram = createProgram(gl, FULLSCREEN_VERTEX, ROOM_FRAGMENT);
     this.blurProgram = createProgram(gl, FULLSCREEN_VERTEX, BLUR_FRAGMENT);
@@ -231,8 +232,8 @@ export class ReflectedRoom {
   update({ u_room, u_lightDirection, u_lightColor, u_lightSize, u_fill }) {
     const studio = ROOMS[u_room] === "studio";
 
-    if (studio && !this.photoRequested) {
-      this.requestPhoto();
+    if (studio && !this.loading) {
+      this.loading = this.requestPhoto();
     }
 
     // The drawn window stands in until the photo has loaded.
@@ -277,8 +278,6 @@ export class ReflectedRoom {
   }
 
   async requestPhoto() {
-    this.photoRequested = true;
-
     try {
       const photo = await loadRoomPhoto(STUDIO_PHOTO);
 
