@@ -1,18 +1,69 @@
 /**
  * Ink that a wet felt tip lifts off the page and carries along, leaving streaks and darker ends.
- * Only dye that dried on top of the paper comes loose. Dye among the fibres holds, and so does the paste of ball pens.
+ * A wet film comes away almost at once, and damp ink partly. Once dry, only dye on top of the paper comes loose:
+ * dye among the fibres holds, and so does the paste of ball pens.
  */
 
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, setUniforms } from "./gl.js";
 
 const STRIPS = 64;
 
-/** Shared with the ink's own step, so that the tip gains what the page loses. */
-export const LIFTING = `
-vec3 liftedDye(vec4 fixedDye, float dosesPerDye, float seconds, float lifting) {
+/**
+ * Shared with the ink's own step, so that the tip gains what the page loses, and the page what the tip lets go.
+ * The tip holds ink in two ways: some clings to its face and trails a little way behind each letter,
+ * the rest soaks into the felt and tints the line for whole words.
+ */
+export const FELT = `
+const float CLINGING_SHARE = 0.35;
+const float CLINGING_LETS_GO = 8.0;
+// Against dry ink. Guesses.
+const float WET_GIVES_WAY = 5.0;
+const float DAMP_GIVES_WAY = 1.0;
+
+// Felt touches unevenly from one bundle of fibres to the next, always in the same places. Strips run from -1 to 1 across the tip.
+float bundles(float place) {
+  vec2 ends = fract(sin(vec2(floor(place), floor(place) + 1.0) * 127.1) * 43758.5453);
+
+  return mix(ends.x, ends.y, smoothstep(0.0, 1.0, fract(place)));
+}
+
+float feltGrip(float strip) {
+  float uneven = 0.65 * bundles(strip * 2.3 + 11.7) + 0.35 * bundles(strip * 11.0 + 47.2);
+
+  return 0.1 + 3.4 * uneven * uneven;
+}
+
+// Wet ink only moves into the tip where another pen left it, and where the page holds more of it than the tip.
+// Without that, the tip would take back what it has just let go.
+float wetInkFreeToMove(vec3 hues, vec3 own, float carried) {
+  float amount = dot(hues, vec3(1.0));
+  vec3 difference = hues / max(amount, 1e-6) - own / max(dot(own, vec3(1.0)), 1e-6);
+
+  return smoothstep(0.15, 0.5, dot(abs(difference), vec3(1.0))) * clamp(1.0 - carried / max(amount, 1e-6), 0.0, 1.0);
+}
+
+// All the dye that a strip of the tip holds.
+float carriedBy(sampler2D carried, float strip) {
+  float across = 0.5 * strip + 0.5;
+
+  return dot(textureLod(carried, vec2(across, 0.25), 0.0).rgb + textureLod(carried, vec2(across, 0.75), 0.0).rgb, vec3(1.0));
+}
+
+// Shares of the dye that come away: from the film, from damp fibres, and from what has dried.
+vec3 liftedShares(vec3 filmDye, vec3 soakedDye, vec4 fixedDye, float dosesPerDye, vec3 own, float carried, float pull, float strip) {
+  float grip = feltGrip(strip);
   float loose = clamp(fixedDye.a / max(dot(fixedDye.rgb, vec3(1.0)) * dosesPerDye, 1e-6), 0.0, 1.0);
 
-  return fixedDye.rgb * loose * (1.0 - exp(-seconds * lifting));
+  return vec3(
+    wetInkFreeToMove(filmDye, own, carried) * (1.0 - exp(-pull * WET_GIVES_WAY * mix(1.0, grip, 0.5))),
+    wetInkFreeToMove(soakedDye, own, carried) * (1.0 - exp(-pull * DAMP_GIVES_WAY * grip)),
+    loose * (1.0 - exp(-pull * grip))
+  );
+}
+
+// Shares of the clinging and the soaked ink that stay in the tip.
+vec2 keptInTip(float seconds, float releasing) {
+  return exp(-seconds * releasing * vec2(CLINGING_LETS_GO, 1.0));
 }`;
 
 const CARRY_FRAGMENT = `#version 300 es
@@ -23,7 +74,10 @@ out vec4 o_carried;
 uniform sampler2D u_carried;
 uniform sampler2D u_contact;
 uniform sampler2D u_water;
+uniform sampler2D u_suspended;
+uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
+uniform vec3 u_inkHues;
 uniform vec2 u_page;
 uniform vec4 u_tip;
 uniform vec2 u_tipSize;
@@ -31,31 +85,39 @@ uniform vec2 u_moved;
 uniform float u_seconds;
 uniform float u_lifting;
 uniform float u_releasing;
-${LIFTING}
+${FELT}
 
 const int SAMPLES = 48;
 
 void main() {
   vec2 across = u_tip.zw;
   vec2 along = vec2(-across.y, across.x);
-  float strip = (gl_FragCoord.x / ${STRIPS}.0 * 2.0 - 1.0) * u_tipSize.x;
+  float strip = gl_FragCoord.x / ${STRIPS}.0 * 2.0 - 1.0;
   float advanced = dot(u_moved, along);
   float reach = u_tipSize.y + 0.5 * abs(advanced);
   vec2 slant = across * 0.5 * dot(u_moved, across) * (advanced < 0.0 ? -1.0 : 1.0);
   vec4 gained = vec4(0.0);
+  float carried = carriedBy(u_carried, strip);
 
   for (int i = 0; i < SAMPLES; i++) {
     float share = (float(i) + 0.5) / float(SAMPLES) * 2.0 - 1.0;
-    vec2 uv = (u_tip.xy + across * strip + along * share * reach + slant * share) / u_page + 0.5;
+    vec2 uv = (u_tip.xy + across * strip * u_tipSize.x + along * share * reach + slant * share) / u_page + 0.5;
     float dosesPerDye = textureLod(u_water, uv, 0.0).z;
-    vec3 lifted = liftedDye(textureLod(u_fixed, uv, 0.0), dosesPerDye, textureLod(u_contact, uv, 0.0).x, u_lifting);
+    vec3 filmDye = textureLod(u_suspended, uv, 0.0).rgb;
+    vec3 soakedDye = textureLod(u_mobile, uv, 0.0).rgb;
+    vec4 fixedDye = textureLod(u_fixed, uv, 0.0);
+    float pull = textureLod(u_contact, uv, 0.0).x * u_lifting;
+    vec3 lifted = mat3(filmDye, soakedDye, fixedDye.rgb) * liftedShares(filmDye, soakedDye, fixedDye, dosesPerDye, u_inkHues, carried, pull, strip);
 
     gained += vec4(lifted, dot(lifted, vec3(1.0)) * dosesPerDye);
   }
 
   // Dye per area of the tip.
   gained *= reach / u_tipSize.y / float(SAMPLES);
-  o_carried = texelFetch(u_carried, ivec2(gl_FragCoord.xy), 0) * exp(-u_seconds * u_releasing) + gained;
+  bool clinging = gl_FragCoord.y < 1.0;
+  vec2 kept = keptInTip(u_seconds, u_releasing);
+  o_carried = texelFetch(u_carried, ivec2(gl_FragCoord.xy), 0) * (clinging ? kept.x : kept.y);
+  o_carried += gained * (clinging ? CLINGING_SHARE : 1.0 - CLINGING_SHARE);
 }`;
 
 export class FeltTip {
@@ -70,7 +132,7 @@ export class FeltTip {
   createStrips() {
     const { gl } = this;
 
-    return createTarget(gl, [createTexture(gl, STRIPS, 1, gl.RGBA16F, { filter: gl.LINEAR })]);
+    return createTarget(gl, [createTexture(gl, STRIPS, 2, gl.RGBA16F, { filter: gl.LINEAR })]);
   }
 
   clean() {
@@ -86,7 +148,7 @@ export class FeltTip {
   }
 
   /** Call before the ink's own step, while the page still holds what the tip will lift. */
-  carry({ page, contact, water, fixed }, touch, seconds, { inkAbsorbance, felt: { lifting, releasing } }) {
+  carry({ page, contact, water, suspended, mobile, fixed }, touch, seconds, inkHues, { inkAbsorbance, felt: { lifting, releasing } }) {
     const { gl, program } = this;
     const ink = inkAbsorbance.join();
 
@@ -97,13 +159,16 @@ export class FeltTip {
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.spare.framebuffer);
-    gl.viewport(0, 0, STRIPS, 1);
+    gl.viewport(0, 0, STRIPS, 2);
     gl.useProgram(program.program);
     setUniforms(gl, program, {
       u_carried: this.carried.textures[0],
       u_contact: contact,
       u_water: water,
+      u_suspended: suspended,
+      u_mobile: mobile,
       u_fixed: fixed,
+      u_inkHues: inkHues,
       u_page: page,
       u_tip: touch.tip,
       u_tipSize: touch.size,
@@ -115,6 +180,7 @@ export class FeltTip {
     gl.bindVertexArray(null);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    // Until the next call, the spare one holds what the tip carried before this.
     [this.carried, this.spare] = [this.spare, this.carried];
   }
 }

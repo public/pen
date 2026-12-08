@@ -1,6 +1,6 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
-import { FeltTip, LIFTING } from "./felt-tip.js";
+import { FELT, FeltTip } from "./felt-tip.js";
 import { InkedTiles } from "./inked-tiles.js";
 import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
@@ -333,10 +333,12 @@ uniform float u_seepage;
 uniform float u_lifting;
 uniform float u_releasing;
 uniform sampler2D u_carried;
+uniform sampler2D u_carriedBefore;
 uniform vec2 u_page;
 uniform vec4 u_tip;
-uniform float u_tipAcross;
-${LIFTING}
+uniform vec2 u_tipSize;
+uniform float u_resting;
+${FELT}
 uniform float u_skipping;
 
 uniform float u_levelling;
@@ -557,7 +559,12 @@ void main() {
     // Only the liquid part fills the film. Counting it exactly makes one long touch and two short ones leave the same ink,
     // or each frame would start with a dark spot where the ball touches the same place again.
     float taken = max(0.0, u_fullFilm * opened * reached - film) / u_liquidShare * (1.0 - exp(-contact.x * u_feedRate));
-    taken += u_seepage * contact.x * reached;
+
+    vec2 fromTip = (gl_FragCoord.xy / vec2(limit + 1) - 0.5) * u_page - u_tip.xy;
+    vec2 onTip = vec2(dot(fromTip, u_tip.zw), dot(fromTip, vec2(-u_tip.w, u_tip.z))) / u_tipSize;
+    // A hand rests on one end of the tip, and liquid gathers there in a rounded pool.
+    float pooling = mix(1.0, 1.8 * smoothstep(1.0, 0.35, length(vec2((onTip.x + 0.25) / 0.75, 0.9 * onTip.y))), u_resting);
+    taken += u_seepage * contact.x * reached * pooling;
     // Real ink stays wet for many seconds, so a nib crossing an earlier line only tops it up. Ours dries sooner, and would get a second full dose of dye.
     // Dye whose water has gone counts as ink still there. Ink this stroke has just laid down still has its water, so it does not.
     // Another ink goes on in full, as it would over a line written long ago.
@@ -574,12 +581,16 @@ void main() {
     glowArriving += laid * u_inkDoses * u_fluorescence;
 
     if (u_lifting > 0.0) {
-      vec3 lifted = liftedDye(fixedDye, dosesPerDye, contact.x, u_lifting);
-      float strip = dot((gl_FragCoord.xy / vec2(limit + 1) - 0.5) * u_page - u_tip.xy, u_tip.zw) / u_tipAcross;
-      vec4 left = texture(u_carried, vec2(0.5 * strip + 0.5, 0.5)) * (1.0 - exp(-contact.x * u_releasing));
+      float carried = carriedBy(u_carriedBefore, onTip.x);
+      vec3 shares = liftedShares(suspended.rgb, mobile.rgb, fixedDye, dosesPerDye, u_inkHues, carried, contact.x * u_lifting, onTip.x);
+      vec2 letGo = 1.0 - keptInTip(contact.x * pooling, u_releasing);
+      vec4 left = texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25)) * letGo.x;
+      left += texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.75)) * letGo.y;
 
-      fixedDye -= vec4(lifted, total(lifted) * dosesPerDye);
-      dyeHere -= total(lifted);
+      dyeHere -= total(mat3(filmDye, soakedDye, fixedDye.rgb) * shares);
+      filmDye *= 1.0 - shares.x;
+      soakedDye *= 1.0 - shares.y;
+      fixedDye -= vec4(fixedDye.rgb, total(fixedDye.rgb) * dosesPerDye) * shares.z;
       dye += left.rgb;
       dyeArriving += total(left.rgb);
       dosesArriving += left.a;
@@ -845,6 +856,8 @@ function createStateTarget(gl, width, height, format) {
 const LIGHTENED = 0.85;
 // Longer than ink takes to dry.
 const REMEMBERED_SECONDS = 40;
+/** Below about this many mm a second, a felt tip counts as resting. */
+const RESTING_SPEED = 8;
 
 const LIGHT_REACH_MM = 1.5;
 
@@ -1280,12 +1293,14 @@ export class InkSimulation {
 
   /** Where the tip was in this step: its middle and the direction across it, its half sizes, and how far it moved. */
   describeTouch() {
-    const { from, to, footprint } = this.touch;
+    const { from, to, footprint, seconds } = this.touch;
+    const speed = Math.hypot(to.x - from.x, to.y - from.y) / Math.max(seconds, 1e-4);
 
     return {
       tip: [(from.x + to.x) / 2, (from.y + to.y) / 2, Math.cos(footprint.angle), Math.sin(footprint.angle)],
       size: [footprint.across, footprint.along],
       moved: [to.x - from.x, to.y - from.y],
+      resting: Math.exp(-speed / RESTING_SPEED),
     };
   }
 
@@ -1309,17 +1324,19 @@ export class InkSimulation {
       this.dentPaper(area, physics, delivery);
     }
 
+    const hue = describeHue(delivery.inkAbsorbance.map((absorbance) => Math.exp(-absorbance * delivery.dose)));
+    const inkHues = hue.map((part) => part / delivery.dose);
     const felt = depositing && delivery.felt;
     const page = [this.page.width, this.page.height];
-    const touch = felt ? this.describeTouch() : { tip: [0, 0, 1, 0], size: [1, 1] };
+    const touch = felt ? this.describeTouch() : { tip: [0, 0, 1, 0], size: [1, 1], resting: 0 };
 
     if (felt) {
-      const [water, , , fixed] = this.state.textures;
+      const [water, suspended, mobile, fixed] = this.state.textures;
+      const contact = this.contactTarget.textures[0];
 
-      this.feltTip.carry({ page, contact: this.contactTarget.textures[0], water, fixed }, touch, this.touch.seconds, delivery);
+      this.feltTip.carry({ page, contact, water, suspended, mobile, fixed }, touch, this.touch.seconds, inkHues, delivery);
     }
 
-    const hue = describeHue(delivery.inkAbsorbance.map((absorbance) => Math.exp(-absorbance * delivery.dose)));
     const weakSpot = this.weakSpots.shift() ?? [0, 0, 0];
 
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
@@ -1356,7 +1373,7 @@ export class InkSimulation {
         u_dt: seconds / evenSteps,
         u_cell: this.cell,
         u_dents: this.dents.textures[0],
-        u_inkHues: hue.map((part) => part / delivery.dose),
+        u_inkHues: inkHues,
         u_inkDoses: 1 / delivery.dose,
         u_fluorescence: delivery.fluorescence,
         u_fullFilm: delivery.fullFilm,
@@ -1369,9 +1386,11 @@ export class InkSimulation {
         u_lifting: felt ? felt.lifting : 0,
         u_releasing: felt ? felt.releasing : 0,
         u_carried: this.feltTip.carried.textures[0],
+        u_carriedBefore: this.feltTip.spare.textures[0],
         u_page: page,
         u_tip: touch.tip,
-        u_tipAcross: touch.size[0],
+        u_tipSize: touch.size,
+        u_resting: touch.resting,
         u_levelling: physics.levelling,
         u_deepFlow: physics.deepFlow,
         u_stain: physics.stain,
