@@ -476,4 +476,4 @@ Blind test `show-through` has writing on the back in both pictures and compares 
 Sources and what is guessed: `references/washi.md` on the branch. The sliders alone gave a convincing mesh of fibres close up, but plain cream paper at reading size. New setting "Long strands", off by default, and a preset "Washi, blue-black".
 
 - The default look changes by at most 3 levels of 255. Drawing takes 2.1 ms with strands and 1.9 to 2.0 without.
-- Blind test `washi-strands` compares 0.25 and 0.8 strands per cm², with the same writing and the same first strands. It waits for Alex.
+- Blind test `washi-strands` compares 0.25 and 0.8 strands per cm², with the same writing and the same first strands. More strands won 5 to 0, and both repeats agreed, so the preset now has 0.8. Nothing above 0.8 was tested.
