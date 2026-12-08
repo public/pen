@@ -470,3 +470,10 @@ Blind test `show-through` has writing on the back in both pictures and compares 
 **Taken out again:** Alex wants neither writing on the back nor a desk. The page is a sheet on a stack of similar sheets. The paper's colour is already that of a stack, so the source is back to what it was before the merge. The datasheet opacity went too: from the front, a stack looks the same whatever its sheets' opacity.
 
 **Light spread on a stack** (`simulate-light-in-stack.py`, office white with 93% opacity): 93% of the light only visits the top sheet and comes out 0.034 mm away on average. The other 7% comes back from lower sheets, 0.21 mm away. Together that is 0.046 mm. Beside a black line 0.5 mm wide, the light lost 0.1 mm from its edge is 3.0%, against 1.7% in the playground; at 0.2 mm it is 0.8% against 0.1%. Too little to see, so it was not added.
+
+## Washi (branch `washi`)
+
+Sources and what is guessed: `references/washi.md` on the branch. The sliders alone gave a convincing mesh of fibres close up, but plain cream paper at reading size. New setting "Long strands", off by default, and a preset "Washi, blue-black".
+
+- The default look changes by at most 3 levels of 255. Drawing takes 2.1 ms with strands and 1.9 to 2.0 without.
+- Blind test `washi-strands` compares 0.25 and 0.8 strands per cm², with the same writing and the same first strands. It waits for Alex.
