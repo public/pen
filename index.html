@@ -27,6 +27,7 @@
       <canvas id="scene" aria-label="Ink lines being drawn"></canvas>
       <canvas id="light-layer" aria-hidden="true"></canvas>
       <svg id="tip-outlines" aria-hidden="true">
+        <g class="guides"><path class="halo" /><path /></g>
         <g class="played" display="none"><path class="halo" /><path /></g>
         <g class="own" display="none"><path class="halo" /><path /></g>
       </svg>
@@ -73,6 +74,7 @@
         <select id="sketch" aria-label="Example to draw"></select>
         <button type="button" id="replay" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
         <p id="freehand-hint" hidden>Draw on the page.</p>
+        <label id="calligraphy-label" class="check" title="Smooths each line when you lift, and presses harder on the way down. Shows most with a flexible nib" hidden><input id="calligraphy" type="checkbox" /> Calligraphy</label>
       </div>
       <div class="pace">
         <label>Speed

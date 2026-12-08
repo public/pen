@@ -2,6 +2,7 @@ import { pressWith } from "../hand/pen-motion.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { findFootprint, outlineFootprint } from "../simulation/pen-contact.js";
 import { PENS } from "../simulation/pens.js";
+import { GuideLines } from "./guide-lines.js";
 
 /** In pixels from the middle. A fine tip is only a few pixels wide, so marks around it help you find it. */
 const MARKED_BELOW = 4;
@@ -59,6 +60,7 @@ export class TipOutlines {
     this.canvas = canvas;
     this.own = new TipOutline(element.querySelector(".own"));
     this.played = new TipOutline(element.querySelector(".played"));
+    this.guides = new GuideLines(element.querySelector(".guides"));
     this.pointer = null;
 
     for (const type of ["pointerenter", "pointerdown", "pointermove"]) {
@@ -81,6 +83,7 @@ export class TipOutlines {
 
     this.showOwn(playground, bounds, pixels);
     this.showPlayed(playground, bounds, pixels);
+    this.guides.update(playground, bounds, pixels);
   }
 
   showOwn({ settings, freehand }, bounds, pixels) {

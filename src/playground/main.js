@@ -16,6 +16,7 @@ import { putInkBack, takeInk } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS } from "../simulation/pens.js";
 import { SheetRecording, countSteps } from "../simulation/sheet-recording.js";
+import { CalligraphyPen } from "./calligraphy-pen.js";
 import { createControlPanel } from "./control-panel.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { connectLightPad } from "./light-pad.js";
@@ -38,6 +39,7 @@ const FRESH_SHEET_SECONDS = 0.45;
 const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
+const KEPT_EVERY_MM = 0.35;
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -144,9 +146,13 @@ class Playground {
     return QUALITY_LEVELS[this.qualityName];
   }
 
-  /** True from the first mark to the last of a text, an example or a replay, even while paused. */
+  /** True from the first mark to the last of a text, an example, a replay or a calligraphy line, even while paused. */
   get isPlayingPen() {
-    return !this.freehand && !this.blank && this.time > 0 && this.time < this.playedDuration;
+    if (this.freehand) {
+      return this.freehand.calligraphy?.isWriting ?? false;
+    }
+
+    return !this.blank && this.time > 0 && this.time < this.playedDuration;
   }
 
   /** The highlighter's part is always planned, so it can be switched on after the writing is done. Lines drawn by hand are all played. */
@@ -337,6 +343,7 @@ class Playground {
   /** A copy of everything needed to carry on with this sheet later, or to make it again. The ink itself is slow to copy. */
   takeDrawing({ withInk }) {
     this.layFreshSheet();
+    this.writeWaitingLines();
 
     const { settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation } = this;
 
@@ -418,6 +425,8 @@ class Playground {
   applyPen(preset) {
     const { settings } = this;
     const tool = Object.fromEntries(PEN_KEYS.map((key) => [key, settings[key]]));
+
+    this.writeWaitingLines();
 
     for (const line of this.drawnLines) {
       line.tool ??= tool;
@@ -592,6 +601,60 @@ class Playground {
     this.tip = { x: previous.x, y: previous.y };
   }
 
+  moveCalligraphyPen(seconds) {
+    const { calligraphy } = this.freehand;
+
+    if (!calligraphy.isWriting) {
+      this.penSpeed = 0;
+      this.penPressure = 0;
+      this.penHeight = null;
+      return;
+    }
+
+    let travelled = 0;
+    let direction = { x: 0, y: 0 };
+
+    calligraphy.move(seconds, (line, from, span) => {
+      this.writeCalligraphyStep(line, from, span);
+      direction = { x: calligraphy.x - from.x, y: calligraphy.y - from.y };
+      travelled += Math.hypot(direction.x, direction.y);
+    });
+
+    this.penSpeed = seconds > 0 ? travelled / seconds : 0;
+    this.penPressure = calligraphy.pressure;
+    this.penHeight = 0;
+    this.penTurn = 0;
+    this.turnPen(direction.x, direction.y);
+    this.tip = { x: calligraphy.x, y: calligraphy.y };
+  }
+
+  writeCalligraphyStep(line, from, span) {
+    const { x, y, pressure } = this.freehand.calligraphy;
+
+    this.medium = line.highlighter ? highlighter : PENS[this.settings.pen];
+    this.putPenDown(from.x, from.y, x, y, span, pressure);
+  }
+
+  /** Finishes at once any lines that the calligraphy pen has not got to yet. */
+  writeWaitingLines() {
+    this.freehand?.calligraphy?.writeAll((line, from, span) => this.writeCalligraphyStep(line, from, span));
+  }
+
+  finishCalligraphyLine() {
+    const { calligraphy } = this.freehand;
+    const line = { points: [], highlighter: this.settings.highlight, tool: null };
+
+    for (const point of calligraphy.finish(this.settings, line)) {
+      const last = line.points.at(-1);
+
+      if (!last || Math.hypot(point.x - last.x, point.y - last.y) > KEPT_EVERY_MM) {
+        line.points.push({ x: point.x, y: point.y });
+      }
+    }
+
+    this.drawnLines.push(line);
+  }
+
   moveFreehandPen(seconds) {
     const { motion, down } = this.freehand;
     const start = { x: motion.x, y: motion.y };
@@ -626,7 +689,7 @@ class Playground {
     }
 
     this.putPenDown(from.x, from.y, x, y, span, pen.pressure);
-    this.rememberPoint(0.35);
+    this.rememberPoint(KEPT_EVERY_MM);
   }
 
   /** Keeps where the pen is for replaying the line, if it is this many mm from the last place kept. */
@@ -643,6 +706,15 @@ class Playground {
   /** Takes the line on to where the pointer let go. */
   finishFreehandLine() {
     const pen = this.freehand;
+
+    if (pen?.calligraphy) {
+      if (pen.down) {
+        this.finishCalligraphyLine();
+        pen.down = false;
+      }
+
+      return;
+    }
 
     if (pen?.down) {
       pen.motion.finish((from, span) => this.drawFreehandStep(from, span));
@@ -687,7 +759,12 @@ class Playground {
     }
 
     if (this.freehand) {
-      this.moveFreehandPen(scaled);
+      if (this.freehand.calligraphy) {
+        this.moveCalligraphyPen(scaled);
+      } else {
+        this.moveFreehandPen(scaled);
+      }
+
       this.needsDrawing = true;
     } else if (this.time < this.playedDuration) {
       this.movePerformedPen(scaled);
@@ -801,6 +878,7 @@ function connectTransport(playground, onPenChange) {
   const contentButtons = document.querySelectorAll("[data-content]");
   const speedSelect = byId("speed");
   const loopInput = byId("loop");
+  const calligraphyInput = byId("calligraphy");
 
   for (const { label, examples } of EXAMPLE_GROUPS) {
     const group = document.createElement("optgroup");
@@ -819,9 +897,11 @@ function connectTransport(playground, onPenChange) {
     sketchSelect.value = findExample(settings.sketch).id;
     speedSelect.value = String(settings.speed);
     loopInput.checked = settings.loop;
+    calligraphyInput.checked = settings.calligraphy;
     textInput.hidden = settings.content !== "text";
     sketchSelect.hidden = settings.content !== "sketch";
     byId("freehand-hint").hidden = settings.content !== "freehand";
+    byId("calligraphy-label").hidden = settings.content !== "freehand";
     replayButton.hidden = settings.content !== "freehand";
     replayButton.disabled = playground.drawnLines.length === 0;
 
@@ -859,6 +939,7 @@ function connectTransport(playground, onPenChange) {
   });
   speedSelect.addEventListener("change", () => playground.change("speed", Number(speedSelect.value)));
   loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
+  calligraphyInput.addEventListener("change", () => playground.change("calligraphy", calligraphyInput.checked));
 
   for (const button of contentButtons) {
     button.addEventListener("click", () => {
@@ -950,18 +1031,27 @@ function connectPointer(playground, transport, viewControls) {
 
     playground.layFreshSheet();
     playground.playing = true;
-    playground.drawnLines.push({ points: [], highlighter: settings.highlight, tool: null });
     playground.medium = settings.highlight ? highlighter : PENS[settings.pen];
     playground.tool = null;
     playground.toolSettings = settings;
 
-    playground.freehand = {
-      motion: new SpringyPen(point),
-      pressure: 0.1,
-      bearing: 0,
-      stylusPressure: readPressure(event),
-      down: true,
-    };
+    if (settings.calligraphy) {
+      const calligraphy = playground.freehand?.calligraphy ?? new CalligraphyPen();
+
+      calligraphy.begin(point, readPressure(event));
+      playground.freehand = { calligraphy, pressure: pressWith(settings, 0), down: true };
+    } else {
+      playground.writeWaitingLines();
+      playground.drawnLines.push({ points: [], highlighter: settings.highlight, tool: null });
+      playground.freehand = {
+        motion: new SpringyPen(point),
+        pressure: 0.1,
+        bearing: 0,
+        stylusPressure: readPressure(event),
+        down: true,
+      };
+    }
+
     playground.time = playground.performance.duration;
     transport.refresh();
   }
@@ -974,6 +1064,7 @@ function connectPointer(playground, transport, viewControls) {
 
     if (panning) {
       if (playground.freehand?.down) {
+        playground.freehand.calligraphy?.forget();
         playground.freehand.down = false;
       }
 
@@ -1013,11 +1104,20 @@ function connectPointer(playground, transport, viewControls) {
       return;
     }
 
+    if (playground.freehand?.calligraphy && !playground.freehand.down) {
+      return;
+    }
+
     if (playground.freehand) {
+      const { calligraphy, motion } = playground.freehand;
       const moves = event.getCoalescedEvents?.() ?? [];
 
       for (const move of moves.length > 0 ? moves : [event]) {
-        playground.freehand.motion.follow(pagePoint(move));
+        if (calligraphy) {
+          calligraphy.follow(pagePoint(move), readPressure(move));
+        } else {
+          motion.follow(pagePoint(move));
+        }
       }
 
       playground.freehand.stylusPressure = readPressure(event);
@@ -1028,6 +1128,7 @@ function connectPointer(playground, transport, viewControls) {
     touches.delete(event.pointerId);
     panFrom = null;
     playground.finishFreehandLine();
+    transport.refresh();
   }
 
   canvas.addEventListener("pointerup", release);

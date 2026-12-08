@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS = {
   ownPen: {},
   speed: 1,
   loop: true,
+  // Tidies the lines you draw yourself, and presses for you.
+  calligraphy: false,
 
   zoom: 1,
   follow: false,

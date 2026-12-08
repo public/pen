@@ -316,7 +316,7 @@ The code was `src/playground/neat-pen.js`, last in commit `9f782c4`.
 
 ### Handbook rules for angle and pressure (`pen-109`)
 
-Read in the originals, both out of copyright. Texts are in `references/papers/calligraphy-handbooks/` (not in git). Nothing built yet.
+Read in the originals, both out of copyright. Texts are in `references/papers/calligraphy-handbooks/` (not in git).
 
 **Broad pen:** [Johnston, Writing & Illuminating, & Lettering, 1906](https://www.gutenberg.org/ebooks/47089) [R]. Rules without numbers; the detail is in its figures, not studied yet.
 
@@ -333,6 +333,20 @@ Read in the originals, both out of copyright. Texts are in `references/papers/ca
 - Most downstrokes stay fine. There is seldom more than one thick stroke in a capital.
 
 **For us [I]:** our live pen already presses on downstrokes, from speed and direction, but cannot know a turn or an end is coming. Replay has the whole line, so it can follow all of these with no delay. None of them fixes a badly shaped letter.
+
+### Calligraphy on your own lines (`pen-109`)
+
+8 December 2026. A switch under **Yours**. It waits until you lift, then writes the line again: smoother, and pressed by the handbook.
+
+- **Shape:** the line with the least change in bend that stays within 4% of the line's size of what you drew. Sharp corners stay. Tiny hooks at the ends go.
+- **Why this works where "Neaten lines" did not:** it has the whole line, and its leeway grows with the drawing, so it can move a lump in a large "o".
+- **Pressure:** only going down, heaviest in the middle, released before turns, and lighter on short strokes. The sizes are ours, chosen by eye. A stylus keeps its own pressure.
+- **Not followed:** "most downstrokes stay fine". Every long downstroke swells.
+- **Tested on** strangers' lines from Quick, Draw! (CC BY 4.0), including words they wrote, and letters from MMG. Judged by eye by Claude only. No joined writing was tested.
+- **Wait:** nothing is inked until you lift. Then most strokes in those words took 0.3 to 0.6 s to write, and a long one 1.2 s.
+- **Limits:** it cannot fix proportions, spacing or uneven letters. Shallow bends that were meant get rounded.
+
+Scripts and pictures: `references/papers/pen-movement/calligraphy-pen/` (not in git).
 
 ## What looks human, and what looks mechanical
 
