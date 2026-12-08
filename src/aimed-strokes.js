@@ -2,8 +2,8 @@
  * A hand does not run along a curve as if on rails. It aims each stroke at the next bend, misses a little, and starts the next stroke
  * before the last one ends. The line is whatever those strokes add up to, so fast bends flatten and circles do not quite close.
  *
- * Each error is for a hand at looseness 1, a quick one, as a share of the stroke's length. At 0.8 lines, circles and boxes stray about
- * as far as people's do with a stylus: see visual-tests/measure-stylus-shapes.py.
+ * Each error is for a hand at looseness 1, a quick one, as a share of the stroke's length. At 0.8 lines and boxes stray about as
+ * far as people's do with a stylus: see visual-tests/measure-stylus-shapes.py. Curves are smoother than that, which looked better.
  */
 const MISSES_ALONG = 0.03;
 const MISSES_ACROSS = 0.022;
@@ -13,9 +13,9 @@ const CORNER_MISSES = 0.07;
 const KEPT_MISS = 0.4;
 const BOW = 0.02;
 const S_SHAPE = 0.006;
-const ROUNDNESS = 0.32;
+const ROUNDNESS = 0.25;
 // Flat and bulging parts within one bend, as a share of how far it bulges. Straight lines have none.
-const LUMPS = [0.075, 0.075, 0.06];
+const LUMPS = [0.038, 0.038, 0.03];
 // People stop short of closing a shape about as often as they run past its start.
 const CLOSING_SPREAD = 0.1;
 
