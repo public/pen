@@ -3,7 +3,7 @@
  * Ink from the pen in use follows the settings. When another pen starts to write, what is already on the sheet keeps the looks it had.
  */
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
-import { TOUCHING } from "./pen-contact.js";
+import { KeptLayer } from "./kept-layer.js";
 import { describeThickInk, toLinearColor } from "./settings.js";
 
 /** How a cell's looks are put together from what it kept and the pen in use. The alpha of each kept texture is the share that was kept. */
@@ -67,35 +67,6 @@ void main() {
   o_lean = vec4(u_thickLean, 1.0);
 }`;
 
-const WRITE_OVER_FRAGMENT = `#version 300 es
-precision highp float;
-precision highp sampler2D;
-layout(location = 0) out vec4 o_sheenColor;
-layout(location = 1) out vec4 o_shine;
-layout(location = 2) out vec4 o_strength;
-layout(location = 3) out vec4 o_lean;
-
-uniform sampler2D u_contact;
-uniform sampler2D u_paper;
-uniform float u_skipping;
-${TOUCHING}
-
-void main() {
-  ivec2 here = ivec2(gl_FragCoord.xy);
-  vec4 contact = texelFetch(u_contact, here, 0);
-
-  if (contact.x <= 0.0) {
-    discard;
-  }
-
-  vec4 touched = vec4(contact.a * touchingShare(contact, texelFetch(u_paper, here, 0).r, u_skipping));
-
-  o_sheenColor = touched;
-  o_shine = touched;
-  o_strength = touched;
-  o_lean = touched;
-}`;
-
 // Weighted by the share of the cell with ink, so that bare paper beside a line does not change its looks from further away.
 const SHOW_FRAGMENT = `#version 300 es
 precision highp float;
@@ -135,70 +106,40 @@ export class InkFinish {
   constructor(gl) {
     this.gl = gl;
     this.keepProgram = createProgram(gl, FULLSCREEN_VERTEX, KEEP_FRAGMENT);
-    this.writeOverProgram = createProgram(gl, FULLSCREEN_VERTEX, WRITE_OVER_FRAGMENT);
     this.showProgram = createProgram(gl, FULLSCREEN_VERTEX, SHOW_FRAGMENT);
-    this.kept = null;
+    // The last one can be below 0.
+    this.kept = new KeptLayer(gl, [gl.RGBA8, gl.RGBA8, gl.RGBA16F, gl.RGBA16F]);
     this.shown = null;
     /** False while all the ink on the sheet is from the pen in use. */
     this.hasKept = false;
   }
 
-  /** Makes room for a grid of another size. `copy` draws four textures into a target. */
+  /** Makes room for a grid of another size. `copy` draws the old textures into a target. */
   resize(width, height, copy) {
-    const { gl, kept, shown } = this;
+    const { gl, shown } = this;
 
-    // The last one can be below 0.
-    this.kept = createTarget(gl, [gl.RGBA8, gl.RGBA8, gl.RGBA16F, gl.RGBA16F].map((format) => createTexture(gl, width, height, format)));
+    this.kept.resize(width, height, copy);
     this.shown = createTarget(gl, [gl.RGBA8, gl.RGBA8].map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
 
-    if (kept) {
-      copy(kept.textures, this.kept);
-      deleteTarget(gl, kept);
+    if (shown) {
       deleteTarget(gl, shown);
     }
   }
 
   clear() {
-    const { gl } = this;
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.kept.framebuffer);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    this.kept.clear();
     this.hasKept = false;
   }
 
   /** Fixes the looks of all ink from the pen in use so far. `settings` are that pen's. */
   keep(simulation, settings) {
-    const { gl } = this;
-
-    if (!simulation.inkedTiles.inked.includes(1)) {
-      return;
-    }
-
     this.hasKept = true;
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
-    simulation.drawFullscreen(this.keepProgram, this.kept, null, {
+    this.kept.fill(simulation, this.keepProgram, null, {
       u_mobile: simulation.state.textures[2],
       u_strength: settings.strength,
       ...describeShine(settings),
       ...describeThickInk(settings),
     });
-    gl.disable(gl.BLEND);
-  }
-
-  /** New ink brings its own looks where the pen touches. */
-  writeOver(simulation, area, delivery) {
-    const { gl } = this;
-
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.ZERO, gl.ONE_MINUS_SRC_ALPHA);
-    simulation.drawFullscreen(this.writeOverProgram, this.kept, area, {
-      u_contact: simulation.contactTarget.textures[0],
-      u_paper: simulation.paperTarget.textures[0],
-      u_skipping: delivery.skipping,
-    });
-    gl.disable(gl.BLEND);
   }
 
   describeThickInk(settings) {

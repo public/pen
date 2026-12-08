@@ -67,6 +67,7 @@ class Playground {
     /** The same for the pen that wrote last, whose ink can still change its looks. */
     this.lastTool = null;
     this.medium = PENS[this.settings.pen];
+    this.lastMedium = this.medium;
     this.simulation = new InkSimulation(gl);
     this.renderer = new SceneRenderer(gl, () => {
       this.redrawAll = true;
@@ -370,13 +371,19 @@ class Playground {
 
   /** Once another pen touches the sheet, the ink already there stops following the settings. */
   keepEarlierInk() {
-    if (this.tool === this.lastTool || this.simulation.stampCount === 0) {
+    if (this.simulation.stampCount === 0) {
       return;
     }
 
-    this.simulation.finish.keep(this.simulation, this.describeTool(this.lastTool));
-    this.lastTool = this.tool;
-    this.redrawAll = true;
+    if (this.tool !== this.lastTool) {
+      const settings = this.describeTool(this.lastTool);
+
+      this.simulation.keepInk(settings, describeInkPhysics(settings), this.lastMedium.delivery(settings));
+      this.lastTool = this.tool;
+      this.redrawAll = true;
+    }
+
+    this.lastMedium = this.medium;
   }
 
   /** The settings for the line being drawn, and when the hand next changes ink or nib. */
@@ -554,12 +561,8 @@ class Playground {
     this.keepEarlierInk();
 
     const steps = Math.min(this.quality.steps * 4, this.quality.steps * Math.max(1, (scaled * 60) / 1.5));
-    const changed = this.simulation.advance(
-      scaled,
-      steps,
-      describeInkPhysics(this.toolSettings),
-      this.medium.delivery(this.toolSettings),
-    );
+    const lastSettings = this.describeTool(this.lastTool);
+    const changed = this.simulation.advance(scaled, steps, describeInkPhysics(lastSettings), this.lastMedium.delivery(lastSettings));
 
     if (changed) {
       this.changedArea = changed;
