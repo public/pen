@@ -46,6 +46,8 @@
       <div class="buttons">
         <button type="button" id="play" class="primary">Pause</button>
         <button type="button" id="restart">New sheet</button>
+        <button type="button" id="save" title="Keeps the drawing in this browser">Save</button>
+        <button type="button" id="open">Open</button>
       </div>
       <div class="content">
         <div class="tabs" role="group" aria-label="What to draw">
@@ -109,6 +111,11 @@
       </div>
       <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
     </aside>
+    <div id="saved-drawings" popover aria-labelledby="saved-title">
+      <h2 id="saved-title">Saved drawings</h2>
+      <p class="note" role="status"></p>
+      <ul></ul>
+    </div>
     <script type="module" src="src/main.js"></script>
   </body>
 </html>

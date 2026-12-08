@@ -153,6 +153,15 @@ input[type="checkbox"] { width: 20px; height: 20px; margin: 0; accent-color: var
 .tabs button { border: 0; border-radius: 0; min-height: 38px; padding: 0 12px; }
 .tabs button[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .graph { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+#save { min-width: 72px; }
+#saved-drawings { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 18px 20px 20px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; }
+#saved-drawings::backdrop { background: rgb(35 21 26 / 0.25); }
+#saved-drawings h2 { margin: 0; font-size: 22px; font-weight: 500; }
+#saved-drawings ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 14px; margin: 12px 0 0; padding: 0; list-style: none; }
+#saved-drawings li { display: grid; gap: 4px; justify-items: start; }
+#saved-drawings li > button:last-child { min-height: 32px; padding: 0 8px; border-color: transparent; color: var(--quiet); font-size: 14px; }
+.saved-drawing { display: grid; gap: 6px; width: 100%; padding: 6px 6px 8px; text-align: left; font-size: 15px; }
+.saved-drawing img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 3px; background: var(--sheet); }
 .trace { flex: 1 1 240px; display: grid; grid-template-columns: minmax(0, 1fr) 116px; gap: 12px; align-items: center; }
 .trace canvas { width: 100%; height: 48px; border-bottom: 1px solid var(--line); }
 .graph dl { margin: 0; font-size: 14px; line-height: 1.2; }
@@ -257,6 +266,11 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 @media (max-width: 1180px) {
   body { grid-template-columns: minmax(0, 1fr) 280px; }
   .panel { padding-inline: 16px; }
+  .content { flex-wrap: wrap; }
+  .content > input, .content > select { flex-basis: 180px; }
+}
+@media (max-width: 860px) {
+  .transport { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 340px) {
   .example-row { grid-template-columns: 232px; gap: 2px; }

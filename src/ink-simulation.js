@@ -1045,18 +1045,22 @@ export class InkSimulation {
     }
   }
 
-  /** Takes up to four textures. */
-  copyTextures([first, second = first, third = first, fourth = first], target) {
+  /** Takes up to four textures. Those from a sheet of another size, `from`, go in the middle. */
+  copyTextures([first, second = first, third = first, fourth = first], target, from = this.page) {
+    const width = (this.width * from.width) / this.page.width;
+    const height = (this.height * from.height) / this.page.height;
+    const viewport = [(this.width - width) / 2, (this.height - height) / 2, width, height].map(Math.round);
+
     // Every slot is set, because one left over from an earlier draw can hold the texture that is being written.
-    this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth });
+    this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth }, viewport);
   }
 
   /** Draws all of a target the size of the grid, or only the tiles within `area` that are wet. */
-  drawGrid(program, target, area, uniforms) {
+  drawGrid(program, target, area, uniforms, viewport = [0, 0, this.width, this.height]) {
     const { gl } = this;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.viewport(0, 0, this.width, this.height);
+    gl.viewport(...viewport);
     gl.useProgram(program.program);
     setUniforms(gl, program, { ...uniforms, ...this.wetTiles.describe(), u_skipDry: false });
     gl.bindVertexArray(this.emptyArray);
