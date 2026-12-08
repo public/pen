@@ -1,5 +1,6 @@
 import { createRandom, createSmoothNoise } from "../random.js";
 import { aimStrokes, closeLoosely, moveAlongStroke, moveWithoutErrors } from "./aimed-strokes.js";
+import { writeLikeCalligrapher } from "./calligraphic-line.js";
 import { DrawnLines } from "./drawn-lines.js";
 
 export const SAMPLES_PER_SECOND = 500;
@@ -16,6 +17,8 @@ const LANDING_PRESSURE = 0.35;
 const WANDERS_MORE = 1;
 // How much of the cut a hand at looseness 1 leaves in.
 const CUT_BENDS = 0.25;
+// How much of its usual wandering a calligrapher's pressure keeps. A guess.
+const PRACTISED_WANDER = 0.25;
 // A speed curve has a long slow tail. These are where the pen lifts on it, in standard deviations: at its very end, or still moving.
 const TAIL_END = 3;
 const MOVING_LIFT = 0.8;
@@ -169,6 +172,18 @@ function findTurn({ turns }, progress) {
   const share = (progress - from.at) / Math.max(to.at - from.at, 1e-6);
 
   return from.turn + (to.turn - from.turn) * share * share * (3 - 2 * share);
+}
+
+/** How a calligrapher holds the pen here: how hard, and turned by how many degrees. */
+function findHold({ pressures, turns }, progress) {
+  const position = progress * (pressures.length - 1);
+  const index = Math.min(pressures.length - 2, Math.floor(position));
+  const share = position - index;
+
+  return {
+    pressure: pressures[index] + (pressures[index + 1] - pressures[index]) * share,
+    turn: turns[index] + (turns[index + 1] - turns[index]) * share,
+  };
 }
 
 /** On rails: strokes set only how far along the path the pen is. */
@@ -326,11 +341,19 @@ function appendPenDown(track, meant, path, plan, settings, random, seed, drawnLi
     const rampOut = Math.min(1, (total - time + 0.004) / 0.03);
     const built = 1 - settings.buildUp * (1 - LANDING_PRESSURE) * (1 - Math.min(1, time / buildingFor));
     const wander = habit(time * 5.1) * 0.3 * (1 + settings.buildUp * WANDERS_MORE);
-    const sway = wander + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes;
+    const unsteady = wander + mood(time * 2.3) * 0.08;
+    const progress = findProgress(path, strokes, Math.max(0, time - landing));
+    let pressure = pressWith(settings, unsteady + bearing * settings.downstrokes);
+    let turn = findTurn(path, progress);
 
-    const turn = findTurn(path, findProgress(path, strokes, Math.max(0, time - landing)));
+    if (path.hold) {
+      const hold = findHold(path.hold, progress);
 
-    appendSample(track, xs[index], ys[index], 0, pressWith(settings, sway) * built * rampIn * rampOut, turn);
+      pressure = pressWith({ ...settings, pressure: hold.pressure }, unsteady * PRACTISED_WANDER);
+      turn = hold.turn;
+    }
+
+    appendSample(track, xs[index], ys[index], 0, pressure * built * rampIn * rampOut, turn);
   }
 }
 
@@ -385,8 +408,8 @@ function chooseHand(path, settings) {
   };
 }
 
-/** The whole performance, sampled at a fixed rate so it can be replayed exactly. */
-export function performPaths(paths, settings, page, seed) {
+/** The whole performance, sampled at a fixed rate so it can be replayed exactly. `calligraphic` is for letters that come without a hold of their own. */
+export function performPaths(paths, settings, page, seed, { calligraphic = false } = {}) {
   const random = createRandom(seed + 101);
   const track = createTrack();
   const rest = { x: page.width * 0.4, y: -page.height * 0.36, height: 24, turn: 0 };
@@ -405,10 +428,11 @@ export function performPaths(paths, settings, page, seed) {
     }
 
     const hand = chooseHand(path, settings);
-    const meant = hand.looseness > 0 ? closeLoosely(path, hand.looseness, random) : path;
+    const shaped = calligraphic ? writeLikeCalligrapher(path, hand) : path;
+    const meant = hand.looseness > 0 ? closeLoosely(shaped, hand.looseness, random) : shaped;
     const plan = findStrokeBoundaries(meant);
     const aimed = hand.looseness > 0 && path.isDrawing ? drawnLines.aimAtInk(meant, plan.boundaries.map(({ index }) => index)) : meant;
-    const start = { x: aimed.xs[0], y: aimed.ys[0], height: 0, turn: findTurn(aimed, 0) };
+    const start = { x: aimed.xs[0], y: aimed.ys[0], height: 0, turn: aimed.hold?.turns[0] ?? findTurn(aimed, 0) };
 
     appendPenUp(track, start, path.pauseBefore, settings, carriesOn);
     appendPenDown(track, meant, aimed, plan, hand, random, seed + Math.round(path.xs[0] * 100), drawnLines);
