@@ -57,7 +57,7 @@ export function setUniforms(gl, { uniforms }, values) {
       gl.bindTexture(uniform.type === gl.SAMPLER_2D ? gl.TEXTURE_2D : gl.TEXTURE_CUBE_MAP, value);
       gl.uniform1i(uniform.location, unit);
       unit += 1;
-    } else if (uniform.type === gl.INT) {
+    } else if (uniform.type === gl.INT || uniform.type === gl.BOOL) {
       gl.uniform1i(uniform.location, value);
     } else if (uniform.type === gl.FLOAT && Array.isArray(value)) {
       gl.uniform1fv(uniform.location, value);
