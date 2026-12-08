@@ -206,8 +206,8 @@ It looks lively, but measured force does not follow speed, and our ink already r
 |---|---|---|
 | [Elasticurves](https://www.dgp.toronto.edu/~ravin/papers/uist2011_elasticurves.pdf) (2011), read except its appendix | The line grows a fixed share (half by default) of the way to the pointer at each time step, along an arc. Fast parts are smoothed, slow parts are followed exactly. A pause makes a sharp corner, and lifting finishes the line [R] | The closest match. People slow down where they want detail [R]. Six people tried it, three with a mouse; no measurements. One found the lag distracting [R]. Drawings, not handwriting |
 | [Handwriting beautification](https://orenbochman.github.io/blog/reviews/2013/HandwritingBeautification/paper.pdf) (Zitnick 2013), read in full | Averages what you write with the same two or three letters you wrote earlier. No letter recognition [R] | The only one tested on handwriting: tidied writing preferred 72% of the time, the original 17% (8 judges, 13 writers, pen display) [R]. Most words had been written only 4 to 6 times [R]. Changes ink over the next 30 samples, two or three letters [R], which wet ink does not allow [I] |
-| [Google's ink stroke modeler](https://github.com/google/ink-stroke-modeler) (Apache 2.0), README read by a helper | Averages the last 40 ms when slow, fading to none when fast; then a spring with drag; then catches up when the pen lifts [R] | A good recipe for jitter. It says direct mouse input is accurate "but looks bad" [R] |
-| [Krita](https://docs.krita.org/en/reference_manual/tools/freehand_brush.html), manual read by a helper | Averages more samples when slow. A circle round the cursor while the line lags. A dead zone for sharp corners [R] | Showing the gap is normal in drawing apps |
+| [Google's ink stroke modeler](https://github.com/google/ink-stroke-modeler) (Apache 2.0), README and main code read | A springy pen pulled along behind the pointer, plus jitter smoothing when slow [R] | Made for handwriting, and names the mouse as a case that "looks bad" [R]. Details below |
+| [Krita](https://docs.krita.org/en/reference_manual/tools/freehand_brush.html) (GPL: ideas only), [smoothing code](https://github.com/KDE/krita/tree/master/libs/ui/tool) read | Three kinds of smoothing, the strongest with a dead zone [R] | Details below |
 
 Still not read: Lazy Nezumi, Photoshop and Clip Studio manuals. All refused or were missing.
 
@@ -227,10 +227,46 @@ A rough check on made-up lines: a row of joined arches 3 mm tall, drawn at const
 - **Fitting one smooth curve between bends keeps letters' height** (96% with no wobble), whatever the speed. This simple fit only cut the distance from the true line by 5 to 17%. It cannot know a badly placed bend was a mistake.
 - **The cost is waiting.** A curve cannot be fitted until the next bend, about 0.14 s on a 4 mm stroke at our planner's pace [I].
 
+### Inside Google's and Krita's code
+
+**Google's stroke modeler** [R]. The example settings are in centimetres and seconds, according to its tests.
+- **Spring:** pull 32400/11, drag 72. That is a lag of 24 ms against our 27, and it is less damped than ours (0.66, where ours is 1) [I].
+- **Jitter:** averages the last 40 ms below 13 mm/s, and nothing above 14 mm/s.
+- **"Loop contraction" is their name for our flattened letters.** The fix moves the result back towards the raw line, more when faster. It is off by default, "to preserve behavior for existing uses", but recommended. No tuned values are given.
+- **At the end of a line** the spring runs on to the last point, halving its step whenever it would overshoot.
+- **The gap to the pointer** is drawn as a prediction and redrawn on every input. What has been settled never changes, which suits wet ink [I].
+
+**[Google Ink](https://github.com/google/ink) has since dropped it** for something simpler [R]: the average of 20 ms, looking both ways. The newest part stays "unstable" until enough input has arrived.
+
+**Krita** [R]
+- **Basic, the default:** smooth curves through the samples. No averaging.
+- **Weighted:** averages backwards over *distance*, 50 screen pixels by default, because "time measurements are too unstable".
+- **Stabiliser:** averages the last 50 samples, 1 ms apart by default. The manual says the number follows speed, but the code sets it only once, as the line starts.
+- **Dead zone, 50 pixels, on by default with the stabiliser:** the line waits until the pointer leaves a circle. Waiting also clears the average, which is what makes sharp corners.
+- **Drawing is spread out** over the next few milliseconds, so the line grows evenly and not in jumps.
+
+### All of them on the same test lines
+
+The same 3 mm arches, now slowing at bends as people do. Our own versions of each method, not their code. First figure: letter height kept. Second: wobble left, in mm, from about 0.06.
+
+| | 20 mm/s | 40 mm/s | 80 mm/s |
+|---|---|---|---|
+| Ours today | 95%, 0.047 | 83%, 0.036 | 56%, 0.024 |
+| **Google's spring** | 101%, 0.052 | **97%, 0.039** | 59%, 0.021 |
+| Google's spring with loop fix, gentle | 101%, 0.052 | 98%, 0.040 | 62%, 0.023 |
+| Google Ink, 20 ms both ways | 100%, 0.057 | 98%, 0.053 | 92%, 0.047 |
+| Krita weighted, 2 mm | 93%, 0.051 | 93%, 0.053 | 95%, 0.056 |
+| Krita stabiliser, 50 ms, no dead zone | 97%, 0.049 | 89%, 0.038 | 60%, 0.020 |
+
+- **Google's spring beats ours at 40 mm/s**: nearly full height for almost the same smoothing. It is a change of two numbers.
+- **At 80 mm/s it flattens letters almost as much as ours.** Only short windows or smoothing by distance keep height there, and they remove little wobble.
+- **None of them fixes curves.** They remove shake. A badly shaped letter stays badly shaped.
+- **Limits:** one made-up shape and size, and the loop fix's strength is our guess.
+
 ### Order of work
 
 1. **Record real mouse writing first**, with times and every sample between frames. Everything above is made-up lines or other people's drawings.
-2. **Compare on those recordings**, blind: today's spring, Elasticurves with arcs, and curves fitted between bends.
+2. **Compare on those recordings**, blind: today's spring, Google's spring, Elasticurves with arcs, and curves fitted between bends.
 3. **Build the winner live.** Ink follows a little behind the pointer, with a thin plain line across the gap. It catches up at a pause or a lift.
 4. **Later, averaging with your own earlier letters.** Best evidence, most work. It fits Replay, or ink that waits for the end of a word.
 
