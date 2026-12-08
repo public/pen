@@ -50,28 +50,28 @@ The sheet is a regular grid. Each cell stores
 
 | Symbol | Meaning |
 |---|---|
-| ``$`f`$`` | depth of the liquid film on the paper |
-| ``$`s`$`` | how saturated the paper is |
-| ``$`c`$`` | share of the cell that the film covers |
-| ``$`\mathbf{d}_f, \mathbf{d}_s, \mathbf{d}_d`$`` | dye afloat in the film, loose in the wet paper, and settled for good |
+| $`f`$ | depth of the liquid film on the paper |
+| $`s`$ | how saturated the paper is |
+| $`c`$ | share of the cell that the film covers |
+| $`\mathbf{d}_f, \mathbf{d}_s, \mathbf{d}_d`$ | dye afloat in the film, loose in the wet paper, and settled for good |
 
 together with the amount of ink per unit of dye, the share of it that fluoresces, and the depth of any groove the pen pressed. Dye is stored as three hue components (§3.4). Every flow is computed once for the two cells that share a border, with opposite signs, so dye moves but is neither made nor lost.
 
 ### 3.2 The film
 
-Surface tension pulls a pen line into an arch. Solving for that curvature directly is stiff at this scale. We instead keep, for each film, the shape ``$`h`$`` it would settle to inside its current outline:
+Surface tension pulls a pen line into an arch. Solving for that curvature directly is stiff at this scale. We instead keep, for each film, the shape $`h`$ it would settle to inside its current outline:
 
 ```math
 \nabla^2 h - \frac{h}{r^2} = -1, \qquad h = 0 \text{ outside the film,}
 ```
 
-where ``$`r`$`` is a rounding distance. This is an arch across a narrow line and flat in the middle of a wide pool. One relaxation step per time step is enough, since outlines change slowly. Liquid then runs from where the film stands high above that shape to where it stands low:
+where $`r`$ is a rounding distance. This is an arch across a narrow line and flat in the middle of a wide pool. One relaxation step per time step is enough, since outlines change slowly. Liquid then runs from where the film stands high above that shape to where it stands low:
 
 ```math
 \frac{\partial f}{\partial t} = \nabla \cdot \left( \kappa(f)\, h\, \nabla \frac{f}{h} \right) - a - e
 ```
 
-with soaking ``$`a`$`` and evaporation ``$`e`$``. Conductance ``$`\kappa`$`` rises with the cube of the depth in deep pools.
+with soaking $`a`$ and evaporation $`e`$. Conductance $`\kappa`$ rises with the cube of the depth in deep pools.
 
 - **Dark rims.** Air carries water away fastest along the outline. The film keeps its arch by refilling the edge from the middle, and that flow brings dye with it. The rim needs no term of its own.
 - **Pinned edges.** Cells at the border compare depth, not volume, so the outline stays where the pen left it until the film bulges enough to spill.
@@ -86,7 +86,7 @@ The film soaks in at a rate set by the paper, and slows as the paper fills. Insi
 \frac{\partial s}{\partial t} = \nabla \cdot \left( D\, g\, \nabla s \right) + 0.9\, a - e_s
 ```
 
-where ``$`g`$`` is how open the fibres are. Liquid crosses into a cell only once it is damp enough to overcome a local resistance, so the front stops along a ragged line (Figure 3). Dye follows the liquid. In some inks its components travel at different speeds, which separates them into coloured fringes. Dye settles when the film above it has gone or the paper around it dries.
+where $`g`$ is how open the fibres are. Liquid crosses into a cell only once it is damp enough to overcome a local resistance, so the front stops along a ragged line (Figure 3). Dye follows the liquid. In some inks its components travel at different speeds, which separates them into coloured fringes. Dye settles when the film above it has gone or the paper around it dries.
 
 <p align="center"><img src="figures/papers.jpg" width="100%" alt="The same dark blue loop on five papers"></p>
 
@@ -94,13 +94,13 @@ where ``$`g`$`` is how open the fibres are. Liquid crosses into a cell only once
 
 ### 3.4 Mixing inks
 
-Adding up absorbances treats inks as stacked filters, and misses the colour of real mixtures (§4). Full Kubelka–Munk mixing treats them as thick paint. We split the question. The *hue* of a mixture follows Kubelka–Munk. One dose of an ink with linear reflectance ``$`R`$`` has
+Adding up absorbances treats inks as stacked filters, and misses the colour of real mixtures (§4). Full Kubelka–Munk mixing treats them as thick paint. We split the question. The *hue* of a mixture follows Kubelka–Munk. One dose of an ink with linear reflectance $`R`$ has
 
 ```math
 K = \frac{(1 - R)^2}{2R}
 ```
 
-in each channel, and these values add up in proportion to dose. The *depth* then builds up as filters do. With ``$`n`$`` doses in a cell and mean hue ``$`\bar{K}`$``,
+in each channel, and these values add up in proportion to dose. The *depth* then builds up as filters do. With $`n`$ doses in a cell and mean hue $`\bar{K}`$,
 
 ```math
 \bar{R} = \frac{1}{1 + \bar{K} + \sqrt{\bar{K}^2 + 2\bar{K}}}, \qquad T = \bar{R}^{\,n}.
@@ -116,7 +116,7 @@ Highlighter dye also fluoresces: it absorbs mostly blue and returns its own colo
 
 ### 3.5 Pen, paper and light
 
-**Pen.** A nib touches the sheet in a superellipse, round for a ball and nearly square for a broad edge. Pressure spreads a flexible nib and opens its slit. During ``$`\tau`$`` seconds of contact the film grows towards a full depth ``$`F`$``:
+**Pen.** A nib touches the sheet in a superellipse, round for a ball and nearly square for a broad edge. Pressure spreads a flexible nib and opens its slit. During $`\tau`$ seconds of contact the film grows towards a full depth $`F`$:
 
 ```math
 \Delta f = (F - f)\left(1 - e^{-k\tau}\right)
@@ -133,7 +133,7 @@ so slow strokes are darker than fast ones. Pigment in gel ink stays on the surfa
 **Light.** Ink is seen through three surfaces: rough paper, a water film, and dried dye.
 
 - Reflections use a GGX microfacet model, lit by one lamp and a photographed room. Bumps too small for a pixel widen the highlight, in the spirit of LEAN mapping [Olano and Baker 2010].
-- Light that enters the sheet leaves it a distance ``$`\rho`$`` away, with density proportional to ``$`e^{-\rho/\ell}/\rho`$``. It is sampled exactly by ``$`\rho = -\ell \ln(1-u)`$``. Happel et al. [2010] measured this kind of spread in printing papers.
+- Light that enters the sheet leaves it a distance $`\rho`$ away, with density proportional to $`e^{-\rho/\ell}/\rho`$. It is sampled exactly by $`\rho = -\ell \ln(1-u)`$. Happel et al. [2010] measured this kind of spread in printing papers.
 - Light from behind crosses the sheet by Kubelka–Munk theory, from its weight and colour.
 - Thick dried dye reflects its own colour, as bronzing does in printed ink [Arney et al. 2008].
 
@@ -141,7 +141,7 @@ so slow strokes are darker than fast ones. Pigment in gel ink stays on the surfa
 
 A path is cut at its bends into strokes. Each has a lognormal speed curve and starts before the last one ends, which rounds corners and slows the pen in tight bends. Speed and pressure feed the ink model, so shading follows the movement.
 
-For drawings, each stroke is aimed at the next bend and misses. It also strays sideways as a sum of waves along its length ``$`L`$``:
+For drawings, each stroke is aimed at the next bend and misses. It also strays sideways as a sum of waves along its length $`L`$:
 
 ```math
 \delta(x) = \sum_{k=1}^{8} b_k \sin\frac{k \pi x}{L}, \qquad b_k \propto k^{-1.5}.
