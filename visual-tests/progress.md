@@ -609,7 +609,7 @@ The page now writes whole words with PenGPT's handwriting model, in one of six h
 - **Wait:** 1.1 to 1.3 s for a sentence or two, off the main thread. The sheet stays blank until then. If the model fails, built-in letters are used.
 - **Still wrong:** words are much wider, so lines break sooner; some i dots are missing; a few words are hard to read; accents, symbols and numbers such as 3.50 use built-in letters.
 - **Captures and measurements use built-in letters,** so they stay comparable with earlier ones.
-- **Before using it on other people's pages:** check the terms of the model's training data.
+- **Licence:** the model comes from an Apache-2.0 repository. Keep `src/pengpt/LICENSE` with it.
 
 ## Drawing: aim, pressure, speed and lift (branch `drawing-motion`, merged 8 Dec with lift and pressure off)
 Drawings only. Handwriting and all 11 calligraphy pieces have identical pen tracks, 3 seeds each.
