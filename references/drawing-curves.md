@@ -223,3 +223,18 @@ All 3,620 DifferSketching sketches have evenly timed points: about 133 or 266 a 
 - **Limits:** a glass screen, not paper. Edges were kept only if nearly straight, so the largest bows are missing.
 
 **Simple curves**, `checks/sketched_curves.py`: 3,342 strokes that bend one way. People stray 0.22 to 0.40% of length from the best cubic curve, ours 0.04 to 0.08% at 0.35 and 0.06 to 0.14% at 1 [R]. Part of that gap is that people did not all mean a cubic curve, so trust the straight edges more [I].
+
+### One rule for bow, S and wobble
+
+A line's sideways error as a sum of waves that fit its length, `size × sin(kπs)`, with `s` from 0 to 1 along it. Typical size in mm, same 991 edges [R]:
+
+| Wave | 1 (bow) | 2 (S) | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| People | 0.618 | 0.215 | 0.130 | 0.080 | 0.059 | 0.039 | 0.032 | 0.026 |
+| Ours at 1, bow and S only | 0.685 | 0.192 | 0.018 | 0.013 | 0.011 | 0.009 | 0.008 | 0.007 |
+| Ours at 1, with the rule | 0.657 | 0.264 | 0.141 | 0.089 | 0.069 | 0.048 | 0.033 | 0.028 |
+
+- **Size falls as the wave number to the power 1.53**, within 9% for every wave. The slowest third of lines give 1.34 and the fastest 1.77, so slow lines have more fine waves.
+- **In `src/aimed-strokes.js`** the rule replaces the separate bow and S, for each stroke of any curve. Pace changes the power. Ours treats pace 1 as an ordinary person's, although our pen is faster in mm/s [I].
+- **Limits:** people's waves are not fully independent (correlation up to 0.54); ours are. Fitted on straight lines only. Circles hardly change.
+- **Errors may grow faster with length than ours:** the first wave is 0.50 mm on edges of 30 to 45 mm and 0.98 on 60 to 120 [R]. Ours grow slowly beyond 30 mm, after Tu 2012 and AlMeraj 2009. Not changed.

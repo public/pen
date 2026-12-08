@@ -1,3 +1,5 @@
+import { createRandom } from "./random.js";
+
 /**
  * A hand does not run along a curve as if on rails. It aims each stroke at the next bend, misses a little, and starts the next stroke
  * before the last one ends. The line is whatever those strokes add up to, so fast bends flatten and circles do not quite close.
@@ -11,8 +13,12 @@ const MISSES_ACROSS = 0.022;
 const CORNER_MISSES = 0.07;
 // How much of the last miss is still there at the next bend. The eye corrects the rest.
 const KEPT_MISS = 0.4;
-const BOW = 0.02;
-const S_SHAPE = 0.006;
+// A line strays sideways in waves that fit its length: a bow, an S, then finer ones. In 991 straight edges by 42 people, each wave's size
+// was the bow's divided by its number to the power 1.5, within 9%. Slower lines had more of the fine ones.
+const BOW = 0.019;
+const WAVES = 8;
+const FALLOFF = 1.5;
+const FALLOFF_WITH_PACE = 0.4;
 const ROUNDNESS = 0.25;
 // Flat and bulging parts within one bend, as a share of how far it bulges. Straight lines have none.
 const LUMPS = [0.038, 0.038, 0.03];
@@ -31,6 +37,10 @@ const MOST_PLACES_CHECKED = 240;
 
 function boundedNormal(random) {
   return Math.max(-2, Math.min(2, random.normal()));
+}
+
+function chooseFalloff(pace) {
+  return Math.max(1.2, Math.min(2, FALLOFF + FALLOFF_WITH_PACE * Math.log(pace)));
 }
 
 function lengthForErrors(distance) {
@@ -178,11 +188,13 @@ function shrinkToFit(error, limit) {
  * Plans where each stroke goes. The boundaries are where one stroke hands over to the next. A path's `mayStray` limits how
  * many millimetres the hand may miss by, for marks that must stay clear of something else on the page.
  */
-export function aimStrokes(path, boundaries, looseness, random) {
+export function aimStrokes(path, boundaries, { looseness, pace }, random, seed) {
   const { xs, ys } = path;
   const spacing = path.length / Math.max(1, xs.length - 1);
   // Someone who draws one side of a circle too flat tends to draw the other side flat too.
   const habit = boundedNormal(random);
+  const falloff = chooseFalloff(pace);
+  const fineRandom = createRandom(seed + 907);
   const gaps = findGaps(path);
   const corners = new Set(path.corners);
   const aimed = [];
@@ -221,11 +233,21 @@ export function aimStrokes(path, boundaries, looseness, random) {
     const toY = ys[last] + missY;
 
     const rounder = (habit * 0.7 + boundedNormal(random) * 0.7) * ROUNDNESS * looseness * steadiness;
-    const bow = boundedNormal(random) * BOW * looseness * distance;
-    const sShape = boundedNormal(random) * S_SHAPE * looseness * distance;
+    const waves = [];
+
+    for (let wave = 1; wave <= WAVES; wave += 1) {
+      const size = (BOW * looseness * distance) / Math.pow(wave, falloff);
+
+      waves.push(boundedNormal(wave <= 2 ? random : fineRandom) * size);
+    }
+
     const bulge = measureBulge(path, first, last);
-    const lumps = LUMPS.map((size) => boundedNormal(random) * size * looseness * steadiness * bulge);
-    const bend = Math.abs(rounder) * bulge + Math.abs(bow) + Math.abs(sShape) + Math.hypot(...lumps);
+
+    for (const [index, size] of LUMPS.entries()) {
+      waves[index + 1] += boundedNormal(random) * size * looseness * steadiness * bulge;
+    }
+
+    const bend = Math.abs(rounder) * bulge + Math.abs(waves[0]) + Math.abs(waves[1]) + Math.hypot(...waves.slice(2));
     const keptBend = shrinkToFit(bend, limit);
 
     aimed.push({
@@ -234,9 +256,7 @@ export function aimStrokes(path, boundaries, looseness, random) {
       moveX: toX - fromX,
       moveY: toY - fromY,
       roundness: 1 + rounder * keptBend,
-      bow: bow * keptBend,
-      sShape: sShape * keptBend,
-      lumps: lumps.map((lump) => lump * keptBend),
+      waves: waves.map((size) => size * keptBend),
     });
 
     fromX = toX;
@@ -261,10 +281,16 @@ export function moveAlongStroke({ xs, ys }, stroke, progress) {
   // The part of the curve along the line to its end, and the part that bulges away from it.
   const forward = (x * chordX + y * chordY) / chord;
   const bulge = (y * chordX - x * chordY) / chord;
-  let bent = bulge * stroke.roundness + stroke.bow * Math.sin(Math.PI * progress) + stroke.sShape * Math.sin(2 * Math.PI * progress);
+  let bent = bulge * stroke.roundness;
 
-  for (const [index, lump] of stroke.lumps.entries()) {
-    bent += lump * Math.sin((index + 2) * Math.PI * progress);
+  // Each sine follows from the two before it, which is quicker than asking for every one.
+  const twiceCosine = 2 * Math.cos(Math.PI * progress);
+  let previous = 0;
+  let sine = Math.sin(Math.PI * progress);
+
+  for (const size of stroke.waves) {
+    bent += size * sine;
+    [previous, sine] = [sine, twiceCosine * sine - previous];
   }
 
   const straightX = (forward * chordX - bent * chordY) / chord;
