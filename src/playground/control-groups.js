@@ -93,7 +93,7 @@ export const CONTROL_GROUPS = [
     ],
   },
   {
-    title: "Hand, when drawing",
+    title: "Hand, in examples",
     controls: [
       { key: "drawingLooseness", label: "Looseness", min: 0, max: 1.5, step: 0.01, hint: "Follows a curve exactly at zero. Higher aims at it by eye, so bends flatten and circles do not quite close" },
       { key: "drawingFluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Higher keeps a steadier speed" },
