@@ -13,6 +13,7 @@ import { describeLine, putPenDown } from "./pen-contact.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
 import { PENS } from "./pens.js";
+import { PAPER_PRESET_KEYS, PEN_PRESET_KEYS } from "./presets.js";
 import { describeScene } from "./scene-description.js";
 import { SceneRenderer } from "./scene-renderer.js";
 import { createSettingHelp } from "./setting-help.js";
@@ -36,9 +37,12 @@ const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "letters", "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
+/** These change the looks of all the ink from the pen in use, so drawing only what changed would leave patches. */
+const INK_LOOK_KEYS = new Set(["inkColor", "strength", "deepening", "thickColor", "edgeDarkening", "sheen", "sheenColor", "shimmer"]);
 /** What a line drawn by hand keeps when another preset is chosen, so that replaying the sheet looks the same. */
 const PEN_KEYS = [
-  "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength",
+  "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "soaking", "spreading",
+  "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening", "dyeSplit", "sheen", "sheenColor", "shimmer",
   "highlightColor", "highlightWidth", "fluorescence", "smearing", "pressure", "pressureVariation", "downstrokes",
 ];
 const PAPER_KEYS = new Set(["fibres", "strands", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
@@ -58,6 +62,10 @@ class Playground {
     this.canvas = canvas;
     this.settings = loadSettings();
     this.toolSettings = this.settings;
+    /** What the pen in use keeps from before a preset was chosen, or null if it follows the settings. */
+    this.tool = null;
+    /** The same for the pen that wrote last, whose ink can still change its looks. */
+    this.lastTool = null;
     this.medium = PENS[this.settings.pen];
     this.simulation = new InkSimulation(gl);
     this.renderer = new SceneRenderer(gl, () => {
@@ -283,8 +291,8 @@ class Playground {
     saveSettings(settings);
   }
 
-  /** Swaps pen, ink and paper, and leaves the ink on the sheet. Writing under way goes on with the new pen. */
-  applyLook(look) {
+  /** Swaps pen and ink, and leaves the sheet and what is on it. Writing under way goes on with the new pen. */
+  applyPen(preset) {
     const { settings } = this;
     const tool = Object.fromEntries(PEN_KEYS.map((key) => [key, settings[key]]));
 
@@ -292,20 +300,36 @@ class Playground {
       line.tool ??= tool;
     }
 
-    for (const key of LOOK_KEYS) {
-      settings[key] = look.values[key] ?? DEFAULT_SETTINGS[key];
+    this.lastTool ??= tool;
+
+    for (const key of PEN_PRESET_KEYS) {
+      settings[key] = preset.values[key] ?? DEFAULT_SETTINGS[key];
     }
 
     settings.ownPen = {};
     this.pickUpPen();
     this.applySurface();
-    this.simulation.makePaper(settings);
     this.finishedFor = 0;
     this.redrawAll = true;
     saveSettings(settings);
   }
 
-  change(key, value) {
+  /** Swaps the sheet under the ink, and leaves the pen and what it wrote. */
+  applyPaper(preset) {
+    const { settings } = this;
+
+    for (const key of PAPER_PRESET_KEYS) {
+      settings[key] = preset.values[key] ?? DEFAULT_SETTINGS[key];
+    }
+
+    this.simulation.makePaper(settings);
+    this.redrawAll = true;
+
+    // Over a web page there is no sheet to see.
+    this.change("surface", "paper", { restarts: this.overWebPage });
+  }
+
+  change(key, value, { restarts = REPLAN_KEYS.has(key) } = {}) {
     this.settings[key] = value;
 
     if (PAPER_KEYS.has(key)) {
@@ -313,8 +337,7 @@ class Playground {
       this.redrawAll = true;
     }
 
-    // These colour the whole sheet, so drawing only what changed would leave patches.
-    if (key === "inkColor" || key === "deepening" || key === "thickColor") {
+    if (INK_LOOK_KEYS.has(key)) {
       this.redrawAll = true;
     }
 
@@ -331,7 +354,7 @@ class Playground {
       this.finishedFor = 0;
     }
 
-    if (REPLAN_KEYS.has(key)) {
+    if (restarts) {
       // Wait for the slider or typing to settle before starting the page again.
       clearTimeout(this.replanTimer);
       this.replanTimer = setTimeout(() => this.restart(), 350);
@@ -339,6 +362,21 @@ class Playground {
 
     this.needsDrawing = true;
     saveSettings(this.settings);
+  }
+
+  describeTool(tool) {
+    return tool ? { ...this.settings, ...tool } : this.settings;
+  }
+
+  /** Once another pen touches the sheet, the ink already there stops following the settings. */
+  keepEarlierInk() {
+    if (this.tool === this.lastTool || this.simulation.stampCount === 0) {
+      return;
+    }
+
+    this.simulation.finish.keep(this.simulation, this.describeTool(this.lastTool));
+    this.lastTool = this.tool;
+    this.redrawAll = true;
   }
 
   /** The settings for the line being drawn, and when the hand next changes ink or nib. */
@@ -383,7 +421,8 @@ class Playground {
     const { tool, until } = this.findTool(this.time);
     const end = Math.min(highlighting ? this.performance.duration : this.performance.highlightFrom, until, this.time + seconds);
 
-    this.toolSettings = tool ? { ...this.settings, ...tool } : this.settings;
+    this.tool = tool;
+    this.toolSettings = this.describeTool(tool);
     this.medium = highlighting ? highlighter : PENS[this.toolSettings.pen];
 
     const step = 1 / SAMPLES_PER_SECOND;
@@ -412,6 +451,7 @@ class Playground {
   }
 
   moveFreehandPen(seconds) {
+    this.tool = null;
     this.toolSettings = this.settings;
 
     const pen = this.freehand;
@@ -511,11 +551,13 @@ class Playground {
     this.line = this.readLine();
     this.lineGraph.add(scaled, this.line, this.penHeight);
 
+    this.keepEarlierInk();
+
     const steps = Math.min(this.quality.steps * 4, this.quality.steps * Math.max(1, (scaled * 60) / 1.5));
     const changed = this.simulation.advance(
       scaled,
       steps,
-      describeInkPhysics(settings),
+      describeInkPhysics(this.toolSettings),
       this.medium.delivery(this.toolSettings),
     );
 
@@ -552,14 +594,14 @@ class Playground {
   describeScene() {
     const progress = this.freshSheet ? Math.min(1, this.freshSheet.elapsed / FRESH_SHEET_SECONDS) : 0;
 
-    return describeScene(this.settings, { view: this.shownView, scatterTaps: this.quality.scatterTaps, progress });
+    return describeScene({ ...this.settings, ...this.lastTool }, { view: this.shownView, scatterTaps: this.quality.scatterTaps, progress });
   }
 
   draw() {
     const changed = this.redrawAll || !this.changedArea ? null : this.simulation.measureArea(this.changedArea);
 
     if (this.redrawAll || this.changedArea) {
-      this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.settings);
+      this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.describeTool(this.lastTool));
       this.redrawAll = false;
       this.changedArea = null;
     }
@@ -946,7 +988,8 @@ function start() {
   const quality = connectQuality(playground);
 
   const panel = createControlPanel({
-    looksElement: byId("looks"),
+    pensElement: byId("pen-presets"),
+    papersElement: byId("paper-presets"),
     groupsElement: byId("groups"),
     settings,
     onChange(key, value) {
@@ -954,10 +997,14 @@ function start() {
       panel.refreshOne(key);
       lightPad.refresh();
     },
-    onLook(look) {
-      playground.applyLook(look);
+    onPen(preset) {
+      playground.applyPen(preset);
       panel.refresh();
       transport.refresh();
+    },
+    onPaper(preset) {
+      playground.applyPaper(preset);
+      panel.refresh();
     },
   });
 
@@ -1053,13 +1100,6 @@ function start() {
     },
   };
 }
-
-const LOOK_KEYS = [
-  "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening",
-  "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "smearing", "paperColor", "ruling", "absorbency", "feathering", "wicking", "whiskers", "tooth", "toothSize",
-  "paperWeight", "pressing", "mottle", "fibreLength", "fibreWidth", "fibreAlignment",
-  "fibres", "strands", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
-];
 
 try {
   start();

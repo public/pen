@@ -1,11 +1,12 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
 import { FELT, FeltTip } from "./felt-tip.js";
+import { InkFinish, THICK_INK } from "./ink-finish.js";
 import { InkedTiles } from "./inked-tiles.js";
 import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
 import { FIBRE_UPTAKE, PaperSurface, SURFACE_TILE_MM } from "./paper-surface.js";
-import { describeThickInk } from "./settings.js";
+import { TOUCHING } from "./pen-contact.js";
 
 /**
  * Ink on a grid covering the sheet. Each cell stores:
@@ -327,14 +328,6 @@ void main() {
   }
 
   o_shape = vec4(settled, averages, released);
-}`;
-
-// A light, fast nib rides over the high points and misses the hollows.
-const TOUCHING = `
-float touchingShare(vec4 contact, float height, float skipping) {
-  float reach = height + contact.y / contact.x * 0.5 + contact.x * 14.0;
-
-  return mix(1.0, smoothstep(0.42, 0.78, reach), skipping);
 }`;
 
 /**
@@ -723,10 +716,6 @@ uniform sampler2D u_coverColor;
 uniform sampler2D u_coverAmounts;
 uniform sampler2D u_coverBelow;
 uniform bool u_hasCover;
-uniform float u_strength;
-uniform float u_usualDye;
-uniform float u_deepening;
-uniform vec3 u_thickLean;
 
 // Doses dried on the surface where sheen starts and where it is complete.
 const vec2 SHEEN_DEPOSIT = vec2(0.6, 0.85);
@@ -735,6 +724,7 @@ const float DEPOSIT_SPREAD_MM = 0.09;
 uniform float u_cell;
 ${INK_MIXING}
 ${FLUORESCENCE}
+${THICK_INK}
 
 // Doses dried on the surface per inked area, so bare paper beside a line does not thin its rim.
 float depositAround(ivec2 here) {
@@ -759,7 +749,7 @@ float depositAround(ivec2 here) {
  * Real inks are not one dye. As ink gets thicker, the colours it absorbs least catch up with those it absorbs most,
  * so thin ink is vivid and thick ink is deeper and greyer. Fitted to scans of 58 inks.
  */
-vec3 deepen(vec3 dye, float share) {
+vec3 deepen(vec3 dye, float share, ThickInk thick) {
   float amount = dot(dye, vec3(1.0 / 3.0));
 
   if (amount < 1e-4) {
@@ -767,9 +757,9 @@ vec3 deepen(vec3 dye, float share) {
   }
 
   vec3 strength = max(dye / amount, 0.05);
-  vec3 growth = clamp(1.0 + u_deepening * (0.5 * (inversesqrt(strength) - 1.0) - u_thickLean), 0.1, 2.5) - 1.0;
+  vec3 growth = clamp(1.0 + thick.deepening * (0.5 * (inversesqrt(strength) - 1.0) - thick.lean), 0.1, 2.5) - 1.0;
 
-  return dye * pow(vec3(clamp(amount / u_usualDye, 0.1, 4.0)), growth * share);
+  return dye * pow(vec3(clamp(amount / thick.usualDye, 0.1, 4.0)), growth * share);
 }
 
 void main() {
@@ -782,9 +772,10 @@ void main() {
   float doses = dot(hues, vec3(1.0)) * water.z;
   vec3 dye = absorbanceOf(hues, doses);
   float inked = clamp(mobile.a, 0.04, 1.0);
+  ThickInk thick = thickInkAt(here);
 
   // A half-covered cell is half ink and half bare paper, not a paler ink all over. Fluorescent dye keeps its colour.
-  o_transmission = vec4(mix(vec3(1.0), exp(-deepen(dye / inked, 1.0 - clamp(suspended.a, 0.0, 1.0))), inked), water.x);
+  o_transmission = vec4(mix(vec3(1.0), exp(-deepen(dye / inked, 1.0 - clamp(suspended.a, 0.0, 1.0), thick)), inked), water.x);
 
   // Fresh ink merges with damp ink but stands on dry ink as it does on paper, so only damp ink counts towards its outline.
   float damp = clamp(mobile.a, 0.0, 1.0) * smoothstep(0.0, 0.02, water.x + water.y);
@@ -793,7 +784,7 @@ void main() {
   float shining = 0.0;
 
   if (fixedDye.a > 0.0) {
-    shining = smoothstep(SHEEN_DEPOSIT.x, SHEEN_DEPOSIT.y, depositAround(here) * u_strength) * clamp(mobile.a, 0.0, 1.0);
+    shining = smoothstep(SHEEN_DEPOSIT.x, SHEEN_DEPOSIT.y, depositAround(here) * thick.strength) * clamp(mobile.a, 0.0, 1.0);
   }
 
   float driedDye = fixedDye.a * dot(dye, vec3(1.0 / 3.0)) / max(doses, 1e-6);
@@ -947,6 +938,7 @@ export class InkSimulation {
     this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
     this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
     this.feltTip = new FeltTip(gl);
+    this.finish = new InkFinish(gl);
     this.dentProgram = createProgram(gl, FULLSCREEN_VERTEX, DENT_FRAGMENT);
     this.coverProgram = createProgram(gl, FULLSCREEN_VERTEX, COVER_FRAGMENT);
 
@@ -1041,6 +1033,10 @@ export class InkSimulation {
 
     this.opticsTarget = createTarget(gl, opticsTextures);
 
+    this.finish.resize(width, height, ([color, shine, strength, lean], target) => {
+      this.drawFullscreen(this.copyProgram, target, null, { u_water: color, u_suspended: shine, u_mobile: strength, u_fixed: lean });
+    });
+
     if (!previous || !samePage) {
       this.inkedTiles = new InkedTiles(page);
       this.clear();
@@ -1093,6 +1089,7 @@ export class InkSimulation {
     }
 
     this.hasCover = false;
+    this.finish.clear();
     this.feltTip.clean();
     this.inkedTiles.clear();
     this.markedMargin = 0;
@@ -1490,6 +1487,11 @@ export class InkSimulation {
       [this.state, this.spare] = [this.spare, this.state];
     }
 
+    // Highlighter is clear, so the looks of the ink under it still show.
+    if (depositing && this.finish.hasKept && !delivery.felt) {
+      this.finish.writeOver(this, area, delivery);
+    }
+
     if (depositing && delivery.cover) {
       this.layCover(area, delivery);
     }
@@ -1497,8 +1499,10 @@ export class InkSimulation {
     return area;
   }
 
-  /** Turns the ink state into what the renderer needs: transmission, film, sheen, damp share, inked share, damp, glow and dents. */
+  /** Turns the ink state into what the renderer needs: transmission, film, sheen, damp share, inked share, damp, glow and dents. `settings` are those of the pen in use. */
   updateOptics(area, settings) {
+    this.finish.show(this, area, settings);
+
     const { gl } = this;
     const [water, suspended, mobile, fixed] = this.state.textures;
 
@@ -1512,9 +1516,8 @@ export class InkSimulation {
       u_coverAmounts: this.cover.textures[1],
       u_coverBelow: this.cover.textures[2],
       u_hasCover: this.hasCover,
-      u_strength: settings.strength,
       u_cell: this.cell,
-      ...describeThickInk(settings),
+      ...this.finish.describeThickInk(settings),
     });
 
     const [transmission, surface, extent, cover] = this.opticsTarget.textures;

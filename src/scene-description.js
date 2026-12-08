@@ -1,3 +1,4 @@
+import { describeShine } from "./ink-finish.js";
 import { LAID_RELIEF_MM } from "./ink-simulation.js";
 import { LAYERS_OF_FIBRES } from "./paper-surface.js";
 import { ROOMS } from "./reflected-room.js";
@@ -58,15 +59,12 @@ export function describeScene(settings, { view, scatterTaps, progress = 0 }) {
       u_wicking: settings.wicking * 4,
       u_whiskers: settings.whiskers,
       u_feathering: settings.feathering,
-      u_rim: settings.edgeDarkening * 0.6,
+      ...describeShine(settings),
       u_paperColor: toLinearColor(settings.paperColor),
       u_scatterLength: settings.scatter,
       u_gloss: settings.gloss,
       u_scatterTaps: scatterTaps,
       u_ruling: RULINGS.indexOf(settings.ruling),
-      u_sheenColor: toLinearColor(settings.sheenColor),
-      u_sheen: settings.sheen,
-      u_shimmer: settings.shimmer,
       u_lightDirection: [
         Math.cos(elevation) * Math.cos(azimuth),
         Math.cos(elevation) * Math.sin(azimuth),

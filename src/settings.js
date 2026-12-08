@@ -1,3 +1,6 @@
+// The visual tests read these from whichever version they measure.
+export { LOOKS } from "./presets.js";
+
 export const CONTROL_GROUPS = [
   {
     title: "Nib",
@@ -143,6 +146,8 @@ export const DEFAULT_SETTINGS = {
   pressureFlow: 1,
   layering: 0.15,
   skipping: 0.2,
+  // How deep the point presses, next to a usual one.
+  impression: 1,
 
   inkColor: "#1d429c",
   strength: 0.95,
@@ -158,6 +163,9 @@ export const DEFAULT_SETTINGS = {
   stain: 0.4,
   edgeDarkening: 0,
   dyeSplit: 0.3,
+  // How fast this ink soaks in and how far it spreads through a paper, next to a usual one.
+  soaking: 1,
+  spreading: 1,
   sheen: 0.25,
   sheenColor: "#c8324e",
   shimmer: 0,
@@ -238,108 +246,6 @@ export const DEFAULT_SETTINGS = {
 
   quality: "auto",
 };
-
-/** Each look changes only nib, ink, paper and writing style, so light and view stay as you left them. */
-export const LOOKS = [
-  { name: "Royal blue", values: {} },
-  {
-    name: "Teal, red sheen",
-    values: {
-      inkColor: "#00aabf", strength: 1.05, thickColor: "#4f86a9", sheen: 0.95, sheenColor: "#e0284a", dryingTime: 13, edgeDarkening: 0.15,
-      nibWidth: 0.95, flow: 0.45, flex: 0.3, paperColor: "#fbfaf4", absorbency: 0.08, feathering: 0.02, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.1, letterSize: 6,
-    },
-  },
-  {
-    name: "Flex nib, iron gall",
-    values: {
-      inkColor: "#2b2a33", strength: 0.85, thickColor: "#808080", sheen: 0, dyeSplit: 0.1, edgeDarkening: 0.3, nibWidth: 0.5, flex: 1.35, flow: 0.2,
-      pressureVariation: 1, slant: 24, pace: 0.8, paperColor: "#eee3c9", tooth: 0.55, pressing: 0.2, fibres: 0.5, laid: 0.45, letterSize: 6,
-    },
-  },
-  {
-    name: "Broad stub, burgundy",
-    values: {
-      inkColor: "#7c1233", strength: 0.75, thickColor: "#7c748f", sheen: 0.15, sheenColor: "#a88a2c", nibWidth: 1.6, stub: 1, nibAngle: 38, flex: 0.1, flow: 0.25,
-      slant: 4, pace: 0.75, letterSize: 8, edgeDarkening: 0.2, paperColor: "#faf6ec", tooth: 0.5, pressing: 1, mottle: 0.75,
-    },
-  },
-  {
-    name: "Cheap notepad",
-    values: {
-      inkColor: "#15307e", strength: 1, thickColor: "#ae5d73", sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
-      absorbency: 0.85, feathering: 0.4, wicking: 0.06, whiskers: 0.25, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.055, edgeDarkening: 0, pace: 1.25,
-    },
-  },
-  {
-    name: "Washi, blue-black",
-    values: {
-      inkColor: "#1c2536", strength: 1, sheen: 0, nibWidth: 0.6, edgeDarkening: 0.05, paperColor: "#e6dfd1", paperWeight: 45, absorbency: 0.6, feathering: 0.3, wicking: 0.12, whiskers: 0.45,
-      tooth: 0.65, toothSize: 0.14, pressing: 0, mottle: 2.2, fibreLength: 3, fibreWidth: 20, fibreAlignment: 0.2, fibres: 1, strands: 0.8, scatter: 0.17, letterSize: 6,
-    },
-  },
-  {
-    name: "Violet, gold shimmer",
-    values: {
-      inkColor: "#4b2a86", strength: 1.15, thickColor: "#8041be", sheen: 0.3, sheenColor: "#c79a3a", shimmer: 0.85, nibWidth: 1.2, stub: 0.6, flow: 0.38,
-      paperColor: "#fbf8f1", absorbency: 0.12, feathering: 0.03, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, letterSize: 7, dryingTime: 10,
-    },
-  },
-  {
-    name: "Dry pen, dents only",
-    values: {
-      flow: 0, wicking: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, pressure: 0.85, softness: 0.85, skipping: 0, tooth: 0.5, pressing: 1, mottle: 0.75, letterSize: 6,
-    },
-  },
-  {
-    name: "Rollerball, black",
-    values: {
-      pen: "rollerball", inkColor: "#17171c", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, nibWidth: 0.5, flow: 0.4,
-      paperColor: "#faf9f5", absorbency: 0.2, feathering: 0.03, wicking: 0.06, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
-    },
-  },
-  {
-    name: "Rollerball, blue",
-    values: {
-      pen: "rollerball", inkColor: "#5f86d8", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, nibWidth: 0.5, flow: 0.4,
-      paperColor: "#faf9f5", absorbency: 0.2, feathering: 0.03, wicking: 0.06, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
-    },
-  },
-  {
-    name: "Gel, blue",
-    values: {
-      pen: "gel", inkColor: "#1b368f", opacity: 0.92, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.45, flow: 0.3,
-      paperColor: "#faf9f5", absorbency: 0.1, feathering: 0, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
-    },
-  },
-  {
-    name: "Gel, pink",
-    values: {
-      pen: "gel", inkColor: "#e0478f", opacity: 0.92, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.45, flow: 0.3,
-      paperColor: "#faf9f5", absorbency: 0.1, feathering: 0, wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
-    },
-  },
-  {
-    name: "Gel, white on navy",
-    values: {
-      pen: "gel", inkColor: "#f6f5f0", opacity: 0.9, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 8, nibWidth: 0.7, flow: 0.4,
-      paperColor: "#1d2a44", absorbency: 0.1, feathering: 0, wicking: 0.04, tooth: 0.5, pressing: 0.6, mottle: 0.75, fibres: 0.15,
-    },
-  },
-  {
-    name: "Highlighter, yellow",
-    values: {
-      highlight: true, pen: "rollerball", inkColor: "#17171c", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, nibWidth: 0.5, flow: 0.4, dryingTime: 3.5,
-      paperColor: "#faf9f5", wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15,
-    },
-  },
-  {
-    name: "Highlighter, pink",
-    values: {
-      highlight: true, highlightColor: "#ff9ccb", pen: "rollerball", inkColor: "#5f86d8", strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, nibWidth: 0.5, flow: 0.4, dryingTime: 3.5,
-      paperColor: "#faf9f5", wicking: 0.04, tooth: 0.5, pressing: 1, mottle: 0.75, fibres: 0.15, ruling: "lines",
-    },
-  },
-];
 
 /**
  * detail: ink cells across the width of an A6 sheet. steps: ink steps per frame.
@@ -445,6 +351,8 @@ function describeRetreat({ recedingAngle, viscosity, surfaceTension, nibWidth })
 /** Turns the 0 to 1 sliders into rates per second and millimetres for the simulation. */
 export function describeInkPhysics(settings) {
   const split = settings.dyeSplit;
+  const absorbency = settings.absorbency * settings.soaking;
+  const feathering = settings.feathering * settings.spreading;
 
   return {
     softness: settings.softness,
@@ -461,8 +369,8 @@ export function describeInkPhysics(settings) {
     dyeDiffusion: settings.dyeDiffusion,
     filmDrying: 1 / settings.dryingTime,
     paperDrying: 0.8 / settings.dryingTime,
-    absorption: 0.01 + 3.2 * settings.absorbency * settings.absorbency,
-    spread: 0.6 * settings.feathering * settings.feathering,
+    absorption: 0.01 + 3.2 * absorbency * absorbency,
+    spread: 0.6 * feathering * feathering,
     wicking: settings.wicking,
     fixing: 0.12,
     dyeMobility: [0.8 + 0.2 * split, 0.8 - 0.25 * split, 0.8 - 0.6 * split],
