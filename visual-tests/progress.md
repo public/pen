@@ -591,3 +591,8 @@ Drawings now have their own looseness and fluency. Handwriting and calligraphy a
 - Lines are still aimed at where earlier lines should have been, not where they went, so some hatching runs past its outline.
 
 Blind tests: `quick-marks` (plain lines at 0.8, before against new) and `drawn-pictures` (dry ink, exact against 0.35).
+
+## Blind A/B by the user (8 Dec): the drawing hand
+- `quick-marks`: new hand 5, before 3. Repeats consistent 2 of 2. It won the box, arrow, long underline, ring and page 1. It lost the circle, the big ring and page 2 (a ring and two underlines).
+- `drawn-pictures`: drawn by hand 6, exact 2. Repeats consistent 1 of 2. It lost the teacup, and the mountains once; they won on the repeat.
+- So corners and lines are better. Most losses have large round shapes, so the lumps fitted to stylus drawings are probably too strong for paper. That is a reading of few votes.
