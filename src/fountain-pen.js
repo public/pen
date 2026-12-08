@@ -34,6 +34,7 @@ export const fountainPen = {
       pressureFlow: settings.pressureFlow,
       // All of the ink arrives as liquid. A gel or wax would put part of it straight onto the fibres.
       liquidShare: 1,
+      layering: settings.layering,
       // Smooth paper has no hollows to miss.
       skipping: settings.skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
       // The same force on a finer point presses harder on each fibre.

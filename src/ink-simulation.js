@@ -320,6 +320,7 @@ uniform float u_fullFilm;
 uniform float u_feedRate;
 uniform float u_pressureFlow;
 uniform float u_liquidShare;
+uniform float u_layering;
 uniform float u_skipping;
 uniform float u_impression;
 // A guess: no source measured how depth varies along a groove.
@@ -528,7 +529,11 @@ void main() {
     // Only the liquid part fills the film. Counting it exactly makes one long touch and two short ones leave the same ink,
     // or each frame would start with a dark spot where the ball touches the same place again.
     float taken = max(0.0, u_fullFilm * opened * reached - film) / u_liquidShare * (1.0 - exp(-contact.x * u_feedRate));
-    vec3 dye = taken * u_inkAbsorbance;
+    // Real ink stays wet for many seconds, so a nib crossing an earlier line only tops it up. Ours dries sooner, and would get a second full dose of dye.
+    // Dye whose water has gone counts as ink still there. Ink this stroke has just laid down still has its water, so it does not.
+    vec3 withoutWater = soakedDye + fixedDye.rgb + max(vec3(0.0), filmDye - film * u_inkAbsorbance);
+    float alreadyInked = clamp(dot(withoutWater, vec3(1.0)) / max(u_fullFilm * dot(u_inkAbsorbance, vec3(1.0)), 1e-4), 0.0, 1.0);
+    vec3 dye = taken * u_inkAbsorbance * mix(1.0, u_layering, alreadyInked);
     coverage = max(coverage, reached);
     dyeArriving += dot(dye, vec3(1.0));
     glowArriving += dot(dye, vec3(1.0)) * u_fluorescence;
@@ -1179,6 +1184,7 @@ export class InkSimulation {
         u_feedRate: delivery.feedRate,
         u_pressureFlow: delivery.pressureFlow,
         u_liquidShare: delivery.liquidShare,
+        u_layering: delivery.layering ?? 1,
         u_skipping: delivery.skipping,
         u_impression: delivery.impression,
         u_softness: physics.softness,

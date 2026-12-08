@@ -251,3 +251,32 @@ Right: ink hue, how the ink sits on cream, and the strength of the paper grain.
 | Smooth white | 3.86, 4.07, 1.91 | 0.26, 0.45, 1.14 | 3.24, 2.38, 1.30 | 3.26, 2.17, 1.61 |
 
 Light from the side brings most of it back with no change to the paper, so the scanner's light probably came from the side. Light future comparisons that way. Smooth white still has stronger streaks at 0.4 to 1 mm than ours. Nobody has judged the side-lit version.
+
+## Where lines cross (8 December)
+Measured with `visual-tests/measure-crossings.py` on 857 crossings in Mountain of Ink scans (4 papers, probably one hand). Density in the middle of the crossing against the same lines further out:
+
+| | Half lie below | 90% lie below | Over 1.5 | Over 1.9 |
+|---|---|---|---|---|
+| Real, Leuchtturm | 1.07 | 1.30 | 2% | 0 |
+| Real, Tomoe River | 1.08 | 1.30 | 1% | 0 |
+| Real, Rhodia | 1.20 | 1.47 | 9% | 0 |
+| Real, copy paper | 1.22 | 1.48 | 8% | 0 |
+
+Real extra ink ends about half a line width out, at the edge of the other line.
+
+**Ours depended on the wait.** Plain crosses with the `rims-1` fit: about 1.2 when the second line came 0.2 s later, 1.4 to 1.5 after 1 s, with extra ink a whole line width along the arms, and about 1.9 to 2.0 from 2 to 4 s on. That last one is the judges' "see-through layers".
+
+**Cause.** The nib topped up liquid but ignored dye that had dried or soaked in, so a dry crossing got a second full dose. Our ink dries in 2 to 4 s. Real ink probably stays wet longer, so the nib only tops it up.
+
+**Change.** `layering` is the share of new dye laid where a full line of ink already lies: 0.15 for fountain pens, 1 (as before) for other pens, which were not measured. Headless crosses (`cross-0.2` to `cross-10` in `ink-bench`), median of each look, waits of 0.2 to 4 s:
+
+| Look | Before | After |
+|---|---|---|
+| Royal blue | 1.15 to 1.76 | 1.15 to 1.21 |
+| Burgundy | 1.12 to 1.70 | 1.10 to 1.29 |
+| Notepad | 1.27 to 1.35 | 1.05 to 1.17 |
+| Teal | 0.97 to 1.39 | 0.97 to 1.16 |
+
+Plain lines lose under 0.5% of their dye. A pen resting 0.2 s loses 0.4% on default paper and 6% on the notepad.
+
+**Not settled:** how dark a crossing over ink that dried hours ago should be, as the waits in the scans are unknown. After 1 s a little ink still runs along the crossed line. Only one blog was measured. The outline of the crossing ("its own edge") was not measured.

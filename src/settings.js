@@ -118,6 +118,7 @@ export const DEFAULT_SETTINGS = {
   flow: 0.2,
   feedSpeed: 8,
   pressureFlow: 1,
+  layering: 0.15,
   skipping: 0.2,
 
   inkColor: "#1d429c",
