@@ -28,6 +28,7 @@ import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
 import { SettingsLink, chooseSettings } from "./settings-link.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
+import { SpringyPen } from "./springy-pen.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -585,48 +586,64 @@ class Playground {
     this.tool = null;
     this.toolSettings = this.settings;
 
-    const pen = this.freehand;
-    const steps = Math.max(1, Math.ceil(seconds * SAMPLES_PER_SECOND));
-    const span = seconds / steps;
-    const stiffness = 75;
-    const start = { x: pen.x, y: pen.y };
+    const { motion, down } = this.freehand;
+    const start = { x: motion.x, y: motion.y };
     let travelled = 0;
 
-    for (let step = 0; step < steps; step += 1) {
-      const fromX = pen.x;
-      const fromY = pen.y;
-
-      // A critically damped spring keeps the line smooth without a visible lag.
-      pen.velocityX += (stiffness * stiffness * (pen.targetX - pen.x) - 2 * stiffness * pen.velocityX) * span;
-      pen.velocityY += (stiffness * stiffness * (pen.targetY - pen.y) - 2 * stiffness * pen.velocityY) * span;
-      pen.x += pen.velocityX * span;
-      pen.y += pen.velocityY * span;
-      pen.bearing = bearDown(pen.bearing, pen.velocityY, span);
-
-      // A mouse or finger cannot say how hard it presses, so the hand is made up.
-      const targetPressure = pen.stylusPressure ?? pressWith(this.settings, pen.bearing * this.settings.downstrokes);
-
-      pen.pressure += (targetPressure - pen.pressure) * Math.min(1, span * 45);
-
-      if (pen.down) {
-        this.putPenDown(fromX, fromY, pen.x, pen.y, span, pen.pressure);
-
-        const { points } = this.drawnLines[this.drawnLines.length - 1];
-        const last = points[points.length - 1];
-
-        if (!last || Math.hypot(pen.x - last.x, pen.y - last.y) > 0.35) {
-          points.push({ x: pen.x, y: pen.y });
-        }
-      }
-
-      travelled += Math.hypot(pen.x - fromX, pen.y - fromY);
-    }
+    motion.move(seconds, (from, span) => {
+      this.drawFreehandStep(from, span);
+      travelled += Math.hypot(motion.x - from.x, motion.y - from.y);
+    });
 
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
-    this.penPressure = pen.down ? pen.pressure : 0;
-    this.penHeight = pen.down ? 0 : null;
-    this.turnPen(pen.x - start.x, pen.y - start.y);
-    this.tip = { x: pen.x, y: pen.y };
+    this.penPressure = down ? this.freehand.pressure : 0;
+    this.penHeight = down ? 0 : null;
+    this.turnPen(motion.x - start.x, motion.y - start.y);
+    this.tip = { x: motion.x, y: motion.y };
+  }
+
+  drawFreehandStep(from, span) {
+    const pen = this.freehand;
+    const { x, y, velocityY } = pen.motion;
+
+    pen.bearing = bearDown(pen.bearing, velocityY, span);
+
+    // A mouse or finger cannot say how hard it presses, so the hand is made up.
+    const targetPressure = pen.stylusPressure ?? pressWith(this.settings, pen.bearing * this.settings.downstrokes);
+
+    pen.pressure += (targetPressure - pen.pressure) * Math.min(1, span * 45);
+
+    if (!pen.down) {
+      return;
+    }
+
+    this.putPenDown(from.x, from.y, x, y, span, pen.pressure);
+
+    this.rememberPoint(0.35);
+  }
+
+  /** Keeps where the pen is for replaying the line, if it is this many mm from the last place kept. */
+  rememberPoint(apart) {
+    const { x, y } = this.freehand.motion;
+    const { points } = this.drawnLines.at(-1);
+    const last = points.at(-1);
+
+    if (!last || Math.hypot(x - last.x, y - last.y) > apart) {
+      points.push({ x, y });
+    }
+  }
+
+  /** Takes the line all the way to where the pointer let go. */
+  finishFreehandLine() {
+    const pen = this.freehand;
+
+    if (pen?.down) {
+      this.tool = null;
+      this.toolSettings = this.settings;
+      pen.motion.finish((from, span) => this.drawFreehandStep(from, span));
+      this.rememberPoint(DOT_MM);
+      pen.down = false;
+    }
   }
 
   /** A pen that stands still keeps the direction it last moved in. */
@@ -929,12 +946,7 @@ function connectPointer(playground, transport, viewControls) {
     playground.drawnLines.push({ points: [], highlighter: settings.highlight, tool: null });
     playground.medium = settings.highlight ? highlighter : PENS[settings.pen];
     playground.freehand = {
-      x: point.x,
-      y: point.y,
-      velocityX: 0,
-      velocityY: 0,
-      targetX: point.x,
-      targetY: point.y,
+      motion: new SpringyPen(point),
       pressure: 0.1,
       bearing: 0,
       stylusPressure: readPressure(event),
@@ -992,9 +1004,12 @@ function connectPointer(playground, transport, viewControls) {
     }
 
     if (playground.freehand) {
-      const point = pagePoint(event);
-      playground.freehand.targetX = point.x;
-      playground.freehand.targetY = point.y;
+      const moves = event.getCoalescedEvents?.() ?? [];
+
+      for (const move of moves.length > 0 ? moves : [event]) {
+        playground.freehand.motion.follow(pagePoint(move));
+      }
+
       playground.freehand.stylusPressure = readPressure(event);
     }
   });
@@ -1002,10 +1017,7 @@ function connectPointer(playground, transport, viewControls) {
   function release(event) {
     touches.delete(event.pointerId);
     panFrom = null;
-
-    if (playground.freehand) {
-      playground.freehand.down = false;
-    }
+    playground.finishFreehandLine();
   }
 
   canvas.addEventListener("pointerup", release);
