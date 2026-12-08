@@ -1,6 +1,7 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
 import { FELT, FeltTip } from "./felt-tip.js";
+import { DRYING_INK, FLOWING_INK, HOLDING_INK, InkDrying } from "./ink-drying.js";
 import { InkFinish, THICK_INK } from "./ink-finish.js";
 import { InkedTiles } from "./inked-tiles.js";
 import { LAID_LINES, NOISE } from "./paper-fibres.js";
@@ -247,15 +248,13 @@ layout(location = 0) out vec4 o_shape;
 uniform vec2 u_page;
 uniform vec3 u_weakSpot;
 uniform float u_dt;
-uniform float u_holdPressure;
-uniform float u_retreat;
 uniform sampler2D u_shape;
 uniform sampler2D u_water;
 uniform sampler2D u_mobile;
 uniform float u_cell;
 uniform float u_rounding;
-uniform float u_reach;
 uniform sampler2D u_dents;
+${HOLDING_INK}
 ${MATCHED_CELL}
 ${WETTED_SHARE}
 ${DRAWN_IN}
@@ -300,7 +299,8 @@ void main() {
   float drySides = dot(vec4(lessThanEqual(vec4(right.r, left.r, above.r, below.r), vec4(0.0))), vec4(1.0));
   float beyond = (MATCHED_CELL_MM - u_cell) / (MATCHED_CELL_MM + u_cell);
   float settled = wetted * (around.r + u_cell * u_cell) / (4.0 + across * across - beyond * drySides * wetted);
-  float near = u_cell * u_cell / (u_reach * u_reach);
+  HoldingInk hold = holdingInkAt(here);
+  float near = u_cell * u_cell / (hold.reach * hold.reach);
   vec4 before = shapeAt(here);
   float released = before.a;
 
@@ -308,7 +308,7 @@ void main() {
     released = -1.0;
   }
 
-  vec2 own = vec2(min(4.0, water.x / max(u_holdPressure * settled, 1e-6)), released < 1.0 ? 1.0 : 0.0);
+  vec2 own = vec2(min(4.0, water.x / max(hold.pressure * settled, 1e-6)), released < 1.0 ? 1.0 : 0.0);
 
   if (before.r <= 0.0) {
     before.gb = own;
@@ -319,11 +319,11 @@ void main() {
   bool besideReleased = max(max(right.a, left.a), max(above.a, below.a)) >= 1.0;
 
   if (released < 0.0) {
-    released = u_holdPressure > 0.0 && (besideReleased || averages.x < 1.0) ? 1.0 : -1.0;
+    released = hold.pressure > 0.0 && (besideReleased || averages.x < 1.0) ? 1.0 : -1.0;
   } else if (released < 1.0) {
     // Surface tension pulls in slivers left behind at the sides. At a straight edge half the liquid nearby still holds on.
     float sliver = 1.0 - smoothstep(0.2, 0.4, averages.y);
-    float speed = u_retreat * max(sliver, 1.0 - averages.x * averages.x * averages.x);
+    float speed = hold.retreat * max(sliver, 1.0 - averages.x * averages.x * averages.x);
     released = besideReleased ? min(1.0, released + speed * u_dt / u_cell) : 0.0;
   }
 
@@ -337,11 +337,10 @@ void main() {
 export const INK_FLOW = `
 uniform float u_dt;
 uniform float u_cell;
-uniform float u_fullFilm;
 uniform float u_levelling;
 uniform float u_deepFlow;
 uniform float u_stain;
-uniform float u_spread;
+${FLOWING_INK}
 
 const float WET = 0.002;
 const float PINNED_DEPTH = 1.1;
@@ -363,8 +362,9 @@ float pressure(float film, float shape) {
   return film / max(shape, 1e-7);
 }
 
-// Each cell gives its film, the share of it that is wetted, its row of u_shape and its row of u_paper.
-float filmFlow(float film, float otherFilm, float coverage, float otherCoverage, vec4 shapes, vec4 otherShapes, vec4 paper, vec4 otherPaper) {
+// Each cell gives its film, the share of it that is wetted, its row of u_shape, its row of u_paper and how its ink flows.
+float filmFlow(float film, float otherFilm, float coverage, float otherCoverage, vec4 shapes, vec4 otherShapes, vec4 paper, vec4 otherPaper,
+  FlowingInk ink, FlowingInk otherInk) {
   float levelling = min(0.24, u_levelling * (u_dt / (u_cell * u_cell)));
   float shape = shapes.r;
   float otherShape = otherShapes.r;
@@ -402,7 +402,7 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
     float along = smoothstep(0.5, 0.9, toShape / max(fromShape, 1e-7));
     float leaving = max(0.0, (leavingHere ? film : otherFilm) - u_stain * fromShape);
     // A bulge pushes back, or a notch between two lines would collect a black bead.
-    float room = 1.0 - smoothstep(0.8, 1.2, (leavingHere ? otherFilm : film) / u_fullFilm);
+    float room = 1.0 - smoothstep(0.8, 1.2, (leavingHere ? otherFilm / otherInk.fullFilm : film / ink.fullFilm));
 
     push = 0.0;
     drawnBack = leavingHere || arrivingHere ? along * room * DRAWING_BACK * leaving * (leavingHere ? -1.0 : 1.0) : 0.0;
@@ -413,13 +413,13 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
   return running * shapeBetween(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
 }
 
-// Each cell gives how soaked it is, its row of u_paper and how deeply it is dented.
-float soakedFlow(float saturation, float otherSaturation, vec4 paper, vec4 otherPaper, float dent, float otherDent) {
+// Each cell gives how soaked it is, its row of u_paper, how deeply it is dented and how its ink flows.
+float soakedFlow(float saturation, float otherSaturation, vec4 paper, vec4 otherPaper, float dent, float otherDent, FlowingInk ink, FlowingInk otherInk) {
   float channel = sqrt(paper.g * otherPaper.g) * (1.0 - 0.3 * (dent + otherDent));
   float resistance = 0.5 * (paper.b + otherPaper.b);
   float open = smoothstep(resistance, resistance + 0.15, max(saturation, otherSaturation));
 
-  return min(0.2, u_spread * (u_dt / (u_cell * u_cell)) * channel) * (otherSaturation - saturation) * open;
+  return min(0.2, 0.5 * (ink.spread + otherInk.spread) * (u_dt / (u_cell * u_cell)) * channel) * (otherSaturation - saturation) * open;
 }`;
 
 const STEP_FRAGMENT = `#version 300 es
@@ -462,21 +462,25 @@ uniform float u_resting;
 ${FELT}
 uniform float u_skipping;
 
-uniform float u_edgeDrying;
-uniform float u_filmDrying;
-uniform float u_paperDrying;
-uniform float u_absorption;
 uniform float u_dyeDiffusion;
 uniform float u_fixing;
-uniform vec3 u_dyeMobility;
+
+// Water leaves the paper this much more slowly than the film.
+const float PAPER_DRYING = 0.8;
 
 // Width of the strip along the outline that dries faster.
 const float EDGE_MM = 0.1;
 ${MATCHED_CELL}
 ${INK_FLOW}
+${DRYING_INK}
 ${WETTED_SHARE}
 ${DRAWN_IN}
 ${TOUCHING}
+
+// Inks that split into colours leave some of their dye behind as they soak on.
+vec3 dyeMobility(float dyeSplit) {
+  return 0.8 + dyeSplit * vec3(0.2, -0.25, -0.6);
+}
 
 float total(vec3 hues) {
   return dot(hues, vec3(1.0));
@@ -540,6 +544,8 @@ void main() {
   float dent = texelFetch(u_dents, here, 0).r;
 
   vec4 shapes = texelFetch(u_shape, here, 0);
+  FlowingInk ink = flowingInkAt(here);
+  DryingInk drying = dryingInkAt(here);
 
   // Every flow below is equal and opposite for the two cells it joins, so no ink is created or lost.
   for (int i = 0; i < 4; i++) {
@@ -547,6 +553,7 @@ void main() {
     float otherFilm = waters[i].x;
     float otherSaturation = waters[i].y;
     vec4 otherPaper = texelFetch(u_paper, there, 0);
+    FlowingInk otherInk = flowingInkAt(there);
 
     float thick = max(film, otherFilm);
     float thin = min(film, otherFilm);
@@ -556,7 +563,7 @@ void main() {
       vec3 otherFilmDye = otherSuspended.rgb;
 
       float otherCoverage = wettedShare(waters[i], texelFetch(u_mobile, there, 0).a);
-      float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, texelFetch(u_shape, there, 0), paper, otherPaper);
+      float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, texelFetch(u_shape, there, 0), paper, otherPaper, ink, otherInk);
 
       filmChange += flow;
 
@@ -580,19 +587,20 @@ void main() {
 
     if (damper > DAMP) {
       vec3 otherSoakedDye = texelFetch(u_mobile, there, 0).rgb;
-      float flow = soakedFlow(saturation, otherSaturation, paper, otherPaper, dent, texelFetch(u_dents, there, 0).r);
+      float flow = soakedFlow(saturation, otherSaturation, paper, otherPaper, dent, texelFetch(u_dents, there, 0).r, ink, otherInk);
+      vec3 mobility = dyeMobility(flow > 0.0 ? otherInk.dyeSplit : ink.dyeSplit);
       float share = clamp(abs(flow) / max(damper, 1e-4), 0.0, 0.2);
 
       saturationChange += flow;
 
       if (flow > 0.0) {
-        float arriving = share * dot(u_dyeMobility, otherSoakedDye);
+        float arriving = share * dot(mobility, otherSoakedDye);
         dyeArriving += arriving;
         dosesArriving += arriving * waters[i].z;
         glowArriving += arriving * waters[i].z * texelFetch(u_suspended, there, 0).a;
       }
 
-      soakedDyeChange += u_dyeMobility * (flow > 0.0 ? share * otherSoakedDye : -share * soakedDye);
+      soakedDyeChange += mobility * (flow > 0.0 ? share * otherSoakedDye : -share * soakedDye);
     }
   }
 
@@ -656,7 +664,7 @@ void main() {
   }
 
   if (film > 0.0) {
-    float soaked = min(film, u_absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
+    float soaked = min(film, drying.absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
     float share = soaked / film;
 
     film -= soaked;
@@ -664,8 +672,8 @@ void main() {
     soakedDye += filmDye * share;
     filmDye -= filmDye * share;
     // Air carries water away fastest at the edge: a set amount for each mm of outline, whatever the cell size.
-    float edgeDrying = u_edgeDrying * EDGE_MM / u_cell * min(dryNeighbours, 1.0);
-    film = max(0.0, film - u_filmDrying * (1.0 + edgeDrying) * coverage * u_dt);
+    float edgeDrying = drying.edge * EDGE_MM / u_cell * min(dryNeighbours, 1.0);
+    film = max(0.0, film - drying.film * (1.0 + edgeDrying) * coverage * u_dt);
   }
 
   float dosesHere = dyeHere * dosesPerDye;
@@ -678,7 +686,7 @@ void main() {
   fixedDye.rgb += settled;
   fixedDye.a += total(settled) * dosesPerDye;
 
-  saturation = max(0.0, saturation - u_paperDrying * (film > WET ? 0.15 : 1.0) * u_dt);
+  saturation = max(0.0, saturation - PAPER_DRYING * drying.film * (film > WET ? 0.15 : 1.0) * u_dt);
 
   float binding = clamp((u_fixing + 6.0 * (1.0 - smoothstep(0.0, 0.12, saturation))) * u_dt, 0.0, 1.0);
   vec3 bound = soakedDye * binding;
@@ -939,6 +947,7 @@ export class InkSimulation {
     this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
     this.feltTip = new FeltTip(gl);
     this.finish = new InkFinish(gl);
+    this.drying = new InkDrying(gl);
     this.dentProgram = createProgram(gl, FULLSCREEN_VERTEX, DENT_FRAGMENT);
     this.coverProgram = createProgram(gl, FULLSCREEN_VERTEX, COVER_FRAGMENT);
 
@@ -997,19 +1006,10 @@ export class InkSimulation {
     this.cell = page.width / width;
 
     if (previous) {
-      for (const target of [next, spare]) {
-        this.drawFullscreen(this.copyProgram, target, null, {
-          u_water: previous.textures[0],
-          u_suspended: previous.textures[1],
-          u_mobile: previous.textures[2],
-          u_fixed: previous.textures[3],
-        });
-      }
-
-      const [color, amounts, below] = this.cover.textures;
-
-      this.drawFullscreen(this.copyProgram, dents, null, { u_water: this.dents.textures[0] });
-      this.drawFullscreen(this.copyProgram, cover, null, { u_water: color, u_suspended: amounts, u_mobile: below });
+      this.copyTextures(previous.textures, next);
+      this.copyTextures(previous.textures, spare);
+      this.copyTextures(this.dents.textures, dents);
+      this.copyTextures(this.cover.textures, cover);
 
       for (const target of [previous, this.dents, this.cover, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
         deleteTarget(gl, target);
@@ -1033,14 +1033,19 @@ export class InkSimulation {
 
     this.opticsTarget = createTarget(gl, opticsTextures);
 
-    this.finish.resize(width, height, ([color, shine, strength, lean], target) => {
-      this.drawFullscreen(this.copyProgram, target, null, { u_water: color, u_suspended: shine, u_mobile: strength, u_fixed: lean });
-    });
+    this.finish.resize(width, height, (textures, target) => this.copyTextures(textures, target));
+    this.drying.kept.resize(width, height, (textures, target) => this.copyTextures(textures, target));
 
     if (!previous || !samePage) {
       this.inkedTiles = new InkedTiles(page);
       this.clear();
     }
+  }
+
+  /** Takes up to four textures. */
+  copyTextures([first, second = first, third = first, fourth = first], target) {
+    // Every slot is set, because one left over from an earlier draw can hold the texture that is being written.
+    this.drawFullscreen(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth });
   }
 
   drawFullscreen(program, target, area, uniforms) {
@@ -1090,6 +1095,7 @@ export class InkSimulation {
 
     this.hasCover = false;
     this.finish.clear();
+    this.drying.clear();
     this.feltTip.clean();
     this.inkedTiles.clear();
     this.markedMargin = 0;
@@ -1238,7 +1244,6 @@ export class InkSimulation {
 
   /** The part of the grid that can still change, or null once everything is dry. */
   findWetArea(physics) {
-    const margin = this.findMargin(physics);
     const stillWet = [];
     let left = Infinity;
     let right = -Infinity;
@@ -1246,9 +1251,13 @@ export class InkSimulation {
     let top = -Infinity;
 
     for (const area of this.wetAreas) {
-      if (this.clock - area.touchedAt > physics.dryingSeconds) {
+      const ownPhysics = area.physics ?? physics;
+
+      if (this.clock - area.touchedAt > ownPhysics.dryingSeconds) {
         continue;
       }
+
+      const margin = this.findMargin(ownPhysics);
 
       stillWet.push(area);
       left = Math.min(left, area.left - margin);
@@ -1273,6 +1282,35 @@ export class InkSimulation {
     }
 
     return { x, y, width: endX - x, height: endY - y };
+  }
+
+  /**
+   * Call when another pen has touched the sheet, before its ink goes on. The ink already there keeps its looks, and dries as it would have.
+   * All three describe the pen it came from.
+   */
+  keepInk(settings, physics, delivery) {
+    if (!this.inkedTiles.inked.includes(1)) {
+      return;
+    }
+
+    this.finish.keep(this, settings);
+
+    const wetArea = this.findWetArea(physics);
+
+    if (!wetArea) {
+      return;
+    }
+
+    this.drying.keep(this, wetArea, physics, delivery);
+
+    // The new pen's first touches are already in the last area, so it counts for both.
+    const last = this.wetAreas[this.wetAreas.length - 1];
+
+    for (const area of this.wetAreas) {
+      area.physics ??= physics;
+    }
+
+    this.wetAreas.push({ ...last, physics: null });
   }
 
   /** Turns a part of the grid into mm from the middle of the sheet. */
@@ -1384,6 +1422,8 @@ export class InkSimulation {
 
     const area = this.findWetArea(physics);
 
+    this.drying.hasKept &&= this.wetAreas.some((wetArea) => wetArea.physics);
+
     if (!area) {
       this.stampCount = 0;
       return null;
@@ -1396,6 +1436,10 @@ export class InkSimulation {
     if (depositing) {
       this.drawStamps(area, physics, delivery);
       this.dentPaper(area, physics, delivery);
+
+      if (this.drying.hasKept) {
+        this.drying.kept.writeOver(this, area, delivery);
+      }
     }
 
     const hue = describeHue(delivery.inkAbsorbance.map((absorbance) => Math.exp(-absorbance * delivery.dose)));
@@ -1423,6 +1467,8 @@ export class InkSimulation {
       u_deepFlow: physics.deepFlow,
       u_stain: physics.stain,
       u_spread: physics.spread,
+      u_dyeSplit: physics.dyeSplit,
+      ...this.drying.describe(),
     };
 
     const weakSpot = this.weakSpots.shift() ?? [0, 0, 0];
@@ -1443,6 +1489,7 @@ export class InkSimulation {
         u_dt: seconds / evenSteps,
         u_holdPressure: physics.holdPressure,
         u_retreat: physics.retreat,
+        ...this.drying.describe(),
       });
 
       [this.shape, this.spareShape] = [this.spareShape, this.shape];
@@ -1477,11 +1524,9 @@ export class InkSimulation {
         u_resting: touch.resting,
         u_edgeDrying: physics.edgeDrying,
         u_filmDrying: physics.filmDrying,
-        u_paperDrying: physics.paperDrying,
         u_absorption: physics.absorption,
         u_dyeDiffusion: physics.dyeDiffusion,
         u_fixing: physics.fixing,
-        u_dyeMobility: physics.dyeMobility,
       });
 
       [this.state, this.spare] = [this.spare, this.state];
@@ -1489,7 +1534,7 @@ export class InkSimulation {
 
     // Highlighter is clear, so the looks of the ink under it still show.
     if (depositing && this.finish.hasKept && !delivery.felt) {
-      this.finish.writeOver(this, area, delivery);
+      this.finish.kept.writeOver(this, area, delivery);
     }
 
     if (depositing && delivery.cover) {

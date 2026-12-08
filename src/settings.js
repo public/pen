@@ -350,7 +350,6 @@ function describeRetreat({ recedingAngle, viscosity, surfaceTension, nibWidth })
 
 /** Turns the 0 to 1 sliders into rates per second and millimetres for the simulation. */
 export function describeInkPhysics(settings) {
-  const split = settings.dyeSplit;
   const absorbency = settings.absorbency * settings.soaking;
   const feathering = settings.feathering * settings.spreading;
 
@@ -368,12 +367,11 @@ export function describeInkPhysics(settings) {
     edgeDrying: settings.edgeDarkening,
     dyeDiffusion: settings.dyeDiffusion,
     filmDrying: 1 / settings.dryingTime,
-    paperDrying: 0.8 / settings.dryingTime,
     absorption: 0.01 + 3.2 * absorbency * absorbency,
     spread: 0.6 * feathering * feathering,
     wicking: settings.wicking,
     fixing: 0.12,
-    dyeMobility: [0.8 + 0.2 * split, 0.8 - 0.25 * split, 0.8 - 0.6 * split],
+    dyeSplit: settings.dyeSplit,
     dryingSeconds: settings.dryingTime * 2.8 + 1.5,
   };
 }
