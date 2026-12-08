@@ -254,7 +254,7 @@ void main() {
 }`;
 
 const KINDS = ["amount", "flow", "normals", "state"];
-const STILL = { u_dt: 0, u_fullFilm: 1, u_levelling: 0, u_deepFlow: 0, u_stain: 0, u_spread: 0, u_dyeSplit: 0, u_hasKeptDrying: false };
+const STILL = { u_dt: 0, u_fullFilm: 1, u_levelling: 0, u_deepFlow: 0, u_stain: 0, u_spread: 0, u_dyeSplit: 0, u_retreat: 0, u_hasKeptDrying: false };
 const FLOATS_PER_TEXTURE = 4;
 
 /** Colours the picture by what the model holds in each ink cell, and reads the numbers of single cells. It never changes the ink. */

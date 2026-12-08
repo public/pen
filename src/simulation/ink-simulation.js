@@ -347,8 +347,8 @@ ${FLOWING_INK}
 const float WET = 0.002;
 const float PINNED_DEPTH = 1.1;
 const float DAMP = 0.0015;
-// Share of a released film that moves on in one step. The border itself sets the pace.
-const float DRAWING_BACK = 0.2;
+// The most of a released film that can move on in one step.
+const float FASTEST_DRAWING_BACK = 0.2;
 
 // Height of the settled film where liquid crosses between two cells: the lower of the two on the matched grid.
 float shapeBetween(float shape, float otherShape) {
@@ -404,10 +404,18 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
     float along = smoothstep(0.5, 0.9, toShape / max(fromShape, 1e-7));
     float leaving = max(0.0, (leavingHere ? film : otherFilm) - u_stain * fromShape);
     // A bulge pushes back, or a notch between two lines would collect a black bead.
-    float room = 1.0 - smoothstep(0.8, 1.2, (leavingHere ? otherFilm / otherInk.fullFilm : film / ink.fullFilm));
+    float room = 1.0 - smoothstep(0.5, 0.9, (leavingHere ? otherFilm / otherInk.fullFilm : film / ink.fullFilm));
+
+    // Ink that has let go only gathers against ink that still holds. Otherwise it would leave dark blotches on the way there.
+    if (released && otherReleased) {
+      room *= 1.0 - smoothstep(1.0, 1.05, leavingHere ? otherFilm / max(film, 1e-4) : film / max(otherFilm, 1e-4));
+    }
+
+    // No faster than the film's own edge, or it would pile up before it can level out.
+    float pace = min(FASTEST_DRAWING_BACK, (leavingHere ? ink.retreat : otherInk.retreat) * u_dt / u_cell);
 
     push = 0.0;
-    drawnBack = leavingHere || arrivingHere ? along * room * DRAWING_BACK * leaving * (leavingHere ? -1.0 : 1.0) : 0.0;
+    drawnBack = leavingHere || arrivingHere ? along * room * pace * leaving * (leavingHere ? -1.0 : 1.0) : 0.0;
   }
 
   float running = min(0.24, levelling * (1.0 + u_deepFlow * pow(max(film, otherFilm), 3.0)));
@@ -1522,6 +1530,7 @@ export class InkSimulation {
       u_levelling: physics.levelling,
       u_deepFlow: physics.deepFlow,
       u_stain: physics.stain,
+      u_retreat: physics.retreat,
       u_spread: physics.spread,
       u_dyeSplit: physics.dyeSplit,
       ...this.drying.describe(),
