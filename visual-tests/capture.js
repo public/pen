@@ -190,7 +190,7 @@ function takePicture(crop, aroundInk, fixedMiddle) {
 function setUpPlayground({ look, changes }, extra) {
   const { values } = LOOKS.find(({ name }) => name === look);
 
-  Object.assign(playground.settings, DEFAULT_SETTINGS, values, { text: "Wet ink", loop: false, quality: "high" }, changes, extra);
+  Object.assign(playground.settings, DEFAULT_SETTINGS, values, { letters: "own", text: "Wet ink", loop: false, quality: "high" }, changes, extra);
   playground.applyQuality();
   playground.simulation.makePaper(playground.settings);
   playground.applySurface();

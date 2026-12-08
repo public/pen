@@ -19,7 +19,7 @@ export function measureDrawing() {
     "low light": { zoom: 6, lightElevation: 18 },
     web: { zoom: 1, surface: "web" },
   })) {
-    Object.assign(playground.settings, DEFAULT_SETTINGS, { text: "Wet ink", loop: false, quality: "high" }, changes);
+    Object.assign(playground.settings, DEFAULT_SETTINGS, { letters: "own", text: "Wet ink", loop: false, quality: "high" }, changes);
     playground.applyQuality();
     playground.applySurface();
     playground.planPerformance();

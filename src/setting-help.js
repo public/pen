@@ -2,10 +2,13 @@ const GAP_PX = 8;
 
 let tooltip = null;
 let shownFor = null;
+let example = null;
 
 function hide() {
   if (shownFor) {
     tooltip.hidePopover();
+    example?.stop();
+    example = null;
     shownFor = null;
   }
 }
@@ -40,7 +43,7 @@ function getTooltip() {
   return tooltip;
 }
 
-function show(button, text) {
+function show(button, text, showExample) {
   const element = getTooltip();
 
   if (shownFor === button) {
@@ -49,6 +52,12 @@ function show(button, text) {
 
   hide();
   element.textContent = text;
+  example = showExample?.() ?? null;
+
+  if (example) {
+    element.append(example.element);
+  }
+
   element.showPopover();
   shownFor = button;
 
@@ -59,11 +68,14 @@ function show(button, text) {
   const fitsBelow = below + height + GAP_PX <= window.innerHeight;
 
   element.style.left = `${Math.max(GAP_PX, Math.min(left, window.innerWidth - width - GAP_PX))}px`;
-  element.style.top = `${fitsBelow ? below : icon.top - GAP_PX - height}px`;
+  element.style.top = `${fitsBelow ? below : Math.max(GAP_PX, icon.top - GAP_PX - height)}px`;
 }
 
-/** A (?) that explains a setting when pointed at, tapped or reached with the keyboard. */
-export function createSettingHelp(label, text) {
+/**
+ * A (?) that explains a setting when pointed at, tapped or reached with the keyboard.
+ * showExample may return an element to put under the text, and a function that stops it.
+ */
+export function createSettingHelp(label, text, showExample) {
   const button = document.createElement("button");
   button.type = "button";
   button.className = "help";
@@ -77,11 +89,11 @@ export function createSettingHelp(label, text) {
     }
   }
 
-  button.addEventListener("pointerenter", () => show(button, text));
+  button.addEventListener("pointerenter", () => show(button, text, showExample));
   button.addEventListener("pointerleave", hideOwn);
-  button.addEventListener("focus", () => show(button, text));
+  button.addEventListener("focus", () => show(button, text, showExample));
   button.addEventListener("blur", hideOwn);
-  button.addEventListener("click", () => show(button, text));
+  button.addEventListener("click", () => show(button, text, showExample));
 
   return button;
 }

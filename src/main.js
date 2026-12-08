@@ -1,19 +1,19 @@
-import { gelPen, rollerball } from "./ball-pens.js";
 import { createControlPanel } from "./control-panel.js";
 import { EXAMPLE_GROUPS, findExample, layOutExample } from "./examples.js";
-import { fountainPen } from "./fountain-pen.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriting.js";
 import { highlighter, layOutHighlights } from "./highlighter.js";
-import { InkSimulation, LAID_RELIEF_MM } from "./ink-simulation.js";
+import { InkSimulation } from "./ink-simulation.js";
 import { LearnedHandwriting } from "./learned-hands.js";
 import { connectLightPad } from "./light-pad.js";
+import { ModelOverlay } from "./model-overlay.js";
+import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
-import { LAYERS_OF_FIBRES } from "./paper-surface.js";
 import { describeLine, putPenDown } from "./pen-contact.js";
 import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPaths, pressWith } from "./pen-motion.js";
 import { createPenPath } from "./pen-path.js";
-import { ROOMS } from "./reflected-room.js";
+import { PENS } from "./pens.js";
+import { describeScene } from "./scene-description.js";
 import { SceneRenderer } from "./scene-renderer.js";
 import { createSettingHelp } from "./setting-help.js";
 import {
@@ -23,7 +23,6 @@ import {
   describeInkPhysics,
   loadSettings,
   saveSettings,
-  toLinearColor,
 } from "./settings.js";
 import { WebPage } from "./web-page.js";
 
@@ -32,8 +31,6 @@ const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
 const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
-const PENS = { [fountainPen.id]: fountainPen, [rollerball.id]: rollerball, [gelPen.id]: gelPen };
-const RULINGS = ["none", "lines", "dots", "grid"];
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -45,29 +42,6 @@ const PEN_KEYS = [
   "highlightColor", "highlightWidth", "fluorescence", "smearing", "pressure", "pressureVariation", "downstrokes",
 ];
 const PAPER_KEYS = new Set(["fibres", "strands", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
-/** How much the density of the pulp varies between patches up to 2 mm wide, as a share of its variation from fibre to fibre. */
-const PATCH_SPREAD = 0.08;
-/** Grams per cubic metre, from copy paper of 70.5 g/m² that is 90 microns thick and 80.3 g/m² that is 110. */
-const PAPER_DENSITY = 750_000;
-/** Ballpoint grooves measured 31 to 39 microns deep in office paper, about a third of its thickness. */
-const DEEPEST_DENT_SHARE = 0.35;
-/** Square metres per gram, a typical figure for white paper and not from a measurement we hold. */
-const PAPER_SCATTERING = 0.05;
-/** Grams per square metre of one layer of fibres, 25 microns wide and 0.15 mg for each metre. */
-const FIBRE_LAYER_WEIGHT = 6;
-/** How much thinner laid lines are on the most strongly marked paper. A guess. */
-const LAID_THINNING = 0.35;
-
-/**
- * The power that turns how dark ink looks from the front into how dark it looks with light behind it. Light from behind
- * crosses ink on the surface once, not twice, but bounces about in ink that has soaked in. From Kubelka and Munk's
- * layers, with ink 8% to 30% of the way into the sheet. Those depths are a guess.
- */
-function darknessFromBehind(absorbency) {
-  const depth = 0.08 + 0.22 * absorbency;
-
-  return 0.5 + 2.4 * depth;
-}
 
 function byId(id) {
   return document.getElementById(id);
@@ -90,6 +64,7 @@ class Playground {
       this.redrawAll = true;
       this.needsDrawing = true;
     });
+    this.overlay = new ModelOverlay(gl);
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
     this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
@@ -575,57 +550,9 @@ class Playground {
   }
 
   describeScene() {
-    const { settings } = this;
-    const azimuth = (settings.lightAzimuth * Math.PI) / 180;
-    const elevation = (settings.lightElevation * Math.PI) / 180;
-    const warmth = settings.warmth;
-    // Low light spreads thinly over the page; open up the exposure as a camera would.
-    const brightness = settings.brightness * Math.pow(Math.max(Math.sin(elevation), 0.2) / 0.72, -0.65);
-    // Pressing as on Rhodia leaves about a third of the small bumps.
-    const roughness = settings.tooth * (1 - 0.65 * settings.pressing);
     const progress = this.freshSheet ? Math.min(1, this.freshSheet.elapsed / FRESH_SHEET_SECONDS) : 0;
 
-    // The more layers of fibres in each half of the sheet, the more their gaps even out.
-    const pileVariation = Math.sqrt((LAYERS_OF_FIBRES * FIBRE_LAYER_WEIGHT) / (settings.paperWeight / 2));
-
-    return {
-      view: this.shownView,
-      uniforms: {
-        u_fade: progress * progress * (3 - 2 * progress),
-        u_laidRelief: settings.laid * settings.tooth * LAID_RELIEF_MM,
-        u_bumpiness: roughness * 0.028,
-        u_mottle: settings.mottle / 100 / (PATCH_SPREAD * pileVariation),
-        u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
-        u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
-        u_pileVariation: pileVariation,
-        u_hasStrands: Number(settings.strands > 0 && !this.overWebPage),
-        u_laidThinning: settings.laid * LAID_THINNING,
-        u_inkFromBehind: darknessFromBehind(settings.absorbency),
-        u_edgeRoughness: 0.06 + roughness * 0.25 + settings.feathering * 0.5,
-        u_wicking: settings.wicking * 4,
-        u_whiskers: settings.whiskers,
-        u_feathering: settings.feathering,
-        u_rim: settings.edgeDarkening * 0.6,
-        u_paperColor: toLinearColor(settings.paperColor),
-        u_scatterLength: settings.scatter,
-        u_gloss: settings.gloss,
-        u_scatterTaps: this.quality.scatterTaps,
-        u_ruling: RULINGS.indexOf(settings.ruling),
-        u_sheenColor: toLinearColor(settings.sheenColor),
-        u_sheen: settings.sheen,
-        u_shimmer: settings.shimmer,
-        u_lightDirection: [
-          Math.cos(elevation) * Math.cos(azimuth),
-          Math.cos(elevation) * Math.sin(azimuth),
-          Math.sin(elevation),
-        ],
-        u_lightColor: [brightness, brightness * (1 - warmth * 0.1), brightness * (1 - warmth * 0.28)],
-        u_lightSize: settings.lightSize,
-        u_room: ROOMS.indexOf(settings.room),
-        u_fill: settings.fill,
-        u_backlight: settings.backlight,
-      },
-    };
+    return describeScene(this.settings, { view: this.shownView, scatterTaps: this.quality.scatterTaps, progress });
   }
 
   draw() {
@@ -648,6 +575,7 @@ class Playground {
       this.renderer.draw(this.simulation, scene, "everything", changed);
     }
 
+    this.overlay.draw(this.simulation, this.shownView);
     this.needsDrawing = false;
   }
 
@@ -789,20 +717,23 @@ function connectView(playground, panelRefresh) {
   return { refresh };
 }
 
+/** Where on the sheet a place in the window is, in mm from the middle. */
+function findPagePoint({ canvas, page, shownView }, { clientX, clientY }) {
+  const bounds = canvas.getBoundingClientRect();
+
+  return {
+    x: shownView.x + (((clientX - bounds.left) / bounds.width - 0.5) * page.width) / shownView.zoom,
+    y: shownView.y + ((0.5 - (clientY - bounds.top) / bounds.height) * page.height) / shownView.zoom,
+  };
+}
+
 function connectPointer(playground, transport, viewControls) {
   const { canvas, settings } = playground;
   const touches = new Map();
   let panFrom = null;
 
   function pagePoint(event) {
-    const bounds = canvas.getBoundingClientRect();
-
-    const { page, shownView } = playground;
-
-    return {
-      x: shownView.x + (((event.clientX - bounds.left) / bounds.width - 0.5) * page.width) / shownView.zoom,
-      y: shownView.y + ((0.5 - (event.clientY - bounds.top) / bounds.height) * page.height) / shownView.zoom,
-    };
+    return findPagePoint(playground, event);
   }
 
   function readPressure(event) {
@@ -1037,6 +968,15 @@ function start() {
     panel.refreshOne("lightElevation");
   });
   const viewControls = connectView(playground, panel.refresh);
+  const modelReadout = connectModelReadout({
+    select: byId("model-view"),
+    card: byId("model-card"),
+    canvas,
+    overlay: playground.overlay,
+    onChange() {
+      playground.needsDrawing = true;
+    },
+  });
 
   connectPointer(playground, transport, viewControls);
   connectActions(playground, () => {
@@ -1071,6 +1011,8 @@ function start() {
       showProblem(error.message);
       throw error;
     }
+
+    modelReadout.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
 
     const { line, penHeight } = playground;
 

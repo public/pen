@@ -121,6 +121,14 @@ export const CONTROL_GROUPS = [
   },
 ];
 
+/** A setting's value as shown to people. */
+export function formatValue(control, value) {
+  const decimals = control.step >= 1 ? 0 : control.step >= 0.1 ? 1 : control.step >= 0.01 ? 2 : 3;
+  const number = value.toFixed(decimals);
+
+  return control.unit ? `${number}${control.unit === "°" || control.unit === "×" ? "" : " "}${control.unit}` : number;
+}
+
 export const DEFAULT_SETTINGS = {
   pen: "fountain-pen",
   nibWidth: 0.6,
@@ -194,7 +202,7 @@ export const DEFAULT_SETTINGS = {
   pressureVariation: 0.55,
   downstrokes: 0.8,
   hesitation: 0.8,
-  letters: "own",
+  letters: "sam",
   slant: 9,
   letterSize: 5,
   lineSpacing: 3.3,

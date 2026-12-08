@@ -53,7 +53,7 @@ export async function measureSpeed({ look = "Royal blue", seconds = 6, ...change
   const { simulation } = playground;
 
   await waitForRoom();
-  Object.assign(playground.settings, DEFAULT_SETTINGS, values, { text: TEXT, loop: false, quality: "high" }, changes);
+  Object.assign(playground.settings, DEFAULT_SETTINGS, values, { letters: "own", text: TEXT, loop: false, quality: "high" }, changes);
   playground.applyQuality();
   simulation.makePaper(playground.settings);
   playground.applySurface();

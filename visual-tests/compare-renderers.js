@@ -76,7 +76,7 @@ export async function compareRenderers(olderVersion, { only = Object.keys(CASES)
     const { look = "Royal blue", ...changes } = CASES[name];
     const { values } = LOOKS.find((one) => one.name === look);
 
-    Object.assign(playground.settings, DEFAULT_SETTINGS, values, { text: "Still wet ink", loop: false, quality: "high" }, changes);
+    Object.assign(playground.settings, DEFAULT_SETTINGS, values, { letters: "own", text: "Still wet ink", loop: false, quality: "high" }, changes);
     playground.applyQuality();
     playground.simulation.makePaper(playground.settings);
     playground.applySurface();
