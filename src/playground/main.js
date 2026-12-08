@@ -30,6 +30,7 @@ import { createSettingHelp } from "./setting-help.js";
 import { SettingsLink, chooseSettings } from "./settings-link.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
 import { SpringyPen } from "./springy-pen.js";
+import { TipOutline } from "./tip-outline.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -1198,6 +1199,7 @@ function start() {
 
   const ruler = new ScaleRuler(byId("scale-ruler"));
   const linePaths = new LinePaths(byId("line-paths"), canvas.parentElement);
+  const tipOutline = new TipOutline(byId("tip-outline"), canvas);
   let previous = performance.now();
   let reportedAt = 0;
 
@@ -1210,6 +1212,7 @@ function start() {
 
       ruler.update(playground);
       linePaths.update(playground);
+      tipOutline.update(playground);
 
       if (drew) {
         playground.timer.recordFrame(elapsed);
