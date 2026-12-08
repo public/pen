@@ -177,7 +177,7 @@ The simulation and renderer are WebGL2 fragment shaders over floating-point text
 
 **Mixing.** On five scans of an ink mixture beside its two ingredients, adding up dyes missed the real colour by 19.7 on average (CIE76, depth fitted). Our rule missed by 7.1. Splitting light into 31 bands would bring that to about 5. For one stroke over another, measured at eight overlaps in two photographs, the two rules did about equally well.
 
-**Saving.** A sheet stores its strokes as well as its ink. A drawing made at one quality can be replayed and saved at a higher one, with finer ink and not just more pixels.
+**Saving.** A sheet stores its strokes as well as its ink. A drawing made at one quality can be replayed and saved at a higher one, with finer ink and not just more pixels. A picture can also be saved without its paper, as a PNG with an alpha channel. The grain, feathering and shine stay in the ink.
 
 **Looking inside.** The playground can colour the page by any quantity in the model, such as film depth, flow or settled dye, as in Figure 2.
 

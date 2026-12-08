@@ -33,10 +33,10 @@ function measurePicture({ canvas }, scale) {
 }
 
 /** Takes the sheet as it is now, and calls `use` with a copy of it in the wanted quality. */
-async function withCopy(playground, qualityName, onProgress, use) {
+async function withCopy(playground, qualityName, onProgress, use, options) {
   const asDrawn = qualityName === playground.qualityName;
   const drawing = playground.takeDrawing({ withInk: asDrawn || !playground.simulation.recording.complete });
-  const sheet = new FinerSheet(drawing, QUALITY_LEVELS[qualityName]);
+  const sheet = new FinerSheet(drawing, QUALITY_LEVELS[qualityName], options);
 
   try {
     await sheet.make(onProgress);
@@ -47,10 +47,10 @@ async function withCopy(playground, qualityName, onProgress, use) {
   }
 }
 
-async function savePicture(playground, qualityName, scale, onProgress, download) {
+async function savePicture(playground, qualityName, { scale, transparent }, onProgress, download) {
   const { width, height } = measurePicture(playground, scale);
 
-  const picture = await withCopy(playground, qualityName, onProgress, (sheet) => sheet.drawPicture(width, height));
+  const picture = await withCopy(playground, qualityName, onProgress, (sheet) => sheet.drawPicture(width, height), { transparent });
 
   await download(picture);
 }
@@ -76,7 +76,7 @@ async function saveDrawing(playground, qualityName, onProgress) {
 
 export function connectSaving(playground, button, panel) {
   const form = panel.querySelector("form");
-  const { quality, size } = form.elements;
+  const { quality, size, paper } = form.elements;
   const note = panel.querySelector("[data-quality-note]");
 
   const pictureButton = panel.querySelector('[value="picture"]');
@@ -86,6 +86,7 @@ export function connectSaving(playground, button, panel) {
     download = found;
     pictureButton.hidden = !found;
     size.parentElement.hidden = !found;
+    paper.parentElement.hidden = !found;
   }
 
   offerPicture(null);
@@ -145,7 +146,7 @@ export function connectSaving(playground, button, panel) {
 
     try {
       if (event.submitter.value === "picture") {
-        await savePicture(playground, quality.value, Number(size.value), showProgress, download);
+        await savePicture(playground, quality.value, { scale: Number(size.value), transparent: paper.value === "transparent" }, showProgress, download);
       } else {
         await saveDrawing(playground, quality.value, showProgress);
       }

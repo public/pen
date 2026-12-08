@@ -6,11 +6,12 @@ import { putInkBack, takeInk } from "../simulation/ink-snapshot.js";
 import { replaySheet } from "../simulation/sheet-recording.js";
 
 export class FinerSheet {
-  constructor(drawing, quality) {
+  constructor(drawing, quality, { transparent = false } = {}) {
     this.drawing = drawing;
     this.quality = quality;
+    this.transparent = transparent;
     this.canvas = new OffscreenCanvas(1, 1);
-    this.gl = this.canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+    this.gl = this.canvas.getContext("webgl2", { antialias: false, alpha: transparent, powerPreference: "high-performance" });
 
     if (!this.gl) {
       throw new Error("The graphics card has no room for another sheet");
@@ -41,12 +42,19 @@ export class FinerSheet {
     return takeInk(this.simulation);
   }
 
+  chooseLayer() {
+    if (this.transparent) {
+      return "cutout";
+    }
+
+    return this.drawing.settings.surface === "web" ? "ink" : "everything";
+  }
+
   async drawPicture(width, height) {
     const { canvas, gl, simulation, quality } = this;
     const { settings, lastTool, shownView } = this.drawing;
     const look = { ...settings, ...lastTool };
     const scene = describeScene(look, { view: shownView, scatterTaps: quality.scatterTaps });
-    const layer = settings.surface === "web" ? "ink" : "everything";
     const renderer = new SceneRenderer(gl, () => {});
 
     canvas.width = width;
@@ -54,7 +62,7 @@ export class FinerSheet {
     simulation.updateOptics(null, look);
     renderer.reflectedRoom.update(scene.uniforms);
     await renderer.reflectedRoom.loading;
-    renderer.draw(simulation, scene, layer, null);
+    renderer.draw(simulation, scene, this.chooseLayer(), null);
 
     const picture = await canvas.convertToBlob({ type: "image/png" });
 

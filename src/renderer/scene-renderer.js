@@ -439,8 +439,9 @@ vec3 encode(vec3 color) {
 
 vec3 toDisplay(vec3 color, vec3 glowing);
 
-// Returns the colour to show, already encoded for the display.
-vec3 shadePaper(vec2 point) {
+// Returns the colour to show, already encoded for the display. A cutout's colour is multiplied by its opacity.
+vec3 shadePaper(vec2 point, out float opacity) {
+  opacity = 1.0;
   float detail = smoothstep(0.05, 0.015, u_pixelSize);
   float fineHeight = 0.5;
 
@@ -546,6 +547,11 @@ vec3 shadePaper(vec2 point) {
     }
 
     entering = total / float(u_scatterTaps);
+
+    // Without paper beside the line, there is nothing for its light to spread in.
+    if (u_layer == 3) {
+      entering = mix(ink, entering, sharp);
+    }
   }
 
   vec3 paper = u_paperColor * mix(vec3(1.0), vec3(0.62, 0.72, 0.86), rulingLines(point, u_pixelSize));
@@ -749,7 +755,17 @@ ${normals === "shine" ? "  return normal;" : ""}
   }
 
   vec3 reflected = shine / max(bare.r, max(bare.g, bare.b)) * sharp * (1.0 - u_fade) + pigment * shade;
-  return encode(min(passed + reflected, 1.0)) - encode(passed);
+  vec3 overWhite = encode(min(passed + reflected, 1.0));
+
+  if (u_layer == 3) {
+    // A picture has one opacity for all three colours. This is the lowest that still looks right over white.
+    // Pigment hides more than that, and needs it on a dark background.
+    vec3 clear = encode(passed);
+    opacity = max(1.0 - min(clear.r, min(clear.g, clear.b)), hiding);
+    return max(overWhite - (1.0 - opacity), 0.0);
+  }
+
+  return overWhite - encode(passed);
 }
 
 vec3 toDisplay(vec3 color, vec3 glowing) {
@@ -764,15 +780,17 @@ vec3 toDisplay(vec3 color, vec3 glowing) {
 }
 
 void main() {
-  vec3 color = shadePaper(u_viewCentre + (gl_FragCoord.xy / u_canvasSize - 0.5) * u_viewSize);
+  float opacity;
+  vec3 color = shadePaper(u_viewCentre + (gl_FragCoord.xy / u_canvasSize - 0.5) * u_viewSize, opacity);
   float dither = u_layer == 0 && ${normals === null} ? (hash12(gl_FragCoord.xy) - 0.5) / 255.0 : 0.0;
-  o_color = vec4(color + dither, 1.0);
+  o_color = vec4(color + dither, opacity);
 }`;
 }
 
-const LAYERS = ["everything", "ink", "light"];
-/** What a layer over a web page looks like where there is no ink. */
-const BLANK_LAYERS = { ink: 1, light: 0 };
+/** "ink" and "light" go over a web page. "cutout" is the ink by itself, with nothing where the paper was. */
+const LAYERS = ["everything", "ink", "light", "cutout"];
+/** Red, green, blue and opacity where there is no ink, for layers that leave the paper out. */
+const BLANK_LAYERS = { ink: [1, 1, 1, 1], light: [0, 0, 0, 1], cutout: [0, 0, 0, 0] };
 /** Light spreads a little past the ink that changed, and further in paper that lets it. */
 const CHANGE_REACH_MM = 1;
 const CHANGE_REACH_SCATTERS = 4;
@@ -910,9 +928,7 @@ export class SceneRenderer {
       shown.bottom = Math.max(shown.bottom, changed.bottom - CHANGE_REACH_MM);
       shown.top = Math.min(shown.top, changed.top + CHANGE_REACH_MM);
     } else if (layer in BLANK_LAYERS) {
-      const shade = BLANK_LAYERS[layer];
-
-      gl.clearColor(shade, shade, shade, 1);
+      gl.clearColor(...BLANK_LAYERS[layer]);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
