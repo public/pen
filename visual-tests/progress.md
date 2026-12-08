@@ -546,7 +546,7 @@ Filled cells counted as inked for their neighbours, so filling spread: it closed
 - **Trade-off:** edges stay ragged, as the votes seemed to prefer, but the first version was closer to the scans there.
 - **Not matched:** square corners still fill too little on cream (0.11 against 0.21) and smooth white (0.06 against 0.19). Copy paper's gaps have not changed. The narrowest loops, such as the top of a small "k", still close.
 - **Total ink:** within 0.1% of before. **Speed:** the ink step takes 0.72 to 0.81 ms against 0.62 to 0.65. The pale patches on Low are gone.
-- Blind test `joins-open`: 0bf1f0a, where the branch starts, against the second version. Main has since changed how inks mix, so it is not a fair "before". Not voted on yet.
+- Blind test `joins-open`: 0bf1f0a, where the branch starts, against the second version. Main has since changed how inks mix, so it is not a fair "before". **The second version won 5 to 1.** Kettle and burgundy, which the first version lost, both won. The loss was royal blue "xtk" close up. One of two repeats agreed: washi did, reading size flipped. Not merged yet.
 
 ## Ink mixing and highlighters (branch `mixing`, merged)
 
