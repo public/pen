@@ -192,9 +192,11 @@ Read on 8 December 2026. Nothing downloaded.
 
 | | Intended line | Recorded | Terms |
 |---|---|---|---|
-| [DifferSketching](https://chufengxiao.github.io/DifferSketching/) | One checked tracing of each of 362 pictures, by 3 tracers. 10 people then sketched each picture | Surface Pro 4 and its pen. Path, pressure and time, but the paper says time was kept "in the stroke level", so perhaps not for each point | "non-commercial research purposes only", and no commercial use of derived data. Size not stated |
+| [DifferSketching](https://chufengxiao.github.io/DifferSketching/) | One checked tracing of each of 362 pictures, by 3 tracers. 10 people then sketched each picture | Surface Pro 4 and its pen. Path and pressure at each point, start and end time of each stroke | "non-commercial research purposes only", and no commercial use of derived data. 857 MB zip |
 | [OpenSketch](https://repository.tudelft.nl/record/uuid:5121447e-588c-4d59-855f-ce9095659e9e) | 3D models of 12 objects, matched to sketches at a few marked points. Clean drawings made from each sketch too | Pen, pressure and time not confirmed: only the abstract could be read | CC0. Size not stated |
 | [Photo-Sketching](https://www.cs.cmu.edu/~mengtial/proj/sketch) | The photo, over which people could trace | Strokes in order, no times found. Search summary only | CC BY-NC-SA, from a search summary |
 
 - **They mostly measure another error.** DifferSketching's people sketched from a picture, so the gap to the tracing is mainly wrong proportions and placing [I]. Our hand already knows the outline and needs the small misses while following it.
 - **The closest match to our problem is tracing:** OpenSketch's clean drawings over its sketches, or Photo-Sketching [I].
+- **DifferSketching should give speed too.** In its two published samples, the first four strokes of each have a nearly steady number of points a second: 133 to 148 in one, 264 to 270 in the other [R]. So points are probably evenly spaced in time [I]. Positions are whole pixels on an 800-pixel canvas, too coarse for fine wobble.
+- **Its authors measured small misses as we would:** they [fit a smooth curve to each stroke](https://github.com/chufengxiao/DifferSketching/blob/HEAD/sketch_synthesis/prepare_data/getCurveNoiseData.py) and take the distance from it [R]. That works on any curve, not only circles and lines, but a fitted curve is not the line the person meant [I].
