@@ -16,7 +16,7 @@ const READS_PER_SECOND = 10;
 function setUpWord(look, changes) {
   const { values } = LOOKS.find(({ name }) => name === look);
 
-  Object.assign(playground.settings, DEFAULT_SETTINGS, values, { text: "wet", loop: false, quality: "high", zoom: 9 }, changes);
+  Object.assign(playground.settings, DEFAULT_SETTINGS, values, { letters: "own", text: "wet", loop: false, quality: "high", zoom: 9 }, changes);
   playground.applyQuality();
   playground.simulation.makePaper(playground.settings);
   playground.applySurface();

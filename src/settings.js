@@ -80,6 +80,7 @@ export const CONTROL_GROUPS = [
     title: "Hand",
     open: true,
     controls: [
+      { key: "letters", label: "Letters", type: "choice", options: [["own", "Built in"], ["sam", "Learned 1"], ["6djta", "Learned 2"], ["26h2y", "Learned 3"], ["p8m7r", "Learned 4"], ["v9xbz", "Learned 5"], ["j323n", "Learned 6"]], hint: "Built-in letters are put together one by one. Learned hands copy how real people write whole words, and use built-in letters for accents and symbols" },
       { key: "pace", label: "Pace", min: 0.3, max: 3, step: 0.01, unit: "×", hint: "How fast the hand moves. Faster strokes leave less ink if the feed is slow" },
       { key: "fluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Low stops between strokes, high flows through them" },
       { key: "cornerCutting", label: "Corner rounding", min: 0, max: 40, step: 1, unit: "ms", hint: "How much quick turns are rounded off. At 0 corners stay sharp" },
@@ -93,7 +94,7 @@ export const CONTROL_GROUPS = [
       { key: "slant", label: "Slant", min: -20, max: 35, step: 1, unit: "°", hint: "How far letters lean. Above 0 leans right, below 0 leans left" },
       { key: "letterSize", label: "Letter size", min: 1.5, max: 14, step: 0.1, unit: "mm", hint: "The height of small letters such as x. Long text is shrunk to fit the sheet" },
       { key: "lineSpacing", label: "Line spacing", min: 2.2, max: 5, step: 0.05, hint: "The distance between lines of writing, as a multiple of the letter size" },
-      { key: "joined", label: "Joined up", type: "toggle", hint: "Joins the letters of a word. Off lifts the pen between letters" },
+      { key: "joined", label: "Joined up", type: "toggle", hint: "Built-in letters only. Joins the letters of a word. Off lifts the pen between letters" },
     ],
   },
   {
@@ -201,6 +202,7 @@ export const DEFAULT_SETTINGS = {
   pressureVariation: 0.55,
   downstrokes: 0.8,
   hesitation: 0.8,
+  letters: "sam",
   slant: 9,
   letterSize: 5,
   lineSpacing: 3.3,

@@ -21,7 +21,7 @@ export async function captureLooks(roundName, changes = {}) {
       continue;
     }
 
-    const canvas = renderLines("scan-smooth-white", { ...DEFAULT_SETTINGS, ...values, text: TEXT, loop: false, quality: "high", ...changes });
+    const canvas = renderLines("scan-smooth-white", { ...DEFAULT_SETTINGS, ...values, letters: "own", text: TEXT, loop: false, quality: "high", ...changes });
     const picture = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.97));
     const fileName = name.toLowerCase().replaceAll(/[^a-z]+/g, "-");
     const { ok } = await fetch(`${RECEIVER}/rounds/${roundName}/${fileName}`, { method: "POST", body: picture });
