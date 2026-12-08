@@ -314,6 +314,26 @@ The code was `src/playground/neat-pen.js`, last in commit `9f782c4`.
 - **Ours, chosen by eye:** flat at the ends of stems, nearly upright at the ends of arms. No source found gives angles for finishing a stroke.
 - **Speed:** turns peak near 930° a second even at pace 0.3. No measurements found, but that is probably too fast.
 
+### Handbook rules for angle and pressure (`pen-109`)
+
+Read in the originals, both out of copyright. Texts are in `references/papers/calligraphy-handbooks/` (not in git). Nothing built yet.
+
+**Broad pen:** [Johnston, Writing & Illuminating, & Lettering, 1906](https://www.gutenberg.org/ebooks/47089) [R]. Rules without numbers; the detail is in its figures, not studied yet.
+
+- Press as lightly as possible. Thick and thin come from direction alone (p. 63).
+- Slant the pen for letters made mostly of diagonals, such as A, V and X, or they look heavy. Slant it further for the uprights of M and N (p. 241).
+- Thin strokes need a finished end (p. 241). Finish the same parts of letters the same way (p. 244).
+- Practised scribes also vary pressure slightly and move onto the corners of the nib (p. xxiv).
+
+**Pointed pen:** [Payson, Dunton & Scribner, Manual of Penmanship, 1873](https://archive.org/details/paysonduntonscri00paysrich), pp. 38 to 41 [R].
+
+- Pressing makes a thick line. It should grow and fade gradually, never suddenly.
+- With a turn at the bottom, let go of all pressure before reaching it. With turns at both ends, press hardest in the middle.
+- On ovals, press hardest where the curve is strongest.
+- Most downstrokes stay fine. There is seldom more than one thick stroke in a capital.
+
+**For us [I]:** our live pen already presses on downstrokes, from speed and direction, but cannot know a turn or an end is coming. Replay has the whole line, so it can follow all of these with no delay. None of them fixes a badly shaped letter.
+
 ## What looks human, and what looks mechanical
 
 - **Still pictures hide a lot, movement does not.** Classifiers told lognormal handwriting from real with at most about 75% accuracy from pictures, and about 95% from movement ([Leiva 2020](https://arxiv.org/abs/2010.13231)) [R]. Real speed curves are rougher than the model's [R]. This matters for our animation more than for the dry page [I].
