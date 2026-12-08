@@ -1,3 +1,4 @@
+import { SPRINGING_DIP } from "../simulation/bent-sheet.js";
 import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "../simulation/gl.js";
 import { FLUORESCENCE } from "../simulation/ink-mixing.js";
 import { LAID_LINES, NOISE } from "../simulation/paper-fibres.js";
@@ -55,6 +56,9 @@ uniform float u_mottle;
 // The usual height of a bump, as a share of u_bumpiness: 3.9 microns on office paper.
 const float GRAIN_SPREAD = 0.28;
 uniform float u_deepestDent;
+uniform sampler2D u_bent;
+uniform bool u_isBent;
+${SPRINGING_DIP}
 uniform sampler2D u_strands;
 uniform bool u_hasStrands;
 // Average pulp in the sheet, as its power to scatter light, and how much each half of it varies from fibre to fibre.
@@ -300,7 +304,29 @@ vec3 looseStrands(vec2 point) {
 // and the edges of fibres still show inside a groove.
 float grainLeft(float height, float dent) {
   float spread = u_bumpiness * GRAIN_SPREAD + 1e-4;
-  return 1.0 - 0.8 * min(dent, 1.0) * smoothstep(-0.5, 1.5, height / spread);
+  return 1.0 - 0.8 * dent * smoothstep(-0.5, 1.5, height / spread);
+}
+
+// How far down the whole sheet is bent, in mm.
+float bentDepth(vec2 point) {
+  if (!INKED || !u_isBent) {
+    return 0.0;
+  }
+
+  return (smoothSample(u_bent, point / u_page + 0.5, 0).r + springingDip(point)) * (1.0 - u_fade);
+}
+
+vec2 bentSlope(vec2 point) {
+  if (!INKED || !u_isBent) {
+    return vec2(0.0);
+  }
+
+  const float STEP_MM = 0.05;
+
+  return vec2(
+    bentDepth(point - vec2(STEP_MM, 0.0)) - bentDepth(point + vec2(STEP_MM, 0.0)),
+    bentDepth(point - vec2(0.0, STEP_MM)) - bentDepth(point + vec2(0.0, STEP_MM))
+  ) / (2.0 * STEP_MM);
 }
 
 float paperHeight(vec2 point) {
@@ -310,7 +336,7 @@ float paperHeight(vec2 point) {
 
   float dent = textureLod(u_extent, point / u_page + 0.5, 0.0).a * (1.0 - u_fade);
   float height = paperSurface(point, max(u_pixelSize, 0.02)).x;
-  return height - 0.8 * min(dent, 1.0) * max(height, 0.0) - dent * u_deepestDent;
+  return height - 0.8 * dent * max(height, 0.0) - dent * u_deepestDent - bentDepth(point);
 }
 
 vec2 dentSlope(vec2 uv, float reach, float level) {
@@ -523,8 +549,7 @@ vec3 shadePaper(vec2 point, out float opacity) {
   // The last of the liquid sits in the hollows, so the drying front follows the grain.
   float wet = smoothstep(0.01, 0.14, film - bumps.x * 5.0 * step(0.002, film));
   float damp = extent.g * (1.0 - u_fade);
-  // Above 1 the fibres are crushed flat, and the sheet bends down further.
-  float dent = min(extent.a, 1.0) * (1.0 - u_fade);
+  float dent = extent.a * (1.0 - u_fade);
   vec3 ink = transmission.rgb;
 
   // Light enters the paper in one place and leaves in another. Measured paper spreads it as
@@ -600,8 +625,9 @@ vec3 shadePaper(vec2 point, out float opacity) {
 
   // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
   // Water fills in around the fibres and softens that relief.
+  vec2 bent = bentSlope(point);
   vec2 groove = dentSlope(uv, max(cellSize, u_pixelSize), baseLevel);
-  vec2 paperSlope = bumps.yz * grainLeft(bumps.x, dent) + groove * u_deepestDent * (1.0 - u_fade);
+  vec2 paperSlope = bumps.yz * grainLeft(bumps.x, dent) + groove * u_deepestDent * (1.0 - u_fade) + bent;
   float showing = exp(-film * FILM_THICKNESS_MM / (u_bumpiness + 0.004));
   float filled = wet * (1.0 - showing);
   vec3 paperNormal = normalize(vec3(-paperSlope * (1.0 - 0.5 * filled), 1.0));
@@ -620,7 +646,7 @@ ${normals === "paper" ? "  return paperNormal;" : ""}
       float level = max(baseLevel, log2(max(reach[channel] * 2.5 / cellSize, 1.0)));
       vec4 broadBumps = paperSurface(point, max(u_pixelSize, reach[channel] * 2.5));
       vec2 grain = broadBumps.yz * grainLeft(broadBumps.x, dent);
-      vec2 sunk = dentSlope(uv, max(cellSize, reach[channel] * 1.5), level) * u_deepestDent * (1.0 - u_fade);
+      vec2 sunk = dentSlope(uv, max(cellSize, reach[channel] * 1.5), level) * u_deepestDent * (1.0 - u_fade) + bent;
       vec3 evened = normalize(vec3(-(grain + sunk) * (1.0 - 0.5 * filled), 1.0));
       spreadLight[channel] = max(dot(evened, lightDirection), 0.0) * shadows.y;
     }
@@ -659,9 +685,7 @@ ${normals === "paper" ? "  return paperNormal;" : ""}
   }
 
   // Less of the room reaches the bottom of a hollow.
-  // A groove 1.4 mm wide and 0.3 mm deep hides about an eighth of it.
-  float bent = max(extent.a - 1.0, 0.0) * u_deepestDent * (1.0 - u_fade);
-  float openness = (1.0 + bumps.x * 7.0) / (1.0 + 0.5 * bent);
+  float openness = 1.0 + bumps.x * 7.0;
   vec3 ambient = vec3(0.40, 0.405, 0.42) * u_fill * openness;
   vec3 arriving = u_lightColor * light * 1.05 + ambient;
   vec3 color = (reflectance + pigment) * arriving;
@@ -750,7 +774,7 @@ ${normals === "shine" ? "  return normal;" : ""}
 
   // Everything is relative to the bare page, which must come out unchanged.
   vec3 bare = u_lightColor * lightDirection.z * falloff * 1.05 + ambient;
-  vec3 shade = mix(vec3(1.0), arriving / bare, max(sharp * (1.0 - u_fade), smoothstep(0.01, 0.15, dent)));
+  vec3 shade = mix(vec3(1.0), arriving / bare, max(sharp * (1.0 - u_fade), max(smoothstep(0.01, 0.15, dent), smoothstep(0.0, 0.004, bentDepth(point)))));
   vec3 passed = clamp(reflectance * shade + emitted, 0.0, 1.0);
 
   if (u_layer == 1) {
@@ -801,6 +825,8 @@ const BLANK_LAYERS = { ink: [1, 1, 1, 1], light: [0, 0, 0, 1], cutout: [0, 0, 0,
 /** Light spreads a little past the ink that changed, and further in paper that lets it. */
 const CHANGE_REACH_MM = 1;
 const CHANGE_REACH_SCATTERS = 4;
+/** A sheet dips this much further around a ball that presses on it. */
+const BENT_REACH_MM = 2;
 
 /** Draws the sheet from directly above. Zoom 1 shows all of it. */
 export class SceneRenderer {
@@ -879,10 +905,11 @@ export class SceneRenderer {
       u_paperSurface: simulation.paperSurface.texture,
       u_pile: simulation.paperSurface.pile,
       u_strands: simulation.paperStrands.texture,
+      ...simulation.bentSheet.describe(),
       u_page: [page.width, page.height],
       u_reflectedRoom: this.reflectedRoom.texture,
       u_changedOnly: false,
-      u_changeReach: CHANGE_REACH_MM + CHANGE_REACH_SCATTERS * uniforms.u_scatterLength,
+      u_changeReach: CHANGE_REACH_MM + CHANGE_REACH_SCATTERS * uniforms.u_scatterLength + (simulation.bentSheet.isBent ? BENT_REACH_MM : 0),
       ...simulation.wetTiles.describe(),
       ...uniforms,
     };

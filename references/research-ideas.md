@@ -203,6 +203,9 @@ Ranked by the judges' tells in `photo-targets.md`, then by gain against effort. 
   - Those profiles are narrow in the middle: the width at half depth is about 0.35 to 0.46 of the whole, read off the figure by eye. Ours was 0.75 and is now 0.45.
   - Guesses: how much depth varies along a groove, and the share of high points flattened. No open paper we could read gives a pen groove's width or shape. Dellavalle and Frontini 2017 (doi 10.69525/jasqde.242) measured depth for three pens, but only the abstract was open to us.
 - **Cost:** none.
+- **Embossing tool (`pen-111`), 8 December 2026:** the first version reused the pen's dent at 12 times the depth, and looked like a finger in clay. Now the ball pushes, the sheet and a soft mat push back, and only bending past the elastic limit stays (`src/simulation/bent-sheet.js`). On 80 g paper, pressing 0.35 mm down leaves about 0.19 mm.
+  - Sourced: office paper is 0.105 to 0.11 mm thick, and 75 g bond tears at 1.8% stretch one way and 4.7% the other ([PaperOnWeb](https://paperonweb.com/paperpro.htm)). Braille dots are about 0.5 mm high and 1.5 mm wide ([UKAAF](https://www.ukaaf.org/wp-content/uploads/2020/03/Braille-Standard-Dimensions.pdf), from a search summary).
+  - Guesses: how hard a hand pushes, how stiff the mat is, the elastic limit, and how easily paper stretches past it. No source gave the depth of a line embossed by hand, and it has not been compared with a photo.
 
 ## 2. Important constants
 

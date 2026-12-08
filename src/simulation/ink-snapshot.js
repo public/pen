@@ -7,12 +7,16 @@ import { createTexture } from "./gl.js";
 const BLOCK_CELLS = 16;
 
 /** The textures that ink on the sheet depends on. Both targets of a pair must hold the same before the next step. */
-function listLayers({ state, spare, shape, spareShape, dents, cover, hasCover, finish, drying }) {
+function listLayers({ state, spare, shape, spareShape, dents, bentSheet, cover, hasCover, finish, drying }) {
   const layers = [
     { name: "state", targets: [state, spare] },
     { name: "shape", targets: [shape, spareShape] },
     { name: "dents", targets: [dents] },
   ];
+
+  if (bentSheet.isBent) {
+    layers.push({ name: "bent", targets: [bentSheet.target], grid: bentSheet });
+  }
 
   if (hasCover) {
     layers.push({ name: "cover", targets: [cover.target] });
@@ -84,8 +88,8 @@ function packTexture(pixels, sheetWidth, sheetHeight) {
   return { blocks: Uint32Array.from(blocks), values };
 }
 
-function readTextures(simulation, target, pixels) {
-  const { gl, width, height } = simulation;
+function readTextures(gl, target, { width, height }) {
+  const pixels = new Float32Array(width * height * 4);
   const packed = [];
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
@@ -130,12 +134,11 @@ function makeTexture(gl, { blocks, values }, sheetWidth, sheetHeight) {
 }
 
 export function takeInk(simulation) {
-  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, isEmbossed, finish, drying } = simulation;
-  const pixels = new Float32Array(width * height * 4);
+  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, bentSheet, finish, drying } = simulation;
   const layers = {};
 
-  for (const { name, targets } of listLayers(simulation)) {
-    layers[name] = readTextures(simulation, targets[0], pixels);
+  for (const { name, targets, grid = simulation } of listLayers(simulation)) {
+    layers[name] = readTextures(simulation.gl, targets[0], grid);
   }
 
   const wholeSheet = { left: -page.width / 2, right: page.width / 2, bottom: -page.height / 2, top: page.height / 2 };
@@ -151,7 +154,7 @@ export function takeInk(simulation) {
     inkedRuns: inkedTiles.listRuns(wholeSheet, true),
     markedMargin,
     hasCover,
-    isEmbossed,
+    bentGrid: bentSheet.isBent ? { width: bentSheet.width, height: bentSheet.height } : null,
     hasKeptFinish: finish.hasKept,
     hasKeptDrying: drying.hasKept,
     layers,
@@ -163,9 +166,12 @@ export function putInkBack(simulation, ink) {
 
   simulation.clear();
   simulation.hasCover = ink.hasCover;
-  simulation.isEmbossed = ink.isEmbossed ?? false;
   simulation.finish.hasKept = ink.hasKeptFinish;
   simulation.drying.hasKept = ink.hasKeptDrying;
+
+  if (ink.bentGrid) {
+    simulation.bentSheet.makeRoom();
+  }
 
   if (ink.hasCover) {
     simulation.cover.makeRoom();
@@ -179,11 +185,12 @@ export function putInkBack(simulation, ink) {
     simulation.drying.kept.makeRoom();
   }
 
-  for (const { name, targets } of listLayers(simulation)) {
-    const textures = ink.layers[name].map((packed) => makeTexture(gl, packed, ink.width, ink.height));
+  for (const { name, targets, grid } of listLayers(simulation)) {
+    const { width, height } = grid ? ink.bentGrid : ink;
+    const textures = ink.layers[name].map((packed) => makeTexture(gl, packed, width, height));
 
     for (const target of targets) {
-      simulation.copyTextures(textures, target, ink.page);
+      simulation.copyTextures(textures, target, ink.page, grid);
     }
 
     for (const texture of textures) {

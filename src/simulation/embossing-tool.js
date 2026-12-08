@@ -1,13 +1,14 @@
+import { describeBending } from "./bent-sheet.js";
 import { USUAL_DOSE } from "./ink-properties.js";
 
-/** Paper on something soft bends down under the ball, much further than a pen can crush it. In the deepest dents a pen makes. A guess. */
-const DEEPEST = 12;
+/** A ball spreads the load, so it flattens the fibres less than a nib does. Against a fountain pen. A guess. */
+const CRUSHING = 0.4;
 
 /** Shares a second of a wet film that cling to the ball, and that it lets go again. Guesses. */
 const LIFTING = 12;
 const RELEASING = 2;
 
-/** A steel ball on a handle. It has no ink of its own, but drags wet ink along, and leaves a groove that ink runs into. */
+/** A steel ball on a handle. It has no ink of its own, but drags wet ink along, and bends the sheet into a groove that ink runs into. */
 export const embossingTool = {
   id: "embossing-tool",
   label: "Embossing tool",
@@ -32,8 +33,8 @@ export const embossingTool = {
       pressureFlow: 0,
       liquidShare: 1,
       skipping: 0,
-      impression: settings.impression * 2.6,
-      deepest: DEEPEST,
+      impression: settings.impression * CRUSHING,
+      bending: describeBending(settings, settings.nibWidth / 2),
       cover: null,
     };
   },

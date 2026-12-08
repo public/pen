@@ -1,5 +1,5 @@
 import { describeShine } from "../simulation/ink-finish.js";
-import { findDeepestDent, toLinearColor } from "../simulation/ink-properties.js";
+import { findThickness, toLinearColor } from "../simulation/ink-properties.js";
 import { LAID_RELIEF_MM } from "../simulation/ink-simulation.js";
 import { LAYERS_OF_FIBRES } from "../simulation/paper-surface.js";
 import { ROOMS } from "./reflected-room.js";
@@ -7,6 +7,8 @@ import { ROOMS } from "./reflected-room.js";
 const RULINGS = ["none", "lines", "dots", "grid"];
 /** How much the density of the pulp varies between patches up to 2 mm wide, as a share of its variation from fibre to fibre. */
 const PATCH_SPREAD = 0.08;
+/** Ballpoint grooves measured 31 to 39 microns deep in office paper, about a third of its thickness. */
+const DEEPEST_DENT_SHARE = 0.35;
 /** Square metres per gram, a typical figure for white paper and not from a measurement we hold. */
 const PAPER_SCATTERING = 0.05;
 /** Grams per square metre of one layer of fibres, 25 microns wide and 0.15 mg for each metre. */
@@ -45,7 +47,7 @@ export function describeScene(settings, { view, scatterTaps, progress = 0 }) {
       u_laidRelief: settings.laid * settings.tooth * LAID_RELIEF_MM,
       u_bumpiness: roughness * 0.028,
       u_mottle: settings.mottle / 100 / (PATCH_SPREAD * pileVariation),
-      u_deepestDent: findDeepestDent(settings),
+      u_deepestDent: findThickness(settings.paperWeight) * DEEPEST_DENT_SHARE,
       u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
       u_pileVariation: pileVariation,
       u_hasStrands: Number(settings.strands > 0 && settings.surface !== "web"),
