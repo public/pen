@@ -196,8 +196,9 @@ float wettedShare(vec4 water, float inked) {
 
 /**
  * How far surface tension pulls nearby liquid over this cell: 1 in a narrow gap or sharp corner between strokes, 0 beside a straight line.
- * It depends on how much of the paper around it the nib has touched. A straight edge gives half, and the corner between two crossing lines three quarters.
- * Ink that was itself drawn in does not count, or a small loop would close bit by bit from its ends. Needs u_cell and u_dents.
+ * It depends on how much of the paper around it the nib has touched and left wet. A straight edge gives half, and the corner between two crossing lines three quarters.
+ * Ink that was itself drawn in does not count, or a small loop would close bit by bit from its ends.
+ * Nor does dry ink, or a pen would run all over old highlighter. Needs WETTED_SHARE, u_cell, u_dents, u_water and u_mobile.
  */
 const DRAWN_IN = `
 // Matched to the gaps left between strokes in scans of real ink on cream paper.
@@ -215,7 +216,10 @@ float drawnIn(ivec2 here) {
       float weight = 1.0 - float(x * x + y * y) / 6.8;
 
       if (weight > 0.0) {
-        touched += weight * textureLod(u_dents, (vec2(here) + 0.5 + vec2(x, y) * apart) / size, 0.0).g;
+        vec2 place = (vec2(here) + 0.5 + vec2(x, y) * apart) / size;
+        float wet = step(0.01, wettedShare(textureLod(u_water, place, 0.0), textureLod(u_mobile, place, 0.0).a));
+
+        touched += weight * wet * textureLod(u_dents, place, 0.0).g;
         whole += weight;
       }
     }
