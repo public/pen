@@ -633,10 +633,12 @@ Blind test `drawing-hand-2`: one change in each pair, Royal blue, looseness 0.35
 
 So matching recorded movement and pressure did not look better in ink here. These are few votes. In the losing pairs the old hand leaves darker line ends (lift) and stronger thick and thin (pressure).
 
-## Drawing: finer waves in lines (branch `hand-waves`, waiting for votes)
+## Drawing: finer waves in lines (branch `hand-waves`, merged 8 Dec)
 Lines stray in eight waves that get smaller by one rule, instead of a bow and an S. Evidence: `references/drawing-curves.md`, "One rule for bow, S and wobble".
 
 - **Unchanged:** handwriting and calligraphy have identical pen tracks, 3 seeds each. Circles measure the same. Ends that should touch are as close as before (90% within 0.14 mm at looseness 0.35, 0.30 at 0.8). Planning takes as long.
 - **Blind test `hand-waves`:** six stills and two repeats, Royal blue on cream, fluency 0.6, pace 1, lift off, tremor 0.012 mm. Looseness 0.35 for four and 0.8 for two. Nib 0.45 mm, houses 0.3.
   Both sides share the same random bows and misses, apart from a 5% smaller bow and 18% larger S, so nearly all of the difference is the finer waves.
 - The face and mountains were left out: short curved strokes hardly change.
+
+**Votes, 8 Dec: finer waves 6, bow and S only 0.** One repeat of two consistent: the teacup went the other way the second time, so 7 of all 8 votes. **On**, with no slider of its own: looseness sets the size.
