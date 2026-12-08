@@ -556,7 +556,7 @@ class Playground {
       this.renderer.draw(this.simulation, scene, "everything", changed);
     }
 
-    this.overlay.draw(this.simulation, this.shownView);
+    this.overlay.draw(this.simulation, this.renderer, scene);
     this.needsDrawing = false;
   }
 

@@ -1,6 +1,5 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { INK_FLOW, MATCHED_CELL, WETTED_SHARE } from "./ink-simulation.js";
-import { SURFACE_TILE_MM } from "./paper-surface.js";
 import { FILM_UNIT_MM } from "./settings.js";
 
 const MICRONS = FILM_UNIT_MM * 1000;
@@ -15,13 +14,21 @@ export const FILM_STATES = [
 
 const ARROW_SPACING_PX = 26;
 const STRETCH = 2;
+/** Paper is so flat that its true normals would all look alike. */
+export const NORMALS_STEEPER = 4;
+
+/** The usual colours of a normal map: more red facing right, more green facing up. Takes the slope that way. */
+const NORMAL_COLOR = `
+vec3 normalColor(vec2 tilt) {
+  return normalize(vec3(tilt * ${NORMALS_STEEPER.toFixed(1)}, 1.0)) * 0.5 + 0.5;
+}`;
 
 /**
  * What the overlay can show. `measure` is GLSL that gives a value for one ink cell, and `shown` whether the cell has one.
  *
  *   amount    one number, from `from` to `to`. `stretched` gives more of the scale to small amounts, as thin ink matters as much as thick
  *   flow      how fast and which way liquid moves, in mm per second
- *   position  two shares from 0 to 1
+ *   normals   which way the surface faces, as the renderer lights it, so for each pixel and not each cell
  *   state     a place in FILM_STATES, counted from 1
  */
 export const OVERLAY_GROUPS = [
@@ -53,10 +60,10 @@ export const OVERLAY_GROUPS = [
     ],
   },
   {
-    label: "Position",
+    label: "Normal maps",
     views: [
-      { id: "sheet-uv", label: "Sheet UV", kind: "position", measure: "v_uv", shown: "true" },
-      { id: "paper-uv", label: "Paper texture UV", kind: "position", measure: `fract(v_uv * u_page / ${SURFACE_TILE_MM.toFixed(6)})`, shown: "true" },
+      { id: "paper-normals", label: "Normals, paper and dents", kind: "normals", surface: "paper" },
+      { id: "shine-normals", label: "Normals, with wet ink on top", kind: "normals", surface: "shine" },
     ],
   },
 ];
@@ -70,7 +77,7 @@ const VIEWS = new Map(OVERLAY_GROUPS.flatMap((group) => group.views).map((view) 
 
 /** Red and green hold the value times the share of the cell that has one, and alpha that share, so that averages leave out empty cells. */
 function writeMeasureFragment({ kind, measure, shown }) {
-  const type = kind === "flow" || kind === "position" ? "vec2" : "float";
+  const type = kind === "flow" ? "vec2" : "float";
 
   return `#version 300 es
 precision highp float;
@@ -174,8 +181,9 @@ uniform vec2 u_viewCentre;
 uniform vec2 u_viewSize;
 uniform vec2 u_page;
 uniform float u_cell;
-uniform float u_lineSpacing;
 uniform float u_screenPixel;
+
+${NORMAL_COLOR}
 
 const vec3 SCALE[5] = vec3[5](${SCALE_COLORS.map(writeColor).join(", ")});
 
@@ -184,13 +192,6 @@ vec3 scaleColor(float share) {
   int step = min(int(place), 3);
 
   return mix(SCALE[step], SCALE[step + 1], place - float(step));
-}
-
-// How much of this pixel lies on a line of the given width, with lines a set distance apart. All in pixels.
-float ruled(vec2 place, float spacing, float width) {
-  vec2 away = abs(fract(place / spacing + 0.5) - 0.5) * spacing;
-
-  return 1.0 - smoothstep(0.5 * width - 0.5, 0.5 * width + 0.5, min(away.x, away.y));
 }
 
 float segment(vec2 point, vec2 from, vec2 to) {
@@ -204,7 +205,9 @@ void main() {
   vec2 point = u_viewCentre + (gl_FragCoord.xy / u_canvasSize - 0.5) * u_viewSize;
   vec2 uv = point / u_page + 0.5;
   float level = max(0.0, log2(pixelSize / u_cell));
-  vec4 measured = u_kind == 3 ? texelFetch(u_measured, ivec2(uv * vec2(textureSize(u_measured, 0))), 0) : textureLod(u_measured, uv, level);
+  vec4 measured = u_kind == 2 ? texelFetch(u_measured, ivec2(gl_FragCoord.xy), 0)
+    : u_kind == 3 ? texelFetch(u_measured, ivec2(uv * vec2(textureSize(u_measured, 0))), 0)
+    : textureLod(u_measured, uv, level);
 
   o_color = vec4(0.0);
 
@@ -216,8 +219,7 @@ void main() {
   vec3 color;
 
   if (u_kind == 2) {
-    // Left to right goes from dark to light, and bottom to top from blue to yellow.
-    color = mix(vec3(0.25, 0.45, 1.0), vec3(1.0, 0.85, 0.2), value.y) * mix(0.25, 1.0, value.x);
+    color = normalColor(measured.xy / max(measured.z, 0.01));
   } else if (u_kind == 3) {
     color = SCALE[2 * int(value.x + 0.5) - 2];
   } else {
@@ -226,18 +228,6 @@ void main() {
   }
 
   float strength = u_strength * measured.a;
-
-  if (u_lineSpacing > 0.0) {
-    float line = ruled((point + 0.5 * u_page) / pixelSize, u_lineSpacing / pixelSize, u_screenPixel);
-    color = mix(color, vec3(1.0), line * 0.8);
-  }
-
-  // One square for each ink cell, once they are large enough to tell apart.
-  float cellPixels = u_cell / pixelSize;
-
-  if (u_kind == 2 && cellPixels > 5.0 * u_screenPixel) {
-    color = mix(color, vec3(0.0), 0.35 * ruled((point + 0.5 * u_page) / pixelSize, cellPixels, 1.0));
-  }
 
   if (u_kind == 1) {
     float spacing = ${ARROW_SPACING_PX}.0 * u_screenPixel;
@@ -262,10 +252,8 @@ void main() {
   o_color = vec4(color * strength, strength);
 }`;
 
-const KINDS = ["amount", "flow", "position", "state"];
+const KINDS = ["amount", "flow", "normals", "state"];
 const STILL = { u_dt: 0, u_fullFilm: 1, u_levelling: 0, u_deepFlow: 0, u_stain: 0, u_spread: 0 };
-/** Distances in mm between the lines over positions. The closest that leaves room is used. */
-const LINE_SPACINGS = [0.1, 1, 10];
 const FLOATS_PER_TEXTURE = 4;
 
 /** Colours the picture by what the model holds in each ink cell, and reads the numbers of single cells. It never changes the ink. */
@@ -273,12 +261,12 @@ export class ModelOverlay {
   constructor(gl) {
     this.gl = gl;
     this.view = null;
-    this.strength = 0.85;
+    this.strength = 1;
     this.measured = null;
     this.emptyArray = gl.createVertexArray();
     this.reading = null;
     this.readBuffer = gl.createBuffer();
-    this.lineSpacing = 0;
+    this.shownView = null;
   }
 
   choose(id) {
@@ -290,32 +278,26 @@ export class ModelOverlay {
     }
   }
 
-  findMeasured(width, height) {
+  findMeasured(width, height, mipmaps) {
     const { gl } = this;
 
-    if (this.measured?.width !== width || this.measured.height !== height) {
+    if (this.measured?.width !== width || this.measured.height !== height || this.measured.mipmaps !== mipmaps) {
       if (this.measured) {
         deleteTarget(gl, this.measured.target);
       }
 
-      this.measured = { width, height, target: createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { mipmaps: true })]) };
+      this.measured = { width, height, mipmaps, target: createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { mipmaps })]) };
     }
 
     return this.measured.target;
   }
 
-  /** Draws over whatever is on the canvas. */
-  draw(simulation, shownView) {
+  /** Writes the value of every ink cell, and averages of them for seeing the sheet from farther away. */
+  measureCells(simulation) {
     const { gl, view } = this;
-
-    if (!view) {
-      return;
-    }
-
-    const { page, cell } = simulation;
+    const { page } = simulation;
     const [water, suspended, mobile, fixed] = simulation.state.textures;
-    const target = this.findMeasured(simulation.width, simulation.height);
-    const pageSize = [page.width, page.height];
+    const target = this.findMeasured(simulation.width, simulation.height, true);
 
     simulation.drawFullscreen(createProgram(gl, FULLSCREEN_VERTEX, writeMeasureFragment(view)), target, null, {
       u_water: water,
@@ -325,25 +307,42 @@ export class ModelOverlay {
       u_paper: simulation.paperTarget.textures[0],
       u_shape: simulation.shape.textures[0],
       u_dents: simulation.dents.textures[0],
-      u_page: pageSize,
+      u_page: [page.width, page.height],
       ...(simulation.flowing ?? STILL),
-      u_cell: cell,
+      u_cell: simulation.cell,
     });
     gl.bindTexture(gl.TEXTURE_2D, target.textures[0]);
     gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /** Draws over whatever is on the canvas. `scene` is what the renderer drew there. */
+  draw(simulation, renderer, scene) {
+    const { gl, view } = this;
+
+    if (!view) {
+      return;
+    }
+
+    if (view.kind === "normals") {
+      renderer.drawNormals(simulation, scene, view.surface, this.findMeasured(gl.drawingBufferWidth, gl.drawingBufferHeight, false));
+    } else {
+      this.measureCells(simulation);
+    }
+
+    const { page, cell } = simulation;
+    const shownView = { ...scene.view };
+
+    this.shownView = shownView;
 
     const program = createProgram(gl, FULLSCREEN_VERTEX, OVERLAY_FRAGMENT);
     const width = gl.drawingBufferWidth;
     const viewWidth = page.width / shownView.zoom;
-    const screenPixel = width / gl.canvas.clientWidth;
-
-    this.lineSpacing = view.id === "sheet-uv" ? LINE_SPACINGS.find((spacing) => (spacing / viewWidth) * gl.canvas.clientWidth > 24) : 0;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, width, gl.drawingBufferHeight);
     gl.useProgram(program.program);
     setUniforms(gl, program, {
-      u_measured: target.textures[0],
+      u_measured: this.measured.target.textures[0],
       u_kind: KINDS.indexOf(view.kind),
       u_range: [view.from ?? 0, view.to ?? 1],
       u_bend: view.stretched ? 1 / STRETCH : 1,
@@ -351,16 +350,29 @@ export class ModelOverlay {
       u_canvasSize: [width, gl.drawingBufferHeight],
       u_viewCentre: [shownView.x, shownView.y],
       u_viewSize: [viewWidth, page.height / shownView.zoom],
-      u_page: pageSize,
+      u_page: [page.width, page.height],
       u_cell: cell,
-      u_lineSpacing: this.lineSpacing ?? 0,
-      u_screenPixel: screenPixel,
+      u_screenPixel: width / gl.canvas.clientWidth,
     });
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.emptyArray);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.BLEND);
+  }
+
+  /** The pixel or cell of the drawn values that a point on the sheet falls in. */
+  findMeasuredPlace(page, point, cell) {
+    const { measured, shownView } = this;
+
+    if (measured.mipmaps) {
+      return cell;
+    }
+
+    const x = (((point.x - shownView.x) * shownView.zoom) / page.width + 0.5) * measured.width;
+    const y = (((point.y - shownView.y) * shownView.zoom) / page.height + 0.5) * measured.height;
+
+    return { x: Math.max(0, Math.min(measured.width - 1, Math.floor(x))), y: Math.max(0, Math.min(measured.height - 1, Math.floor(y))) };
   }
 
   /**
@@ -377,16 +389,18 @@ export class ModelOverlay {
       return;
     }
 
-    const sources = [0, 1, 2, 3].map((attachment) => [simulation.state, attachment]);
+    const here = { x, y };
+    const sources = [0, 1, 2, 3].map((attachment) => [simulation.state, attachment, here]);
 
-    sources.push([simulation.paperTarget, 0], [simulation.dents, 0], [simulation.shape, 0], [this.measured.target, 0]);
+    sources.push([simulation.paperTarget, 0, here], [simulation.dents, 0, here], [simulation.shape, 0, here]);
+    sources.push([this.measured.target, 0, this.findMeasuredPlace(page, point, here)]);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readBuffer);
     gl.bufferData(gl.PIXEL_PACK_BUFFER, sources.length * FLOATS_PER_TEXTURE * 4, gl.STREAM_READ);
 
-    for (const [index, [target, attachment]] of sources.entries()) {
+    for (const [index, [target, attachment, place]] of sources.entries()) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, target.framebuffer);
       gl.readBuffer(gl.COLOR_ATTACHMENT0 + attachment);
-      gl.readPixels(x, y, 1, 1, gl.RGBA, gl.FLOAT, index * FLOATS_PER_TEXTURE * 4);
+      gl.readPixels(place.x, place.y, 1, 1, gl.RGBA, gl.FLOAT, index * FLOATS_PER_TEXTURE * 4);
       gl.readBuffer(gl.COLOR_ATTACHMENT0);
     }
 
@@ -395,8 +409,7 @@ export class ModelOverlay {
 
     this.reading = {
       fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
-      cell: { x, y },
-      uv: { x: (x + 0.5) / width, y: (y + 0.5) / height },
+      cell: here,
       point: { x: (x + 0.5) * cell - page.width / 2, y: (y + 0.5) * cell - page.height / 2 },
       view: this.view,
       count: sources.length * FLOATS_PER_TEXTURE,
@@ -440,7 +453,7 @@ export class ModelOverlay {
       resistance: paper[2] * 100,
       dent: dents[0] * 100,
       state: water[0] > 0.002 ? FILM_STATES[shape[3] >= 1 ? 2 : shape[3] < 0 ? 1 : 0].name : null,
-      measured: measured[3] > 0 ? { x: measured[0], y: measured[1] } : null,
+      measured: measured[3] > 0 ? { x: measured[0], y: measured[1], z: measured[2] } : null,
     };
   }
 }

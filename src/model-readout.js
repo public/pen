@@ -1,4 +1,4 @@
-import { FILM_STATES, OVERLAY_GROUPS, SCALE_COLORS, readScale } from "./model-overlay.js";
+import { FILM_STATES, NORMALS_STEEPER, OVERLAY_GROUPS, SCALE_COLORS, readScale } from "./model-overlay.js";
 
 const READ_EVERY_MS = 100;
 
@@ -6,19 +6,50 @@ function writeNumber(value, unit, digits) {
   return `${value.toFixed(digits)}${unit === "" || unit.startsWith("%") ? unit : ` ${unit}`}`;
 }
 
-function writeDirection({ x, y }) {
-  const speed = Math.hypot(x, y);
-  const arrows = ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"];
-  const arrow = arrows[(Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8];
+function pointArrow({ x, y }) {
+  return ["→", "↗", "↑", "↖", "←", "↙", "↓", "↘"][(Math.round(Math.atan2(y, x) / (Math.PI / 4)) + 8) % 8];
+}
 
-  return speed < 0.0005 ? "still" : `${arrow} ${speed.toFixed(3)} mm/s`;
+function writeSpeed(flow) {
+  const speed = Math.hypot(flow.x, flow.y);
+
+  return speed < 0.0005 ? "still" : `${pointArrow(flow)} ${speed.toFixed(3)} mm/s`;
+}
+
+function writeTilt(normal) {
+  const degrees = (Math.atan2(Math.hypot(normal.x, normal.y), normal.z) * 180) / Math.PI;
+
+  return degrees < 0.05 ? "flat" : `${pointArrow(normal)} ${degrees.toFixed(1)}°`;
+}
+
+/** Views whose value has a direction get a row of their own above the rest. */
+const DIRECTIONS = {
+  flow: { label: "Moving", write: writeSpeed },
+  normals: { label: "Faces", write: writeTilt },
+};
+
+/** A ball in the colours of a normal map, so each colour can be looked up by the way it faces. */
+function drawBall(canvas) {
+  const size = canvas.width;
+  const context = canvas.getContext("2d");
+  const picture = context.createImageData(size, size);
+
+  for (let index = 0; index < size * size; index += 1) {
+    const x = (((index % size) + 0.5) / size) * 2 - 1;
+    const y = 1 - ((Math.floor(index / size) + 0.5) / size) * 2;
+    const distance = Math.hypot(x, y);
+    const z = Math.sqrt(Math.max(0, 1 - distance * distance));
+
+    picture.data.set([(x * 0.5 + 0.5) * 255, (y * 0.5 + 0.5) * 255, (z * 0.5 + 0.5) * 255, Math.max(0, Math.min(1, ((1 - distance) * size) / 2)) * 255], index * 4);
+  }
+
+  context.putImageData(picture, 0, 0);
 }
 
 /** What is listed for the cell under the pointer. The rows named after a view stand out while that view is shown. */
 const ROWS = [
   { label: "Place", write: (cell) => `${cell.point.x.toFixed(2)}, ${cell.point.y.toFixed(2)} mm` },
   { label: "Cell", write: (cell) => `${cell.cell.x}, ${cell.cell.y}` },
-  { label: "Sheet UV", view: "sheet-uv", write: (cell) => `${cell.uv.x.toFixed(3)}, ${cell.uv.y.toFixed(3)}` },
   { label: "Wet ink", view: "film", write: (cell) => writeNumber(cell.film, "µm", 1) },
   { label: "Damp inside", view: "soaked", write: (cell) => writeNumber(cell.soaked, "%", 0) },
   { label: "Film", view: "state", write: (cell) => cell.state ?? "–" },
@@ -60,15 +91,13 @@ export function connectModelReadout({ select, card, canvas, overlay, onChange })
     select.append(group);
   }
 
-  const flow = addRow("Moving");
+  const direction = addRow("");
   const rows = ROWS.map((row) => ({ ...row, ...addRow(row.label) }));
 
   function addRow(label) {
     const line = addElement(list, "div");
 
-    addElement(line, "dt", label);
-
-    return { line, value: addElement(line, "dd") };
+    return { line, name: addElement(line, "dt", label), value: addElement(line, "dd") };
   }
 
   function showLegend(view) {
@@ -82,8 +111,13 @@ export function connectModelReadout({ select, card, canvas, overlay, onChange })
         swatch.style.background = color;
         entry.prepend(swatch);
       }
-    } else if (view.kind === "position") {
-      addElement(legend, "p", "Darker to the left, bluer at the bottom");
+    } else if (view.kind === "normals") {
+      const ball = addElement(legend, "canvas");
+
+      ball.width = 96;
+      ball.height = 96;
+      drawBall(ball);
+      addElement(legend, "p", `Colours by the way it faces. Tilt is drawn ${NORMALS_STEEPER}× steeper.`);
     } else {
       const bar = addElement(legend, "b");
 
@@ -107,12 +141,15 @@ export function connectModelReadout({ select, card, canvas, overlay, onChange })
       return;
     }
 
-    flow.line.hidden = view.kind !== "flow";
-    flow.line.classList.add("shown");
+    const directed = DIRECTIONS[view.kind];
 
-    // Numbers asked for before another view was picked are not a flow.
-    if (view.kind === "flow" && cell.view === view) {
-      flow.value.textContent = cell.measured ? writeDirection(cell.measured) : "–";
+    direction.line.hidden = !directed;
+    direction.line.classList.add("shown");
+
+    // Numbers asked for before another view was picked mean something else.
+    if (directed && cell.view === view) {
+      direction.name.textContent = directed.label;
+      direction.value.textContent = cell.measured ? directed.write(cell.measured) : "–";
     }
 
     for (const row of rows) {
