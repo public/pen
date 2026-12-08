@@ -36,7 +36,7 @@ export function describeThickInk(settings) {
   };
 }
 
-const ROUNDING_MM = 0.2;
+export const ROUNDING_MM = 0.2;
 export const FILM_UNIT_MM = 0.055;
 
 /** Grams per cubic metre, from copy paper of 70.5 g/m² that is 90 microns thick and 80.3 g/m² that is 110. */

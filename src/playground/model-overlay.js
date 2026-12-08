@@ -124,8 +124,10 @@ vec2 measureFilmFlow() {
     ivec2 there = findBeside(side);
     vec4 otherWater = texelFetch(u_water, there, 0);
     float otherCoverage = wettedShare(otherWater, texelFetch(u_mobile, there, 0).a);
-    float arriving = filmFlow(water.x, otherWater.x, coverage, otherCoverage, texelFetch(u_shape, here, 0), texelFetch(u_shape, there, 0),
-      texelFetch(u_paper, here, 0), texelFetch(u_paper, there, 0), flowingInkAt(here), flowingInkAt(there));
+    vec4 shapes = texelFetch(u_shape, here, 0);
+    vec4 otherShapes = texelFetch(u_shape, there, 0);
+    float arriving = filmFlow(water.x, otherWater.x, coverage, otherCoverage, shapes, otherShapes, texelFetch(u_paper, here, 0), texelFetch(u_paper, there, 0),
+      flowingInkAt(here), flowingInkAt(there), easeOfRunning(shapes.r, otherShapes.r, here, there));
     arriving += sinkingFlow(water.x, otherWater.x, coverage, otherCoverage, here, there);
 
     moved -= 0.5 * arriving * vec2(BESIDE[side]);

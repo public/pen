@@ -4,7 +4,7 @@ import { createProgram, createTarget, createTexture, deleteTarget, setUniforms }
 import { DRYING_INK, FLOWING_INK, HOLDING_INK, InkDrying } from "./ink-drying.js";
 import { THICK_INK, InkFinish } from "./ink-finish.js";
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
-import { FILM_UNIT_MM } from "./ink-properties.js";
+import { FILM_UNIT_MM, ROUNDING_MM } from "./ink-properties.js";
 import { InkedTiles } from "./inked-tiles.js";
 import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
@@ -355,6 +355,8 @@ const float DAMP = 0.0015;
 const float FASTEST_DRAWING_BACK = 0.2;
 // The same for a film that runs into a groove.
 const float FASTEST_SINKING = 0.1;
+const vec2 STILL_INSIDE = vec2(0.8, 0.97);
+const float RUNNING_INSIDE = 0.1;
 
 // Height of the settled film where liquid crosses between two cells: the lower of the two on the matched grid.
 float shapeBetween(float shape, float otherShape) {
@@ -370,10 +372,30 @@ float pressure(float film, float shape) {
   return film / max(shape, 1e-7);
 }
 
+// How far down the sheet is bent, and how much that changes from one cell to the next, in the same unit as the film.
+vec2 bentAt(ivec2 cell) {
+  return texelFetch(u_depths, cell, 0).rg / ${FILM_UNIT_MM};
+}
+
+// Far from any outline, liquid hardly runs: 1 near one, as in all lines of a usual width.
+// Otherwise strokes laid over each other sweep dye together into dark lines. How far from it, and how little, are guesses.
+float easeOfRunning(float shape, float otherShape, ivec2 here, ivec2 there) {
+  // A film without an outline nearby settles to this height.
+  float inside = min(shape, otherShape) / ${(ROUNDING_MM ** 2).toFixed(6)};
+  float still = smoothstep(STILL_INSIDE.x, STILL_INSIDE.y, inside);
+
+  // Ink still has to find its level in a groove.
+  if (u_isBent && still > 0.0) {
+    still *= 1.0 - smoothstep(0.0, 0.5, max(bentAt(here).x, bentAt(there).x));
+  }
+
+  return mix(1.0, RUNNING_INSIDE, still);
+}
+
 // Each cell gives its film, the share of it that is wetted, its row of u_shape, its row of u_paper and how its ink flows.
 float filmFlow(float film, float otherFilm, float coverage, float otherCoverage, vec4 shapes, vec4 otherShapes, vec4 paper, vec4 otherPaper,
-  FlowingInk ink, FlowingInk otherInk) {
-  float levelling = min(0.24, u_levelling * (u_dt / (u_cell * u_cell)));
+  FlowingInk ink, FlowingInk otherInk, float ease) {
+  float levelling = ease * min(0.24, u_levelling * (u_dt / (u_cell * u_cell)));
   float shape = shapes.r;
   float otherShape = otherShapes.r;
   bool released = shapes.a >= 1.0;
@@ -427,11 +449,6 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
   float running = min(0.24, levelling * (1.0 + u_deepFlow * pow(max(film, otherFilm), 3.0)));
 
   return running * shapeBetween(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
-}
-
-// How far down the sheet is bent, and how much that changes from one cell to the next, in the same unit as the film.
-vec2 bentAt(ivec2 cell) {
-  return texelFetch(u_depths, cell, 0).rg / ${FILM_UNIT_MM};
 }
 
 // Ink runs down into a groove where the sheet was bent, until its surface is level. A pen's own dents are too shallow to matter.
@@ -507,6 +524,9 @@ uniform float u_fixing;
 // Water leaves the paper this much more slowly than the film.
 const float PAPER_DRYING = 0.8;
 
+// How fast dried dye spreads under fresh ink, in mm² per second. Faster than it would in still water, as the nib stirs it. A guess.
+const float LOOSENING = 0.002;
+
 // Width of the strip along the outline that dries faster.
 const float EDGE_MM = 0.1;
 ${MATCHED_CELL}
@@ -530,6 +550,17 @@ float sameInk(vec3 hue) {
   vec3 own = u_inkHues / max(u_inkDoses, 1e-6);
 
   return 1.0 - smoothstep(0.15, 0.5, total(abs(hue - own)) / max(total(hue + own), 1e-6));
+}
+
+// Dye that comes loose again under fresh ink of the same kind. Only ink that has dried before left any on top of the paper, which is the last part, in doses.
+vec4 looseDye(vec4 fixedDye, float dosesPerDye) {
+  float doses = total(fixedDye.rgb) * dosesPerDye;
+
+  if (u_layering >= 1.0 || fixedDye.a <= 0.0 || doses < 1e-6) {
+    return vec4(0.0);
+  }
+
+  return fixedDye * min(1.0, 4.0 * fixedDye.a / doses) * sameInk(fixedDye.rgb / doses);
 }
 
 void main() {
@@ -573,6 +604,8 @@ void main() {
   float saturationChange = 0.0;
   vec3 filmDyeChange = vec3(0.0);
   vec3 soakedDyeChange = vec3(0.0);
+  vec4 fixedDyeChange = vec4(0.0);
+  vec4 loose = looseDye(fixedDye, water.z);
   float dryNeighbours = 0.0;
 
   // Doses in the dye here, and the share of them that fluoresces, kept up to date as dye arrives from elsewhere.
@@ -603,7 +636,9 @@ void main() {
       vec3 otherFilmDye = otherSuspended.rgb;
 
       float otherCoverage = wettedShare(waters[i], texelFetch(u_mobile, there, 0).a);
-      float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, texelFetch(u_shape, there, 0), paper, otherPaper, ink, otherInk);
+      vec4 otherShapes = texelFetch(u_shape, there, 0);
+      float ease = easeOfRunning(shapes.r, otherShapes.r, here, there);
+      float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, otherShapes, paper, otherPaper, ink, otherInk, ease);
       flow += sinkingFlow(film, otherFilm, coverage, otherCoverage, here, there);
 
       filmChange += flow;
@@ -621,6 +656,19 @@ void main() {
       glowArriving += arriving * waters[i].z * otherSuspended.a;
 
       filmDyeChange += mixing * (otherDyeInFilm - dyeInFilm);
+
+      // The rim of a dried line holds more dye. Unless fresh ink loosens it, it stays behind as a dark line under every later coat.
+      if (thin > WET) {
+        vec4 otherLoose = looseDye(texelFetch(u_fixed, there, 0), waters[i].z);
+        float spreading = min(0.12, LOOSENING * perCellArea);
+        float loosened = spreading * total(otherLoose.rgb);
+
+        fixedDyeChange += spreading * (otherLoose - loose);
+        dyeArriving += loosened;
+        dosesArriving += loosened * waters[i].z;
+        glowArriving += loosened * waters[i].z * otherSuspended.a;
+      }
+
       dryNeighbours += otherFilm < film ? 1.0 - min(coverage, otherCoverage) : 0.0;
     }
 
@@ -649,6 +697,7 @@ void main() {
   saturation = max(0.0, saturation + saturationChange);
   filmDye = max(vec3(0.0), filmDye + filmDyeChange);
   soakedDye = max(vec3(0.0), soakedDye + soakedDyeChange);
+  fixedDye = max(vec4(0.0), fixedDye + fixedDyeChange);
 
   if (contact.x > 0.0) {
     float pressure = contact.y / contact.x;
