@@ -515,3 +515,14 @@ The nib's outline and the close-up edge used an invented fibre pattern. Both now
 - **Washi was not matched first:** its edges came out 12 to 23% smoother in fine wobble and 8 to 23% in medium (30 and 15 µm pixels, close-ups; medium at 14x and 30 µm only 4%). Its thinner fibres lose more to averaging. That may be why it lost, but the copy close-up also got smoother and won.
 - **Tie-break by Fable, blind, on the same 9 pairs beside real edges: still a tie.** Branch 2, main 2, can't tell 5, at most 60% sure. It chose the branch in both washi close-ups and main in both copy close-ups, the reverse of Alex. It saw no difference in any notepad or reading-size pair. Left unmerged.
 - **Fable on both versions, most important first:** paper-coloured holes and slits where strokes meet, which the real crops do not have (the branch's copy close-ups have a larger round one); edges cut too hard; notches that do not line up with visible fibres; whiskers too even, like bristles; a blue rim of the same width all round.
+
+## Ink mixing and highlighters (branch `mixing`)
+
+Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). Each gel mark keeps its own colour and opacity, so later highlighter tints it. The highlighter's tip seeps where it rests, and lifts dried ink and carries it along (`src/felt-tip.js`, new setting "Smearing"). Evidence: `references/ball-pens-and-highlighters.md`, "Mixing, overlaps and smearing".
+
+- **One ink alone:** in eight looks, six shift by at most 0.5 levels of 255 on average. "Cheap notepad" (strong colour separation) is 1.5 darker and "Gel, pink" 1.5 lighter in green.
+- **A different ink over dry ink** now goes down in full. The same ink still lays 15% (`layering`).
+- **Highlighter strength:** one sweep was about 1.4 times as deep as the colour picked. It is paler now, but still deeper than the picker in pink and orange.
+- **Known weak spot:** yellow across pink or orange hardly shows, because the red is already as bright as the screen goes.
+- **Speed:** writing 0.5 ms a frame on High in both versions, highlighted web page 0.9 in both, gel 0.54 against 0.46 (small window).
+- Blind test `highlighter-mixing`: not voted on yet.

@@ -32,7 +32,9 @@ async function loadSource() {
   // Versions before r136 had only the fountain pen.
   const ballPens = "pen" in source.DEFAULT_SETTINGS ? await import(new URL("ball-pens.js", base)) : {};
 
-  return { ...source, pens: [source.fountainPen, ...Object.values(ballPens)] };
+  const { highlighter } = await import(new URL("highlighter.js", base));
+
+  return { ...source, pens: [source.fountainPen, ...Object.values(ballPens), highlighter] };
 }
 
 function readSettings({ DEFAULT_SETTINGS, LOOKS }) {

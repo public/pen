@@ -42,9 +42,15 @@ export class InkBench {
     await this.onFrame?.();
   }
 
+  /** Changes pen, ink or highlighter for the marks that follow. The paper stays. */
+  pickUp(changes) {
+    this.toolSettings = { ...this.settings, ...changes };
+    this.medium = this.source.pens.find(({ id }) => id === this.toolSettings.pen);
+  }
+
   /** Moves the pen at a steady speed, or holds it still when both points are the same. */
   async press(from, to, seconds, pressure) {
-    const footprint = this.medium.footprint(this.settings, pressure);
+    const footprint = this.medium.footprint(this.toolSettings, pressure);
     const frames = Math.round(seconds * this.framesPerSecond);
 
     if (Math.abs(frames - seconds * this.framesPerSecond) > 1e-6 || frames < 1) {
