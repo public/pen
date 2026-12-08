@@ -26,10 +26,10 @@ const STUB = { pen: "fountain-pen", stub: 0.9, nibWidth: 1.2 };
 /** Ink that is still wet at the end, under a light high enough to be reflected in it. */
 const SHINY = { dry: 3, set: { flow: 0.8, absorbency: 0.03, lightElevation: 75 }, needs: { dryingTime: 40 } };
 const SHEEN = { flow: 0.9, absorbency: 0.05, lightElevation: 75 };
-const HIGHLIGHT = { draw: "highlight", text: "run", tall: 2.4, needs: { highlight: true } };
+const HIGHLIGHT = { draw: "highlight", text: "run", tall: 2.4, needs: { highlightWords: true } };
 
 export const EXAMPLE_SCENES = {
-  pen: VERY_CLOSE,
+  pen: { ...VERY_CLOSE, across: 7, set: { highlightWidth: 1.2 }, note: "a narrow tip for the highlighter" },
   nibWidth: { draw: "wave", across: 22, lifeSize: true },
   stub: { ...LETTERS, needs: { pen: "fountain-pen", nibWidth: 1.2 }, liquidInk: true },
   nibAngle: { ...LETTERS, samples: [0, 45, 90], needs: STUB, liquidInk: true },
@@ -52,11 +52,11 @@ export const EXAMPLE_SCENES = {
   sheenColor: { ...CLOSE, samples: ["#c8324e", "#b8962c", "#2c9a5c"], names: ["Red", "Gold", "Green"], set: SHEEN, needs: { sheen: 0.8 }, liquidInk: true },
   shimmer: { draw: "wave", across: 3.5, set: { lightElevation: 80, sheen: 0 }, needs: { flow: 0.6 }, liquidInk: true },
 
-  highlight: { ...HIGHLIGHT, needs: {} },
+  highlightWords: { ...HIGHLIGHT, needs: {} },
   highlightColor: { ...HIGHLIGHT, samples: ["#f3f768", "#f78fc0", "#8fe3a0"], names: ["Yellow", "Pink", "Green"] },
   highlightWidth: { ...HIGHLIGHT, across: 30 },
   fluorescence: HIGHLIGHT,
-  smearing: { ...HIGHLIGHT, tall: 2, samples: [0, 0.4, 1], set: { pen: "fountain-pen", flow: 1, absorbency: 0.05 }, needs: { highlight: true }, liquidInk: true },
+  smearing: { ...HIGHLIGHT, tall: 2, samples: [0, 0.4, 1], set: { pen: "fountain-pen", flow: 1, absorbency: 0.05 }, needs: { highlightWords: true }, liquidInk: true },
 
   paperColor: { ...LETTERS, samples: ["#ffffff", "#e9d9b4"], names: ["White", "Tan"] },
   ruling: { draw: "nothing", across: 60, lifeSize: true, filter: "brightness(0.65) contrast(3)", note: "the contrast raised, as the lines are faint" },

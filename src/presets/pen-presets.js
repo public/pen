@@ -1,3 +1,6 @@
+/** A highlighter moves slowly and evenly, and writes nothing readable in small letters. */
+export const HIGHLIGHTER_HAND = { pace: 0.6, pressureVariation: 0, letterSize: 14 };
+
 /**
  * Pens and papers are chosen separately. Each starts from the default settings of its own kind and leaves the other alone,
  * along with the light and the view.
@@ -39,8 +42,8 @@ export const PEN_PRESETS = [
   { name: "Gel, blue", values: describeGel("#1b368f") },
   { name: "Gel, pink", values: describeGel("#e0478f") },
   { name: "Gel, white", values: { ...describeGel("#f6f5f0"), opacity: 0.9, nibWidth: 0.7, flow: 0.4 } },
-  { name: "Highlighter, yellow", values: { ...describeRollerball("#17171c"), soaking: 1, dryingTime: 3.5, highlight: true } },
-  { name: "Highlighter, pink", values: { ...describeRollerball("#5f86d8"), soaking: 1, dryingTime: 3.5, highlight: true, highlightColor: "#ff9ccb" } },
+  { name: "Highlighter, yellow", nameInLink: "yellow-highlighter", values: describeHighlighter("#f3f768") },
+  { name: "Highlighter, pink", nameInLink: "pink-highlighter", values: describeHighlighter("#ff9ccb") },
 ];
 
 function describeRollerball(inkColor) {
@@ -54,8 +57,13 @@ function describeGel(inkColor) {
   };
 }
 
+/** Its ink is about as thin as that of a rollerball. */
+function describeHighlighter(highlightColor) {
+  return { ...describeRollerball("#17171c"), ...HIGHLIGHTER_HAND, pen: "highlighter", soaking: 1, dryingTime: 3.5, highlightColor };
+}
+
 export const PEN_PRESET_KEYS = [
   "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
-  "recedingAngle", "edgeDarkening", "dyeSplit", "soaking", "spreading", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "smearing",
+  "recedingAngle", "edgeDarkening", "dyeSplit", "soaking", "spreading", "sheen", "sheenColor", "shimmer", "highlightWords", "highlightColor", "highlightWidth", "fluorescence", "smearing",
   "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
 ];

@@ -108,7 +108,7 @@ function createPresets(element, { presets, keys, settings, isShown = () => true,
 }
 
 function paintPenSwatch(swatch, values) {
-  swatch.style.background = values.highlight ? values.highlightColor : values.inkColor;
+  swatch.style.background = values.pen === "highlighter" ? values.highlightColor : values.inkColor;
   swatch.style.borderColor = values.sheen > 0.5 ? values.sheenColor : "transparent";
 }
 

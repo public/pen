@@ -1,4 +1,5 @@
 import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
+import { updateOlderSettings } from "./older-highlighter.js";
 
 /** Every parameter of the model, and what the playground itself remembers. */
 export const DEFAULT_SETTINGS = {
@@ -44,7 +45,7 @@ export function loadSettings() {
       }
     }
 
-    return settings;
+    return updateOlderSettings({ ...settings, highlight: saved.highlight });
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

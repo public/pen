@@ -1,5 +1,4 @@
 import { pressWith } from "../hand/pen-motion.js";
-import { highlighter } from "../simulation/highlighter.js";
 import { findFootprint, outlineFootprint } from "../simulation/pen-contact.js";
 import { PENS } from "../simulation/pens.js";
 import { GuideLines } from "./guide-lines.js";
@@ -96,7 +95,7 @@ export class TipOutlines {
       return;
     }
 
-    const medium = settings.highlight ? highlighter : PENS[settings.pen];
+    const medium = PENS[settings.pen];
     const pressure = freehand?.down ? freehand.pressure : pressWith(settings, 0);
 
     own.show({ x: pointer.clientX - bounds.left, y: pointer.clientY - bounds.top }, { medium, settings, pressure }, pixels);

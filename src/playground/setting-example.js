@@ -126,6 +126,11 @@ function findChanges(control, scene, settings) {
     }
   }
 
+  // These show what a pen that writes does. A highlighter has hardly any of it.
+  if (control.key !== "pen" && scene.draw !== "nothing" && (changes.pen ?? settings.pen) === "highlighter") {
+    changes.pen = "fountain-pen";
+  }
+
   if (scene.liquidInk && (changes.pen ?? settings.pen) === "gel") {
     changes.pen = "fountain-pen";
   }
@@ -209,7 +214,7 @@ function planMarks(scene, settings, page) {
 
   const marks = [{ medium: PENS[settings.pen], performance: performPaths(paths, settings, page, SEED) }];
 
-  if (scene.draw === "highlight" && settings.highlight) {
+  if (scene.draw === "highlight" && settings.highlightWords) {
     const sweeps = layOutHighlights(listWords(paths), settings, SEED);
     const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
 
@@ -348,7 +353,7 @@ function describeChanges(scene, changes) {
   for (const [key, value] of Object.entries(changes)) {
     const coveredByNote = scene.note && key !== "pen" && (key in (scene.set ?? {}) || key in (scene.needs ?? {}));
 
-    if (key === "highlight" || coveredByNote) {
+    if (key === "highlightWords" || coveredByNote) {
       continue;
     }
 

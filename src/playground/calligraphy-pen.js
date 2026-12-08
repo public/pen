@@ -38,7 +38,7 @@ export class CalligraphyPen {
     return this.waiting.length > 0 && this.waiting[0].inked.length > 0;
   }
 
-  /** `kept` is where the line is remembered for a replay. It is handed back with each step. */
+  /** `kept` is where the line is remembered for a replay. */
   begin(point, stylusPressure, settings, kept) {
     this.drawing = new GrowingLine(point, stylusPressure, this.expectedSize, settings);
     this.drawing.kept = kept;
@@ -87,7 +87,7 @@ export class CalligraphyPen {
     }
   }
 
-  /** Calls `onStep` with what is kept of the line, where each short step began and how long it took. The pen is then at its end. */
+  /** Calls `onStep` with where each short step began and how long it took. The pen is then at its end. */
   move(seconds, onStep) {
     const steps = Math.max(1, Math.ceil(seconds * SAMPLES_PER_SECOND));
 
@@ -105,7 +105,7 @@ export class CalligraphyPen {
 
     if (line.isDot) {
       this.take(line.ahead[0]);
-      onStep(line.kept, this, DOT_SECONDS);
+      onStep(this, DOT_SECONDS);
       this.waiting.shift();
       return;
     }
@@ -118,7 +118,7 @@ export class CalligraphyPen {
       this.take(reached);
 
       if (from) {
-        onStep(line.kept, from, Math.min(distance, left) / speed);
+        onStep(from, Math.min(distance, left) / speed);
       }
 
       left -= distance;

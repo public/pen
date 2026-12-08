@@ -19,8 +19,8 @@ const MATCHED_PAIRS = [
   { name: "Gel, blue", pen: "Gel, blue", paper: "Smooth notebook", matched: { absorbency: 0.1, feathering: 0 } },
   { name: "Gel, pink", pen: "Gel, pink", paper: "Smooth notebook", matched: { absorbency: 0.1, feathering: 0 } },
   { name: "Gel, white on navy", pen: "Gel, white", paper: "Navy", matched: { absorbency: 0.1, feathering: 0 } },
-  { name: "Highlighter, yellow", pen: "Highlighter, yellow", paper: "Smooth notebook", matched: { absorbency: 0.17, feathering: 0.07 } },
-  { name: "Highlighter, pink", pen: "Highlighter, pink", paper: "Smooth notebook", matched: { ruling: "lines", absorbency: 0.17, feathering: 0.07 } },
+  { name: "Highlighter, yellow", pen: "Rollerball, black", paper: "Smooth notebook", matched: { highlightWords: true, dryingTime: 3.5, absorbency: 0.17, feathering: 0.07 } },
+  { name: "Highlighter, pink", pen: "Rollerball, blue", paper: "Smooth notebook", matched: { highlightWords: true, highlightColor: "#ff9ccb", dryingTime: 3.5, ruling: "lines", absorbency: 0.17, feathering: 0.07 } },
 ];
 
 function combine({ name, pen, paper, matched }) {
