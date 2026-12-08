@@ -239,7 +239,7 @@ export function pressWith(settings, sway) {
 function appendPenDown(track, meant, path, plan, settings, random, seed, drawnLines) {
   const { looseness } = settings;
   const strokes = planStrokes(meant, settings, random, plan);
-  const aimed = looseness > 0 ? aimStrokes(path, plan.boundaries, looseness, random) : null;
+  const aimed = looseness > 0 ? aimStrokes(path, plan.boundaries, settings, random, seed + path.pressureSeed) : null;
   const sweep = settings.lift * Math.min(1, Math.max(0, path.length / SHORTEST_SWEEP_MM - 1));
   let moving = 0;
 
