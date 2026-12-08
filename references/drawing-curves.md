@@ -158,10 +158,43 @@ Found by a helper from papers, listings and one example file. $1 and MMG are now
 
 8 December 2026, from the data appendix of [its paper](https://github.com/greydanus/pengpt) (`paper/pengpt.tex`), read in full. Its own data is not released, but its sources are named.
 
-- **Quick, Draw! is mostly poor drawings.** They kept 0.5% of 50 million. Kept drawings were rated 6.2 out of 10 by a model, random ones 3.9 [R]. We sized our misses from drawings whose only test was that the game recognised them, so ours may copy haste and not skill [I]. This could be why pictures fell apart at looseness 0.8 and needed 0.35 [I].
+- **Quick, Draw! is mostly poor drawings.** They kept 0.5% of 50 million. Kept drawings were rated 6.2 out of 10 by a model, random ones 3.9 [R]. We sized our misses from drawings whose only test was that the game recognised them, so ours may copy haste and not skill [I]. Checked below: their simple filters make no difference.
 - **Two of their filters are easy to copy:** ink length between the 50th and 98th percentile of its class, and stroke count between the 25th and 99th [R]. Measuring careful and hasty drawings separately would say what looseness means [I].
 - **DifferSketching is the one to look at first.** Its paper asks how differently people sketch the same 3D objects [R, title]. If the true outline of each object is known, it gives drawn line against intended line, which Quick, Draw! cannot [I]. Photo-Sketching, contours drawn from photos, may too [I]. Pen type, timing and terms not checked for either.
 - **Order matters little to them:** in training, 15% of drawings each have two strokes swapped, a stroke reversed, or a loop started elsewhere [R].
 - **No help with speed or force.** Points are evenly spaced, with no times [R].
 
 For letters: most pen lifts were guessed by a tracing model, which "often lifts the pen where the writer did not". They joined strokes when the gap was short and lay on ink [R]. So the learned hands may still lift too often. Ours lift 0.66 to 0.82 times a letter, and `sam`, recorded on a trackpad, 0.57.
+
+### Do better drawings have smaller errors?
+
+`visual-tests/measure-filtered-shapes.py`, on recognised, single-stroke Quick, Draw! shapes. Middle drawing of each group, sizes as a share of the shape [R].
+
+| | All | Pass both filters | Slowest quarter | Fastest quarter |
+|---|---|---|---|---|
+| Circle: lumps, 3 to 5 a turn | 0.050 | 0.048 | 0.048 | 0.050 |
+| Circle: long side over short | 1.20 | 1.21 | 1.17 | 1.22 |
+| Circle: runs past its start, degrees | 7.6 | 8.3 | 4.2 | 14.3 |
+| Circle: gap where it closes | 0.057 | 0.053 | 0.037 | 0.099 |
+| Line: bow | 0.014 | 0.014 | 0.012 | 0.016 |
+| Square: bow of sides | 0.021 | 0.020 | 0.022 | 0.022 |
+| Square: corners off square, degrees | 5.3 | 5.1 | 4.9 | 5.7 |
+| Square: gap where it closes | 0.065 | 0.062 | 0.050 | 0.083 |
+
+- **The two filters change almost nothing, so there is nothing to retune from them.** On one-stroke shapes the stroke filter removes nobody, and the ink filter mostly picks bigger drawings [I].
+- **This does not support the guess above that our misses copy haste.** Their classifier and quality score, which did most of the choosing, were not tried.
+- **Haste shows mainly in closing.** Fast circles close 2.7 times as badly as slow ones, and fast squares 1.7 times. Lumps hardly change. Our looseness scales every error together [I: a pace control might change closing more than the rest].
+- **Limits:** mouse, trackpad or finger. Pace is compared between drawings, not within one person.
+
+### Drawings of a known outline
+
+Read on 8 December 2026. Nothing downloaded.
+
+| | Intended line | Recorded | Terms |
+|---|---|---|---|
+| [DifferSketching](https://chufengxiao.github.io/DifferSketching/) | One checked tracing of each of 362 pictures, by 3 tracers. 10 people then sketched each picture | Surface Pro 4 and its pen. Path, pressure and time, but the paper says time was kept "in the stroke level", so perhaps not for each point | "non-commercial research purposes only", and no commercial use of derived data. Size not stated |
+| [OpenSketch](https://repository.tudelft.nl/record/uuid:5121447e-588c-4d59-855f-ce9095659e9e) | 3D models of 12 objects, matched to sketches at a few marked points. Clean drawings made from each sketch too | Pen, pressure and time not confirmed: only the abstract could be read | CC0. Size not stated |
+| [Photo-Sketching](https://www.cs.cmu.edu/~mengtial/proj/sketch) | The photo, over which people could trace | Strokes in order, no times found. Search summary only | CC BY-NC-SA, from a search summary |
+
+- **They mostly measure another error.** DifferSketching's people sketched from a picture, so the gap to the tracing is mainly wrong proportions and placing [I]. Our hand already knows the outline and needs the small misses while following it.
+- **The closest match to our problem is tracing:** OpenSketch's clean drawings over its sketches, or Photo-Sketching [I].
