@@ -188,15 +188,38 @@ For letters: most pen lifts were guessed by a tracing model, which "often lifts 
 
 ### Drawings of a known outline
 
-Read on 8 December 2026. Nothing downloaded.
+Read on 8 December 2026. DifferSketching is now in `data/differsketching/` (not in git). Alex confirmed the playground is non-commercial; its terms also cover anything derived from it, so do not use a hand tuned from it in a product.
 
 | | Intended line | Recorded | Terms |
 |---|---|---|---|
 | [DifferSketching](https://chufengxiao.github.io/DifferSketching/) | One checked tracing of each of 362 pictures, by 3 tracers. 10 people then sketched each picture | Surface Pro 4 and its pen. Path and pressure at each point, start and end time of each stroke | "non-commercial research purposes only", and no commercial use of derived data. 857 MB zip |
-| [OpenSketch](https://repository.tudelft.nl/record/uuid:5121447e-588c-4d59-855f-ce9095659e9e) | 3D models of 12 objects, matched to sketches at a few marked points. Clean drawings made from each sketch too | Pen, pressure and time not confirmed: only the abstract could be read | CC0. Size not stated |
+| [OpenSketch](https://repo-sam.inria.fr/d3/OpenSketch/) | 3D models of 12 objects, matched to sketches at a few marked points. Clean drawings made from each sketch too | Position, pressure and time at every point, for both the rough and the clean drawing | CC0. Strokes are 134 and 127 MB zips |
 | [Photo-Sketching](https://www.cs.cmu.edu/~mengtial/proj/sketch) | The photo, over which people could trace | Strokes in order, no times found. Search summary only | CC BY-NC-SA, from a search summary |
 
 - **They mostly measure another error.** DifferSketching's people sketched from a picture, so the gap to the tracing is mainly wrong proportions and placing [I]. Our hand already knows the outline and needs the small misses while following it.
 - **The closest match to our problem is tracing:** OpenSketch's clean drawings over its sketches, or Photo-Sketching [I].
 - **DifferSketching should give speed too.** In its two published samples, the first four strokes of each have a nearly steady number of points a second: 133 to 148 in one, 264 to 270 in the other [R]. So points are probably evenly spaced in time [I]. Positions are whole pixels on an 800-pixel canvas, too coarse for fine wobble.
 - **Its authors measured small misses as we would:** they [fit a smooth curve to each stroke](https://github.com/chufengxiao/DifferSketching/blob/HEAD/sketch_synthesis/prepare_data/getCurveNoiseData.py) and take the distance from it [R]. That works on any curve, not only circles and lines, but a fitted curve is not the line the person meant [I].
+
+### Sketched lines against ours
+
+All 3,620 DifferSketching sketches have evenly timed points: about 133 or 266 a second [R]. Millimetres assume 0.19 mm a pixel [I].
+
+**Straight edges**, `checks/sketched_edges.py`: 991 strokes about 45 mm long, by 42 people, from cubes, chairs and machine parts. Ours ran along a straight line between the same ends, taking as long as theirs, through the same pixels. Median of people's medians [R].
+
+| | Novices | Professionals | Ours at 0.35 | Ours at 1 |
+|---|---|---|---|---|
+| Bow, % of length | 0.99 | 0.81 | 0.32 to 0.36 | 0.98 to 1.04 |
+| S shape, % of length | 0.38 | 0.33 | 0.11 to 0.12 | 0.31 to 0.33 |
+| **Wobble left after those, mm** | **0.098** | **0.069** | **0.013 to 0.016** | **0.018 to 0.022** |
+| **Share of time on the last 15%** | **0.21** | **0.23** | **0.46** | **0.46** |
+
+- **Looseness 1 is an ordinary person**, for bow and S. The default, 0.35, is about a third of that.
+- **We lack a slow wobble.** People's lines wander 0.07 to 0.10 mm in waves mostly 12 to 60 mm long. Ours have a quarter of that or less at any looseness. Quick, Draw! agrees: what is left after bow and S is 0.3% of length there and under 0.1% in ours.
+- **Slow lines also have shorter waves**, 6 to 12 mm, so the wobble may be steadier in time than in distance [I].
+- **It is not mainly the screen.** Pen screens can make slow slanted lines wavy, but level and upright ones wobble nearly as much (0.082 mm against 0.099).
+- **Our pen spends nearly half its time on the last 15% of a line; people spend about a fifth.** "Lift while moving" between 0.5 and 1 would match. At 0.5 it is about 0.30, at 1 about 0.14.
+- **People were slower:** 34 mm/s for novices and 54 for professionals. Ours does about 150 at its usual pace on lines this long.
+- **Limits:** a glass screen, not paper. Edges were kept only if nearly straight, so the largest bows are missing.
+
+**Simple curves**, `checks/sketched_curves.py`: 3,342 strokes that bend one way. People stray 0.22 to 0.40% of length from the best cubic curve, ours 0.04 to 0.08% at 0.35 and 0.06 to 0.14% at 1 [R]. Part of that gap is that people did not all mean a cubic curve, so trust the straight edges more [I].
