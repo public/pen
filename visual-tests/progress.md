@@ -511,4 +511,5 @@ The nib's outline and the close-up edge used an invented fibre pattern. Both now
 - **Copy paper is too ragged on main too.** It was 6.2 and 9.4 at r128. Whiskers are not the cause; the cause is not known.
 - **Speed:** no difference.
 - **What shows:** clear close up on washi, slight on other papers, nothing seen at reading size.
-- Blind test `fibre-edges`: main against the branch, on the same writing. Not voted on yet.
+- Blind test `fibre-edges`: main against the branch, on the same writing. **No clear result:** the branch won 5 to 2, but both repeats (notepad, near and at reading size) flipped. Both close-up washi pairs went to main, where the change shows most. Not merged.
+- **Washi was not matched first:** its edges came out 12 to 23% smoother in fine wobble and 8 to 23% in medium (30 and 15 µm pixels, close-ups; medium at 14x and 30 µm only 4%). Its thinner fibres lose more to averaging. That may be why it lost, but the copy close-up also got smoother and won.
