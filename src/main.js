@@ -16,13 +16,16 @@ import { createPenPath } from "./pen-path.js";
 import { PENS } from "./pens.js";
 import { PAPER_PRESET_KEYS, PEN_PRESET_KEYS } from "./presets.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
+import { connectSaving } from "./saving.js";
 import { describeScene } from "./scene-description.js";
 import { SceneRenderer } from "./scene-renderer.js";
+import { SheetRecording } from "./sheet-recording.js";
 import { createSettingHelp } from "./setting-help.js";
 import {
   DEFAULT_SETTINGS,
   FILM_UNIT_MM,
   QUALITY_LEVELS,
+  countSteps,
   describeInkPhysics,
   loadSettings,
   saveSettings,
@@ -71,6 +74,7 @@ class Playground {
     this.medium = PENS[this.settings.pen];
     this.lastMedium = this.medium;
     this.simulation = new InkSimulation(gl);
+    this.simulation.recording = new SheetRecording();
     this.renderer = new SceneRenderer(gl, () => {
       this.redrawAll = true;
       this.needsDrawing = true;
@@ -120,10 +124,12 @@ class Playground {
     this.planPerformance();
   }
 
-  get quality() {
-    const name = this.settings.quality === "auto" ? this.automaticQuality.level : this.settings.quality;
+  get qualityName() {
+    return this.settings.quality === "auto" ? this.automaticQuality.level : this.settings.quality;
+  }
 
-    return QUALITY_LEVELS[name];
+  get quality() {
+    return QUALITY_LEVELS[this.qualityName];
   }
 
   /** The highlighter's part is always planned, so it can be switched on after the writing is done. Lines drawn by hand are all played. */
@@ -286,12 +292,15 @@ class Playground {
     this.needsDrawing = true;
   }
 
-  /** Everything needed to carry on with this sheet later. Holds on to live objects, so copy it before the next frame. */
-  takeDrawing() {
-    const { settings, seed, time, view, tip, freehand, drawnLines, tool, lastTool } = this;
+  /** A copy of everything needed to carry on with this sheet later, or to make it again. The ink itself is slow to copy. */
+  takeDrawing({ withInk }) {
+    const { settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation } = this;
 
-    return {
+    return structuredClone({
       settings,
+      page,
+      shownView,
+      quality: this.qualityName,
       seed,
       time: freehand ? Infinity : time,
       view,
@@ -300,12 +309,15 @@ class Playground {
       tool,
       lastTool,
       highlightedLast: this.lastMedium === highlighter,
-      ink: takeInk(this.simulation),
-    };
+      recording: simulation.recording.complete ? simulation.recording.take() : null,
+      ink: withInk ? takeInk(simulation) : null,
+    });
   }
 
-  openDrawing({ settings, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, ink }) {
-    const { quality } = this.settings;
+  openDrawing({ settings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink }) {
+    // Ink saved on a finer grid would lose its detail on this one.
+    const finer = QUALITY_LEVELS[savedQuality]?.detail > this.quality.detail;
+    const quality = finer ? savedQuality : this.settings.quality;
     const samePage = Math.abs(ink.page.width - this.page.width) + Math.abs(ink.page.height - this.page.height) < 1;
 
     // Repeat would soon swap the drawing for a fresh one.
@@ -332,8 +344,9 @@ class Playground {
     // Text is laid out to fit the sheet, so on another size the pen would carry on in the wrong place.
     this.time = samePage ? time : Infinity;
 
-    this.simulation.makePaper(this.settings);
+    this.applyQuality();
     putInkBack(this.simulation, ink);
+    this.simulation.recording.resume(recording);
     this.redrawAll = true;
     this.needsDrawing = true;
     saveSettings(this.settings);
@@ -624,9 +637,8 @@ class Playground {
 
     this.keepEarlierInk();
 
-    const steps = Math.min(this.quality.steps * 4, this.quality.steps * Math.max(1, (scaled * 60) / 1.5));
     const lastSettings = this.describeTool(this.lastTool);
-    const changed = this.simulation.advance(scaled, steps, describeInkPhysics(lastSettings), this.lastMedium.delivery(lastSettings));
+    const changed = this.simulation.advance(scaled, countSteps(this.quality, scaled), describeInkPhysics(lastSettings), this.lastMedium.delivery(lastSettings));
 
     if (changed) {
       this.changedArea = changed;
@@ -997,21 +1009,6 @@ function connectQuality(playground) {
 }
 
 function connectActions(playground, refreshAll) {
-  const imageButton = byId("save-image");
-
-  // Hosted previews block downloads, so only offer this when the page is open by itself.
-  imageButton.hidden = window.top !== window;
-  imageButton.addEventListener("click", () => {
-    playground.draw();
-    playground.canvas.toBlob((blob) => {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = "pen-playground.png";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-    });
-  });
-
   byId("copy-settings").addEventListener("click", async (event) => {
     const button = event.currentTarget;
 
@@ -1102,7 +1099,8 @@ function start() {
 
   connectPointer(playground, transport, viewControls);
   connectActions(playground, refreshAll);
-  connectSavedDrawings(playground, { saveButton: byId("save"), openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
+  connectSaving(playground, byId("save"), byId("save-panel"));
+  connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
 
   let fitTimer = 0;
 

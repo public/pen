@@ -256,7 +256,13 @@ export const QUALITY_LEVELS = {
   medium: { label: "Medium", detail: 1536, steps: 4, scatterTaps: 8, megapixels: 2.6 },
   high: { label: "High", detail: 2304, steps: 6, scatterTaps: 14, megapixels: 6 },
   ultra: { label: "Ultra", detail: 3072, steps: 8, scatterTaps: 24, megapixels: 12 },
+  finest: { label: "Finest", detail: 4096, steps: 10, scatterTaps: 32, megapixels: 12 },
 };
+
+/** Ink steps for a frame of `seconds`, with more when time runs faster. */
+export function countSteps({ steps }, seconds) {
+  return Math.min(steps * 4, steps * Math.max(1, (seconds * 60) / 1.5));
+}
 
 const STORAGE_KEY = "pen-playground-settings";
 

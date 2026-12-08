@@ -58,7 +58,7 @@ async function changeValues(ink, change) {
   return { ...ink, layers };
 }
 
-function drawPreview(canvas) {
+export function drawPreview(canvas) {
   const preview = document.createElement("canvas");
 
   preview.width = PREVIEW_WIDTH;
@@ -72,13 +72,8 @@ function drawPreview(canvas) {
   return new Promise((resolve) => preview.toBlob(resolve, "image/webp", 0.85));
 }
 
-async function saveDrawing(playground) {
-  playground.draw();
-
-  // Both are taken before anything waits, so that they show the same moment.
-  const preparingPreview = drawPreview(playground.canvas);
-  const drawing = structuredClone(playground.takeDrawing());
-  const [preview, ink] = await Promise.all([preparingPreview, changeValues(drawing.ink, squeeze)]);
+export async function keepDrawing(drawing, preview) {
+  const ink = await changeValues(drawing.ink, squeeze);
 
   await useDrawings("readwrite", (drawings) => drawings.add({ savedAt: new Date(), preview, drawing: { ...drawing, ink } }));
 }
@@ -126,7 +121,7 @@ function createCard({ id, savedAt, preview }, { onOpen, onDelete }) {
   return card;
 }
 
-export function connectSavedDrawings(playground, { saveButton, openButton, panel, onOpen }) {
+export function connectSavedDrawings(playground, { openButton, panel, onOpen }) {
   const list = panel.querySelector("ul");
   const note = panel.querySelector("p");
 
@@ -156,22 +151,6 @@ export function connectSavedDrawings(playground, { saveButton, openButton, panel
       note.textContent = `That did not work: ${error.message}`;
     }
   }
-
-  saveButton.addEventListener("click", async () => {
-    saveButton.disabled = true;
-
-    try {
-      await saveDrawing(playground);
-      saveButton.textContent = "Saved";
-    } catch (error) {
-      console.error(error);
-      saveButton.textContent = "Not saved";
-      saveButton.title = error.message;
-    }
-
-    saveButton.disabled = false;
-    setTimeout(() => (saveButton.textContent = "Save"), 1600);
-  });
 
   openButton.addEventListener("click", () => {
     list.replaceChildren();
