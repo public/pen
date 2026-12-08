@@ -18,10 +18,12 @@ import { PENS } from "../simulation/pens.js";
 import { SheetRecording, countSteps } from "../simulation/sheet-recording.js";
 import { createControlPanel } from "./control-panel.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
+import { GuideLine } from "./guide-line.js";
 import { connectLightPad } from "./light-pad.js";
 import { ModelOverlay } from "./model-overlay.js";
 import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
+import { NeatPen } from "./neat-pen.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
@@ -583,9 +585,6 @@ class Playground {
   }
 
   moveFreehandPen(seconds) {
-    this.tool = null;
-    this.toolSettings = this.settings;
-
     const { motion, down } = this.freehand;
     const start = { x: motion.x, y: motion.y };
     let travelled = 0;
@@ -595,6 +594,7 @@ class Playground {
       travelled += Math.hypot(motion.x - from.x, motion.y - from.y);
     });
 
+    this.endFreehandLine();
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
     this.penPressure = down ? this.freehand.pressure : 0;
     this.penHeight = down ? 0 : null;
@@ -633,14 +633,26 @@ class Playground {
     }
   }
 
-  /** Takes the line all the way to where the pointer let go. */
+  /** The pointer let go. A pen that trails behind it still has some way to go. */
+  liftFreehandPen() {
+    if (this.freehand?.down) {
+      this.freehand.motion.lift((from, span) => this.drawFreehandStep(from, span));
+      this.endFreehandLine();
+    }
+  }
+
+  /** Takes the line all the way to its end at once, so that another can start. */
   finishFreehandLine() {
+    if (this.freehand?.down) {
+      this.freehand.motion.finish((from, span) => this.drawFreehandStep(from, span));
+      this.endFreehandLine();
+    }
+  }
+
+  endFreehandLine() {
     const pen = this.freehand;
 
-    if (pen?.down) {
-      this.tool = null;
-      this.toolSettings = this.settings;
-      pen.motion.finish((from, span) => this.drawFreehandStep(from, span));
+    if (pen?.down && pen.motion.finished) {
       this.rememberPoint(DOT_MM);
       pen.down = false;
     }
@@ -796,6 +808,7 @@ function connectTransport(playground, onPenChange) {
   const contentButtons = document.querySelectorAll("[data-content]");
   const speedSelect = byId("speed");
   const loopInput = byId("loop");
+  const neatenInput = byId("neaten");
 
   for (const { label, examples } of EXAMPLE_GROUPS) {
     const group = document.createElement("optgroup");
@@ -814,9 +827,11 @@ function connectTransport(playground, onPenChange) {
     sketchSelect.value = findExample(settings.sketch).id;
     speedSelect.value = String(settings.speed);
     loopInput.checked = settings.loop;
+    neatenInput.checked = settings.neaten;
     textInput.hidden = settings.content !== "text";
     sketchSelect.hidden = settings.content !== "sketch";
     byId("freehand-hint").hidden = settings.content !== "freehand";
+    byId("neaten-label").hidden = settings.content !== "freehand";
     replayButton.hidden = settings.content !== "freehand";
     replayButton.disabled = playground.drawnLines.length === 0;
 
@@ -854,6 +869,7 @@ function connectTransport(playground, onPenChange) {
   });
   speedSelect.addEventListener("change", () => playground.change("speed", Number(speedSelect.value)));
   loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
+  neatenInput.addEventListener("change", () => playground.change("neaten", neatenInput.checked));
 
   for (const button of contentButtons) {
     button.addEventListener("click", () => {
@@ -934,6 +950,8 @@ function connectPointer(playground, transport, viewControls) {
   function beginLine(event) {
     const point = pagePoint(event);
 
+    playground.finishFreehandLine();
+
     if (settings.content !== "freehand" || playground.blank) {
       playground.drawnLines = [];
       playground.blank = false;
@@ -945,8 +963,10 @@ function connectPointer(playground, transport, viewControls) {
     playground.playing = true;
     playground.drawnLines.push({ points: [], highlighter: settings.highlight, tool: null });
     playground.medium = settings.highlight ? highlighter : PENS[settings.pen];
+    playground.tool = null;
+    playground.toolSettings = settings;
     playground.freehand = {
-      motion: new SpringyPen(point),
+      motion: settings.neaten ? new NeatPen(point, 1 / settings.zoom) : new SpringyPen(point),
       pressure: 0.1,
       bearing: 0,
       stylusPressure: readPressure(event),
@@ -1017,7 +1037,7 @@ function connectPointer(playground, transport, viewControls) {
   function release(event) {
     touches.delete(event.pointerId);
     panFrom = null;
-    playground.finishFreehandLine();
+    playground.liftFreehandPen();
   }
 
   canvas.addEventListener("pointerup", release);
@@ -1181,6 +1201,7 @@ function start() {
   }).observe(canvas);
 
   const ruler = new ScaleRuler(byId("scale-ruler"));
+  const guideLine = new GuideLine(byId("guide-line"));
   let previous = performance.now();
   let reportedAt = 0;
 
@@ -1192,6 +1213,7 @@ function start() {
       const drew = playground.frame(Math.min(elapsed / 1000, 0.05));
 
       ruler.update(playground);
+      guideLine.update(playground);
 
       if (drew) {
         playground.timer.recordFrame(elapsed);

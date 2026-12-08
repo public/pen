@@ -34,6 +34,12 @@ export class SpringyPen {
     /** Where the pointer has been since the last frame. */
     this.waiting = [];
     this.recent = [];
+    this.finished = false;
+  }
+
+  /** The pen is so close behind that there is nothing to show. */
+  get ahead() {
+    return [];
   }
 
   follow({ x, y }) {
@@ -64,9 +70,14 @@ export class SpringyPen {
   }
 
   /** Runs on to where the pointer let go, in ever smaller steps so as not to pass it. */
+  lift(onStep) {
+    this.finish(onStep);
+  }
+
   finish(onStep) {
     let span = 1 / SAMPLES_PER_SECOND;
 
+    this.finished = true;
     this.pointer = this.waiting.at(-1) ?? this.pointer;
     this.waiting = [];
 

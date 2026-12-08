@@ -11,6 +11,7 @@ export const DEFAULT_SETTINGS = {
   ownPen: {},
   speed: 1,
   loop: true,
+  neaten: false,
 
   zoom: 1,
   follow: false,
