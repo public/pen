@@ -209,7 +209,7 @@ It looks lively, but measured force does not follow speed, and our ink already r
 | [Google's ink stroke modeler](https://github.com/google/ink-stroke-modeler) (Apache 2.0), README and main code read | A springy pen pulled along behind the pointer, plus jitter smoothing when slow [R] | Made for handwriting, and names the mouse as a case that "looks bad" [R]. Details below |
 | [Krita](https://docs.krita.org/en/reference_manual/tools/freehand_brush.html) (GPL: ideas only), [smoothing code](https://github.com/KDE/krita/tree/master/libs/ui/tool) read | Three kinds of smoothing, the strongest with a dead zone [R] | Details below |
 
-Still not read: Lazy Nezumi, Photoshop and Clip Studio manuals. All refused or were missing.
+Still not read: Photoshop and Clip Studio manuals. Both refused or were missing.
 
 ### What our own code does
 
@@ -263,10 +263,36 @@ The same 3 mm arches, now slowing at bends as people do. Our own versions of eac
 - **None of them fixes curves.** They remove shake. A badly shaped letter stays badly shaped.
 - **Limits:** one made-up shape and size, and the loop fix's strength is our guess.
 
+### More beautiful lines, not just smoother ones
+
+**The Photoshop and Illustrator add-ons style a line's width, not its path.** Their only change to the path is smoothing, apart from rulers and Lazy Nezumi's scripts, whose examples are patterns. Changing a path's style exists only in research papers, as far as we found.
+
+| Source | Path | Width |
+|---|---|---|
+| [Lazy Nezumi](https://lazynezumi.com/smoothing) (Windows, Photoshop and others) [R] | Pulled string, two averages, inertia. Also "Weighted": a brush with mass and drag, which its maker says proved popular for calligraphy. Its numbers were not seen | A [calligraphy script](https://lazynezumi.com/scripting) presses harder going down than up; its example uses 1.3 and 0.75. Weighted presses harder when faster |
+| [InkFlow](https://docs.astutegraphics.com/inkflow/inkflow-overview/inkflow-tool) (Illustrator), read by a helper | Pulled string, 1 to 100 pixels | Slanted oval nib, "Thin Upstrokes" from 1 to 100% |
+| [DynaDraw](https://graficaobscura.com/dyna/index.html) (1989) [R] | A heavy brush on a rubber band | Fixed nib angle. Thinner when faster, the opposite of Weighted |
+| [HelpingHand](https://gfx.cs.princeton.edu/pubs/Lu_2012_HES/Lu_2012_HES.pdf) (Princeton and Adobe, 2012) [R] | Swaps parts of a finished line for similar parts of an artist's strokes, keeping its layout. About 150 strokes are enough | Can copy the artist's pressure and tilt, also while drawing |
+| [Berio and others 2017](https://arxiv.org/abs/1710.01214) [R] | Keeps the bends and replaces how the pen moves between them, learned from as little as one example. Hours of training | Not covered |
+| [Berio, Calinon and Leymarie 2017](https://calinon.ch/papers/Berio-GI2017.pdf) [R] | **The smoothest movement past a few loose targets. No training, about 3 ms.** Looser targets give rounder lines, and long thin ones pull the line in a direction | Thicker when slower |
+
+- **We already have the width part:** broad, slanted and flexible nibs, and heavier downstrokes.
+- **HelpingHand shows mouse-written words made neater, but only as pictures.** Its study asked whether copies of an artist's own writing passed as real. It can also turn one letter into another.
+- **People like smooth lines.** In that study they picked the over-smoothed copy as the original more often than the real one (the real one was chosen 32% of the time).
+- **Neither Berio paper tested this with people**, beyond five artists and designers who approved the second one's results. In the second, people place targets by clicking. Finding them in a drawn line is the first paper's step, and it can lose readability.
+- **Not found:** [The Markov Pen](https://www.cg.tu-berlin.de/) (Lang and Alexa 2015). A news item says it picks the next bit of a style while you draw, from one short example. It sounds made for patterns along a path.
+
+**Quick trial, two phrases, judged by eye by Claude only.** Our own letters with made-up mouse errors, 5 mm tall. Pictures and script: `references/papers/pen-movement/` (not in git).
+
+- **Heavy brush:** removes shake, but kinks and lopsided bowls stay.
+- **Smoothest movement past the bends our finder picks:** clearly better. Round bowls and flowing joins, and letters keep their shape. It used the whole line at once; live, it would have to run a bend or so behind [I].
+- **The same, pulled to even heights and one slant:** tidier in "summer wine", but flat tops and broken letters in "hello alice". A simple rule is not enough.
+- **A broad nib hides little.** It shows off a good path and clogs a bad one.
+
 ### Order of work
 
 1. **Record real mouse writing first**, with times and every sample between frames. Everything above is made-up lines or other people's drawings.
-2. **Compare on those recordings**, blind: today's spring, Google's spring, Elasticurves with arcs, and curves fitted between bends.
+2. **Compare on those recordings**, blind: today's spring, Google's spring, Elasticurves with arcs, and the smoothest movement past the bends.
 3. **Build the winner live.** Ink follows a little behind the pointer, with a thin plain line across the gap. It catches up at a pause or a lift.
 4. **Later, averaging with your own earlier letters.** Best evidence, most work. It fits Replay, or ink that waits for the end of a word.
 
@@ -282,10 +308,10 @@ The same 3 mm arches, now slowing at bends as people do. Our own versions of eac
 | Link | Result |
 |---|---|
 | [Expresii](https://www.expresii.com/) | Summary read. Brush and watercolour app by MoXi's author. Nothing on force or smoothing |
-| [Expresii blog](https://www.expresii.com/blog.html) | Summary read. One post lets you set pressure and wetness along a generated stroke, with no values. Others test tablets |
+| [Expresii blog](https://www.expresii.com/blog.html) | First page and two posts read by a helper. Strokes made by AI or from SVG curves, with pressure and wetness along them. Nothing that changes what a user draws |
 | [Virtual Chinese Brush](https://cse.hkust.edu.hk/VCB/) | Summary of the project page only. Bending brush hairs. Useful for a brush later, not for a nib |
 | [Xu brush paper](https://www.uni-weimar.de/~caw/papers/xu_brush.pdf) | Sections 2 to 5 read. Brush hairs that bend and split. Nothing on how hands press. It learns each user's habit and corrects their input |
-| [Lazy Nezumi](https://lazynezumi.com/) | **Could not be read**: it returned one joke line. From video summaries: moving average, pulled string and others, trading lag for smoothness |
+| [Lazy Nezumi](https://lazynezumi.com/) | Home, smoothing and scripting pages read. See "More beautiful lines" |
 | [Hej Stylus](https://hej-stylus.com/) | **Address does not resolve.** Read a summary of [its older site](https://hejstylus.squarespace.com/features-in-detail): three position smoothers, pressure smoothing, pressure curves. No numbers |
 | [Clip Studio](https://www.clipstudio.net/) | Summary read. Marketing page: stabiliser and tapered line ends. Details came from its help articles |
 | [arXiv 2102.07459](https://arxiv.org/pdf/2102.07459) | Read. Minimum-jerk curves for 20 to 60 cm arm movements. Our pen-up travel already uses the same curve. Nothing on force |
