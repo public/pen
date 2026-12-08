@@ -141,15 +141,39 @@ function progressOfStroke(stroke, time) {
   return Math.min(1, Math.max(0, (progress - 0.00135) / 0.9973) / stroke.covers);
 }
 
-/** On rails: strokes set only how far along the path the pen is. */
-function followPath(path, strokes, time) {
+/** How far along the path the pen is, from 0 to 1. */
+function findProgress(path, strokes, time) {
   let distance = 0;
 
   for (const stroke of strokes) {
     distance += stroke.distance * progressOfStroke(stroke, time);
   }
 
-  const position = Math.min(path.xs.length - 1, (distance / Math.max(path.length, 1e-6)) * (path.xs.length - 1));
+  return Math.min(1, distance / Math.max(path.length, 1e-6));
+}
+
+/** Degrees from how the pen is usually held. */
+function findTurn({ turns }, progress) {
+  if (turns.length === 0) {
+    return 0;
+  }
+
+  const next = turns.findIndex(({ at }) => at >= progress);
+
+  if (next <= 0) {
+    return next === 0 ? turns[0].turn : turns[turns.length - 1].turn;
+  }
+
+  const from = turns[next - 1];
+  const to = turns[next];
+  const share = (progress - from.at) / Math.max(to.at - from.at, 1e-6);
+
+  return from.turn + (to.turn - from.turn) * share * share * (3 - 2 * share);
+}
+
+/** On rails: strokes set only how far along the path the pen is. */
+function followPath(path, strokes, time) {
+  const position = findProgress(path, strokes, time) * (path.xs.length - 1);
   const cell = Math.min(path.xs.length - 2, Math.floor(position));
   const fraction = position - cell;
 
@@ -211,14 +235,15 @@ function smoothOverTime(values, sigmaSamples) {
 }
 
 function createTrack() {
-  return { x: [], y: [], height: [], pressure: [] };
+  return { x: [], y: [], height: [], pressure: [], turn: [] };
 }
 
-function appendSample(track, x, y, height, pressure) {
+function appendSample(track, x, y, height, pressure, turn) {
   track.x.push(x);
   track.y.push(y);
   track.height.push(height);
   track.pressure.push(pressure);
+  track.turn.push(turn);
 }
 
 /**
@@ -303,7 +328,9 @@ function appendPenDown(track, meant, path, plan, settings, random, seed, drawnLi
     const wander = habit(time * 5.1) * 0.3 * (1 + settings.buildUp * WANDERS_MORE);
     const sway = wander + mood(time * 2.3) * 0.08 + bearing * settings.downstrokes;
 
-    appendSample(track, xs[index], ys[index], 0, pressWith(settings, sway) * built * rampIn * rampOut);
+    const turn = findTurn(path, findProgress(path, strokes, Math.max(0, time - landing)));
+
+    appendSample(track, xs[index], ys[index], 0, pressWith(settings, sway) * built * rampIn * rampOut, turn);
   }
 }
 
@@ -312,6 +339,7 @@ function appendPenUp(track, to, pause, settings, carriesOn) {
   const fromX = track.x[last];
   const fromY = track.y[last];
   const fromHeight = track.height[last];
+  const fromTurn = track.turn[last];
   const distance = Math.hypot(to.x - fromX, to.y - fromY);
   const duration = (0.1 + 0.055 * Math.sqrt(distance)) / Math.sqrt(settings.pace) + pause;
   const peak = Math.min(11, 1.1 + distance * 0.13 + pause * 4);
@@ -335,6 +363,7 @@ function appendPenUp(track, to, pause, settings, carriesOn) {
       fromY + (to.y - fromY) * eased + carryY * carried,
       Math.max(0, fromHeight * (1 - eased) + to.height * eased + arc),
       0,
+      fromTurn + (to.turn - fromTurn) * eased,
     );
   }
 }
@@ -360,14 +389,14 @@ function chooseHand(path, settings) {
 export function performPaths(paths, settings, page, seed) {
   const random = createRandom(seed + 101);
   const track = createTrack();
-  const rest = { x: page.width * 0.4, y: -page.height * 0.36, height: 24 };
+  const rest = { x: page.width * 0.4, y: -page.height * 0.36, height: 24, turn: 0 };
 
   const tools = [];
   let tool = null;
   let carriesOn = false;
   const drawnLines = new DrawnLines();
 
-  appendSample(track, rest.x, rest.y, rest.height, 0);
+  appendSample(track, rest.x, rest.y, rest.height, 0, rest.turn);
 
   for (const path of paths) {
     if (path.tool !== tool) {
@@ -379,7 +408,7 @@ export function performPaths(paths, settings, page, seed) {
     const meant = hand.looseness > 0 ? closeLoosely(path, hand.looseness, random) : path;
     const plan = findStrokeBoundaries(meant);
     const aimed = hand.looseness > 0 && path.isDrawing ? drawnLines.aimAtInk(meant, plan.boundaries.map(({ index }) => index)) : meant;
-    const start = { x: aimed.xs[0], y: aimed.ys[0], height: 0 };
+    const start = { x: aimed.xs[0], y: aimed.ys[0], height: 0, turn: findTurn(aimed, 0) };
 
     appendPenUp(track, start, path.pauseBefore, settings, carriesOn);
     appendPenDown(track, meant, aimed, plan, hand, random, seed + Math.round(path.xs[0] * 100), drawnLines);
@@ -393,6 +422,7 @@ export function performPaths(paths, settings, page, seed) {
     y: Float32Array.from(track.y),
     height: Float32Array.from(track.height),
     pressure: Float32Array.from(track.pressure),
+    turn: Float32Array.from(track.turn),
     tools,
     duration: (track.x.length - 1) / SAMPLES_PER_SECOND,
   };
@@ -408,7 +438,7 @@ export function joinPerformances(writing, highlighting) {
 
   const joined = { highlightFrom: writing.duration, tools };
 
-  for (const channel of ["x", "y", "height", "pressure"]) {
+  for (const channel of ["x", "y", "height", "pressure", "turn"]) {
     joined[channel] = new Float32Array(writing[channel].length + highlighting[channel].length);
     joined[channel].set(writing[channel]);
     joined[channel].set(highlighting[channel], writing[channel].length);

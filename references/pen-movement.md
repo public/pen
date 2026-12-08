@@ -305,6 +305,15 @@ The code was `src/playground/neat-pen.js`, last in commit `9f782c4`.
 3. **Build the winner live.** Ink follows a little behind the pointer, with a thin plain line across the gap. It catches up at a pause or a lift.
 4. **Later, averaging with your own earlier letters.** Best evidence, most work. It fits Replay, or ink that waits for the end of a word.
 
+## Turning a broad pen (`pen-108`)
+
+8 December 2026. The Roman capitals example turns the pen along its strokes. In `src/hand/examples`, `x,y@20` turns it 20° anticlockwise from how it is usually held.
+
+- **Usual angle:** about 30° for most Roman capitals ([course](https://www.lynda.com/Typography-tutorials/Creating-capitals-straight-diagonal-curved-sides/384738/572911-4.html)) [S].
+- **Diagonals:** steeper, about 45° for v, w, x and y, and flatter, about 20°, for z ([guide](https://images.salsify.com/image/upload/s--yjchjK_a--/gfu1fvlwtwey923ggqye.pdf)) [S].
+- **Ours, chosen by eye:** flat at the ends of stems, nearly upright at the ends of arms. No source found gives angles for finishing a stroke.
+- **Speed:** turns peak near 930° a second even at pace 0.3. No measurements found, but that is probably too fast.
+
 ## What looks human, and what looks mechanical
 
 - **Still pictures hide a lot, movement does not.** Classifiers told lognormal handwriting from real with at most about 75% accuracy from pictures, and about 95% from movement ([Leiva 2020](https://arxiv.org/abs/2010.13231)) [R]. Real speed curves are rougher than the model's [R]. This matters for our animation more than for the dry page [I].

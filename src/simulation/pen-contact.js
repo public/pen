@@ -18,6 +18,13 @@ export function putPenDown(simulation, footprint, from, to, seconds, pressure) {
   }
 }
 
+/** The part of the nib that touches the paper, with the pen turned by this many degrees from how it is usually held. */
+export function findFootprint(medium, settings, pressure, turn) {
+  const footprint = medium.footprint(settings, pressure);
+
+  return { ...footprint, angle: footprint.angle + (turn * Math.PI) / 180 };
+}
+
 /** A broad edge has square corners; a round nib does not. Follows STAMP_FRAGMENT: 2 is an ellipse, and higher is squarer. */
 function findSquareness({ across, along }) {
   const flatness = Math.min(1, Math.max(0, (0.6 - Math.min(across, along) / Math.max(across, along)) / 0.38));

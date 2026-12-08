@@ -6,7 +6,7 @@ const SAMPLE_SPACING_MM = 0.08;
 
 function appendSplineRun(run, output) {
   if (run.length === 1) {
-    output.push({ x: run[0].x, y: run[0].y });
+    output.push({ x: run[0].x, y: run[0].y, turn: run[0].turn });
     return;
   }
 
@@ -44,12 +44,13 @@ function appendSplineRun(run, output) {
       output.push({
         x: a * start.x + b * tangentStart.x + c * end.x + d * tangentEnd.x,
         y: a * start.y + b * tangentStart.y + c * end.y + d * tangentEnd.y,
+        turn: step === 0 ? start.turn : step === steps ? end.turn : undefined,
       });
     }
   }
 }
 
-/** Points with x, y in millimetres and an optional `corner` flag. */
+/** Points with x, y in millimetres, an optional `corner` flag, and an optional `turn` of the pen in degrees. */
 export function createPenPath(controlPoints, options = {}) {
   const dense = [];
   let run = [];
@@ -94,6 +95,7 @@ function resamplePath(dense, options) {
   const xs = new Float32Array(count);
   const ys = new Float32Array(count);
   const corners = [];
+  const turns = [];
   let cursor = 0;
 
   for (let index = 0; index < count; index += 1) {
@@ -114,6 +116,10 @@ function resamplePath(dense, options) {
     if (dense[index].corner) {
       corners.push(Math.round((distances[index] / Math.max(length, 1e-6)) * (count - 1)));
     }
+
+    if (dense[index].turn !== undefined) {
+      turns.push({ at: distances[index] / Math.max(length, 1e-6), turn: dense[index].turn });
+    }
   }
 
   return {
@@ -121,6 +127,8 @@ function resamplePath(dense, options) {
     ys,
     length,
     corners,
+    // How far the pen is turned from its usual angle, in degrees, at shares of the length.
+    turns,
     pauseBefore: options.pauseBefore ?? 0,
     pressureSeed: options.pressureSeed ?? 1,
     detail: options.detail ?? 3,

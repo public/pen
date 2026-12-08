@@ -44,14 +44,19 @@ const BLACKLETTER = {
   n: { width: 0.84, strokes: [MINIM, ".14,.7! .42,.92! .54,.8! .54,.2! .67,.07"] },
 };
 
+/**
+ * The pen turns as a scribe's does. It is steeper for diagonals, so that the thin ones stay thin, flat at the ends of stems, and nearly upright
+ * at the ends of arms. How far it turns was chosen by eye.
+ */
+const STEM = ".1,1@-28 .1,.75@8 .1,.25@8 .1,0@-28";
 const ROMAN = {
-  A: { width: 0.86, strokes: [".4,1 .04,0", ".38,1 .78,0", ".17,.34 .63,.34"] },
-  F: { width: 0.58, strokes: [".1,1 .1,0", ".06,.97 .5,.97", ".1,.53 .43,.53"] },
-  I: { width: 0.3, strokes: [".1,1 .1,0"] },
-  L: { width: 0.6, strokes: [".1,1 .1,0", ".1,.03 .54,.03"] },
-  T: { width: 0.8, strokes: ["0,.97 .72,.97", ".36,.97 .36,0"] },
-  V: { width: 0.84, strokes: [".04,1 .42,0", ".42,0 .77,1"] },
-  X: { width: 0.8, strokes: [".06,1 .72,0", ".7,1 .03,0"] },
+  A: { width: 0.86, strokes: [".4,1@18 .13,.25@18 .04,0@-28", ".38,1@12 .68,.25@12 .78,0@-28", ".17,.34 .63,.34"] },
+  F: { width: 0.58, strokes: [STEM, ".11,.97@0 .344,.97@0 .5,.97@46", ".1,.53@0 .298,.53@0 .43,.53@46"] },
+  I: { width: 0.3, strokes: [STEM] },
+  L: { width: 0.6, strokes: [STEM, ".12,.03@0 .372,.03@0 .54,.03@46"] },
+  T: { width: 0.8, strokes: ["0,.97@46 .18,.97@0 .54,.97@0 .72,.97@46", ".36,.97@8 .36,.242@8 .36,0@-28"] },
+  V: { width: 0.84, strokes: [".04,1@-28 .135,.75@12 .42,0@12", ".42,0@18 .682,.75@18 .77,1@-28"] },
+  X: { width: 0.8, strokes: [".06,1@-28 .225,.75@12 .555,.25@12 .72,0@-28", ".7,1@-28 .532,.75@6 .198,.25@6 .03,0@-28"] },
 };
 
 const COPPERPLATE = {
@@ -106,7 +111,7 @@ function letterLine(text, letters, { xHeight, baseline, slant = 0, wordGap = 0.6
       for (const point of readPoints(source)) {
         const y = (point.y + lift) * xHeight;
 
-        placed.push({ x: penX + (point.x + nudge) * xHeight + (y - xHeight / 2) * lean, y: baseline + y, corner: point.corner });
+        placed.push({ x: penX + (point.x + nudge) * xHeight + (y - xHeight / 2) * lean, y: baseline + y, corner: point.corner, turn: point.turn });
       }
 
       if (joined) {

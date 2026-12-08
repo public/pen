@@ -82,7 +82,7 @@ export const EXAMPLE_GROUPS = [
       { id: "italic", label: "Italic", draw: drawItalic, pen: BROAD_EDGE },
       { id: "uncial", label: "Uncial", draw: drawUncial, pen: { ...BROAD_EDGE, nibWidth: 2.6, nibAngle: 18 } },
       { id: "blackletter", label: "Blackletter", draw: drawBlackletter, pen: { ...BROAD_EDGE, nibWidth: 3, nibAngle: 42 } },
-      { id: "roman", label: "Roman capitals", draw: drawRomanCapitals, pen: { ...BROAD_EDGE, nibWidth: 3, nibAngle: 28 } },
+      { id: "roman", label: "Roman capitals", draw: drawRomanCapitals, pen: { ...BROAD_EDGE, nibWidth: 3, nibAngle: 28, pace: 0.3 } },
       { id: "copperplate", label: "Copperplate", draw: drawCopperplate, pen: { ...POINTED_PEN, nibWidth: 0.7, drawingDownstrokes: 1.2, pace: 0.9 } },
       { id: "ampersand", label: "Ampersand", draw: drawAmpersand, pen: { ...BROAD_EDGE, nibWidth: 3, nibAngle: 40 } },
       { id: "scrollwork", label: "Scrollwork", draw: drawScrollwork, pen: POINTED_PEN },
