@@ -599,3 +599,14 @@ Blind tests: `quick-marks` (plain lines at 0.8, before against new) and `drawn-p
 
 Softened after the votes, at the user's request: lumps halved, ovalness from 0.32 to 0.25. At 24 mm, lumpiness is now 0.023 and long over short axis 1.13
 (people 0.038 to 0.055, and 1.17 to 1.27). Boxes, lines and closing are unchanged. Looked at beside the old hand, not voted on.
+
+## Learned handwriting (branch `pengpt-letters`, merged 8 Dec)
+The page now writes whole words with PenGPT's handwriting model, in one of six hands. Learned 1 (`sam`) is the default. Our timing, force and ink are unchanged, and so are the built-in letters: identical pen tracks.
+
+- **Blind test `ink-letters`: learned hands 8, built-in letters 0.** Repeats consistent 2 of 2. Not truly blind, as the two styles are easy to tell apart.
+- **Settings, the same on both sides, only the letters differed:** variation 0.8, fluency 0.42, looseness 0.
+  Six stills (3 life size, 3 double): letter size 2.4 mm, slant 4°, nib 0.45 mm, cream paper. Two films: letter size 2.8 mm, slant 9°, nib 0.6 mm, Royal blue.
+- **Wait:** 1.1 to 1.3 s for a sentence or two, off the main thread. The sheet stays blank until then. If the model fails, built-in letters are used.
+- **Still wrong:** words are much wider, so lines break sooner; some i dots are missing; a few words are hard to read; accents, symbols and numbers such as 3.50 use built-in letters.
+- **Captures and measurements use built-in letters,** so they stay comparable with earlier ones.
+- **Before using it on other people's pages:** check the terms of the model's training data.
