@@ -195,6 +195,36 @@ float wettedShare(vec4 water, float inked) {
 }`;
 
 /**
+ * How far surface tension pulls nearby liquid over this cell: 1 in a narrow gap or sharp corner between strokes, 0 beside a straight line.
+ * It depends on how much of the paper around it the nib has touched. A straight edge gives half, and the corner between two crossing lines three quarters.
+ * Ink that was itself drawn in does not count, or a small loop would close bit by bit from its ends. Needs u_cell and u_dents.
+ */
+const DRAWN_IN = `
+// Matched to the gaps left between strokes in scans of real ink on cream paper.
+const float FILL_REACH_MM = 0.29;
+const float FILLS_FROM = 0.6;
+
+float drawnIn(ivec2 here) {
+  vec2 size = vec2(textureSize(u_dents, 0));
+  float apart = FILL_REACH_MM / (2.6 * u_cell);
+  float touched = 0.0;
+  float whole = 0.0;
+
+  for (int y = -2; y <= 2; y++) {
+    for (int x = -2; x <= 2; x++) {
+      float weight = 1.0 - float(x * x + y * y) / 6.8;
+
+      if (weight > 0.0) {
+        touched += weight * textureLod(u_dents, (vec2(here) + 0.5 + vec2(x, y) * apart) / size, 0.0).g;
+        whole += weight;
+      }
+    }
+  }
+
+  return smoothstep(FILLS_FROM, FILLS_FROM + 0.08, touched / whole);
+}`;
+
+/**
  * The height a film would settle to inside its outline, relaxed a little further each step: an arch across a pen line,
  * flat further from the edge than the rounding distance.
  *
@@ -220,8 +250,10 @@ uniform sampler2D u_mobile;
 uniform float u_cell;
 uniform float u_rounding;
 uniform float u_reach;
+uniform sampler2D u_dents;
 ${MATCHED_CELL}
 ${WETTED_SHARE}
+${DRAWN_IN}
 
 vec4 shapeAt(ivec2 cell) {
   return texelFetch(u_shape, clamp(cell, ivec2(0), textureSize(u_shape, 0) - 1), 0);
@@ -245,6 +277,10 @@ void main() {
   vec4 left = shapeAt(here - ivec2(1, 0));
   vec4 above = shapeAt(here + ivec2(0, 1));
   vec4 below = shapeAt(here - ivec2(0, 1));
+
+  if (wetted < 1.0 && max(max(right.r, left.r), max(above.r, below.r)) > 0.0) {
+    wetted = max(wetted, drawnIn(here));
+  }
 
   if (wetted <= 0.0) {
     // A released cell that has dried still counts while the ink beside it is wet, or the edge would stop there.
@@ -360,6 +396,7 @@ const float DRAWING_BACK = 0.2;
 const float EDGE_MM = 0.1;
 ${MATCHED_CELL}
 ${WETTED_SHARE}
+${DRAWN_IN}
 ${TOUCHING}
 
 // Height of the settled film where liquid crosses between two cells: the lower of the two on the matched grid.
@@ -621,6 +658,10 @@ void main() {
   soakedDye -= bound;
   fixedDye.rgb += bound;
 
+  if (film > WET && coverage < 1.0) {
+    coverage = max(coverage, drawnIn(here));
+  }
+
   coverage = film > 0.0 ? clamp(max(coverage, film / PINNED_DEPTH), 0.0, 1.0) : 0.0;
 
   float inked = min(1.0, max(mobile.a, coverage) + max(saturationChange, 0.0) * 6.0);
@@ -753,8 +794,11 @@ uniform sampler2D u_water;
 uniform sampler2D u_paper;
 uniform float u_impression;
 uniform float u_softness;
+uniform float u_skipping;
+uniform bool u_inking;
 // A guess: no source measured how depth varies along a groove.
 const float UNEVEN_GIVE = 1.2;
+${TOUCHING}
 
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
@@ -765,10 +809,15 @@ void main() {
   }
 
   // Thick clumps of pulp give way less than the thin places between them, so a groove is uneven along its length. Damp paper gives more.
-  float give = clamp(1.0 + UNEVEN_GIVE * (texelFetch(u_paper, here, 0).a - 0.5), 0.5, 1.5);
+  vec4 paper = texelFetch(u_paper, here, 0);
+  float give = clamp(1.0 + UNEVEN_GIVE * (paper.a - 0.5), 0.5, 1.5);
   float squeeze = contact.z * u_impression * u_softness * give * (1.0 + 0.4 * min(texelFetch(u_water, here, 0).y, 1.0));
   // Pulp gets harder to press the flatter it is, so the deepest grooves level off instead of stopping at a flat floor.
-  o_dent = vec4(squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25));
+  float dent = squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25);
+  // The share of the cell a pen has put ink on, whatever the ink did afterwards.
+  float touched = u_inking ? contact.a * touchingShare(contact, paper.r, u_skipping) : 0.0;
+
+  o_dent = vec4(dent, touched, 0.0, 0.0);
 }`;
 
 // Pigment that hides what is under it: its colour, then its opacity with the doses and glowing doses that were here when it went on, then the hues that were here.
@@ -910,7 +959,7 @@ export class InkSimulation {
     const previous = this.state;
     const next = createStateTarget(gl, width, height, this.stateFormat);
     const spare = createStateTarget(gl, width, height, this.stateFormat);
-    const dents = createTarget(gl, [createTexture(gl, width, height, gl.R16F)]);
+    const dents = createTarget(gl, [createTexture(gl, width, height, gl.RG16F, { filter: gl.LINEAR })]);
     const cover = createTarget(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F].map((format) => createTexture(gl, width, height, format)));
 
     this.width = width;
@@ -1251,6 +1300,8 @@ export class InkSimulation {
       u_paper: this.paperTarget.textures[0],
       u_impression: delivery.impression,
       u_softness: physics.softness,
+      u_skipping: delivery.skipping,
+      u_inking: Number(delivery.fullFilm > 0),
     });
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
@@ -1332,6 +1383,7 @@ export class InkSimulation {
         u_shape: this.shape.textures[0],
         u_water: water,
         u_mobile: mobile,
+        u_dents: this.dents.textures[0],
         u_cell: this.cell,
         u_rounding: physics.rounding,
         u_reach: physics.reach,
