@@ -40,6 +40,8 @@ uniform float u_mottle;
 const float GRAIN_SPREAD = 0.28;
 uniform float u_deepestDent;
 uniform sampler2D u_pile;
+uniform sampler2D u_strands;
+uniform bool u_hasStrands;
 // Average pulp in the sheet, as its power to scatter light, and how much each half of it varies from fibre to fibre.
 uniform float u_sheetScattering;
 uniform float u_pileVariation;
@@ -98,6 +100,10 @@ const float CLUMPING = 0.2;
 // Share of light that crosses a white office sheet. The lamp behind is as bright as leaves room above that sheet for thin spots.
 const float OFFICE_LIGHT_THROUGH = 0.2;
 const float BACKLIT_WHITE = 0.72;
+// Loose strands: how far they stand out, how much paler they are, and how much less ink they hold than the paper around them. Guesses from photos.
+const float STRAND_HEIGHT_MM = 0.012;
+const float STRAND_PALENESS = 0.55;
+const float STRAND_RESISTS_INK = 0.5;
 const float FLUORESCENT_YIELD = 0.95;
 const float NEAREST_SHADOW_MM = 0.0465;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
@@ -246,6 +252,26 @@ vec3 lightThrough(float scattering) {
   return b / (a * sinh(depth) + b * cosh(depth));
 }
 
+// How much loose strands cover this place, and the slope of the ridge they make.
+vec3 looseStrands(vec2 point) {
+  if (!u_hasStrands) {
+    return vec3(0.0);
+  }
+
+  vec2 uv = point / u_page + 0.5;
+  float texel = u_page.x / float(textureSize(u_strands, 0).x);
+  float level = log2(max(u_pixelSize / texel, 1.0));
+  float reach = max(u_pixelSize, texel);
+  vec2 right = vec2(reach, 0.0) / u_page;
+  vec2 up = vec2(0.0, reach) / u_page;
+  vec2 slope = vec2(
+    textureLod(u_strands, uv + right, level).r - textureLod(u_strands, uv - right, level).r,
+    textureLod(u_strands, uv + up, level).r - textureLod(u_strands, uv - up, level).r
+  ) / (2.0 * reach);
+
+  return vec3(level > 0.0 ? textureLod(u_strands, uv, level).r : smoothSample(u_strands, uv, 0).r, slope * STRAND_HEIGHT_MM);
+}
+
 // Share of the grain's slope left where a nib pressed. Only the high points touch the nib and are flattened, so hollows
 // and the edges of fibres still show inside a groove.
 float grainLeft(float height, float dent) {
@@ -373,9 +399,11 @@ vec3 shadePaper(vec2 point) {
   // Ink runs off the high points of the paper and collects in the hollows.
   vec4 bumps = paperSurface(point, u_pixelSize * 0.7);
   float hollow = -bumps.x * 22.0;
+  vec3 strand = looseStrands(point);
+  bumps.yz += strand.yz;
 
   if (INKED) {
-    transmission.rgb = pow(max(transmission.rgb, 1e-3), vec3(clamp(1.0 + hollow, 0.35, 1.8)));
+    transmission.rgb = pow(max(transmission.rgb, 1e-3), vec3(clamp(1.0 + hollow, 0.35, 1.8) * (1.0 - STRAND_RESISTS_INK * strand.x)));
   }
 
   float film = transmission.a;
@@ -412,6 +440,7 @@ vec3 shadePaper(vec2 point) {
   // Pulp lies unevenly in a sheet, and less light comes back where it is thin.
   // Only patches up to about 2 mm were measured, so wider ones are left out.
   paper *= 1.0 + (nearPulp(point, max(u_pixelSize, 0.13)) - nearPulp(point, 1.2)) * u_mottle;
+  paper = mix(paper, vec3(1.0), STRAND_PALENESS * strand.x);
   paper = pow(paper, vec3(1.0 + damp * 0.5 + dent * 0.1));
 
   // A web page brings its own colour, so treat it as plain white and let the browser multiply.
@@ -520,6 +549,7 @@ vec3 shadePaper(vec2 point) {
     // The near half of the sheet shades the light sharply. What the far half did has blurred by the time it comes out.
     float pulp = 1.0 + 0.5 * (nearPulp(point, max(u_pixelSize, 0.03)) + farPulp(point, max(u_pixelSize, SPREAD_THROUGH_MM)));
     pulp += textureLod(u_paper, uv, baseLevel).a * CLUMPING;
+    pulp += strand.x * 0.6;
     // The mould's wires leave the sheet thinner.
     pulp -= (pow(laidLines(point + 0.5 * u_page), 4.0) - 0.2) * u_laidThinning;
 
@@ -729,6 +759,7 @@ export class SceneRenderer {
         u_paper: simulation.paperTarget.textures[0],
         u_paperSurface: simulation.paperSurface.texture,
         u_pile: simulation.paperSurface.pile,
+        u_strands: simulation.paperStrands.texture,
         u_page: [page.width, page.height],
         u_reflectedRoom: this.reflectedRoom.texture,
         ...uniforms,

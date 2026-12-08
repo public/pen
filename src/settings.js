@@ -62,10 +62,11 @@ export const CONTROL_GROUPS = [
       { key: "toothSize", label: "Grain size", min: 0.12, max: 1.2, step: 0.01, unit: "mm" },
       { key: "pressing", label: "Pressed smooth", min: 0, max: 1, step: 0.01, hint: "Rollers flatten the smallest bumps most. 0 is copy paper, 1 is Rhodia" },
       { key: "mottle", label: "Uneven tone", min: 0, max: 3, step: 0.05, unit: "%", hint: "Soft patches from pulp lying unevenly. About 0.5 on fine notebook paper and 1.1 on copy paper" },
-      { key: "fibreLength", label: "Fibre length", min: 0.4, max: 3, step: 0.05, unit: "mm", hint: "About 0.8 for eucalyptus and 2 for pine" },
+      { key: "fibreLength", label: "Fibre length", min: 0.4, max: 8, step: 0.05, unit: "mm", hint: "About 0.8 for eucalyptus, 2 for pine and 3 to 20 for the bark fibres in washi" },
       { key: "fibreWidth", label: "Fibre width", min: 15, max: 45, step: 1, unit: "µm" },
       { key: "fibreAlignment", label: "Fibres lined up", min: 0, max: 1, step: 0.01, hint: "Paper machines lay more fibres along the way they run" },
       { key: "fibres", label: "Visible fibres", min: 0, max: 1, step: 0.01 },
+      { key: "strands", label: "Long strands", min: 0, max: 1.5, step: 0.05, unit: "per cm²", hint: "Pale loose strands, as in washi. Ink runs along them" },
       { key: "gloss", label: "Gloss", min: 0, max: 1, step: 0.01, hint: "From uncoated to coated paper. Raise the light to see the reflection" },
       { key: "softness", label: "Softness", min: 0, max: 1, step: 0.01, hint: "How easily the pen presses a groove into the sheet" },
       { key: "laid", label: "Laid lines", min: 0, max: 1, step: 0.01 },
@@ -154,6 +155,7 @@ export const DEFAULT_SETTINGS = {
   pressing: 0.5,
   mottle: 0.8,
   fibreLength: 1,
+  strands: 0,
   fibreWidth: 24,
   fibreAlignment: 0.3,
   fibres: 0.3,
@@ -230,6 +232,13 @@ export const LOOKS = [
     values: {
       inkColor: "#15307e", strength: 1, thickColor: "#ae5d73", sheen: 0, dyeSplit: 0.85, nibWidth: 0.7, flow: 0.45, paperColor: "#eceadf", ruling: "lines",
       absorbency: 0.85, feathering: 0.4, wicking: 0.06, fibres: 0.95, tooth: 0.5, pressing: 0, mottle: 1.1, dryingTime: 4, scatter: 0.055, edgeDarkening: 0, pace: 1.25,
+    },
+  },
+  {
+    name: "Washi, blue-black",
+    values: {
+      inkColor: "#1c2536", strength: 1, sheen: 0, nibWidth: 0.6, edgeDarkening: 0.05, paperColor: "#e6dfd1", paperWeight: 45, absorbency: 0.6, feathering: 0.3, wicking: 0.12,
+      tooth: 0.65, toothSize: 0.14, pressing: 0, mottle: 2.2, fibreLength: 3, fibreWidth: 20, fibreAlignment: 0.2, fibres: 1, strands: 0.5, scatter: 0.17, letterSize: 6,
     },
   },
   {

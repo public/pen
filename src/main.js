@@ -36,7 +36,7 @@ const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
-const PAPER_KEYS = new Set(["fibres", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
+const PAPER_KEYS = new Set(["fibres", "strands", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
 /** How much the density of the pulp varies between patches up to 2 mm wide, as a share of its variation from fibre to fibre. */
 const PATCH_SPREAD = 0.08;
 /** Grams per cubic metre, from copy paper of 70.5 g/m² that is 90 microns thick and 80.3 g/m² that is 110. */
@@ -516,6 +516,7 @@ class Playground {
         u_deepestDent: (settings.paperWeight / PAPER_DENSITY) * 1000 * DEEPEST_DENT_SHARE,
         u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
         u_pileVariation: pileVariation,
+        u_hasStrands: Number(settings.strands > 0 && !this.overWebPage),
         u_laidThinning: settings.laid * LAID_THINNING,
         u_inkFromBehind: darknessFromBehind(settings.absorbency),
         u_edgeRoughness: 0.06 + roughness * 0.25 + settings.feathering * 0.5,
@@ -1034,7 +1035,7 @@ const LOOK_KEYS = [
   "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening",
   "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "tooth", "toothSize",
   "paperWeight", "pressing", "mottle", "fibreLength", "fibreWidth", "fibreAlignment",
-  "fibres", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
+  "fibres", "strands", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
 ];
 
 try {

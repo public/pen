@@ -1,6 +1,7 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { InkedTiles } from "./inked-tiles.js";
 import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
+import { PaperStrands } from "./paper-strands.js";
 import { PaperSurface, SURFACE_TILE_MM } from "./paper-surface.js";
 import { describeThickInk } from "./settings.js";
 
@@ -27,6 +28,8 @@ uniform vec2 u_page;
 uniform float u_fibres;
 uniform float u_laid;
 uniform sampler2D u_paperSurface;
+uniform sampler2D u_strands;
+uniform bool u_hasStrands;
 uniform float u_cell;
 ${NOISE}
 ${LAID_LINES}
@@ -71,6 +74,13 @@ void main() {
   // Ink runs along fibres more easily than between them.
   float permeability = mix(0.75 + 0.25 * grain, 0.12 + 1.5 * fibres + 0.25 * grain, u_fibres);
   float resistance = 0.08 + 0.3 * valueNoise(p * 5.0 + 20.0) * (1.0 - fibres * 0.8);
+
+  // Ink races along a loose strand, which is a bundle of fibres with fine gaps between them.
+  if (u_hasStrands) {
+    float strand = textureLod(u_strands, v_uv, log2(max(u_cell * float(textureSize(u_strands, 0).x) / u_page.x, 1.0))).r;
+    permeability = mix(permeability, 40.0, strand);
+    resistance *= 1.0 - strand;
+  }
 
   // Pulp gathers in loose clumps before the sheet forms. The fibres themselves repeat every few millimetres, and these do not.
   // Each layer is turned and bent so the noise grid never shows.
@@ -731,6 +741,7 @@ export class InkSimulation {
     this.opaqueProgram = createProgram(gl, FULLSCREEN_VERTEX, OPAQUE_FRAGMENT);
 
     this.paperSurface = new PaperSurface(gl);
+    this.paperStrands = new PaperStrands(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -841,11 +852,14 @@ export class InkSimulation {
     const { gl } = this;
 
     this.paperSurface.make(settings);
+    this.paperStrands.make(this.page, settings);
     this.drawFullscreen(this.paperProgram, this.paperTarget, null, {
       u_page: [this.page.width, this.page.height],
       u_fibres: settings.fibres,
       u_laid: settings.laid,
       u_paperSurface: this.paperSurface.texture,
+      u_strands: this.paperStrands.texture,
+      u_hasStrands: Number(settings.strands > 0),
       u_cell: this.cell,
     });
     gl.bindTexture(gl.TEXTURE_2D, this.paperTarget.textures[0]);
