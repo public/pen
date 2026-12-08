@@ -494,4 +494,4 @@ Ink creeping along single fibres. Compared with bagasse office paper (few, 0.1 t
 - **Guesses:** how many fibres take up ink, their width (0.045 mm with the ink beside them) and how pale the tips are.
 - **Default look:** identical to main in the two shots compared.
 - **Speed:** 0.3 to 0.6 ms more a frame at 1600x1130. Close up at 2335x2570, 5.7 ms against 4.3.
-- Blind test `whiskers` compares none with the presets' values, on the same writing. Not voted on yet.
+- Blind test `whiskers` compares none with the presets' values, on the same writing. **Whiskers won 6 to 1**, and both repeats agreed. The one loss was the notepad at reading size. Other lengths were not tested.
