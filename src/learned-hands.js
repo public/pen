@@ -14,10 +14,10 @@ export const LEARNED_HANDS = {
 };
 
 /**
- * The model drops or swaps punctuation, so it writes only what is between the marks. It turns accents and symbols into
- * other letters, so words with those are built from our own.
+ * The model drops or swaps punctuation and symbols, so it writes only the runs of letters and digits between them. It turns
+ * accented letters into others, so words with those are built from our own.
  */
-const WRITABLE = /^(?<before>["'(]*)(?<core>[A-Za-z0-9](?:[A-Za-z0-9'-]*[A-Za-z0-9])?)(?<after>[.,;:!?"')]*)$/;
+const RUN = /[A-Za-z0-9](?:[A-Za-z0-9'-]*[A-Za-z0-9])?/g;
 const MOST_LETTERS = 24;
 // In letter heights.
 const DOT_LENGTH = 0.03;
@@ -28,11 +28,25 @@ function listWordsOf(text) {
   return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').split(/\s+/).filter(Boolean);
 }
 
-/** The word without the marks around it, and the marks, or null if the model cannot write it. */
-function splitWord(word) {
-  const parts = WRITABLE.exec(word)?.groups;
+function isMark(character) {
+  return !/[\p{L}\p{M}\p{N}]/u.test(character) && findLetterform(character) !== undefined;
+}
 
-  return parts && parts.core.length <= MOST_LETTERS ? parts : null;
+/** The word as runs for the model to write, each with the marks before it, and the marks at the end. Null if the model cannot write it. */
+function splitWord(word) {
+  const runs = [];
+  let end = 0;
+
+  for (const { 0: letters, index } of word.matchAll(RUN)) {
+    runs.push({ before: word.slice(end, index), letters });
+    end = index + letters.length;
+  }
+
+  const after = word.slice(end);
+  const marks = runs.map(({ before }) => before).join("") + after;
+  const writable = runs.length > 0 && runs.every(({ letters }) => letters.length <= MOST_LETTERS) && [...marks].every(isMark);
+
+  return writable ? { runs, after } : null;
 }
 
 /** Turns the model's points into upright strokes measured in letter heights, starting at x = 0 on the baseline. */
@@ -91,10 +105,11 @@ function findLastLetterFoot({ strokes, width }) {
   return Math.abs(foot) < MOST_DRIFT ? foot : 0;
 }
 
-/** Puts our own punctuation on both sides of a learned word. */
-function addMarks({ before, after }, shape) {
+/** Puts our own marks around and between the runs the model wrote. */
+function joinRuns({ runs, after }, shapes) {
   const strokes = [];
   let width = 0;
+  let foot = 0;
 
   function append(part, lift = 0) {
     for (const stroke of part.strokes) {
@@ -104,21 +119,23 @@ function addMarks({ before, after }, shape) {
     width += part.width;
   }
 
-  for (const mark of before) {
-    append(findLetterform(mark));
-  }
+  function appendMarks(marks) {
+    if (marks && width > 0) {
+      width += MARK_GAP;
+    }
 
-  append(shape);
-
-  if (after) {
-    const foot = findLastLetterFoot(shape);
-
-    width += MARK_GAP;
-
-    for (const mark of after) {
+    for (const mark of marks) {
       append(findLetterform(mark), foot);
     }
   }
+
+  for (const [index, { before }] of runs.entries()) {
+    appendMarks(before);
+    append(shapes[index]);
+    foot = findLastLetterFoot(shapes[index]);
+  }
+
+  appendMarks(after);
 
   return { strokes, width };
 }
@@ -130,14 +147,19 @@ export function shapeWords(text, writtenWords, hand) {
 
   for (const word of listWordsOf(text)) {
     const parts = splitWord(word);
-    let written = null;
 
-    if (parts) {
-      written = writtenWords[next];
-      next += 1;
+    if (!parts) {
+      shapes.push(null);
+      continue;
     }
 
-    shapes.push(written?.length > 0 ? addMarks(parts, shapeWord(written, LEARNED_HANDS[hand])) : null);
+    const written = writtenWords.slice(next, next + parts.runs.length);
+
+    next += parts.runs.length;
+
+    const complete = written.length === parts.runs.length && written.every((points) => points?.length > 0);
+
+    shapes.push(complete ? joinRuns(parts, written.map((points) => shapeWord(points, LEARNED_HANDS[hand]))) : null);
   }
 
   return shapes;
@@ -145,17 +167,15 @@ export function shapeWords(text, writtenWords, hand) {
 
 /** What to ask the model for. */
 export function listWritableWords(text) {
-  const cores = [];
+  const runs = [];
 
   for (const word of listWordsOf(text)) {
-    const parts = splitWord(word);
-
-    if (parts) {
-      cores.push(parts.core);
+    for (const { letters } of splitWord(word)?.runs ?? []) {
+      runs.push(letters);
     }
   }
 
-  return cores;
+  return runs;
 }
 
 /** Asks the model for words without holding up the page, and remembers the last answer. */
