@@ -1,4 +1,4 @@
-import { describeInkAbsorbance } from "./settings.js";
+import { USUAL_DOSE, describeInkAbsorbance, toLinearColor } from "./settings.js";
 
 /** A rolling ball draws the same width in every direction, and barely wider when pressed. */
 function ballFootprint(settings, pressure) {
@@ -8,9 +8,10 @@ function ballFootprint(settings, pressure) {
 }
 
 /** Ink keeps arriving until the liquid part is full, so a thick ink needs a shallower film for the same colour. */
-function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impression, opaque }) {
+function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impression, cover }) {
   return {
     inkAbsorbance: describeInkAbsorbance(settings),
+    dose: USUAL_DOSE,
     fluorescence: 0,
     streaks: 0,
     fullFilm: (0.35 + settings.flow * 0.75) * liquidShare,
@@ -19,7 +20,7 @@ function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impressio
     liquidShare,
     skipping: settings.skipping * skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
     impression,
-    opaque,
+    cover,
   };
 }
 
@@ -30,7 +31,7 @@ export const rollerball = {
   footprint: ballFootprint,
 
   delivery(settings) {
-    return ballDelivery(settings, { liquidShare: 0.6, pressureFlow: 0.2, skipping: 0.6, impression: 0.9, opaque: false });
+    return ballDelivery(settings, { liquidShare: 0.6, pressureFlow: 0.2, skipping: 0.6, impression: 0.9, cover: null });
   },
 };
 
@@ -41,6 +42,8 @@ export const gelPen = {
   footprint: ballFootprint,
 
   delivery(settings) {
-    return ballDelivery(settings, { liquidShare: 0.2, pressureFlow: 0.25, skipping: 1, impression: 1, opaque: true });
+    const cover = { color: toLinearColor(settings.inkColor), opacity: settings.opacity };
+
+    return ballDelivery(settings, { liquidShare: 0.2, pressureFlow: 0.25, skipping: 1, impression: 1, cover });
   },
 };

@@ -67,6 +67,8 @@ export function setUniforms(gl, { uniforms }, values) {
       gl.uniform2fv(uniform.location, value);
     } else if (uniform.type === gl.FLOAT_VEC3) {
       gl.uniform3fv(uniform.location, value);
+    } else if (uniform.type === gl.FLOAT_VEC4) {
+      gl.uniform4fv(uniform.location, value);
     } else {
       throw new Error(`Unsupported uniform type for ${name}`);
     }

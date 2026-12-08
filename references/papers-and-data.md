@@ -19,8 +19,8 @@ A grid cell is 64 µm, so real widths would have to be drawn in the shader.
 
 ## Mountain of Ink blog pictures
 
-`~/Pictures/mountain-of-ink/images/<ink>/`, downloaded by Alex and still growing (4,454 files on 7 December, about a tenth).
-The blog's copyright: use for comparison only, and do not copy into this project.
+`samples/mountain-of-ink/images/<post>/`, downloaded by Alex: 41,044 pictures, complete on 7 December apart from one that failed.
+The blog's copyright: use for comparison only, and keep them out of git.
 
 Reviews follow a pattern, though the numbers shift by one between older and newer sets. Seen so far: two blues close up, one full set.
 - Large lettering, a swab and ink splats, on paper with printed dots.

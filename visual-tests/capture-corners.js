@@ -37,6 +37,7 @@ const PICTURES = {
   "corners-notepad-kettle": { look: "Cheap notepad", text: "kettle", letterSize: 3, zoom: 7 },
   "corners-bubble": { look: "Royal blue", text: "bubble", letterSize: 3, zoom: 7 },
   "corners-gel": { look: "Gel, blue", text: "kettle", letterSize: 3, zoom: 7 },
+  "corners-highlighter": { look: "Highlighter, yellow", text: "extra", letterSize: 4, zoom: 5 },
   "corners-teal": { look: "Teal", text: "extra", letterSize: 4, zoom: 6 },
   "corners-burgundy": { look: "Broad stub", text: "extra", letterSize: 5, zoom: 5 },
   "corners-reading": { look: "Royal blue", text: "fixed the extra kettle", letterSize: 3, zoom: 2.5 },
