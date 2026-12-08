@@ -171,7 +171,7 @@ No set passes every test. No pressure below is calibrated in newtons. Tablet pre
 
 ## Live drawing with a mouse or stylus
 
-**What we do now [R]:** Google's spring (`src/playground/springy-pen.js`), with its averaging of slow jitter, every pointer sample, and lines that run on to where the pointer let go. Pressure follows with a 22 ms time constant. Until 8 December 2026 it was a critically damped spring, stiffness 75 a second, called "ours" or "today" below. With "Neaten lines" on, `neat-pen.js` takes over.
+**What we do now [R]:** Google's spring (`src/playground/springy-pen.js`), with its averaging of slow jitter, every pointer sample, and lines that run on to where the pointer let go. Pressure follows with a 22 ms time constant. Until 8 December 2026 it was a critically damped spring, stiffness 75 a second, called "ours" or "today" below.
 
 | Idea | Who does it | For us |
 |---|---|---|
@@ -198,7 +198,7 @@ It looks lively, but measured force does not follow speed, and our ink already r
 
 ## Curve fixing with a mouse (`pen-103`)
 
-8 December 2026. Two things built: Google's spring (`pen-104`) and "Neaten lines" (`pen-105`), off by default. Neither has been tried on real mouse writing yet.
+8 December 2026. Two things built: Google's spring (`pen-104`), which we kept, and "Neaten lines" (`pen-105`), which we removed the same day. "Show paths" compares the mouse with the ink.
 
 **Two different problems, with opposite cures.** Jitter is a shaky line, worst when slow. Untidiness is a badly shaped line, worst when fast.
 
@@ -289,13 +289,14 @@ The same 3 mm arches, now slowing at bends as people do. Our own versions of eac
 - **The same, pulled to even heights and one slant:** tidier in "summer wine", but flat tops and broken letters in "hello alice". A simple rule is not enough.
 - **A broad nib hides little.** It shows off a good path and clogs a bad one.
 
-### "Neaten lines", as built
+### "Neaten lines", built and removed
 
-- **Ink trails the pointer by 0.2 s**. "Show paths" hides the ink and shows the ways of the mouse, the spring and the ink. What has ink on it never moves.
-- **In that gap it finds the least change in acceleration** past where the pointer went. It holds on tighter and bends more freely where the line turns sharply, so corners stay corners.
-- **Speed does not matter, only shape:** it works along the line's length. Zoomed in, it corrects smaller errors, because the same shake of the mouse is smaller on paper.
-- **On the made-up writing it looks like the whole-line trial above**, though it only sees 0.2 s ahead. Its strengths were chosen by eye on two phrases.
-- **It removes bumps, not bad shapes.** Bumps up to 3 mm long nearly vanish, but a lumpy "o" 10 mm wide keeps 95% of its lumps. Alex could not see what it did beyond the delay, and the paths agree: on test writing at 3x zoom, spring and neatened ink were almost the same line.
+The code was `src/playground/neat-pen.js`, last in commit `9f782c4`.
+
+- **How it worked:** ink trailed the pointer by 0.2 s. In that gap it found the least change in acceleration past where the pointer went, holding on tighter at sharp turns.
+- **It removed bumps, not bad shapes.** Bumps up to 3 mm long nearly vanished, so shaky 5 mm writing looked a little rounder. A lumpy "o" 10 mm wide kept 95% of its lumps.
+- **Why it went:** Alex saw only the delay. On a 15 mm "o" it moved the ink by 0.06 mm at most. Pictures: `references/papers/pen-movement/neaten-*.png` (not in git).
+- **What real shape fixing would take:** redrawing whole curves between the main turns. That means trailing further behind, and could smooth away details the writer meant.
 
 ### Order of work
 
