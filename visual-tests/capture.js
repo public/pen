@@ -266,7 +266,7 @@ function lookAt(wanted) {
   playground.draw();
 }
 
-function filmClip(clip, extra) {
+export function filmClip(clip, extra) {
   const frames = [];
 
   setUpPlayground(clip, extra);

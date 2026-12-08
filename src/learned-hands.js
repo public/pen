@@ -19,8 +19,10 @@ export const LEARNED_HANDS = {
  */
 const WRITABLE = /^(?<before>["'(]*)(?<core>[A-Za-z0-9](?:[A-Za-z0-9'-]*[A-Za-z0-9])?)(?<after>[.,;:!?"')]*)$/;
 const MOST_LETTERS = 24;
-/** In letter heights. */
+// In letter heights.
 const DOT_LENGTH = 0.03;
+const MARK_GAP = 0.2;
+const MOST_DRIFT = 0.45;
 
 function listWordsOf(text) {
   return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').split(/\s+/).filter(Boolean);
@@ -73,14 +75,30 @@ function shapeWord(written, { height, slant }) {
   return { strokes, width: right - left };
 }
 
-/** Our own punctuation on both sides of a learned word. */
+/** How far the last letter sits above or below the line, as the model's words drift. */
+function findLastLetterFoot({ strokes, width }) {
+  let foot = Infinity;
+
+  for (const stroke of strokes) {
+    for (const { x, y } of stroke) {
+      if (x > width - 1) {
+        foot = Math.min(foot, y);
+      }
+    }
+  }
+
+  // Further off than this it is a tail or a raised stroke, not a letter standing on the line.
+  return Math.abs(foot) < MOST_DRIFT ? foot : 0;
+}
+
+/** Puts our own punctuation on both sides of a learned word. */
 function addMarks({ before, after }, shape) {
   const strokes = [];
   let width = 0;
 
-  function append(part) {
+  function append(part, lift = 0) {
     for (const stroke of part.strokes) {
-      strokes.push(stroke.map((point) => ({ ...point, x: point.x + width })));
+      strokes.push(stroke.map((point) => ({ ...point, x: point.x + width, y: point.y + lift })));
     }
 
     width += part.width;
@@ -92,8 +110,14 @@ function addMarks({ before, after }, shape) {
 
   append(shape);
 
-  for (const mark of after) {
-    append(findLetterform(mark));
+  if (after) {
+    const foot = findLastLetterFoot(shape);
+
+    width += MARK_GAP;
+
+    for (const mark of after) {
+      append(findLetterform(mark), foot);
+    }
   }
 
   return { strokes, width };
