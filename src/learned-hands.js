@@ -1,32 +1,36 @@
+import { findLetterform } from "./letterforms.js";
+
 /**
- * Hands that PenGPT learned from real writing. Letter height is in its own units and slant in degrees,
- * both from visual-tests/measure-hands.js.
+ * Hands that PenGPT learned from real writing, picked for dotting most of their i's and drawing strokes in a natural
+ * order. Letter height is in the model's units and slant in degrees, both from visual-tests/measure-hands.js.
  */
 export const LEARNED_HANDS = {
   sam: { height: 0.089, slant: 12.4 },
-  f9zyt: { height: 0.104, slant: 18.4 },
-  tjwo7: { height: 0.113, slant: 26.6 },
-  l8ubx: { height: 0.108, slant: 17.8 },
+  "6djta": { height: 0.096, slant: 2.5 },
+  "26h2y": { height: 0.094, slant: 29.1 },
+  p8m7r: { height: 0.101, slant: 16.7 },
   v9xbz: { height: 0.124, slant: 15.5 },
   j323n: { height: 0.1, slant: 24.7 },
 };
 
-/** Accents, pound signs and ampersands come out as other letters, so those words use our own. */
-const WRITABLE = /^[A-Za-z0-9.,;:!?'"()/=+-]+$/;
+/**
+ * The model drops or swaps punctuation, so it writes only what is between the marks. It turns accents and symbols into
+ * other letters, so words with those are built from our own.
+ */
+const WRITABLE = /^(?<before>["'(]*)(?<core>[A-Za-z0-9](?:[A-Za-z0-9'-]*[A-Za-z0-9])?)(?<after>[.,;:!?"')]*)$/;
 const MOST_LETTERS = 24;
 /** In letter heights. */
 const DOT_LENGTH = 0.03;
 
-function straightenQuotes(word) {
-  return word.replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
-}
-
 function listWordsOf(text) {
-  return text.split(/\s+/).filter(Boolean);
+  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').split(/\s+/).filter(Boolean);
 }
 
-function canWrite(word) {
-  return word.length <= MOST_LETTERS && WRITABLE.test(straightenQuotes(word));
+/** The word without the marks around it, and the marks, or null if the model cannot write it. */
+function splitWord(word) {
+  const parts = WRITABLE.exec(word)?.groups;
+
+  return parts && parts.core.length <= MOST_LETTERS ? parts : null;
 }
 
 /** Turns the model's points into upright strokes measured in letter heights, starting at x = 0 on the baseline. */
@@ -69,20 +73,47 @@ function shapeWord(written, { height, slant }) {
   return { strokes, width: right - left };
 }
 
+/** Our own punctuation on both sides of a learned word. */
+function addMarks({ before, after }, shape) {
+  const strokes = [];
+  let width = 0;
+
+  function append(part) {
+    for (const stroke of part.strokes) {
+      strokes.push(stroke.map((point) => ({ ...point, x: point.x + width })));
+    }
+
+    width += part.width;
+  }
+
+  for (const mark of before) {
+    append(findLetterform(mark));
+  }
+
+  append(shape);
+
+  for (const mark of after) {
+    append(findLetterform(mark));
+  }
+
+  return { strokes, width };
+}
+
 /** One entry for each word of the text, or null where our own letters are needed. */
 export function shapeWords(text, writtenWords, hand) {
   const shapes = [];
   let next = 0;
 
   for (const word of listWordsOf(text)) {
-    let points = null;
+    const parts = splitWord(word);
+    let written = null;
 
-    if (canWrite(word)) {
-      points = writtenWords[next];
+    if (parts) {
+      written = writtenWords[next];
       next += 1;
     }
 
-    shapes.push(points?.length > 0 ? shapeWord(points, LEARNED_HANDS[hand]) : null);
+    shapes.push(written?.length > 0 ? addMarks(parts, shapeWord(written, LEARNED_HANDS[hand])) : null);
   }
 
   return shapes;
@@ -90,7 +121,17 @@ export function shapeWords(text, writtenWords, hand) {
 
 /** What to ask the model for. */
 export function listWritableWords(text) {
-  return listWordsOf(text).filter(canWrite).map(straightenQuotes);
+  const cores = [];
+
+  for (const word of listWordsOf(text)) {
+    const parts = splitWord(word);
+
+    if (parts) {
+      cores.push(parts.core);
+    }
+  }
+
+  return cores;
 }
 
 /** Asks the model for words without holding up the page, and remembers the last answer. */

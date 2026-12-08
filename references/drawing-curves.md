@@ -153,3 +153,15 @@ Found by a helper from papers, listings and one example file. $1 and MMG are now
 
 - Anything measured with ink on paper that we can simply download.
 - How errors grow with size, beyond Tu 2012 and the pencil lines. The sizes in $1 and MMG hardly vary.
+
+## What PenGPT's training data offers us (`pen-93`)
+
+8 December 2026, from the data appendix of [its paper](https://github.com/greydanus/pengpt) (`paper/pengpt.tex`), read in full. Its own data is not released, but its sources are named.
+
+- **Quick, Draw! is mostly poor drawings.** They kept 0.5% of 50 million. Kept drawings were rated 6.2 out of 10 by a model, random ones 3.9 [R]. We sized our misses from drawings whose only test was that the game recognised them, so ours may copy haste and not skill [I]. This could be why pictures fell apart at looseness 0.8 and needed 0.35 [I].
+- **Two of their filters are easy to copy:** ink length between the 50th and 98th percentile of its class, and stroke count between the 25th and 99th [R]. Measuring careful and hasty drawings separately would say what looseness means [I].
+- **DifferSketching is the one to look at first.** Its paper asks how differently people sketch the same 3D objects [R, title]. If the true outline of each object is known, it gives drawn line against intended line, which Quick, Draw! cannot [I]. Photo-Sketching, contours drawn from photos, may too [I]. Pen type, timing and terms not checked for either.
+- **Order matters little to them:** in training, 15% of drawings each have two strokes swapped, a stroke reversed, or a loop started elsewhere [R].
+- **No help with speed or force.** Points are evenly spaced, with no times [R].
+
+For letters: most pen lifts were guessed by a tracing model, which "often lifts the pen where the writer did not". They joined strokes when the gap was short and lay on ink [R]. So the learned hands may still lift too often. Ours lift 0.66 to 0.82 times a letter, and `sam`, recorded on a trackpad, 0.57.
