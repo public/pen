@@ -1,12 +1,6 @@
+import { showSettingExample } from "./setting-example.js";
 import { createSettingHelp } from "./setting-help.js";
-import { CONTROL_GROUPS, DEFAULT_SETTINGS, LOOKS } from "./settings.js";
-
-function formatValue(control, value) {
-  const decimals = control.step >= 1 ? 0 : control.step >= 0.1 ? 1 : control.step >= 0.01 ? 2 : 3;
-  const number = value.toFixed(decimals);
-
-  return control.unit ? `${number}${control.unit === "°" || control.unit === "×" ? "" : " "}${control.unit}` : number;
-}
+import { CONTROL_GROUPS, DEFAULT_SETTINGS, LOOKS, formatValue } from "./settings.js";
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -27,7 +21,7 @@ function createRow(control, settings, onChange) {
   const name = createElement("span", "control-name");
   const label = createElement("label", "", control.label);
   label.htmlFor = control.key;
-  name.append(label, createSettingHelp(control.label, control.hint));
+  name.append(label, createSettingHelp(control.label, control.hint, () => showSettingExample(control, settings)));
   row.append(name);
 
   if (control.type === "color") {

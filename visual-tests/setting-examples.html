@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Setting examples</title>
+    <link rel="stylesheet" href="../style.css" />
+    <style>
+      body { display: grid; grid-template: none; grid-template-columns: repeat(auto-fill, 368px); gap: 12px; height: auto; padding: 12px; overflow: visible; align-items: start; }
+      section { padding: 8px 12px; border-radius: 6px; background: var(--ink); color: #fff; font-size: 14px; }
+    </style>
+  </head>
+  <body>
+    <script type="module">
+      // Every tooltip example once, run to the end. ?look=Name uses a preset, and ?only=key,key only some settings.
+      // ?try=[["key", {scene}], …] shows those scenes instead, to compare ideas for one.
+      import { EXAMPLE_SCENES } from "../src/example-scenes.js";
+      import { showSettingExample } from "../src/setting-example.js";
+      import { CONTROL_GROUPS, DEFAULT_SETTINGS, LOOKS } from "../src/settings.js";
+
+      const options = new URLSearchParams(location.search);
+      const look = LOOKS.find(({ name }) => name === options.get("look"));
+      const only = options.get("only")?.split(",");
+      const settings = { ...DEFAULT_SETTINGS, ...look?.values };
+      const FRAMES = 900;
+      const realRequest = window.requestAnimationFrame.bind(window);
+      let next = null;
+
+      window.requestAnimationFrame = (callback) => {
+        next = callback;
+
+        return 1;
+      };
+
+      /** Mean difference between each picture and the next, out of 255. An example that shows little scores low. */
+      function measureDifference(element) {
+        const pictures = [...element.querySelectorAll("canvas")].map((picture) => {
+          const context = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+          context.drawImage(picture, 0, 0);
+
+          return context.getImageData(0, 0, picture.width, picture.height).data;
+        });
+
+        return pictures.slice(1).map((pixels, index) => {
+          const total = pixels.reduce((sum, value, place) => sum + Math.abs(value - pictures[index][place]), 0);
+
+          return (total / pixels.length).toFixed(1);
+        });
+      }
+
+      const controls = CONTROL_GROUPS.flatMap((group) => group.controls);
+      const ideas = JSON.parse(options.get("try") ?? "null");
+      const shown = ideas ?? controls.filter(({ key }) => !only || only.includes(key)).map(({ key }) => [key, EXAMPLE_SCENES[key]]);
+
+      for (const [key, scene] of shown) {
+        const control = controls.find((candidate) => candidate.key === key);
+
+        EXAMPLE_SCENES[key] = scene;
+
+        const example = showSettingExample(control, settings);
+
+        if (!example) {
+          continue;
+        }
+
+        const section = document.createElement("section");
+        const started = performance.now();
+
+        section.append(`${control.label} (${control.key})`, example.element);
+        document.body.append(section);
+
+        // Stops when a round is over, before the next one clears the sheets.
+        for (let frame = 0; frame < FRAMES && !example.element.dataset.finished; frame += 1) {
+          next((frame * 1000) / 30);
+        }
+
+        example.stop();
+        section.append(`${Math.round(performance.now() - started)} ms, difference ${measureDifference(example.element).join(" and ")}`);
+        await new Promise((resolve) => realRequest(resolve));
+      }
+
+      document.title = "Done";
+    </script>
+  </body>
+</html>

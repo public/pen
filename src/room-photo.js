@@ -113,7 +113,20 @@ export function separateWindow({ width, height, pixels }, { left, right, top, bo
   return { windowLight, roomLight, windowDirection: towardsWindow.map((value) => value / length) };
 }
 
-export async function loadRoomPhoto({ url, window }) {
+const photos = new Map();
+
+/** Decoded once, however many canvases reflect it. */
+export function loadRoomPhoto({ url, window }) {
+  const address = String(url);
+
+  if (!photos.has(address)) {
+    photos.set(address, readRoomPhoto({ url, window }));
+  }
+
+  return photos.get(address);
+}
+
+async function readRoomPhoto({ url, window }) {
   const response = await fetch(url);
 
   if (!response.ok) {
