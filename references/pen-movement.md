@@ -346,7 +346,7 @@ Read in the originals, both out of copyright. Texts are in `references/papers/ca
 - **Broad nib:** even pressure. On straight diagonals it is 12 to 18° steeper, and 10° flatter for the middle of a z. Uprights start and end level, and level strokes end nearly upright. Curves keep the usual angle. The z has not been tested.
 - **Ours, chosen by eye:** all the sizes and angles.
 - **Not followed:** "most downstrokes stay fine", and steeper uprights in M and N, which would need to know the letter.
-- **Tested on** strangers' lines from Quick, Draw! (CC BY 4.0), including words they wrote, and letters from MMG. Judged by eye by Claude only. No joined writing was tested.
+- **Tested on** strangers' lines from Quick, Draw! (CC BY 4.0), including words they wrote, and letters from MMG. Only judged by eye, and not yet by people who write calligraphy. No joined writing was tested.
 - **Limits:** it cannot fix proportions, spacing or uneven letters. Shallow bends that were meant get rounded. A hook at the very start stays if the ink has begun before it can be told apart. Replay uses its own pressure and angle.
 
 Scripts and pictures: `references/papers/pen-movement/calligraphy-pen/` (not in git).
