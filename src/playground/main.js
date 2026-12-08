@@ -23,7 +23,6 @@ import { LinePaths } from "./line-paths.js";
 import { ModelOverlay } from "./model-overlay.js";
 import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
-import { NeatPen } from "./neat-pen.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
@@ -119,7 +118,7 @@ class Playground {
     this.shownView = { x: 0, y: 0, zoom: this.settings.zoom };
     this.freehand = null;
     this.drawnLines = [];
-    /** For each line on the sheet drawn by hand, the ways of the mouse, of the pen on its spring, and of the ink. */
+    /** For each line on the sheet drawn by hand, the ways of the mouse and of the ink. */
     this.linePaths = [];
     /** True on a new sheet for your own lines. The last ones are kept until you draw, so that they can still be replayed. */
     this.blank = false;
@@ -598,8 +597,6 @@ class Playground {
       travelled += Math.hypot(motion.x - from.x, motion.y - from.y);
     });
 
-    this.compareSpring("move", seconds);
-    this.endFreehandLine();
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
     this.penPressure = down ? this.freehand.pressure : 0;
     this.penHeight = down ? 0 : null;
@@ -627,15 +624,6 @@ class Playground {
     this.rememberPoint(0.35);
   }
 
-  /** Moves the pen that neatened ink would have followed, only to show its way. */
-  compareSpring(action, ...seconds) {
-    const { plainMotion } = this.freehand;
-
-    if (plainMotion && !plainMotion.finished) {
-      plainMotion[action](...seconds, () => this.linePaths.at(-1).spring.push({ x: plainMotion.x, y: plainMotion.y }));
-    }
-  }
-
   /** Keeps where the pen is for replaying the line, if it is this many mm from the last place kept. */
   rememberPoint(apart) {
     const { x, y } = this.freehand.motion;
@@ -647,27 +635,12 @@ class Playground {
     }
   }
 
-  /** The pointer let go. A pen that trails behind it still has some way to go. */
-  liftFreehandPen() {
-    if (this.freehand?.down) {
-      this.freehand.motion.lift((from, span) => this.drawFreehandStep(from, span));
-      this.compareSpring("finish");
-      this.endFreehandLine();
-    }
-  }
-
-  /** Takes the line all the way to its end at once, so that another can start. */
+  /** Takes the line on to where the pointer let go. */
   finishFreehandLine() {
-    if (this.freehand?.down) {
-      this.freehand.motion.finish((from, span) => this.drawFreehandStep(from, span));
-      this.endFreehandLine();
-    }
-  }
-
-  endFreehandLine() {
     const pen = this.freehand;
 
-    if (pen?.down && pen.motion.finished) {
+    if (pen?.down) {
+      pen.motion.finish((from, span) => this.drawFreehandStep(from, span));
       this.rememberPoint(DOT_MM);
       pen.down = false;
     }
@@ -823,7 +796,6 @@ function connectTransport(playground, onPenChange) {
   const contentButtons = document.querySelectorAll("[data-content]");
   const speedSelect = byId("speed");
   const loopInput = byId("loop");
-  const neatenInput = byId("neaten");
   const showPathsInput = byId("show-paths");
 
   for (const { label, examples } of EXAMPLE_GROUPS) {
@@ -843,12 +815,10 @@ function connectTransport(playground, onPenChange) {
     sketchSelect.value = findExample(settings.sketch).id;
     speedSelect.value = String(settings.speed);
     loopInput.checked = settings.loop;
-    neatenInput.checked = settings.neaten;
     showPathsInput.checked = settings.showPaths;
     textInput.hidden = settings.content !== "text";
     sketchSelect.hidden = settings.content !== "sketch";
     byId("freehand-hint").hidden = settings.content !== "freehand";
-    byId("neaten-label").hidden = settings.content !== "freehand";
     byId("show-paths-label").hidden = settings.content !== "freehand";
     replayButton.hidden = settings.content !== "freehand";
     replayButton.disabled = playground.drawnLines.length === 0;
@@ -887,7 +857,6 @@ function connectTransport(playground, onPenChange) {
   });
   speedSelect.addEventListener("change", () => playground.change("speed", Number(speedSelect.value)));
   loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
-  neatenInput.addEventListener("change", () => playground.change("neaten", neatenInput.checked));
   showPathsInput.addEventListener("change", () => playground.change("showPaths", showPathsInput.checked));
 
   for (const button of contentButtons) {
@@ -985,13 +954,9 @@ function connectPointer(playground, transport, viewControls) {
     playground.tool = null;
     playground.toolSettings = settings;
 
-    const ink = [point];
-
-    // Without neatening, the ink goes just where the spring takes it.
-    playground.linePaths.push({ mouse: [point], spring: settings.neaten ? [point] : ink, ink });
+    playground.linePaths.push({ mouse: [point], ink: [point] });
     playground.freehand = {
-      motion: settings.neaten ? new NeatPen(point, 1 / settings.zoom) : new SpringyPen(point),
-      plainMotion: settings.neaten ? new SpringyPen(point) : null,
+      motion: new SpringyPen(point),
       pressure: 0.1,
       bearing: 0,
       stylusPressure: readPressure(event),
@@ -1057,7 +1022,6 @@ function connectPointer(playground, transport, viewControls) {
         playground.freehand.motion.follow(point);
 
         if (touch) {
-          playground.freehand.plainMotion?.follow(point);
           playground.linePaths.at(-1).mouse.push(point);
         }
       }
@@ -1069,7 +1033,7 @@ function connectPointer(playground, transport, viewControls) {
   function release(event) {
     touches.delete(event.pointerId);
     panFrom = null;
-    playground.liftFreehandPen();
+    playground.finishFreehandLine();
   }
 
   canvas.addEventListener("pointerup", release);

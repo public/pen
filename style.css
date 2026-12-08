@@ -49,10 +49,9 @@ button:disabled { opacity: 0.45; pointer-events: none; }
 .stage:not(.showing-paths) :is(#line-paths, #path-key) { display: none; }
 .showing-paths { background: #fff; }
 .showing-paths :is(#scene, #light-layer) { opacity: 0; }
-/* Told apart by width and dashes, not only by colour. */
-:is(#line-paths, #path-key) :is(.mouse, .spring, .ink) { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* Told apart by width, not only by colour. */
+:is(#line-paths, #path-key) :is(.mouse, .ink) { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 :is(#line-paths, #path-key) .ink { stroke: #ffc266; stroke-width: 7; }
-:is(#line-paths, #path-key) .spring { stroke: #1f5fd0; stroke-width: 2.5; stroke-dasharray: 5 6; }
 :is(#line-paths, #path-key) .mouse { stroke: #000; stroke-width: 1; }
 #path-key { position: absolute; left: 16px; top: 16px; margin: 0; padding: 0; list-style: none; color: #000; font-size: 14px; pointer-events: none; }
 #path-key li { display: flex; align-items: center; gap: 8px; }

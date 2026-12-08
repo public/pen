@@ -29,7 +29,6 @@
       <svg id="line-paths" aria-hidden="true"><g></g></svg>
       <ul id="path-key">
         <li><svg aria-hidden="true"><line class="mouse" x1="2" y1="8" x2="34" y2="8" /></svg>Mouse, exactly as it moved</li>
-        <li><svg aria-hidden="true"><line class="spring" x1="2" y1="8" x2="34" y2="8" /></svg>After the spring</li>
         <li><svg aria-hidden="true"><line class="ink" x1="4" y1="8" x2="32" y2="8" /></svg>Where the ink goes</li>
       </ul>
       <div id="problem" role="alert" hidden><p id="problem-text"></p></div>
@@ -75,8 +74,7 @@
         <select id="sketch" aria-label="Example to draw"></select>
         <button type="button" id="replay" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
         <p id="freehand-hint" hidden>Draw on the page.</p>
-        <label id="neaten-label" class="check" title="Redraws your lines as smooth, round curves. The ink follows a moment behind the pointer" hidden><input id="neaten" type="checkbox" /> Neaten lines</label>
-        <label id="show-paths-label" class="check" title="Hides the ink and shows where the mouse went, where the spring would take the pen, and where the ink went. Zoom in to see them apart" hidden><input id="show-paths" type="checkbox" /> Show paths</label>
+        <label id="show-paths-label" class="check" title="Hides the ink and shows where the mouse went and where the ink went. Zoom in to see them apart" hidden><input id="show-paths" type="checkbox" /> Show paths</label>
       </div>
       <div class="pace">
         <label>Speed

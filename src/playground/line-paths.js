@@ -1,6 +1,6 @@
 const SVG = "http://www.w3.org/2000/svg";
-/** Widest first, so that each can be seen on top of the last. */
-const KINDS = ["ink", "spring", "mouse"];
+/** The wide one first, so that both can be seen. */
+const KINDS = ["ink", "mouse"];
 
 function writePoints(points) {
   return points.map(({ x, y }) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" ");
