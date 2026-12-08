@@ -84,15 +84,40 @@ button:disabled { opacity: 0.45; pointer-events: none; }
   touch-action: none;
 }
 #light-pad i { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: var(--leather); border: 3px solid #fff; }
-.view-bar {
+/* The ruler moves above the view buttons where both do not fit side by side. */
+.stage-foot {
   position: absolute;
-  left: 16px;
-  bottom: 14px;
+  inset: auto 14px 14px 16px;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  gap: 8px;
+  pointer-events: none;
+}
+#scale-ruler {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
+  padding: 3px 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 14px;
+  line-height: 1.3;
+}
+#scale-ruler i {
+  height: 8px;
+  border: solid var(--ink);
+  border-width: 0 1px 2px;
+  background: repeating-linear-gradient(90deg, var(--ink) 0 1px, transparent 1px calc(100% / var(--parts, 5))) bottom / 100% 5px no-repeat;
+}
+.view-bar {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
   align-items: center;
-  max-width: calc(100% - 32px);
+  pointer-events: auto;
   padding: 6px 14px 6px 6px;
   border-radius: 10px;
   background: var(--card);
@@ -286,7 +311,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   html, body { height: auto; }
   body { display: block; overflow: visible; background: var(--card); }
   .stage { position: sticky; top: 0; height: 46svh; z-index: 1; background: var(--sheet); }
-  .view-bar { left: 8px; bottom: 8px; padding: 0 8px 0 2px; }
+  .stage-foot { inset: auto 8px 8px; }
+  .view-bar { padding: 0 8px 0 2px; }
   .view-bar label { display: none; }
   .view-bar button { padding-inline: 6px; }
   .view-bar select { max-width: 138px; }

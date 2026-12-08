@@ -24,6 +24,7 @@ import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
+import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
 import { WebPage } from "./web-page.js";
@@ -1150,6 +1151,7 @@ function start() {
     fitTimer = setTimeout(() => playground.fitPage(), 200);
   }).observe(canvas);
 
+  const ruler = new ScaleRuler(byId("scale-ruler"));
   let previous = performance.now();
   let reportedAt = 0;
 
@@ -1159,6 +1161,8 @@ function start() {
 
     try {
       const drew = playground.frame(Math.min(elapsed / 1000, 0.05));
+
+      ruler.update(playground);
 
       if (drew) {
         playground.timer.recordFrame(elapsed);
