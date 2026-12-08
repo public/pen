@@ -291,7 +291,7 @@ The same 3 mm arches, now slowing at bends as people do. Our own versions of eac
 
 ### "Neaten lines", as built
 
-- **Ink trails the pointer by 0.2 s**, with a thin grey line across the gap. What has ink on it never moves.
+- **Ink trails the pointer by 0.2 s**, with a thin orange line where the pointer really went. It fades 2 s after the line ends. What has ink on it never moves.
 - **In that gap it finds the least change in acceleration** past where the pointer went. It holds on tighter and bends more freely where the line turns sharply, so corners stay corners.
 - **Speed does not matter, only shape:** it works along the line's length. Zoomed in, it corrects smaller errors, because the same shake of the mouse is smaller on paper.
 - **On the made-up writing it looks like the whole-line trial above**, though it only sees 0.2 s ahead. Its strengths were chosen by eye on two phrases.
