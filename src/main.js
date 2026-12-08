@@ -37,9 +37,12 @@ const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "letters", "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
+/** These change the looks of all the ink from the pen in use, so drawing only what changed would leave patches. */
+const INK_LOOK_KEYS = new Set(["inkColor", "strength", "deepening", "thickColor", "edgeDarkening", "sheen", "sheenColor", "shimmer"]);
 /** What a line drawn by hand keeps when another preset is chosen, so that replaying the sheet looks the same. */
 const PEN_KEYS = [
   "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "soaking", "spreading",
+  "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening", "dyeSplit", "sheen", "sheenColor", "shimmer",
   "highlightColor", "highlightWidth", "fluorescence", "smearing", "pressure", "pressureVariation", "downstrokes",
 ];
 const PAPER_KEYS = new Set(["fibres", "strands", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
@@ -59,6 +62,10 @@ class Playground {
     this.canvas = canvas;
     this.settings = loadSettings();
     this.toolSettings = this.settings;
+    /** What the pen in use keeps from before a preset was chosen, or null if it follows the settings. */
+    this.tool = null;
+    /** The same for the pen that wrote last, whose ink can still change its looks. */
+    this.lastTool = null;
     this.medium = PENS[this.settings.pen];
     this.simulation = new InkSimulation(gl);
     this.renderer = new SceneRenderer(gl, () => {
@@ -293,6 +300,8 @@ class Playground {
       line.tool ??= tool;
     }
 
+    this.lastTool ??= tool;
+
     for (const key of PEN_PRESET_KEYS) {
       settings[key] = preset.values[key] ?? DEFAULT_SETTINGS[key];
     }
@@ -328,8 +337,7 @@ class Playground {
       this.redrawAll = true;
     }
 
-    // These colour the whole sheet, so drawing only what changed would leave patches.
-    if (key === "inkColor" || key === "deepening" || key === "thickColor") {
+    if (INK_LOOK_KEYS.has(key)) {
       this.redrawAll = true;
     }
 
@@ -354,6 +362,21 @@ class Playground {
 
     this.needsDrawing = true;
     saveSettings(this.settings);
+  }
+
+  describeTool(tool) {
+    return tool ? { ...this.settings, ...tool } : this.settings;
+  }
+
+  /** Once another pen touches the sheet, the ink already there stops following the settings. */
+  keepEarlierInk() {
+    if (this.tool === this.lastTool || this.simulation.stampCount === 0) {
+      return;
+    }
+
+    this.simulation.finish.keep(this.simulation, this.describeTool(this.lastTool));
+    this.lastTool = this.tool;
+    this.redrawAll = true;
   }
 
   /** The settings for the line being drawn, and when the hand next changes ink or nib. */
@@ -398,7 +421,8 @@ class Playground {
     const { tool, until } = this.findTool(this.time);
     const end = Math.min(highlighting ? this.performance.duration : this.performance.highlightFrom, until, this.time + seconds);
 
-    this.toolSettings = tool ? { ...this.settings, ...tool } : this.settings;
+    this.tool = tool;
+    this.toolSettings = this.describeTool(tool);
     this.medium = highlighting ? highlighter : PENS[this.toolSettings.pen];
 
     const step = 1 / SAMPLES_PER_SECOND;
@@ -427,6 +451,7 @@ class Playground {
   }
 
   moveFreehandPen(seconds) {
+    this.tool = null;
     this.toolSettings = this.settings;
 
     const pen = this.freehand;
@@ -526,6 +551,8 @@ class Playground {
     this.line = this.readLine();
     this.lineGraph.add(scaled, this.line, this.penHeight);
 
+    this.keepEarlierInk();
+
     const steps = Math.min(this.quality.steps * 4, this.quality.steps * Math.max(1, (scaled * 60) / 1.5));
     const changed = this.simulation.advance(
       scaled,
@@ -567,14 +594,14 @@ class Playground {
   describeScene() {
     const progress = this.freshSheet ? Math.min(1, this.freshSheet.elapsed / FRESH_SHEET_SECONDS) : 0;
 
-    return describeScene(this.settings, { view: this.shownView, scatterTaps: this.quality.scatterTaps, progress });
+    return describeScene({ ...this.settings, ...this.lastTool }, { view: this.shownView, scatterTaps: this.quality.scatterTaps, progress });
   }
 
   draw() {
     const changed = this.redrawAll || !this.changedArea ? null : this.simulation.measureArea(this.changedArea);
 
     if (this.redrawAll || this.changedArea) {
-      this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.settings);
+      this.simulation.updateOptics(this.redrawAll ? null : this.changedArea, this.describeTool(this.lastTool));
       this.redrawAll = false;
       this.changedArea = null;
     }

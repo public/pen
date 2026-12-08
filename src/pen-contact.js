@@ -1,3 +1,11 @@
+// A light, fast nib rides over the high points and misses the hollows.
+export const TOUCHING = `
+float touchingShare(vec4 contact, float height, float skipping) {
+  float reach = height + contact.y / contact.x * 0.5 + contact.x * 14.0;
+
+  return mix(1.0, smoothstep(0.42, 0.78, reach), skipping);
+}`;
+
 /** Presses the pen along a short straight piece of line, as overlapping touches of the nib. */
 export function putPenDown(simulation, footprint, from, to, seconds, pressure) {
   const spacing = Math.max(0.02, Math.min(footprint.across, footprint.along) * 0.3);
