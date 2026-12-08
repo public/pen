@@ -4,6 +4,7 @@ import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriting.js";
 import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation } from "./ink-simulation.js";
+import { putInkBack, takeInk } from "./ink-snapshot.js";
 import { LearnedHandwriting } from "./learned-hands.js";
 import { connectLightPad } from "./light-pad.js";
 import { ModelOverlay } from "./model-overlay.js";
@@ -14,6 +15,7 @@ import { SAMPLES_PER_SECOND, bearDown, createTremor, joinPerformances, performPa
 import { createPenPath } from "./pen-path.js";
 import { PENS } from "./pens.js";
 import { PAPER_PRESET_KEYS, PEN_PRESET_KEYS } from "./presets.js";
+import { connectSavedDrawings } from "./saved-drawings.js";
 import { describeScene } from "./scene-description.js";
 import { SceneRenderer } from "./scene-renderer.js";
 import { createSettingHelp } from "./setting-help.js";
@@ -80,7 +82,13 @@ class Playground {
     this.graph = new MotionGraph(byId("motion-graph"));
     this.lineGraph = new LineGraph(byId("line-graph"));
     this.learnedHandwriting = new LearnedHandwriting(() => {
-      if (this.settings.content === "text" && this.settings.letters !== "own") {
+      if (this.settings.content !== "text" || this.settings.letters === "own") {
+        return;
+      }
+
+      if (this.opened) {
+        this.planPerformance();
+      } else {
         this.restart({ fade: false });
       }
     });
@@ -92,6 +100,8 @@ class Playground {
     this.time = 0;
     this.finishedFor = 0;
     this.freshSheet = null;
+    /** True while the sheet is a saved drawing, which a hand that is still loading must not write again. */
+    this.opened = false;
     this.view = { x: 0, y: 0 };
     this.shownView = { x: 0, y: 0, zoom: this.settings.zoom };
     this.freehand = null;
@@ -263,6 +273,7 @@ class Playground {
     this.finishedFor = 0;
     this.playing = true;
     this.freehand = null;
+    this.opened = false;
 
     if (fade) {
       this.freshSheet = { elapsed: 0 };
@@ -273,6 +284,59 @@ class Playground {
 
     this.redrawAll = true;
     this.needsDrawing = true;
+  }
+
+  /** Everything needed to carry on with this sheet later. Holds on to live objects, so copy it before the next frame. */
+  takeDrawing() {
+    const { settings, seed, time, view, tip, freehand, drawnLines, tool, lastTool } = this;
+
+    return {
+      settings,
+      seed,
+      time: freehand ? Infinity : time,
+      view,
+      tip,
+      drawnLines,
+      tool,
+      lastTool,
+      highlightedLast: this.lastMedium === highlighter,
+      ink: takeInk(this.simulation),
+    };
+  }
+
+  openDrawing({ settings, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, ink }) {
+    const { quality } = this.settings;
+    const samePage = Math.abs(ink.page.width - this.page.width) + Math.abs(ink.page.height - this.page.height) < 1;
+
+    // Repeat would soon swap the drawing for a fresh one.
+    Object.assign(this.settings, DEFAULT_SETTINGS, settings, { quality, loop: false });
+    clearTimeout(this.replanTimer);
+
+    this.seed = seed;
+    this.drawnLines = drawnLines;
+    this.tool = tool;
+    this.lastTool = lastTool;
+    this.toolSettings = this.describeTool(tool);
+    this.lastMedium = highlightedLast ? highlighter : PENS[this.describeTool(lastTool).pen];
+    this.medium = this.lastMedium;
+    this.freehand = null;
+    this.freshSheet = null;
+    this.opened = true;
+    this.playing = true;
+    this.finishedFor = 0;
+    this.view = this.limitView(view, this.settings.zoom);
+    this.tip = tip;
+
+    this.applySurface();
+    this.planPerformance();
+    // Text is laid out to fit the sheet, so on another size the pen would carry on in the wrong place.
+    this.time = samePage ? time : Infinity;
+
+    this.simulation.makePaper(this.settings);
+    putInkBack(this.simulation, ink);
+    this.redrawAll = true;
+    this.needsDrawing = true;
+    saveSettings(this.settings);
   }
 
   /** Gives a calligraphy piece the nib it needs, and gives you your own back afterwards. */
@@ -1028,14 +1092,17 @@ function start() {
     },
   });
 
-  connectPointer(playground, transport, viewControls);
-  connectActions(playground, () => {
+  function refreshAll() {
     panel.refresh();
     transport.refresh();
     viewControls.refresh();
     lightPad.refresh();
     byId("quality").value = settings.quality;
-  });
+  }
+
+  connectPointer(playground, transport, viewControls);
+  connectActions(playground, refreshAll);
+  connectSavedDrawings(playground, { saveButton: byId("save"), openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
 
   let fitTimer = 0;
 
