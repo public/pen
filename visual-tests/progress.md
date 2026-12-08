@@ -485,3 +485,13 @@ Where a fountain pen line crosses ink already there, it lays 15% of the usual dy
 - Blind test `crossings`: Alex chose the new version 6 to 2, but only 1 of 2 repeats agreed, and Alex had no preference.
 - Tie-break by Fable, blind, on the same 8 pairs beside real crossings: new 6, old 0, can't tell 2 (pale inks at life size). Both repeats agreed. It was 55 to 70% sure, and the life-size pairs were almost impossible to tell apart.
 - Fable on both versions: the dark patch still has the exact outline of the overlap, the inner corners stay sharp where real ones fill in a little, burgundy overlaps go near black, and the start of a t bar is pale up to the stem.
+
+## Whiskers (branch `whiskers`)
+
+Ink creeping along single fibres. Compared with bagasse office paper (few, 0.1 to 0.2 mm, with quiet stretches between) and Nagomi washi (many, up to about 0.5 mm). A fibre is thinner than an ink cell, so whiskers are drawn with the scene, not simulated. New setting "Whiskers", off by default: 0.25 mm on "Cheap notepad" and 0.45 mm on "Washi, blue-black".
+
+- **Shape:** smoothly tapered hairs looked like eyelashes. They are now crooked, uneven and blunt, and paler towards the tip. They grow while the line is still wet.
+- **Guesses:** how many fibres take up ink, their width (0.045 mm with the ink beside them) and how pale the tips are.
+- **Default look:** identical to main in the two shots compared.
+- **Speed:** 0.3 to 0.6 ms more a frame at 1600x1130. Close up at 2335x2570, 5.7 ms against 4.3.
+- Blind test `whiskers` compares none with the presets' values, on the same writing. Not voted on yet.
