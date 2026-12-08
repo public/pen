@@ -18,6 +18,8 @@ const VARIATIONS = [
 ];
 
 const options = Object.fromEntries(new URLSearchParams(location.search));
+/** A film with its own drawing, light and camera moves. */
+const plan = options.plan ? await import(`./${options.plan}.js`) : null;
 const root = options.source ?? "";
 const USUAL = { detail: Number(options.grid ?? 2304), framesPerSecond: 60, steps: Number(options.steps ?? 6) };
 
@@ -34,7 +36,7 @@ async function loadSource() {
 }
 
 function readSettings({ DEFAULT_SETTINGS, LOOKS }) {
-  const { look = "Royal blue", set = "{}" } = options;
+  const { look = plan?.look ?? "Royal blue", set = "{}" } = options;
   const found = LOOKS.find(({ name }) => name === look);
 
   if (!found) {
@@ -49,7 +51,7 @@ function readSettings({ DEFAULT_SETTINGS, LOOKS }) {
     }
   }
 
-  return { ...DEFAULT_SETTINGS, ...found.values, ...changes };
+  return { ...DEFAULT_SETTINGS, ...found.values, ...plan?.settings, ...changes };
 }
 
 function readCases() {
@@ -101,6 +103,15 @@ async function openPlayground(settings) {
 
   playground.playing = false;
   Object.assign(playground.settings, settings, { quality: "high" });
+
+  if (options.shape) {
+    const [width, height] = options.shape.split("x").map(Number);
+
+    playground.page = { width, height };
+  } else if (plan) {
+    playground.page = { ...plan.shape };
+  }
+
   playground.planPerformance();
 
   return playground;
@@ -118,29 +129,35 @@ async function takePictures(bench, source, settings) {
   const playground = await openPlayground(settings);
   const stills = options.stills ? options.stills.split(",").map(Number) : [];
   const { framesPerSecond } = USUAL;
+  const directed = plan?.direct(playground);
+  const speed = plan?.speed ?? 1;
 
-  for (const name of readCases()) {
+  for (const name of plan ? ["writing"] : readCases()) {
     const { page, filmZoom, filmSeconds, draw } = CASES[name];
     const [x, y] = (options.at ?? "0,0").split(",").map(Number);
     const view = { x, y, zoom: Number(options.zoom ?? filmZoom) };
-    const filmFrames = options.film ? Math.round(Number(options.seconds ?? filmSeconds) * framesPerSecond) : 0;
-    const stillFrames = new Map(stills.map((time) => [Math.round(time * framesPerSecond), time]));
+    const filmFrames = options.film ? Math.round(Number(options.seconds ?? directed?.seconds ?? filmSeconds) * framesPerSecond) * speed : 0;
+    const stillFrames = new Map(stills.map((time) => [Math.round(time * framesPerSecond) * speed, time]));
     const lastFrame = Math.max(filmFrames, ...stillFrames.keys());
 
     bench.onFrame = null;
     bench.start({ page: page ?? playground.page, settings, ...USUAL });
 
-    const camera = new Camera(bench, playground, source, { view, width: Number(options.width ?? 1500) });
+    const camera = new Camera(bench, playground, source, { view, width: Number(options.width ?? 1500), ruler: !options.plain, finer: Number(options.finer ?? 1) });
     const size = `${camera.picture.width}x${camera.picture.height}`;
 
     await camera.waitForRoom();
 
     bench.onFrame = async () => {
-      const inFilm = bench.frame <= filmFrames;
+      const inFilm = bench.frame <= filmFrames && bench.frame % speed === 0;
       const still = stillFrames.get(bench.frame);
 
       if (!inFilm && still === undefined) {
         return;
+      }
+
+      if (directed) {
+        Object.assign(camera, directed.shotAt(bench.frame / speed / framesPerSecond));
       }
 
       const pixels = camera.take();

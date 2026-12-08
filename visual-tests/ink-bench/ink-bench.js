@@ -18,6 +18,8 @@ export class InkBench {
     const { simulation } = this;
 
     this.settings = settings;
+    /** Lines of a drawing can each have their own pen and ink. */
+    this.toolSettings = settings;
     this.framesPerSecond = framesPerSecond;
     this.steps = steps;
     this.frame = 0;
@@ -35,7 +37,7 @@ export class InkBench {
   }
 
   async advance() {
-    this.simulation.advance(1 / this.framesPerSecond, this.steps, this.physics, this.medium.delivery(this.settings));
+    this.simulation.advance(1 / this.framesPerSecond, this.steps, this.physics, this.medium.delivery(this.toolSettings));
     this.frame += 1;
     await this.onFrame?.();
   }
@@ -66,7 +68,7 @@ export class InkBench {
       time: { value: 0, writable: true },
       putPenDown: {
         value(fromX, fromY, toX, toY, seconds, pressure) {
-          const footprint = this.medium.footprint(settings, pressure);
+          const footprint = this.medium.footprint(this.toolSettings ?? settings, pressure);
 
           putPenDown(simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
         },
@@ -76,6 +78,7 @@ export class InkBench {
     while (hand.time < playground.playedDuration) {
       hand.movePerformedPen(1 / this.framesPerSecond);
       this.medium = hand.medium;
+      this.toolSettings = hand.toolSettings ?? settings;
       await this.advance();
     }
   }

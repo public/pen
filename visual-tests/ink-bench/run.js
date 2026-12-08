@@ -14,6 +14,8 @@
 //   node visual-tests/ink-bench/run.js --film --only writing --set '{"text":"Wet ink"}' --seconds 6
 //   node visual-tests/ink-bench/run.js --stills 0.2,1,5 --only drop        at these seconds from the start
 //   --zoom 4 --at 2,0 --width 1500 --out folder                            view in mm from the middle, and pixels across
+//   --shape 132x99 --finer 2 --plain                                       sheet in mm, drawn at twice the size and shrunk, no ruler
+//   --plan pelican-film                                                    a film with its own drawing, light and camera moves
 
 import { spawn } from "node:child_process";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
@@ -27,6 +29,7 @@ import { PictureFiles } from "./picture-files.js";
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const TYPES = { ".css": "text/css", ".html": "text/html", ".js": "text/javascript" };
 const LONGEST_RUN_MS = 5 * 60 * 1000;
+const LONGEST_FILM_MS = 60 * 60 * 1000;
 
 async function findBrowser() {
   if (process.env.CHROMIUM) {
@@ -113,7 +116,7 @@ async function runInBrowser(source, pictures, query) {
   const address = `http://127.0.0.1:${server.address().port}/visual-tests/ink-bench/index.html?${query}`;
   const browser = spawn(browserPath, ["--use-angle=metal", "--remote-debugging-port=0", `--user-data-dir=${profile}`, address], { stdio: "ignore" });
   const closed = new Promise((done) => browser.once("close", done));
-  const timer = setTimeout(() => reject(new Error("The bench took too long")), LONGEST_RUN_MS);
+  const timer = setTimeout(() => reject(new Error("The bench took too long")), query.has("film") ? LONGEST_FILM_MS : LONGEST_RUN_MS);
 
   browser.once("error", reject);
   closed.then(() => reject(new Error("The browser closed before the bench finished")));
@@ -165,19 +168,23 @@ const { values: options } = parseArgs({
     zoom: { type: "string" },
     at: { type: "string" },
     width: { type: "string" },
+    shape: { type: "string" },
+    plan: { type: "string" },
+    finer: { type: "string" },
+    plain: { type: "boolean" },
     out: { type: "string", default: path.join(ROOT, "visual-tests/rounds/ink-bench") },
   },
 });
 
 const query = new URLSearchParams({ send: "1", source: "/source" });
 
-for (const key of ["only", "look", "set", "vary", "grid", "steps", "film", "seconds", "stills", "zoom", "at", "width"]) {
+for (const key of ["only", "look", "set", "vary", "grid", "steps", "film", "seconds", "stills", "zoom", "at", "width", "shape", "plan", "finer", "plain"]) {
   if (options[key]) {
     query.set(key, options[key]);
   }
 }
 
-const label = (options.look ?? "Royal blue").toLowerCase().replaceAll(/[^a-z]+/g, "-");
+const label = (options.plan ?? options.look ?? "Royal blue").toLowerCase().replaceAll(/[^a-z]+/g, "-");
 const pictures = new PictureFiles(path.resolve(options.out), label);
 const report = await runInBrowser(options.source ? path.resolve(options.source) : ROOT, pictures, query);
 const saved = await pictures.finish();
