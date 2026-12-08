@@ -35,6 +35,7 @@ button, select, input[type="text"] {
 button { cursor: pointer; white-space: nowrap; }
 button:hover, select:hover { border-color: var(--leather); }
 button:active { background: var(--wash); }
+button:disabled { opacity: 0.45; pointer-events: none; }
 :focus-visible { outline: 2px solid var(--leather); outline-offset: 2px; }
 .primary { background: var(--leather); border-color: var(--leather); color: #fff; min-width: 84px; }
 .primary:hover { background: #8f2936; }

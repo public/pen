@@ -1,4 +1,6 @@
 /** Drawings kept in this browser, so that they survive a reload. */
+import { openDialog } from "./dialogs.js";
+
 const DATABASE = "pen-playground";
 const DRAWINGS = "drawings";
 const PREVIEW_WIDTH = 480;
@@ -130,7 +132,7 @@ export function connectSavedDrawings(playground, { openButton, panel, onOpen }) 
     const actions = {
       onOpen: (id) => attempt(async () => {
         await openDrawing(playground, id);
-        panel.hidePopover();
+        panel.close();
         onOpen();
       }),
       onDelete: (id) => attempt(async () => {
@@ -155,7 +157,7 @@ export function connectSavedDrawings(playground, { openButton, panel, onOpen }) 
   openButton.addEventListener("click", () => {
     list.replaceChildren();
     note.textContent = "";
-    panel.showPopover();
+    openDialog(panel);
     attempt(refresh);
   });
 }

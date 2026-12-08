@@ -1,3 +1,4 @@
+import { openDialog } from "./dialogs.js";
 import { FinerSheet } from "./finer-sheet.js";
 import { drawPreview, keepDrawing } from "./saved-drawings.js";
 import { QUALITY_LEVELS } from "./settings.js";
@@ -41,6 +42,7 @@ async function savePicture(playground, qualityName, scale, onProgress) {
 }
 
 async function saveDrawing(playground, qualityName, onProgress) {
+  playground.layFreshSheet();
   playground.draw();
 
   // Started before anything else waits, so that it shows the same moment as the ink.
@@ -59,7 +61,8 @@ async function saveDrawing(playground, qualityName, onProgress) {
 }
 
 export function connectSaving(playground, button, panel) {
-  const { quality, size } = panel.elements;
+  const form = panel.querySelector("form");
+  const { quality, size } = form.elements;
   const note = panel.querySelector("[data-quality-note]");
 
   // Hosted previews block downloads, so only offer this when the page is open by itself.
@@ -105,12 +108,12 @@ export function connectSaving(playground, button, panel) {
 
   button.addEventListener("click", () => {
     refresh();
-    panel.showPopover();
+    openDialog(panel);
   });
 
-  panel.addEventListener("submit", async (event) => {
+  form.addEventListener("submit", async (event) => {
     event.preventDefault();
-    panel.hidePopover();
+    panel.close();
     button.disabled = true;
     button.textContent = "Saving";
     button.title = "";

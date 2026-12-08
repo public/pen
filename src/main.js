@@ -37,6 +37,7 @@ const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
 const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
+const DOT_MM = 0.15;
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -59,6 +60,13 @@ function byId(id) {
 function showProblem(message) {
   byId("problem").hidden = false;
   byId("problem-text").textContent = message;
+}
+
+/** A dot has a single point, so the pen gets somewhere to go. */
+function listLinePoints({ points }) {
+  const [first] = points;
+
+  return points.length === 1 ? [first, { x: first.x + DOT_MM, y: first.y }] : points;
 }
 
 class Playground {
@@ -110,6 +118,8 @@ class Playground {
     this.shownView = { x: 0, y: 0, zoom: this.settings.zoom };
     this.freehand = null;
     this.drawnLines = [];
+    /** True on a new sheet for your own lines. The last ones are kept until you draw, so that they can still be replayed. */
+    this.blank = false;
     this.penSpeed = 0;
     this.penPressure = 0;
     /** In mm above the paper, or null when a mouse or finger moves the pen and nothing says how high it is. */
@@ -248,9 +258,14 @@ class Playground {
     } else if (settings.content === "freehand") {
       paths = [];
 
-      for (const line of this.drawnLines) {
+      for (const line of this.blank ? [] : this.drawnLines) {
+        // A pen that was lifted at once, such as to move the view with two fingers, left nothing.
+        if (line.points.length === 0) {
+          continue;
+        }
+
         const group = line.highlighter ? sweeps : paths;
-        group.push(createPenPath(line.points, { pressureSeed: 5 + group.length, detail: 5, tool: line.tool }));
+        group.push(createPenPath(listLinePoints(line), { pressureSeed: 5 + group.length, detail: 5, tool: line.tool }));
       }
     } else if (this.overWebPage) {
       paths = this.writeInNoteArea();
@@ -292,8 +307,30 @@ class Playground {
     this.needsDrawing = true;
   }
 
+  /** Ends the fade to a clean sheet at once, so that nothing new lands on the old ink. */
+  layFreshSheet() {
+    if (this.freshSheet) {
+      this.freshSheet = null;
+      this.simulation.clear();
+      this.redrawAll = true;
+      this.needsDrawing = true;
+    }
+  }
+
+  startNewSheet() {
+    this.blank = this.settings.content === "freehand";
+    this.restart({ newVariation: true });
+  }
+
+  replayLines() {
+    this.blank = false;
+    this.restart({ newVariation: true });
+  }
+
   /** A copy of everything needed to carry on with this sheet later, or to make it again. The ink itself is slow to copy. */
   takeDrawing({ withInk }) {
+    this.layFreshSheet();
+
     const { settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation } = this;
 
     return structuredClone({
@@ -305,7 +342,7 @@ class Playground {
       time: freehand ? Infinity : time,
       view,
       tip,
-      drawnLines,
+      drawnLines: this.blank ? [] : drawnLines,
       tool,
       lastTool,
       highlightedLast: this.lastMedium === highlighter,
@@ -326,6 +363,7 @@ class Playground {
 
     this.seed = seed;
     this.drawnLines = drawnLines;
+    this.blank = false;
     this.tool = tool;
     this.lastTool = lastTool;
     this.toolSettings = this.describeTool(tool);
@@ -611,9 +649,7 @@ class Playground {
       this.needsDrawing = true;
 
       if (this.freshSheet.elapsed >= FRESH_SHEET_SECONDS) {
-        this.freshSheet = null;
-        this.simulation.clear();
-        this.redrawAll = true;
+        this.layFreshSheet();
       }
 
       return;
@@ -643,7 +679,7 @@ class Playground {
     if (changed) {
       this.changedArea = changed;
       this.needsDrawing = true;
-    } else if (!this.freehand && settings.loop && this.playedDuration > 0.5 && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
+    } else if (!this.freehand && !this.blank && settings.loop && this.playedDuration > 0.5 && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
       this.restart({ newVariation: true });
     }
   }
@@ -728,6 +764,7 @@ class Playground {
 function connectTransport(playground, onPenChange) {
   const { settings } = playground;
   const playButton = byId("play");
+  const replayButton = byId("replay");
   const textInput = byId("text");
   const sketchSelect = byId("sketch");
   const contentButtons = document.querySelectorAll("[data-content]");
@@ -754,6 +791,8 @@ function connectTransport(playground, onPenChange) {
     textInput.hidden = settings.content !== "text";
     sketchSelect.hidden = settings.content !== "sketch";
     byId("freehand-hint").hidden = settings.content !== "freehand";
+    replayButton.hidden = settings.content !== "freehand";
+    replayButton.disabled = playground.drawnLines.length === 0;
 
     for (const button of contentButtons) {
       button.setAttribute("aria-pressed", String(button.dataset.content === settings.content));
@@ -766,7 +805,12 @@ function connectTransport(playground, onPenChange) {
   });
 
   byId("restart").addEventListener("click", () => {
-    playground.restart({ newVariation: true });
+    playground.startNewSheet();
+    refresh();
+  });
+
+  replayButton.addEventListener("click", () => {
+    playground.replayLines();
     refresh();
   });
 
@@ -864,13 +908,14 @@ function connectPointer(playground, transport, viewControls) {
   function beginLine(event) {
     const point = pagePoint(event);
 
-    if (settings.content !== "freehand") {
+    if (settings.content !== "freehand" || playground.blank) {
       playground.drawnLines = [];
+      playground.blank = false;
       settings.content = "freehand";
       transport.refresh();
     }
 
-    playground.freshSheet = null;
+    playground.layFreshSheet();
     playground.playing = true;
     playground.drawnLines.push({ points: [], highlighter: settings.highlight, tool: null });
     playground.medium = settings.highlight ? highlighter : PENS[settings.pen];
