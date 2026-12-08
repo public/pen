@@ -1,4 +1,6 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
+import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
+import { FeltTip, LIFTING } from "./felt-tip.js";
 import { InkedTiles } from "./inked-tiles.js";
 import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
@@ -7,10 +9,11 @@ import { describeThickInk } from "./settings.js";
 
 /**
  * Ink on a grid covering the sheet. Each cell stores:
- *   water      film on the surface, saturation of the paper, dent left by the nib, share of the cell the film covers
- *   suspended  dye still floating in the film (RGB absorbance)
- *   mobile     dye soaked in but still able to move (RGB absorbance), share of the cell ever inked (alpha)
- *   fixed      dye bound to the fibres (RGB absorbance), dye dried on the surface (alpha)
+ *   water      film on the surface, saturation of the paper, doses in each unit of dye, share of the cell the film covers
+ *   suspended  dye still floating in the film (hues), share of the dye that glows (alpha)
+ *   mobile     dye soaked in but still able to move (hues), share of the cell ever inked (alpha)
+ *   fixed      dye bound to the fibres (hues), doses dried on the surface (alpha)
+ * Dye is stored as the hues of ink-mixing.js, which add up when inks mix. A strong ink has more of them in each dose, so doses are counted too.
  */
 const STAMP_FLOATS = 7;
 const MAX_STAMPS = 8192;
@@ -309,23 +312,32 @@ uniform sampler2D u_fixed;
 uniform sampler2D u_paper;
 uniform sampler2D u_contact;
 uniform sampler2D u_shape;
+uniform sampler2D u_dents;
 
 uniform int u_depositing;
 uniform float u_dt;
 uniform float u_cell;
 
-uniform vec3 u_inkAbsorbance;
+// In each unit of film.
+uniform vec3 u_inkHues;
+uniform float u_inkDoses;
 uniform float u_fluorescence;
 uniform float u_fullFilm;
 uniform float u_feedRate;
 uniform float u_pressureFlow;
 uniform float u_liquidShare;
 uniform float u_layering;
+
+// Only for felt tips.
+uniform float u_seepage;
+uniform float u_lifting;
+uniform float u_releasing;
+uniform sampler2D u_carried;
+uniform vec2 u_page;
+uniform vec4 u_tip;
+uniform float u_tipAcross;
+${LIFTING}
 uniform float u_skipping;
-uniform float u_impression;
-// A guess: no source measured how depth varies along a groove.
-const float UNEVEN_GIVE = 1.2;
-uniform float u_softness;
 
 uniform float u_levelling;
 uniform float u_deepFlow;
@@ -362,6 +374,17 @@ float shapeBetween(float shape, float otherShape) {
 // How far the film stands above the height it would settle to. Liquid runs from where this is high to where it is low.
 float pressure(float film, float shape) {
   return film / max(shape, 1e-7);
+}
+
+float total(vec3 hues) {
+  return dot(hues, vec3(1.0));
+}
+
+// 1 where the ink here is the one in the pen, 0 where it is quite another.
+float sameInk(vec3 hue) {
+  vec3 own = u_inkHues / max(u_inkDoses, 1e-6);
+
+  return 1.0 - smoothstep(0.15, 0.5, total(abs(hue - own)) / max(total(hue + own), 1e-6));
 }
 
 void main() {
@@ -407,10 +430,13 @@ void main() {
   vec3 soakedDyeChange = vec3(0.0);
   float dryNeighbours = 0.0;
 
-  // Share of the dye here that fluoresces, kept up to date as dye arrives from elsewhere.
-  float dyeHere = dot(suspended.rgb + mobile.rgb + fixedDye.rgb, vec3(1.0));
+  // Doses in the dye here, and the share of them that fluoresces, kept up to date as dye arrives from elsewhere.
+  float dosesPerDye = water.z;
+  float dyeHere = total(suspended.rgb + mobile.rgb + fixedDye.rgb);
   float dyeArriving = 0.0;
+  float dosesArriving = 0.0;
   float glowArriving = 0.0;
+  float dent = texelFetch(u_dents, here, 0).r;
 
   vec4 shapes = texelFetch(u_shape, here, 0);
   float shape = shapes.r;
@@ -482,11 +508,12 @@ void main() {
       float blur = thin > WET ? clamp(MATCHED_CELL_MM / u_cell, 0.5, 2.0) : 1.0;
       filmDyeChange += 0.5 * (flow * (dyeInFilm + otherDyeInFilm) + abs(flow) * blur * (otherDyeInFilm - dyeInFilm));
 
-      float arriving = max(flow, 0.0) / max(otherFilm, 1e-4) * dot(otherFilmDye, vec3(1.0));
-      dyeArriving += arriving;
-      glowArriving += arriving * otherSuspended.a;
-
       float mixing = min(0.12, u_dyeDiffusion * perCellArea) * thin;
+      float arriving = (max(flow, 0.0) + mixing) * total(otherDyeInFilm);
+      dyeArriving += arriving;
+      dosesArriving += arriving * waters[i].z;
+      glowArriving += arriving * waters[i].z * otherSuspended.a;
+
       filmDyeChange += mixing * (otherDyeInFilm - dyeInFilm);
       dryNeighbours += otherFilm < film ? 1.0 - shared : 0.0;
     }
@@ -495,7 +522,7 @@ void main() {
 
     if (damper > DAMP) {
       vec3 otherSoakedDye = texelFetch(u_mobile, there, 0).rgb;
-      float channel = sqrt(paper.g * otherPaper.g) * (1.0 - 0.3 * (water.z + waters[i].z));
+      float channel = sqrt(paper.g * otherPaper.g) * (1.0 - 0.3 * (dent + texelFetch(u_dents, there, 0).r));
       float resistance = 0.5 * (paper.b + otherPaper.b);
       float open = smoothstep(resistance, resistance + 0.15, damper);
       float flow = min(0.2, u_spread * perCellArea * channel) * (otherSaturation - saturation) * open;
@@ -506,7 +533,8 @@ void main() {
       if (flow > 0.0) {
         float arriving = share * dot(u_dyeMobility, otherSoakedDye);
         dyeArriving += arriving;
-        glowArriving += arriving * texelFetch(u_suspended, there, 0).a;
+        dosesArriving += arriving * waters[i].z;
+        glowArriving += arriving * waters[i].z * texelFetch(u_suspended, there, 0).a;
       }
 
       soakedDyeChange += u_dyeMobility * (flow > 0.0 ? share * otherSoakedDye : -share * soakedDye);
@@ -529,29 +557,42 @@ void main() {
     // Only the liquid part fills the film. Counting it exactly makes one long touch and two short ones leave the same ink,
     // or each frame would start with a dark spot where the ball touches the same place again.
     float taken = max(0.0, u_fullFilm * opened * reached - film) / u_liquidShare * (1.0 - exp(-contact.x * u_feedRate));
+    taken += u_seepage * contact.x * reached;
     // Real ink stays wet for many seconds, so a nib crossing an earlier line only tops it up. Ours dries sooner, and would get a second full dose of dye.
     // Dye whose water has gone counts as ink still there. Ink this stroke has just laid down still has its water, so it does not.
-    vec3 withoutWater = soakedDye + fixedDye.rgb + max(vec3(0.0), filmDye - film * u_inkAbsorbance);
-    float alreadyInked = clamp(dot(withoutWater, vec3(1.0)) / max(u_fullFilm * dot(u_inkAbsorbance, vec3(1.0)), 1e-4), 0.0, 1.0);
-    vec3 dye = taken * u_inkAbsorbance * mix(1.0, u_layering, alreadyInked);
+    // Another ink goes on in full, as it would over a line written long ago.
+    float dosesBound = total(soakedDye + fixedDye.rgb) * dosesPerDye;
+    float dosesAfloat = total(filmDye) * dosesPerDye;
+    float withoutWater = dosesBound + max(0.0, dosesAfloat - film * u_inkDoses);
+    float alreadyInked = clamp(withoutWater / max(u_fullFilm * u_inkDoses, 1e-4), 0.0, 1.0);
+    alreadyInked *= sameInk((soakedDye + fixedDye.rgb + filmDye) / max(dosesBound + dosesAfloat, 1e-6));
+    float laid = taken * mix(1.0, u_layering, alreadyInked);
+    vec3 dye = laid * u_inkHues;
     coverage = max(coverage, reached);
-    dyeArriving += dot(dye, vec3(1.0));
-    glowArriving += dot(dye, vec3(1.0)) * u_fluorescence;
+    dyeArriving += total(dye);
+    dosesArriving += laid * u_inkDoses;
+    glowArriving += laid * u_inkDoses * u_fluorescence;
+
+    if (u_lifting > 0.0) {
+      vec3 lifted = liftedDye(fixedDye, dosesPerDye, contact.x, u_lifting);
+      float strip = dot((gl_FragCoord.xy / vec2(limit + 1) - 0.5) * u_page - u_tip.xy, u_tip.zw) / u_tipAcross;
+      vec4 left = texture(u_carried, vec2(0.5 * strip + 0.5, 0.5)) * (1.0 - exp(-contact.x * u_releasing));
+
+      fixedDye -= vec4(lifted, total(lifted) * dosesPerDye);
+      dyeHere -= total(lifted);
+      dye += left.rgb;
+      dyeArriving += total(left.rgb);
+      dosesArriving += left.a;
+      glowArriving += left.a * u_fluorescence;
+    }
 
     film += taken * u_liquidShare;
     filmDye += dye * u_liquidShare;
     fixedDye.rgb += dye * (1.0 - u_liquidShare);
-
-    // Fibres crush under the nib and stay crushed, whether or not any ink comes out. Damp paper gives more.
-    // Thick clumps of pulp give way less than the thin places between them, so a groove is uneven along its length.
-    float give = clamp(1.0 + UNEVEN_GIVE * (paper.a - 0.5), 0.5, 1.5);
-    float squeeze = contact.z * u_impression * u_softness * give * (1.0 + 0.4 * min(saturation, 1.0));
-    // Pulp gets harder to press the flatter it is, so the deepest grooves level off instead of stopping at a flat floor.
-    water.z = max(water.z, squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25));
   }
 
   if (film > 0.0) {
-    float soaked = min(film, u_absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * water.z) * max(0.0, coverage - saturation) * u_dt);
+    float soaked = min(film, u_absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
     float share = soaked / film;
 
     film -= soaked;
@@ -563,12 +604,15 @@ void main() {
     film = max(0.0, film - u_filmDrying * (1.0 + edgeDrying) * coverage * u_dt);
   }
 
+  float dosesHere = dyeHere * dosesPerDye;
+  dosesPerDye = (dosesHere + dosesArriving) / max(dyeHere + dyeArriving, 1e-9);
+
   // Dye left behind by a film that has dried stays on top of the paper, where it can sheen.
   float settling = clamp((1.0 - smoothstep(0.0, 0.06, film / max(coverage, 0.04))) * 7.0 * u_dt, 0.0, 1.0);
   vec3 settled = filmDye * settling;
   filmDye -= settled;
   fixedDye.rgb += settled;
-  fixedDye.a += dot(settled, vec3(0.3333));
+  fixedDye.a += total(settled) * dosesPerDye;
 
   saturation = max(0.0, saturation - u_paperDrying * (film > WET ? 0.15 : 1.0) * u_dt);
 
@@ -581,8 +625,8 @@ void main() {
 
   float inked = min(1.0, max(mobile.a, coverage) + max(saturationChange, 0.0) * 6.0);
 
-  o_water = vec4(film, saturation, water.z, coverage);
-  o_suspended = vec4(filmDye, (dyeHere * suspended.a + glowArriving) / max(dyeHere + dyeArriving, 1e-5));
+  o_water = vec4(film, saturation, dosesPerDye, coverage);
+  o_suspended = vec4(filmDye, (dosesHere * suspended.a + glowArriving) / max(dosesHere + dosesArriving, 1e-6));
   o_mobile = vec4(soakedDye, inked);
   o_fixed = fixedDye;
 }`;
@@ -593,23 +637,31 @@ precision highp sampler2D;
 layout(location = 0) out vec4 o_transmission;
 layout(location = 1) out vec4 o_surface;
 layout(location = 2) out vec4 o_extent;
+layout(location = 3) out vec4 o_cover;
 
 uniform sampler2D u_water;
 uniform sampler2D u_suspended;
 uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
-uniform sampler2D u_opaque;
+uniform sampler2D u_dents;
+uniform sampler2D u_coverColor;
+uniform sampler2D u_coverAmounts;
+uniform sampler2D u_coverBelow;
+uniform bool u_hasCover;
+uniform float u_strength;
 uniform float u_usualDye;
 uniform float u_deepening;
 uniform vec3 u_thickLean;
 
-// Dried dye on the surface where sheen starts and where it is complete, against the dye in a normal line.
+// Doses dried on the surface where sheen starts and where it is complete.
 const vec2 SHEEN_DEPOSIT = vec2(0.6, 0.85);
 // The last drops of a drying film leave specks smaller than any sheen in the scans, so the deposit is averaged this far.
 const float DEPOSIT_SPREAD_MM = 0.09;
 uniform float u_cell;
+${INK_MIXING}
+${FLUORESCENCE}
 
-// Dried dye on the surface per inked area, so bare paper beside a line does not thin its rim.
+// Doses dried on the surface per inked area, so bare paper beside a line does not thin its rim.
 float depositAround(ivec2 here) {
   ivec2 limit = textureSize(u_fixed, 0) - 1;
   float closeness = 0.5 * u_cell * u_cell / (DEPOSIT_SPREAD_MM * DEPOSIT_SPREAD_MM);
@@ -651,7 +703,9 @@ void main() {
   vec4 fixedDye = texelFetch(u_fixed, here, 0);
   vec4 mobile = texelFetch(u_mobile, here, 0);
   vec4 suspended = texelFetch(u_suspended, here, 0);
-  vec3 dye = suspended.rgb + mobile.rgb + fixedDye.rgb;
+  vec3 hues = suspended.rgb + mobile.rgb + fixedDye.rgb;
+  float doses = dot(hues, vec3(1.0)) * water.z;
+  vec3 dye = absorbanceOf(hues, doses);
   float inked = clamp(mobile.a, 0.04, 1.0);
 
   // A half-covered cell is half ink and half bare paper, not a paler ink all over. Fluorescent dye keeps its colour.
@@ -664,22 +718,78 @@ void main() {
   float shining = 0.0;
 
   if (fixedDye.a > 0.0) {
-    shining = smoothstep(SHEEN_DEPOSIT.x, SHEEN_DEPOSIT.y, depositAround(here) / u_usualDye) * clamp(mobile.a, 0.0, 1.0);
+    shining = smoothstep(SHEEN_DEPOSIT.x, SHEEN_DEPOSIT.y, depositAround(here) * u_strength) * clamp(mobile.a, 0.0, 1.0);
   }
 
-  o_surface = vec4(shining, texelFetch(u_opaque, here, 0).r, fixedDye.a, damp);
-  o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), water.z);
+  float driedDye = fixedDye.a * dot(dye, vec3(1.0 / 3.0)) / max(doses, 1e-6);
+  o_surface = vec4(shining, 0.0, driedDye, damp);
+  o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), texelFetch(u_dents, here, 0).r);
+  o_cover = vec4(0.0);
+
+  if (u_hasCover) {
+    vec4 cover = texelFetch(u_coverColor, here, 0);
+
+    if (cover.a > 0.01) {
+      // Ink that came later lies on top of the pigment and tints it.
+      vec3 huesAbove = max(vec3(0.0), hues - texelFetch(u_coverBelow, here, 0).rgb / cover.a);
+      vec3 amounts = texelFetch(u_coverAmounts, here, 0).rgb / cover.a;
+      float dosesAbove = max(0.0, doses - amounts.y);
+      float glow = clamp((doses * suspended.a - amounts.z) / max(dosesAbove, 1e-3), 0.0, 1.0);
+      vec3 ink = exp(-absorbanceOf(huesAbove, dosesAbove));
+
+      o_cover = vec4(cover.rgb / cover.a * (ink + fluoresce(ink) * glow * FLUORESCENT_YIELD), 1.0) * amounts.x * cover.a;
+    }
+  }
 }`;
 
-// Opaque ink is recorded apart from the dye, so highlighter over it can't change how much it hides.
-const OPAQUE_FRAGMENT = `#version 300 es
+// Fibres crush under the nib and stay crushed, whether or not any ink comes out. Kept apart from the ink, because only the nib changes them.
+const DENT_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-out vec4 o_opaque;
+out vec4 o_dent;
+
+uniform sampler2D u_contact;
+uniform sampler2D u_water;
+uniform sampler2D u_paper;
+uniform float u_impression;
+uniform float u_softness;
+// A guess: no source measured how depth varies along a groove.
+const float UNEVEN_GIVE = 1.2;
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 contact = texelFetch(u_contact, here, 0);
+
+  if (contact.x <= 0.0) {
+    discard;
+  }
+
+  // Thick clumps of pulp give way less than the thin places between them, so a groove is uneven along its length. Damp paper gives more.
+  float give = clamp(1.0 + UNEVEN_GIVE * (texelFetch(u_paper, here, 0).a - 0.5), 0.5, 1.5);
+  float squeeze = contact.z * u_impression * u_softness * give * (1.0 + 0.4 * min(texelFetch(u_water, here, 0).y, 1.0));
+  // Pulp gets harder to press the flatter it is, so the deepest grooves level off instead of stopping at a flat floor.
+  o_dent = vec4(squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25));
+}`;
+
+// Pigment that hides what is under it: its colour, then its opacity with the doses and glowing doses that were here when it went on, then the hues that were here.
+// Ink that comes later is the difference, and tints it.
+// Each is mixed in by the share of the cell the pen touched, which is the alpha.
+const COVER_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out vec4 o_color;
+layout(location = 1) out vec4 o_amounts;
+layout(location = 2) out vec4 o_below;
 
 uniform sampler2D u_contact;
 uniform sampler2D u_paper;
+uniform sampler2D u_water;
+uniform sampler2D u_suspended;
+uniform sampler2D u_mobile;
+uniform sampler2D u_fixed;
 uniform float u_skipping;
+uniform vec3 u_color;
+uniform float u_opacity;
 ${TOUCHING}
 
 void main() {
@@ -690,7 +800,15 @@ void main() {
     discard;
   }
 
-  o_opaque = vec4(contact.a * touchingShare(contact, texelFetch(u_paper, here, 0).r, u_skipping));
+  float touched = contact.a * touchingShare(contact, texelFetch(u_paper, here, 0).r, u_skipping);
+  vec4 suspended = texelFetch(u_suspended, here, 0);
+  vec3 hues = suspended.rgb + texelFetch(u_mobile, here, 0).rgb + texelFetch(u_fixed, here, 0).rgb;
+
+  float doses = dot(hues, vec3(1.0)) * texelFetch(u_water, here, 0).z;
+
+  o_color = vec4(u_color, 1.0) * touched;
+  o_amounts = vec4(u_opacity, doses, doses * suspended.a, 1.0) * touched;
+  o_below = vec4(hues, 1.0) * touched;
 }`;
 
 const COPY_FRAGMENT = `#version 300 es
@@ -743,7 +861,9 @@ export class InkSimulation {
     this.stepProgram = createProgram(gl, FULLSCREEN_VERTEX, STEP_FRAGMENT);
     this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
     this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
-    this.opaqueProgram = createProgram(gl, FULLSCREEN_VERTEX, OPAQUE_FRAGMENT);
+    this.feltTip = new FeltTip(gl);
+    this.dentProgram = createProgram(gl, FULLSCREEN_VERTEX, DENT_FRAGMENT);
+    this.coverProgram = createProgram(gl, FULLSCREEN_VERTEX, COVER_FRAGMENT);
 
     this.paperSurface = new PaperSurface(gl);
     this.paperStrands = new PaperStrands(gl);
@@ -790,7 +910,8 @@ export class InkSimulation {
     const previous = this.state;
     const next = createStateTarget(gl, width, height, this.stateFormat);
     const spare = createStateTarget(gl, width, height, this.stateFormat);
-    const opaque = createTarget(gl, [createTexture(gl, width, height, gl.R8)]);
+    const dents = createTarget(gl, [createTexture(gl, width, height, gl.R16F)]);
+    const cover = createTarget(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F].map((format) => createTexture(gl, width, height, format)));
 
     this.width = width;
     this.height = height;
@@ -806,16 +927,20 @@ export class InkSimulation {
         });
       }
 
-      this.drawFullscreen(this.copyProgram, opaque, null, { u_water: this.opaqueTarget.textures[0] });
+      const [color, amounts, below] = this.cover.textures;
 
-      for (const target of [previous, this.opaqueTarget, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
+      this.drawFullscreen(this.copyProgram, dents, null, { u_water: this.dents.textures[0] });
+      this.drawFullscreen(this.copyProgram, cover, null, { u_water: color, u_suspended: amounts, u_mobile: below });
+
+      for (const target of [previous, this.dents, this.cover, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
         deleteTarget(gl, target);
       }
     }
 
     this.state = next;
     this.spare = spare;
-    this.opaqueTarget = opaque;
+    this.dents = dents;
+    this.cover = cover;
     this.shape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR, mipmaps: true })]);
@@ -823,7 +948,7 @@ export class InkSimulation {
 
     const opticsTextures = [];
 
-    for (const format of [gl.RGBA16F, gl.RGBA16F, gl.RGBA8]) {
+    for (const format of [gl.RGBA16F, gl.RGBA16F, gl.RGBA8, gl.RGBA16F]) {
       opticsTextures.push(createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true }));
     }
 
@@ -874,12 +999,14 @@ export class InkSimulation {
   clear() {
     const { gl } = this;
 
-    for (const target of [this.state, this.spare, this.opaqueTarget, this.shape, this.spareShape]) {
+    for (const target of [this.state, this.spare, this.dents, this.cover, this.shape, this.spareShape]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
 
+    this.hasCover = false;
+    this.feltTip.clean();
     this.inkedTiles.clear();
     this.markedMargin = 0;
     this.wetAreas = [];
@@ -961,6 +1088,13 @@ export class InkSimulation {
     if (this.stampCount >= MAX_STAMPS) {
       return;
     }
+
+    if (this.stampCount === 0) {
+      this.touch = { from: { x, y }, to: { x, y }, footprint, seconds: 0 };
+    }
+
+    this.touch.to = { x, y };
+    this.touch.seconds += seconds;
 
     this.findWeakSpots(x, y, footprint, pressure);
     this.lastStamp = { x, y, at: this.clock };
@@ -1106,18 +1240,53 @@ export class InkSimulation {
     this.stampCount = 0;
   }
 
-  recordOpaqueInk(area, delivery) {
+  dentPaper(area, physics, delivery) {
     const { gl } = this;
 
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
-    this.drawFullscreen(this.opaqueProgram, this.opaqueTarget, area, {
+    this.drawFullscreen(this.dentProgram, this.dents, area, {
       u_contact: this.contactTarget.textures[0],
+      u_water: this.state.textures[0],
       u_paper: this.paperTarget.textures[0],
-      u_skipping: delivery.skipping,
+      u_impression: delivery.impression,
+      u_softness: physics.softness,
     });
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
+  }
+
+  /** Call once the ink itself is down, so that it does not tint its own pigment. */
+  layCover(area, delivery) {
+    const { gl } = this;
+    const [water, suspended, mobile, fixed] = this.state.textures;
+
+    this.hasCover = true;
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.drawFullscreen(this.coverProgram, this.cover, area, {
+      u_contact: this.contactTarget.textures[0],
+      u_paper: this.paperTarget.textures[0],
+      u_water: water,
+      u_suspended: suspended,
+      u_mobile: mobile,
+      u_fixed: fixed,
+      u_skipping: delivery.skipping,
+      u_color: delivery.cover.color,
+      u_opacity: delivery.cover.opacity,
+    });
+    gl.disable(gl.BLEND);
+  }
+
+  /** Where the tip was in this step: its middle and the direction across it, its half sizes, and how far it moved. */
+  describeTouch() {
+    const { from, to, footprint } = this.touch;
+
+    return {
+      tip: [(from.x + to.x) / 2, (from.y + to.y) / 2, Math.cos(footprint.angle), Math.sin(footprint.angle)],
+      size: [footprint.across, footprint.along],
+      moved: [to.x - from.x, to.y - from.y],
+    };
   }
 
   /** Moves the ink on by `seconds`. Returns the area that changed, or null. */
@@ -1137,12 +1306,20 @@ export class InkSimulation {
 
     if (depositing) {
       this.drawStamps(area, physics, delivery);
-
-      if (delivery.opaque) {
-        this.recordOpaqueInk(area, delivery);
-      }
+      this.dentPaper(area, physics, delivery);
     }
 
+    const felt = depositing && delivery.felt;
+    const page = [this.page.width, this.page.height];
+    const touch = felt ? this.describeTouch() : { tip: [0, 0, 1, 0], size: [1, 1] };
+
+    if (felt) {
+      const [water, , , fixed] = this.state.textures;
+
+      this.feltTip.carry({ page, contact: this.contactTarget.textures[0], water, fixed }, touch, this.touch.seconds, delivery);
+    }
+
+    const hue = describeHue(delivery.inkAbsorbance.map((absorbance) => Math.exp(-absorbance * delivery.dose)));
     const weakSpot = this.weakSpots.shift() ?? [0, 0, 0];
 
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
@@ -1178,7 +1355,9 @@ export class InkSimulation {
         u_depositing: depositing && step === 0 ? 1 : 0,
         u_dt: seconds / evenSteps,
         u_cell: this.cell,
-        u_inkAbsorbance: delivery.inkAbsorbance,
+        u_dents: this.dents.textures[0],
+        u_inkHues: hue.map((part) => part / delivery.dose),
+        u_inkDoses: 1 / delivery.dose,
         u_fluorescence: delivery.fluorescence,
         u_fullFilm: delivery.fullFilm,
         u_feedRate: delivery.feedRate,
@@ -1186,8 +1365,13 @@ export class InkSimulation {
         u_liquidShare: delivery.liquidShare,
         u_layering: delivery.layering ?? 1,
         u_skipping: delivery.skipping,
-        u_impression: delivery.impression,
-        u_softness: physics.softness,
+        u_seepage: felt ? felt.seepage : 0,
+        u_lifting: felt ? felt.lifting : 0,
+        u_releasing: felt ? felt.releasing : 0,
+        u_carried: this.feltTip.carried.textures[0],
+        u_page: page,
+        u_tip: touch.tip,
+        u_tipAcross: touch.size[0],
         u_levelling: physics.levelling,
         u_deepFlow: physics.deepFlow,
         u_stain: physics.stain,
@@ -1204,6 +1388,10 @@ export class InkSimulation {
       [this.state, this.spare] = [this.spare, this.state];
     }
 
+    if (depositing && delivery.cover) {
+      this.layCover(area, delivery);
+    }
+
     return area;
   }
 
@@ -1217,12 +1405,19 @@ export class InkSimulation {
       u_suspended: suspended,
       u_mobile: mobile,
       u_fixed: fixed,
-      u_opaque: this.opaqueTarget.textures[0],
+      u_dents: this.dents.textures[0],
+      u_coverColor: this.cover.textures[0],
+      u_coverAmounts: this.cover.textures[1],
+      u_coverBelow: this.cover.textures[2],
+      u_hasCover: this.hasCover,
+      u_strength: settings.strength,
       u_cell: this.cell,
       ...describeThickInk(settings),
     });
 
-    for (const texture of this.opticsTarget.textures) {
+    const [transmission, surface, extent, cover] = this.opticsTarget.textures;
+
+    for (const texture of this.hasCover ? [transmission, surface, extent, cover] : [transmission, surface, extent]) {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.generateMipmap(gl.TEXTURE_2D);
     }

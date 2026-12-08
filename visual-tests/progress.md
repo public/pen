@@ -532,3 +532,18 @@ Where strokes met, ink left small paper-coloured holes, because it only moved on
 - **Speed:** the ink step takes 0.71 to 0.83 ms against 0.62 to 0.69. Whole frames differ by less than 0.15 ms.
 - Blind test `joins`: main against the branch, on the same writing. **Close: the branch won 4 to 3**, and both repeats agreed (royal blue, teal). Not merged.
 - **Won:** royal blue, teal and washi close up, and royal blue at reading size. **Lost:** "kettle" on cream, where small loops close completely; burgundy with the broad stub, where the edges get visibly smoother; the notepad, where little changes. Those reasons are guesses from the pictures.
+
+## Ink mixing and highlighters (branch `mixing`, merged)
+
+Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). Each gel mark keeps its own colour and opacity, so later highlighter tints it. The highlighter's tip seeps where it rests, and lifts dried ink and carries it along (`src/felt-tip.js`, new setting "Smearing"). Evidence: `references/ball-pens-and-highlighters.md`, "Mixing, overlaps and smearing".
+
+- **One ink alone:** in eight looks, six shift by at most 0.5 levels of 255 on average. "Cheap notepad" (strong colour separation) is 1.5 darker and "Gel, pink" 1.5 lighter in green.
+- **A different ink over dry ink** now goes down in full. The same ink still lays 15% (`layering`).
+- **Highlighter strength:** one sweep was about 1.4 times as deep as the colour picked. It is paler now, but still deeper than the picker in pink and orange.
+- **Known weak spot:** yellow across pink or orange hardly shows. The old version did turn it red-orange, so the screen's limit on red is not the whole reason. Cause not found yet.
+- **Speed:** writing 0.5 ms a frame on High in both versions, highlighted web page 0.9 in both, gel 0.54 against 0.46 (small window).
+- **Bench numbers:** `middle` and `dye` are now in units of hue (line middle 3.208, was 3.855), so don't compare them with earlier versions.
+- **Blind test `highlighter-mixing`: Alex 5 to 5**, both repeats the same. New in yellow writing at both sizes, ink over ink, highlighter over highlighter and highlighter over pens. Old in pink writing, orange over fountain pen at both sizes, gel and repeated passes. Alex asked Fable to break the tie, because this test turns on colour.
+- **Tie-break by Fable, blind, on the same pairs beside real photos: new 4, old 2, can't tell 4**, 60 to 65% sure. New in yellow writing at both sizes, ink over ink and highlighter over pens, for the smearing and the duller mixes. Old in highlighter over highlighter (yellow across pink shows there) and gel. Both repeats were "can't tell" again. Merged.
+- **The gel pair was unclear:** nothing said the bottom row was opaque white gel. The old version shows it as a grey ghost. Name the pens in later tests.
+- **Fable on what is still wrong, most important first:** smears are a grey wash with a separate bar at the stroke's end, where real ones trail from each letter in the pen's colour; highlighter edges are too soft and even, without rims or streaks; stroke ends lack a round pool; red over green goes black instead of brown; the second pass is too even, and orange turns towards salmon.

@@ -74,6 +74,160 @@ function describeCrosses(gap) {
   };
 }
 
+export const HIGHLIGHTERS = {
+  yellow: "#f3f768",
+  orange: "#ffb45e",
+  pink: "#ff9ccb",
+  green: "#9df08a",
+  blue: "#7fdcf2",
+  purple: "#cfa6ee",
+};
+const DRY_SECONDS = 60;
+const BAND_GAP = 8;
+
+/** Where a band of the highlighter chart lies, in mm from the middle. */
+function bandAt(index) {
+  return (index - (Object.keys(HIGHLIGHTERS).length - 1) / 2) * BAND_GAP;
+}
+
+/** One sweep, resting where it lands and for longer before it lifts, as a hand does. */
+async function sweepFelt(bench, from, to, seconds) {
+  await bench.press(from, from, 0.05, PRESSURE);
+  await bench.press(from, to, seconds, PRESSURE);
+  await bench.press(to, to, 0.1, PRESSURE);
+}
+
+/** Every highlighter once, with a second sweep of it over the right half: level, then half a width lower. */
+async function drawPasses(bench) {
+  for (const drop of [0, 2]) {
+    for (const [index, highlightColor] of Object.values(HIGHLIGHTERS).entries()) {
+      const y = -bandAt(index);
+      const left = drop ? 4 : -38;
+
+      bench.pickUp({ pen: "highlighter", highlightColor, highlightWidth: 4 });
+      await sweepFelt(bench, { x: left, y }, { x: left + 24, y }, 0.35);
+    }
+
+    await bench.waitUntil(bench.time + 10);
+
+    for (const [index, highlightColor] of Object.values(HIGHLIGHTERS).entries()) {
+      const y = -bandAt(index) - drop;
+      const left = drop ? 4 : -38;
+
+      bench.pickUp({ pen: "highlighter", highlightColor, highlightWidth: 4 });
+      await sweepFelt(bench, { x: left + 12, y }, { x: left + 34, y }, 0.35);
+    }
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+}
+
+/** Every highlighter across, then every one down over it once dry. */
+async function drawHighlighterChart(bench) {
+  const reach = 27;
+
+  for (const [index, highlightColor] of Object.values(HIGHLIGHTERS).entries()) {
+    bench.pickUp({ pen: "highlighter", highlightColor, highlightWidth: 4.5 });
+    await bench.press({ x: -reach, y: -bandAt(index) }, { x: reach, y: -bandAt(index) }, 0.6, PRESSURE);
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+
+  for (const [index, highlightColor] of Object.values(HIGHLIGHTERS).entries()) {
+    bench.pickUp({ pen: "highlighter", highlightColor, highlightWidth: 4.5 });
+
+    // A chisel tip is nearly a line this way, so sweep it down in strips.
+    for (let strip = -1.5; strip <= 1.5; strip += 0.75) {
+      await bench.press({ x: bandAt(index) + strip, y: reach }, { x: bandAt(index) + strip, y: -reach }, 0.6, PRESSURE);
+    }
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+}
+
+const FOUNTAIN_BLUE = { pen: "fountain-pen", inkColor: "#1d429c", nibWidth: 0.6 };
+const FOUNTAIN_BLACK = { pen: "fountain-pen", inkColor: "#17171c", nibWidth: 0.6 };
+const ROLLERBALL_BLACK = { pen: "rollerball", inkColor: "#17171c", strength: 1, nibWidth: 0.5, flow: 0.4 };
+const GEL_PINK = { pen: "gel", inkColor: "#e0478f", opacity: 0.92, nibWidth: 0.5, flow: 0.3 };
+const GEL_WHITE = { pen: "gel", inkColor: "#f6f5f0", opacity: 0.9, nibWidth: 0.7, flow: 0.4 };
+const WRITTEN = [FOUNTAIN_BLUE, FOUNTAIN_BLACK, ROLLERBALL_BLACK, GEL_PINK, GEL_WHITE];
+
+async function writeZigzag(bench, tool, left, y) {
+  bench.pickUp(tool);
+
+  for (let stroke = 0; stroke < 8; stroke += 1) {
+    const up = stroke % 2 === 0;
+
+    await bench.press({ x: left + stroke * 1.3, y: y + (up ? -2 : 2) }, { x: left + (stroke + 1) * 1.3, y: y + (up ? 2 : -2) }, 0.15, PRESSURE);
+  }
+}
+
+/** Five pens with highlighter over them once dry, then highlighter with the same pens over it. */
+async function drawPensAndHighlighter(bench) {
+  const places = [];
+
+  for (const [row, tool] of WRITTEN.entries()) {
+    for (const [column, highlightColor] of [HIGHLIGHTERS.yellow, HIGHLIGHTERS.pink, HIGHLIGHTERS.green].entries()) {
+      places.push({ tool, highlightColor, left: -41 + column * 14, y: 16 - row * 8 });
+    }
+  }
+
+  async function sweep({ highlightColor, left, y }, shift) {
+    bench.pickUp({ pen: "highlighter", highlightColor, highlightWidth: 4 });
+    await sweepFelt(bench, { x: left + shift - 0.5, y }, { x: left + shift + 12, y }, 0.25);
+  }
+
+  for (const place of places) {
+    await writeZigzag(bench, place.tool, place.left, place.y);
+    await sweep(place, 42);
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+
+  for (const place of places) {
+    await sweep(place, 0);
+    await writeZigzag(bench, place.tool, place.left + 42, place.y);
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+}
+
+const MIXES = [
+  ["#1d429c", "#f2b705"],
+  ["#38506e", "#f2b705"],
+  ["#00a5c8", "#f2b705"],
+  ["#d8432a", "#22b5a0"],
+  ["#7c1233", "#22b5a0"],
+];
+
+/** Two inks: side by side while wet, then one over the other while wet, then once dry. */
+async function drawMixes(bench) {
+  const broad = { pen: "fountain-pen", nibWidth: 2.4, flow: 0.5, flex: 0.1 };
+
+  for (const [row, [first, second]] of MIXES.entries()) {
+    const y = 16 - row * 8;
+
+    bench.pickUp({ ...broad, inkColor: first });
+    await bench.press({ x: 20, y }, { x: 34, y }, 0.4, PRESSURE);
+    await bench.press({ x: -34, y: y + 1.1 }, { x: -18, y: y + 1.1 }, 0.4, PRESSURE);
+    bench.pickUp({ ...broad, inkColor: second });
+    await bench.press({ x: -34, y: y - 1.1 }, { x: -18, y: y - 1.1 }, 0.4, PRESSURE);
+    bench.pickUp({ ...broad, inkColor: first });
+    await bench.press({ x: -8, y }, { x: 6, y }, 0.4, PRESSURE);
+    bench.pickUp({ ...broad, inkColor: second });
+    await bench.press({ x: -1, y }, { x: 13, y }, 0.4, PRESSURE);
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+
+  for (const [row, [, second]] of MIXES.entries()) {
+    bench.pickUp({ ...broad, inkColor: second });
+    await bench.press({ x: 27, y: 16 - row * 8 }, { x: 41, y: 16 - row * 8 }, 0.4, PRESSURE);
+  }
+
+  await bench.waitUntil(bench.time + DRY_SECONDS);
+}
+
 /** draw moves the pen. measure follows, where there is something to measure, and filmSeconds is how long a film of it lasts. */
 export const CASES = {
   /** The pen rests on the paper for 0.2 s, at places that fall differently on the cells and the grain. Results are for one drop. */
@@ -123,6 +277,11 @@ export const CASES = {
       await bench.perform(playground);
     },
   },
+  /** Only for pictures, at --stills 200. */
+  highlighters: { page: { width: 60, height: 60 }, filmZoom: 1, filmSeconds: 20, draw: drawHighlighterChart },
+  "highlighter-passes": { page: { width: 90, height: 54 }, filmZoom: 1, filmSeconds: 20, draw: drawPasses },
+  "pens-and-highlighter": { page: { width: 90, height: 48 }, filmZoom: 1, filmSeconds: 20, draw: drawPensAndHighlighter },
+  mixes: { page: { width: 90, height: 48 }, filmZoom: 1, filmSeconds: 20, draw: drawMixes },
   /** cross-0.2, cross-0.5 and so on, only for pictures. Measure them with measure-crossings.py: at --width 947 a pixel is 57 microns, as in the scans. */
   ...Object.fromEntries(CROSS_GAPS.map((gap) => [`cross-${gap}`, describeCrosses(gap)])),
 };

@@ -40,7 +40,7 @@ const REPLAN_KEYS = new Set([
 /** What a line drawn by hand keeps when another preset is chosen, so that replaying the sheet looks the same. */
 const PEN_KEYS = [
   "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength",
-  "highlightColor", "highlightWidth", "fluorescence", "pressure", "pressureVariation", "downstrokes",
+  "highlightColor", "highlightWidth", "fluorescence", "smearing", "pressure", "pressureVariation", "downstrokes",
 ];
 const PAPER_KEYS = new Set(["fibres", "strands", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
 /** How much the density of the pulp varies between patches up to 2 mm wide, as a share of its variation from fibre to fibre. */
@@ -592,8 +592,6 @@ class Playground {
         u_scatterTaps: this.quality.scatterTaps,
         u_ruling: RULINGS.indexOf(settings.ruling),
         u_sheenColor: toLinearColor(settings.sheenColor),
-        u_opacity: settings.opacity,
-        u_pigmentColor: toLinearColor(settings.inkColor),
         u_sheen: settings.sheen,
         u_shimmer: settings.shimmer,
         u_lightDirection: [
@@ -1093,7 +1091,7 @@ function start() {
 
 const LOOK_KEYS = [
   "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "inkColor", "strength", "deepening", "thickColor", "dryingTime", "recedingAngle", "edgeDarkening",
-  "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "paperColor", "ruling", "absorbency", "feathering", "wicking", "whiskers", "tooth", "toothSize",
+  "dyeSplit", "sheen", "sheenColor", "shimmer", "highlight", "highlightColor", "highlightWidth", "fluorescence", "smearing", "paperColor", "ruling", "absorbency", "feathering", "wicking", "whiskers", "tooth", "toothSize",
   "paperWeight", "pressing", "mottle", "fibreLength", "fibreWidth", "fibreAlignment",
   "fibres", "strands", "laid", "gloss", "softness", "scatter", "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
 ];
