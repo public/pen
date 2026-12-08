@@ -2,9 +2,10 @@
  * Looks that belong to an ink but are not part of its dye: sheen, shimmer, dark rims, and how its colour changes with thickness.
  * Ink from the pen in use follows the settings. When another pen starts to write, what is already on the sheet keeps the looks it had.
  */
-import { createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
+import { createProgram } from "./gl.js";
 import { describeThickInk, toLinearColor } from "./ink-properties.js";
 import { KeptLayer } from "./kept-layer.js";
+import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX } from "./wet-tiles.js";
 
 /** How a cell's looks are put together from what it kept and the pen in use. The alpha of each kept texture is the share that was kept. */
@@ -110,25 +111,20 @@ export class InkFinish {
     this.showProgram = createProgram(gl, GRID_VERTEX, SHOW_FRAGMENT);
     // The last one can be below 0.
     this.kept = new KeptLayer(gl, [gl.RGBA8, gl.RGBA8, gl.RGBA16F, gl.RGBA16F]);
-    this.shown = null;
+    this.shown = new SheetLayer(gl, [gl.RGBA8, gl.RGBA8], { filter: gl.LINEAR, mipmaps: true });
     /** False while all the ink on the sheet is from the pen in use. */
     this.hasKept = false;
   }
 
   /** Makes room for a grid of another size. `copy` draws the old textures into a target. */
   resize(width, height, copy) {
-    const { gl, shown } = this;
-
     this.kept.resize(width, height, copy);
-    this.shown = createTarget(gl, [gl.RGBA8, gl.RGBA8].map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
-
-    if (shown) {
-      deleteTarget(gl, shown);
-    }
+    this.shown.resize(width, height);
   }
 
   clear() {
-    this.kept.clear();
+    this.kept.release();
+    this.shown.release();
     this.hasKept = false;
   }
 
@@ -161,7 +157,11 @@ export class InkFinish {
 
     const { gl } = this;
 
-    simulation.drawGrid(this.showProgram, this.shown, area, {
+    // Nothing has been shown yet for the ink outside the area.
+    const shownArea = this.shown.hasRoom ? area : null;
+
+    this.shown.makeRoom();
+    simulation.drawGrid(this.showProgram, this.shown.target, shownArea, {
       u_mobile: simulation.state.textures[2],
       u_keptSheenColor: this.kept.textures[0],
       u_keptShine: this.kept.textures[1],

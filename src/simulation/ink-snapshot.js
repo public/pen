@@ -15,7 +15,7 @@ function listLayers({ state, spare, shape, spareShape, dents, cover, hasCover, f
   ];
 
   if (hasCover) {
-    layers.push({ name: "cover", targets: [cover] });
+    layers.push({ name: "cover", targets: [cover.target] });
   }
 
   if (finish.hasKept) {
@@ -164,6 +164,18 @@ export function putInkBack(simulation, ink) {
   simulation.hasCover = ink.hasCover;
   simulation.finish.hasKept = ink.hasKeptFinish;
   simulation.drying.hasKept = ink.hasKeptDrying;
+
+  if (ink.hasCover) {
+    simulation.cover.makeRoom();
+  }
+
+  if (ink.hasKeptFinish) {
+    simulation.finish.kept.makeRoom();
+  }
+
+  if (ink.hasKeptDrying) {
+    simulation.drying.kept.makeRoom();
+  }
 
   for (const { name, targets } of listLayers(simulation)) {
     const textures = ink.layers[name].map((packed) => makeTexture(gl, packed, ink.width, ink.height));

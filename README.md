@@ -14,7 +14,7 @@
 
 ## Abstract
 
-We present an interactive model of writing with a pen, from the movement of the hand to the light leaving the page. Ink is simulated as a thin film on rough paper that runs, soaks in, dries and leaves its dye behind. Shading along a stroke, dark rims, feathering along fibres and sheen come out of that one process instead of being painted on. Inks mix by a Kubelka–Munk rule for hue with filter-like depth, which cut the mean colour error on five scanned ink mixtures from 19.7 to 7.1 (CIE76) against adding up dyes. A kinematic model of the hand drives the pen, and can draw pictures, write in six learned hands, or be replaced by your own mouse or stylus. The whole system runs in WebGL2 with no build step. At our reference resolution of 64 µm cells, a frame of writing takes 1.4 ms on a laptop.
+We present an interactive model of writing with a pen, from the movement of the hand to the light leaving the page. Ink is simulated as a thin film on rough paper that runs, soaks in, dries and leaves its dye behind. Shading along a stroke, dark rims, feathering along fibres and sheen come out of that one process instead of being painted on. Inks mix by a Kubelka–Munk rule for hue with filter-like depth, which cut the mean colour error on five scanned ink mixtures from 19.7 to 7.1 (CIE76) against adding up dyes. A kinematic model of the hand drives the pen, and can draw pictures, write in six learned hands, or be replaced by your own mouse or stylus. The whole system runs in WebGL2 with no build step. At our reference resolution of 64 µm cells, a frame of writing takes 1.0 ms on a laptop.
 
 ## 1 Introduction
 
@@ -163,15 +163,15 @@ Handwriting uses paths from PenGPT, a small model of pen strokes that runs in th
 
 The simulation and renderer are WebGL2 fragment shaders over floating-point textures, in plain JavaScript modules. Even on a full page, only a few cells in a hundred are wet. The graphics card marks wet tiles of 16 × 16 cells and skips the others without reading anything back. The renderer redraws only the part of the picture that changed.
 
-**Table 1.** Time for one frame of writing, simulation and picture together. Median of seven runs of 60 frames, between 6 and 13 seconds into a page. Apple M5 Pro, headless Chromium on Metal, whole page in view.
+**Table 1.** Time for one frame, simulation and picture together, and memory for the ink and paper. Writing is timed from 6 seconds into a page, and hatching, our densest example, from 42 seconds. Median of seven runs of 60 frames, in Royal blue. Inks that stay wet for longer take up to twice as long. Apple M5 Pro, headless Chromium on Metal, whole page in view.
 
-| Quality | Cells across an A6 sheet | Steps a frame | Picture | Time |
-|---|---|---|---|---|
-| Low | 1024 | 2 | 1386 × 866 | 0.4 ms |
-| Medium | 1536 | 4 | 2040 × 1275 | 0.8 ms |
-| High (reference) | 2304 | 6 | 2800 × 1750 | 1.4 ms |
-| Ultra | 3072 | 8 | 2800 × 1750 | 3.7 ms |
-| Finest | 4096 | 10 | 2800 × 1750 | 6.3 ms |
+| Quality | Cells across an A6 sheet | Steps a frame | Picture | Writing | Hatching | Memory |
+|---|---|---|---|---|---|---|
+| Low | 1024 | 2 | 1386 × 866 | 0.4 ms | 0.3 ms | 0.1 GB |
+| Medium | 1536 | 4 | 2040 × 1275 | 0.6 ms | 0.5 ms | 0.3 GB |
+| High (reference) | 2304 | 6 | 2800 × 1750 | 1.0 ms | 0.9 ms | 0.7 GB |
+| Ultra | 3072 | 8 | 2800 × 1750 | 1.4 ms | 1.3 ms | 1.3 GB |
+| Finest | 4096 | 10 | 2800 × 1750 | 1.9 ms | 1.7 ms | 2.3 GB |
 
 **Conservation.** Over 60 simulated seconds of drying at High, the total dye in a test line changed by 3 parts in 10 million.
 

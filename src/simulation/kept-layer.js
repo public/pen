@@ -1,5 +1,6 @@
-import { createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
+import { createProgram } from "./gl.js";
 import { TOUCHING } from "./pen-contact.js";
+import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX } from "./wet-tiles.js";
 
 const WRITE_OVER_FRAGMENT = `#version 300 es
@@ -35,43 +36,17 @@ void main() {
  * Values that ink on the sheet keeps once another pen is in use. Each cell holds them times the share of it that keeps them, which is
  * the alpha. The rest follows the pen in use.
  */
-export class KeptLayer {
-  /** Takes up to four texture formats. */
+export class KeptLayer extends SheetLayer {
   constructor(gl, formats) {
-    this.gl = gl;
-    this.formats = formats;
-    this.target = null;
+    super(gl, formats);
     this.writeOverProgram = createProgram(gl, GRID_VERTEX, WRITE_OVER_FRAGMENT);
-  }
-
-  get textures() {
-    return this.target.textures;
-  }
-
-  /** Makes room for a grid of another size. `copy` draws the old textures into a target. */
-  resize(width, height, copy) {
-    const { gl, target } = this;
-
-    this.target = createTarget(gl, this.formats.map((format) => createTexture(gl, width, height, format)));
-
-    if (target) {
-      copy(target.textures, this.target);
-      deleteTarget(gl, target);
-    }
-  }
-
-  clear() {
-    const { gl } = this;
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.target.framebuffer);
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
   /** Adds values where none are kept yet. */
   fill(simulation, program, area, uniforms) {
     const { gl } = this;
 
+    this.makeRoom();
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE_MINUS_DST_ALPHA, gl.ONE);
     simulation.drawGrid(program, this.target, area, uniforms);

@@ -138,7 +138,7 @@ export class InkDrying {
   }
 
   clear() {
-    this.kept.clear();
+    this.kept.release();
     this.hasKept = false;
   }
 
@@ -146,7 +146,7 @@ export class InkDrying {
   keep(simulation, area, physics, delivery) {
     // What earlier ink left behind once it was dry would otherwise stay in the way.
     if (!this.hasKept) {
-      this.kept.clear();
+      this.kept.blank();
     }
 
     this.hasKept = true;
