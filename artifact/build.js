@@ -63,17 +63,17 @@ rmSync(join(built, "src/hand/pengpt/LICENSE"));
 cpSync(join(root, "src/hand/pengpt/LICENSE"), join(built, "src/hand/pengpt/LICENSE.txt"));
 
 const arrays = listArrays(readFileSync(join(root, "src/hand/pengpt/hand.npz")));
-const photo = readFileSync(join(root, "rooms/brown_photostudio_02_2k.hdr"));
+const photo = readFileSync(join(root, "rooms/brown_photostudio_02.hdr"));
 
 writeFileSync(join(built, "src/hand/pengpt/hand.json"), `[\n${arrays.map((array) => JSON.stringify(array)).join(",\n")}\n]\n`);
-writeFileSync(join(built, "rooms/brown_photostudio_02_2k.json"), JSON.stringify([{ hdr: photo.toString("base64") }]));
+writeFileSync(join(built, "rooms/brown_photostudio_02.json"), JSON.stringify([{ hdr: photo.toString("base64") }]));
 writeFileSync(
   join(built, "src/base64.js"),
   "export function decodeBase64(text) {\n  return Uint8Array.from(atob(text), (letter) => letter.charCodeAt(0));\n}\n",
 );
 
 change("index.html", [["<title>Pen playground</title>", `<title>Pen playground</title>\n    <meta name="claude:search" content="${ABOUT}" />`]]);
-change("src/renderer/reflected-room.js", [["brown_photostudio_02_2k.hdr", "brown_photostudio_02_2k.json"]]);
+change("src/renderer/reflected-room.js", [["brown_photostudio_02.hdr", "brown_photostudio_02.json"]]);
 change("src/renderer/room-photo.js", [
   ["const HEADER_SIZE", 'import { decodeBase64 } from "../base64.js";\n\nconst HEADER_SIZE'],
   ["new Uint8Array(await response.arrayBuffer())", "decodeBase64((await response.json())[0].hdr)"],
