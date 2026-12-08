@@ -36,6 +36,8 @@ Looked at on 8 December 2026, in pen blog photos and five scans of an ink mix be
 - **One stroke over another:** measured at eight overlaps in two photos, one of which looks wrongly picked. The two rules are about level, so the new one rests on the bottled mixes. Real overlaps are often darker than either rule says.
 - **Ends:** most strokes end in a small darker patch where the tip rested, some with a rim.
 - **Smearing:** one photo has an orange highlighter over six kinds of writing. Fountain pen ink drags in streaks and collects at the ends, rollerball less, gel slightly, ballpoint and marker hardly.
+- **Smearing in more photos:** of 11 with fountain pen, rollerball or gel under highlighter, about half show hardly any. Where there is some, it lasts for whole words, runs in fine streaks, and can start dirty from the stroke before. Ends are round dots under round tips, and short uneven bars or D shapes under chisels.
+- **Wet ink:** no photo found of highlighter over ink that had not dried.
 
 ### Still guessed
-How fast the tip seeps, lifts ink and lets it go (`src/highlighter.js`). They were set by eye against that photo.
+How fast the tip seeps, lifts ink and lets it go (`src/highlighter.js`). They were set by eye against those photos. How much more easily wet and damp ink come away than dry ink (`src/felt-tip.js`) is a guess without any photo.
