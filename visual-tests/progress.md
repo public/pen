@@ -477,3 +477,11 @@ Sources and what is guessed: `references/washi.md` on the branch. The sliders al
 
 - The default look changes by at most 3 levels of 255. Drawing takes 2.1 ms with strands and 1.9 to 2.0 without.
 - Blind test `washi-strands` compares 0.25 and 0.8 strands per cm², with the same writing and the same first strands. More strands won 5 to 0, and both repeats agreed, so the preset now has 0.8. Nothing above 0.8 was tested.
+
+## Crossings (branch `crossings`, merged)
+
+Where a fountain pen line crosses ink already there, it lays 15% of the usual dye instead of a second full dose (`layering`). Measurements: `references/photo-targets.md`, "Where lines cross".
+
+- Blind test `crossings`: Alex chose the new version 6 to 2, but only 1 of 2 repeats agreed, and Alex had no preference.
+- Tie-break by Fable, blind, on the same 8 pairs beside real crossings: new 6, old 0, can't tell 2 (pale inks at life size). Both repeats agreed. It was 55 to 70% sure, and the life-size pairs were almost impossible to tell apart.
+- Fable on both versions: the dark patch still has the exact outline of the overlap, the inner corners stay sharp where real ones fill in a little, burgundy overlaps go near black, and the start of a t bar is pale up to the stem.
