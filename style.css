@@ -288,7 +288,8 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   .stage { position: sticky; top: 0; height: 46svh; z-index: 1; background: var(--sheet); }
   .view-bar { left: 8px; bottom: 8px; padding: 0 8px 0 2px; }
   .view-bar label { display: none; }
-  .view-bar select { max-width: 150px; }
+  .view-bar button { padding-inline: 6px; }
+  .view-bar select { max-width: 138px; }
   #model-card { top: 8px; right: auto; left: 8px; width: 190px; padding: 6px 10px; }
   #model-card :is(dl, p[data-hint], label) { display: none; }
   .light { top: 8px; right: 8px; padding: 6px; }
