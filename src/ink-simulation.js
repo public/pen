@@ -193,32 +193,33 @@ float wettedShare(vec4 water, float inked) {
 
 /**
  * How far surface tension pulls nearby liquid over this cell: 1 in a narrow gap or sharp corner between strokes, 0 beside a straight line.
- * It depends on how much of the paper around it has been inked. A straight edge gives half, and the corner between two crossing lines three quarters.
- * It also fills the narrowest notches of a ragged edge, as real ink does. Needs MATCHED_CELL and u_mobile.
+ * It depends on how much of the paper around it the nib has touched. A straight edge gives half, and the corner between two crossing lines three quarters.
+ * Ink that was itself drawn in does not count, or a small loop would close bit by bit from its ends. Needs u_cell.
  */
 const DRAWN_IN = `
-const float CORNER_FILLS_FROM = 0.57;
+uniform sampler2D u_touched;
+// Matched to the gaps left between strokes in scans of real ink on cream paper.
+const float FILL_REACH_MM = 0.29;
+const float FILLS_FROM = 0.6;
 
 float drawnIn(ivec2 here) {
-  float inked = 0.0;
+  vec2 size = vec2(textureSize(u_touched, 0));
+  float apart = FILL_REACH_MM / (2.6 * u_cell);
+  float touched = 0.0;
   float whole = 0.0;
-  float apart = max(1.0, MATCHED_CELL_MM / u_cell);
-  // The circle keeps its size on the paper when the cells are larger, so it then covers fewer of them.
-  float coarser = max(1.0, u_cell / MATCHED_CELL_MM);
-  ivec2 limit = textureSize(u_mobile, 0) - 1;
 
   for (int y = -2; y <= 2; y++) {
     for (int x = -2; x <= 2; x++) {
-      float weight = 1.0 - float(x * x + y * y) * coarser * coarser / 6.8;
+      float weight = 1.0 - float(x * x + y * y) / 6.8;
 
-      if (weight > 0.0 && (x != 0 || y != 0)) {
-        inked += weight * texelFetch(u_mobile, clamp(here + ivec2(round(vec2(x, y) * apart)), ivec2(0), limit), 0).a;
+      if (weight > 0.0) {
+        touched += weight * textureLod(u_touched, (vec2(here) + 0.5 + vec2(x, y) * apart) / size, 0.0).g;
         whole += weight;
       }
     }
   }
 
-  return smoothstep(CORNER_FILLS_FROM, CORNER_FILLS_FROM + 0.08, inked / whole);
+  return smoothstep(FILLS_FROM, FILLS_FROM + 0.08, touched / whole);
 }`;
 
 /**
@@ -638,7 +639,7 @@ uniform sampler2D u_water;
 uniform sampler2D u_suspended;
 uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
-uniform sampler2D u_opaque;
+uniform sampler2D u_touched;
 uniform float u_usualDye;
 uniform float u_deepening;
 uniform vec3 u_thickLean;
@@ -707,19 +708,21 @@ void main() {
     shining = smoothstep(SHEEN_DEPOSIT.x, SHEEN_DEPOSIT.y, depositAround(here) / u_usualDye) * clamp(mobile.a, 0.0, 1.0);
   }
 
-  o_surface = vec4(shining, texelFetch(u_opaque, here, 0).r, fixedDye.a, damp);
+  o_surface = vec4(shining, texelFetch(u_touched, here, 0).r, fixedDye.a, damp);
   o_extent = vec4(clamp(mobile.a, 0.0, 1.0), clamp(water.y, 0.0, 1.0), suspended.a * clamp(mobile.a, 0.0, 1.0), water.z);
 }`;
 
-// Opaque ink is recorded apart from the dye, so highlighter over it can't change how much it hides.
-const OPAQUE_FRAGMENT = `#version 300 es
+// What the nib touched, whatever the ink did afterwards. Red is for opaque ink only, recorded apart from the dye so highlighter over it can't change how much it hides.
+// Green is for every pen.
+const TOUCHED_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-out vec4 o_opaque;
+out vec4 o_touched;
 
 uniform sampler2D u_contact;
 uniform sampler2D u_paper;
 uniform float u_skipping;
+uniform float u_opaque;
 ${TOUCHING}
 
 void main() {
@@ -730,7 +733,8 @@ void main() {
     discard;
   }
 
-  o_opaque = vec4(contact.a * touchingShare(contact, texelFetch(u_paper, here, 0).r, u_skipping));
+  float touched = contact.a * touchingShare(contact, texelFetch(u_paper, here, 0).r, u_skipping);
+  o_touched = vec4(u_opaque * touched, touched, 0.0, 0.0);
 }`;
 
 const COPY_FRAGMENT = `#version 300 es
@@ -783,7 +787,7 @@ export class InkSimulation {
     this.stepProgram = createProgram(gl, FULLSCREEN_VERTEX, STEP_FRAGMENT);
     this.opticsProgram = createProgram(gl, FULLSCREEN_VERTEX, OPTICS_FRAGMENT);
     this.copyProgram = createProgram(gl, FULLSCREEN_VERTEX, COPY_FRAGMENT);
-    this.opaqueProgram = createProgram(gl, FULLSCREEN_VERTEX, OPAQUE_FRAGMENT);
+    this.touchedProgram = createProgram(gl, FULLSCREEN_VERTEX, TOUCHED_FRAGMENT);
 
     this.paperSurface = new PaperSurface(gl);
     this.paperStrands = new PaperStrands(gl);
@@ -830,7 +834,7 @@ export class InkSimulation {
     const previous = this.state;
     const next = createStateTarget(gl, width, height, this.stateFormat);
     const spare = createStateTarget(gl, width, height, this.stateFormat);
-    const opaque = createTarget(gl, [createTexture(gl, width, height, gl.R8)]);
+    const touched = createTarget(gl, [createTexture(gl, width, height, gl.RG8, { filter: gl.LINEAR })]);
 
     this.width = width;
     this.height = height;
@@ -846,16 +850,16 @@ export class InkSimulation {
         });
       }
 
-      this.drawFullscreen(this.copyProgram, opaque, null, { u_water: this.opaqueTarget.textures[0] });
+      this.drawFullscreen(this.copyProgram, touched, null, { u_water: this.touchedTarget.textures[0] });
 
-      for (const target of [previous, this.opaqueTarget, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
+      for (const target of [previous, this.touchedTarget, this.spare, this.shape, this.spareShape, this.paperTarget, this.contactTarget, this.opticsTarget]) {
         deleteTarget(gl, target);
       }
     }
 
     this.state = next;
     this.spare = spare;
-    this.opaqueTarget = opaque;
+    this.touchedTarget = touched;
     this.shape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.spareShape = createTarget(gl, [createTexture(gl, width, height, this.stateFormat)]);
     this.paperTarget = createTarget(gl, [createTexture(gl, width, height, gl.RGBA16F, { filter: gl.LINEAR, mipmaps: true })]);
@@ -914,7 +918,7 @@ export class InkSimulation {
   clear() {
     const { gl } = this;
 
-    for (const target of [this.state, this.spare, this.opaqueTarget, this.shape, this.spareShape]) {
+    for (const target of [this.state, this.spare, this.touchedTarget, this.shape, this.spareShape]) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -1146,15 +1150,16 @@ export class InkSimulation {
     this.stampCount = 0;
   }
 
-  recordOpaqueInk(area, delivery) {
+  recordTouch(area, delivery) {
     const { gl } = this;
 
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);
-    this.drawFullscreen(this.opaqueProgram, this.opaqueTarget, area, {
+    this.drawFullscreen(this.touchedProgram, this.touchedTarget, area, {
       u_contact: this.contactTarget.textures[0],
       u_paper: this.paperTarget.textures[0],
       u_skipping: delivery.skipping,
+      u_opaque: Number(delivery.opaque),
     });
     gl.blendEquation(gl.FUNC_ADD);
     gl.disable(gl.BLEND);
@@ -1177,10 +1182,7 @@ export class InkSimulation {
 
     if (depositing) {
       this.drawStamps(area, physics, delivery);
-
-      if (delivery.opaque) {
-        this.recordOpaqueInk(area, delivery);
-      }
+      this.recordTouch(area, delivery);
     }
 
     const weakSpot = this.weakSpots.shift() ?? [0, 0, 0];
@@ -1192,6 +1194,7 @@ export class InkSimulation {
       const [water, suspended, mobile, fixed] = this.state.textures;
 
       this.drawFullscreen(this.shapeProgram, this.spareShape, area, {
+        u_touched: this.touchedTarget.textures[0],
         u_shape: this.shape.textures[0],
         u_water: water,
         u_mobile: mobile,
@@ -1214,6 +1217,7 @@ export class InkSimulation {
         u_fixed: fixed,
         u_paper: this.paperTarget.textures[0],
         u_contact: this.contactTarget.textures[0],
+        u_touched: this.touchedTarget.textures[0],
         u_shape: this.shape.textures[0],
         u_depositing: depositing && step === 0 ? 1 : 0,
         u_dt: seconds / evenSteps,
@@ -1257,7 +1261,7 @@ export class InkSimulation {
       u_suspended: suspended,
       u_mobile: mobile,
       u_fixed: fixed,
-      u_opaque: this.opaqueTarget.textures[0],
+      u_touched: this.touchedTarget.textures[0],
       u_cell: this.cell,
       ...describeThickInk(settings),
     });
