@@ -533,6 +533,21 @@ Where strokes met, ink left small paper-coloured holes, because it only moved on
 - Blind test `joins`: main against the branch, on the same writing. **Close: the branch won 4 to 3**, and both repeats agreed (royal blue, teal). Not merged.
 - **Won:** royal blue, teal and washi close up, and royal blue at reading size. **Lost:** "kettle" on cream, where small loops close completely; burgundy with the broad stub, where the edges get visibly smoother; the notepad, where little changes. Those reasons are guesses from the pictures.
 
+### Second version: small loops stay open
+
+Filled cells counted as inked for their neighbours, so filling spread: it closed small loops from their ends and smoothed ragged edges. Now only paper the nib touched counts, within 0.29 mm at every quality level.
+
+| Paper, High | Gaps of 0.15 to 0.3 line widths: before, first, second, real | Fine wobble µm: before, first, second, real median |
+|---|---|---|
+| Copy | 0.47, 0.45, 0.46, 0.13 | 7.4, 7.1, 7.3, 6.1 |
+| Cream | 0.09, 0.02, 0.02, 0.03 | 5.7, 4.8, 5.5, 4.8 |
+| Smooth white | 0.00, 0.00, 0.00, 0.03 | 3.6, 3.4, 3.5, 3.1 |
+
+- **Trade-off:** edges stay ragged, as the votes seemed to prefer, but the first version was closer to the scans there.
+- **Not matched:** square corners still fill too little on cream (0.11 against 0.21) and smooth white (0.06 against 0.19). Copy paper's gaps have not changed. The narrowest loops, such as the top of a small "k", still close.
+- **Total ink:** within 0.1% of before. **Speed:** the ink step takes 0.72 to 0.81 ms against 0.62 to 0.65. The pale patches on Low are gone.
+- Blind test `joins-open`: 0bf1f0a, where the branch starts, against the second version. Main has since changed how inks mix, so it is not a fair "before". Not voted on yet.
+
 ## Ink mixing and highlighters (branch `mixing`, merged)
 
 Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). Each gel mark keeps its own colour and opacity, so later highlighter tints it. The highlighter's tip seeps where it rests, and lifts dried ink and carries it along (`src/felt-tip.js`, new setting "Smearing"). Evidence: `references/ball-pens-and-highlighters.md`, "Mixing, overlaps and smearing".
