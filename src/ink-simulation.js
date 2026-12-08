@@ -2,9 +2,9 @@ import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTa
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
 import { FELT, FeltTip } from "./felt-tip.js";
 import { InkedTiles } from "./inked-tiles.js";
-import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
+import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
-import { PaperSurface, SURFACE_TILE_MM } from "./paper-surface.js";
+import { FIBRE_UPTAKE, PaperSurface, SURFACE_TILE_MM } from "./paper-surface.js";
 import { describeThickInk } from "./settings.js";
 
 /**
@@ -130,12 +130,12 @@ in vec2 v_offset;
 in vec2 v_point;
 flat in vec4 v_shape;
 flat in vec2 v_amount;
+uniform vec2 u_page;
 uniform float u_cell;
 uniform float u_streaks;
 uniform float u_wicking;
 out vec4 o_contact;
-${NOISE}
-${FINE_FIBRES}
+${FIBRE_UPTAKE}
 
 float streakNoise(float x) {
   float cell = floor(x);
@@ -161,7 +161,7 @@ void main() {
   // so every touch of the nib finds the same ragged outline.
   // The steepness turns millimetres into shares of the nib's shape, which differ along and across a broad edge.
   vec2 slope = pow(abs(scaled), vec2(squareness - 1.0)) / radii * pow(max(distance, 1e-3), 1.0 - squareness);
-  float wicked = distance - u_wicking * 3.5 * (fineFibres(v_point) - 0.5) * length(slope);
+  float wicked = distance - u_wicking * 5.2 * (fibreUptake(v_point + 0.5 * u_page, 0.5 * u_cell) - 0.5) * length(slope);
   float touch = smoothstep(1.0 + edge, 0.82 - edge, wicked);
   float covered = smoothstep(1.0 + edge * 0.75, 1.0 - edge * 0.75, wicked);
 
@@ -1282,6 +1282,7 @@ export class InkSimulation {
     setUniforms(gl, this.stampProgram, {
       u_page: [this.page.width, this.page.height],
       u_cell: this.cell,
+      u_pile: this.paperSurface.pile,
       u_streaks: delivery.streaks,
       u_wicking: physics.wicking * delivery.liquidShare,
     });

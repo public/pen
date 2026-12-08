@@ -1,7 +1,7 @@
 import { FLUORESCENCE } from "./ink-mixing.js";
 import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
-import { FINE_FIBRES, LAID_LINES, NOISE } from "./paper-fibres.js";
-import { SURFACE_TILE_MM } from "./paper-surface.js";
+import { LAID_LINES, NOISE } from "./paper-fibres.js";
+import { FIBRE_UPTAKE, SURFACE_TILE_MM } from "./paper-surface.js";
 import { ReflectedRoom, SHARPEST_ROUGHNESS } from "./reflected-room.js";
 
 /** Rows of tiles, in mm from the middle of the sheet. */
@@ -40,7 +40,6 @@ uniform float u_mottle;
 // The usual height of a bump, as a share of u_bumpiness: 3.9 microns on office paper.
 const float GRAIN_SPREAD = 0.28;
 uniform float u_deepestDent;
-uniform sampler2D u_pile;
 uniform sampler2D u_strands;
 uniform bool u_hasStrands;
 // Average pulp in the sheet, as its power to scatter light, and how much each half of it varies from fibre to fibre.
@@ -116,7 +115,7 @@ const float NEAREST_SHADOW_MM = 0.0465;
 const vec3 VIEW = vec3(0.0, 0.0, 1.0);
 
 ${NOISE}
-${FINE_FIBRES}
+${FIBRE_UPTAKE}
 ${LAID_LINES}
 
 // What a surface reflects of the room apart from the light itself.
@@ -428,7 +427,7 @@ vec3 shadePaper(vec2 point) {
   float fineHeight = 0.5;
 
   if (INKED && detail > 0.0) {
-    fineHeight = fineFibres(point);
+    fineHeight = fibreUptake(point + 0.5 * u_page, u_pixelSize);
   }
 
   vec2 uv = point / u_page + 0.5;

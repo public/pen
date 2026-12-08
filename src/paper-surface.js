@@ -60,7 +60,10 @@ void main() {
   gl_Position = vec4((place + point / ${SURFACE_TILE_MM} + u_copy) * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-/** Red adds up the fibres here. Green keeps the highest, as each lies at its own level in the sheet. */
+/**
+ * Red adds up the fibres here. Green keeps the highest, as each lies at its own level in the sheet.
+ * Blue is how well ink runs along the top fibre, and alpha its square, so that averaged copies give its spread.
+ */
 const FIBRE_FRAGMENT = `#version 300 es
 precision highp float;
 in float v_across;
@@ -69,7 +72,22 @@ out vec4 o_fibre;
 
 void main() {
   float ribbon = smoothstep(1.15, 0.65, abs(v_across));
-  o_fibre = vec4(ribbon, ribbon * (0.35 + 0.65 * v_level), 0.0, 1.0);
+  float uptake = ribbon * smoothstep(0.7, 1.0, v_level);
+  o_fibre = vec4(ribbon, ribbon * (0.35 + 0.65 * v_level), uptake, uptake * uptake);
+}`;
+
+/**
+ * How far ink gets along the fibres lying on top, about 0.53 on average whatever the pulp. Takes mm from the corner of the
+ * page, and the width to average over. The average and spread are those of the pattern that the ragged edges were fitted to scans with.
+ */
+export const FIBRE_UPTAKE = `uniform sampler2D u_pile;
+
+float fibreUptake(vec2 corner, float width) {
+  float level = log2(max(width / ${TEXEL_MM}, 1.0));
+  vec2 whole = textureLod(u_pile, vec2(0.5), 20.0).ba;
+  float spread = sqrt(max(whole.y - whole.x * whole.x, 1e-4));
+
+  return 0.53 + 0.125 * (textureLod(u_pile, corner / ${SURFACE_TILE_MM}, level).b - whole.x) / spread;
 }`;
 
 /** Splits the pile of fibres into bands of sizes and adds them up again with the height measured for each. */
@@ -246,16 +264,16 @@ export class PaperSurface {
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fibres.framebuffer);
     gl.viewport(0, 0, TILE_TEXELS, TILE_TEXELS);
-    gl.clearColor(0, 0, 0, 1);
+    gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.useProgram(this.fibreProgram.program);
     gl.bindVertexArray(this.emptyArray);
 
-    for (const [equation, red, green] of [[gl.FUNC_ADD, true, false], [gl.MAX, false, true]]) {
+    for (const [equation, adding] of [[gl.FUNC_ADD, true], [gl.MAX, false]]) {
       gl.blendEquation(equation);
-      gl.colorMask(red, green, false, false);
+      gl.colorMask(adding, !adding, !adding, !adding);
 
       // Fibres that cross an edge come back in on the other side.
       for (const copy of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
