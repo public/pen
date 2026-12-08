@@ -15,7 +15,7 @@ function downloadByLink(blob) {
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
 
-/** How this page can hand over a file, or null where it cannot. Inside a frame, links that download are blocked, but a Claude artifact has its own way. */
+/** How this page can hand over a file, or null where it cannot. Inside a frame, links that download are blocked, but the page around it may offer its own way. */
 async function findDownload() {
   if (window.top === window) {
     return downloadByLink;
