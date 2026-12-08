@@ -21,7 +21,7 @@
   table { border-collapse: collapse; } td, th { padding: 5px 14px; text-align: left; border-bottom: 1px solid #999; }
   #done { margin: auto; } [hidden] { display: none !important; }
 </style>
-<header><h1>Which looks more like real ink on real paper?</h1><span id="progress"></span></header>
+<header><h1>Which looks more like real ink on real paper?</h1><span id="caption"></span><span id="progress"></span></header>
 <main id="pair"><div class="view" role="img" aria-label="First picture"></div><div class="view" role="img" aria-label="Second picture"></div></main>
 <footer id="choices"><button data-vote="left">First (1)</button><button data-vote="same">Can't tell (0)</button><button data-vote="right">Second (2)</button><button id="slow" hidden>Slow motion (S)</button><span id="hint">Click a picture to zoom both in or out; move to look around.</span></footer>
 <section id="done" hidden></section>
@@ -112,12 +112,13 @@ async function show() {
     return;
   }
 
-  const { pictures, realSize } = pairs[votes.length];
+  const { pictures, realSize, caption } = pairs[votes.length];
   const filmed = pictures[0].endsWith(".mp4");
 
   films = [];
   slowButton.hidden = !filmed;
   document.querySelector("#hint").hidden = filmed;
+  document.querySelector("#caption").textContent = caption ?? "";
   document.querySelector("#progress").textContent = `${votes.length + 1} of ${pairs.length}`;
 
   for (const view of views) {
