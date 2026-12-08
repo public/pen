@@ -51,6 +51,7 @@ export const DEFAULT_PARAMETERS = {
   tooth: 0.5,
   toothSize: 0.12,
   paperWeight: 80,
+  seeThrough: 0,
   pressing: 0.5,
   mottle: 0.8,
   fibreLength: 1,

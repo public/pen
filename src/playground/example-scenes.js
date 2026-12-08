@@ -63,6 +63,7 @@ export const EXAMPLE_SCENES = {
   paperColor: { ...LETTERS, samples: ["#ffffff", "#e9d9b4"], names: ["White", "Tan"] },
   ruling: { draw: "nothing", across: 60, lifeSize: true, filter: "brightness(0.65) contrast(3)", note: "the contrast raised, as the lines are faint" },
   paperWeight: { ...CLOSE, set: { backlight: 0.8 }, liquidInk: true },
+  seeThrough: { ...CLOSE, set: { backlight: 0.8 }, liquidInk: true },
   absorbency: { ...CLOSE, samples: [0.02, 0.3, 1], set: { flow: 0.6, lightElevation: 75, tooth: 0.15 }, dry: 1.5, needs: { pen: "fountain-pen", dryingTime: 12 } },
   feathering: { ...CLOSE, samples: [0, 0.12, 1], set: { wicking: 0.02, flow: 1, absorbency: 0.8 }, liquidInk: true },
   wicking: VERY_CLOSE,

@@ -54,6 +54,7 @@ export const CONTROL_GROUPS = [
         hint: "Lines, dots or a grid printed on the sheet",
       },
       { key: "paperWeight", label: "Weight", min: 40, max: 300, step: 1, unit: "g/m²", hint: "Heavier paper is thicker: grooves can go deeper and less light comes through. Copy paper is 80" },
+      { key: "seeThrough", label: "See-through", min: 0, max: 1, step: 0.01, hint: "How easily light comes through, whatever the paper's colour. 0 is ordinary paper, 1 is like tracing paper. Needs some light behind the paper" },
       { key: "absorbency", label: "Absorbency", min: 0, max: 1, step: 0.01, hint: "How fast ink soaks in. Low keeps it on the surface, where it pools and shines. High soaks it up quickly and looks flatter" },
       { key: "feathering", label: "Feathering", min: 0, max: 1, step: 0.01, hint: "How far ink spreads sideways through the paper. High gives wide, blurry lines, as on cheap paper" },
       { key: "wicking", label: "Ragged edges", min: 0, max: 0.15, step: 0.005, unit: "mm", hint: "How far ink runs out along the fibres at its edge. About 0.04 on smooth paper and 0.11 on copy paper" },

@@ -11,6 +11,8 @@ const PATCH_SPREAD = 0.08;
 const DEEPEST_DENT_SHARE = 0.35;
 /** Square metres per gram, a typical figure for white paper and not from a measurement we hold. */
 const PAPER_SCATTERING = 0.05;
+/** Tracing paper has hardly any air between its fibres to scatter light. The share that this takes away at most is a guess. */
+const CLEAREST = 0.85;
 /** Grams per square metre of one layer of fibres, 25 microns wide and 0.15 mg for each metre. */
 const FIBRE_LAYER_WEIGHT = 6;
 /** How much thinner laid lines are on the most strongly marked paper. A guess. */
@@ -48,7 +50,7 @@ export function describeScene(settings, { view, scatterTaps, progress = 0 }) {
       u_bumpiness: roughness * 0.028,
       u_mottle: settings.mottle / 100 / (PATCH_SPREAD * pileVariation),
       u_deepestDent: findThickness(settings.paperWeight) * DEEPEST_DENT_SHARE,
-      u_sheetScattering: PAPER_SCATTERING * settings.paperWeight,
+      u_sheetScattering: PAPER_SCATTERING * settings.paperWeight * (1 - CLEAREST * settings.seeThrough),
       u_pileVariation: pileVariation,
       u_hasStrands: Number(settings.strands > 0 && settings.surface !== "web"),
       u_laidThinning: settings.laid * LAID_THINNING,

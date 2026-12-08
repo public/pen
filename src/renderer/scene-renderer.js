@@ -270,14 +270,11 @@ float farPulp(vec2 point, float width) {
   return pileExcess(mat2(0.943, 0.333, -0.333, 0.943) * point + vec2(5.3, 9.1), width);
 }
 
-// Kubelka and Munk's share of light that crosses a sheet. Its colour tells how much of each the pulp absorbs.
+// Share of light that crosses a sheet. How much gets through depends on the pulp, and the colour only tints it, as if each face held
+// half the dye: light then crosses as much of it on the way through as light that comes back from the front.
+// Kubelka and Munk's layers with dye all through would leave dark paper black, but their theory is known to fail for strongly dyed paper.
 vec3 lightThrough(float scattering) {
-  vec3 color = clamp(u_paperColor, 0.01, 0.995);
-  vec3 a = 0.5 * (1.0 / color + color);
-  vec3 b = 0.5 * (1.0 / color - color);
-  vec3 depth = min(b * scattering, 20.0);
-
-  return b / (a * sinh(depth) + b * cosh(depth));
+  return u_paperColor / (1.0 + scattering);
 }
 
 // How much loose strands cover this place, and the slope of the ridge they make.
