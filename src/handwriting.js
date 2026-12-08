@@ -3,6 +3,8 @@ import { createPenPath } from "./pen-path.js";
 import { createRandom, createSmoothNoise, hashText } from "./random.js";
 
 const WORD_GAP = 0.78;
+/** Our letters have space built in at their sides and learned words do not, so this leaves the same gap between the ink. */
+const LEARNED_WORD_GAP = 0.95;
 export const HANDWRITING_MARGIN_MM = 12;
 
 function measureWord(word) {
@@ -15,24 +17,35 @@ function measureWord(word) {
   return width;
 }
 
-function breakIntoLines(text, maxWidth) {
+function measureGap(shape) {
+  return shape ? LEARNED_WORD_GAP : WORD_GAP;
+}
+
+function breakIntoLines(text, maxWidth, learnedWords) {
   const lines = [];
+  let wordIndex = 0;
 
   for (const paragraph of text.split("\n")) {
     let words = [];
     let width = 0;
 
     for (const word of paragraph.split(/\s+/)) {
-      const wordWidth = measureWord(word);
+      const shape = (word && learnedWords?.[wordIndex]) || null;
+      const wordWidth = shape ? shape.width : measureWord(word);
+      const gap = measureGap(words.at(-1)?.shape);
 
-      if (words.length > 0 && width + WORD_GAP + wordWidth > maxWidth) {
+      if (word) {
+        wordIndex += 1;
+      }
+
+      if (words.length > 0 && width + gap + wordWidth > maxWidth) {
         lines.push({ words, width });
         words = [];
         width = 0;
       }
 
-      width += wordWidth + (words.length > 0 ? WORD_GAP : 0);
-      words.push(word);
+      width += wordWidth + (words.length > 0 ? gap : 0);
+      words.push({ word, shape });
     }
 
     lines.push({ words, width });
@@ -51,8 +64,11 @@ export function listWords(paths) {
   return [...words];
 }
 
-/** Turns text into pen paths laid out on the page, with no two letters quite alike. */
-export function layOutHandwriting(text, settings, page, seed) {
+/**
+ * Turns text into pen paths laid out on the page, with no two letters quite alike. Learned words come from a hand in
+ * learned-hands.js, in the order of the text. Without one, a word is put together from our own letters.
+ */
+export function layOutHandwriting(text, settings, page, seed, learnedWords = null) {
   const random = createRandom(seed);
   const baselineDrift = createSmoothNoise(seed + 11);
   const wander = createSmoothNoise(seed + 23);
@@ -64,11 +80,11 @@ export function layOutHandwriting(text, settings, page, seed) {
 
   // Shrink long text until it fits on the sheet.
   let xHeight = settings.letterSize;
-  let lines = breakIntoLines(text, usableWidth / xHeight);
+  let lines = breakIntoLines(text, usableWidth / xHeight, learnedWords);
 
   while (lines.length * xHeight * settings.lineSpacing > usableHeight && xHeight > 1) {
     xHeight *= 0.94;
-    lines = breakIntoLines(text, usableWidth / xHeight);
+    lines = breakIntoLines(text, usableWidth / xHeight, learnedWords);
   }
 
   const lineHeight = xHeight * settings.lineSpacing;
@@ -87,7 +103,7 @@ export function layOutHandwriting(text, settings, page, seed) {
     const lineSlope = random.normal() * 0.008 * variation;
     let penX = left + random.normal() * 0.6 * variation;
 
-    for (const word of line.words) {
+    for (const { word, shape } of line.words) {
       const wordLeft = penX;
       const wordPaths = [];
       const latePaths = [];
@@ -101,13 +117,8 @@ export function layOutHandwriting(text, settings, page, seed) {
         joined = [];
       }
 
-      for (const character of word) {
-        const form = findLetterform(character);
-
-        if (!form) {
-          continue;
-        }
-
+      /** Gives each letter, or each learned word, its own size, tilt and height. */
+      function startPlacing() {
         const size = xHeight * (1 + random.normal() * 0.045 * variation);
         const stretch = 1 + random.normal() * 0.05 * variation;
         const rotation = random.normal() * 0.03 * variation;
@@ -130,6 +141,29 @@ export function layOutHandwriting(text, settings, page, seed) {
           };
         }
 
+        return { place, advance: size * stretch };
+      }
+
+      if (shape) {
+        const { place, advance } = startPlacing();
+
+        for (const stroke of shape.strokes) {
+          wordPaths.push(stroke.map(place));
+        }
+
+        penX += shape.width * advance;
+      }
+
+      const letters = shape ? "" : word;
+
+      for (const character of letters) {
+        const form = findLetterform(character);
+
+        if (!form) {
+          continue;
+        }
+
+        const { place, advance } = startPlacing();
         const joinsHere = form.joins && settings.joined;
 
         if (!joinsHere) {
@@ -160,7 +194,7 @@ export function layOutHandwriting(text, settings, page, seed) {
           latePaths.push(placed);
         }
 
-        penX += form.width * size * stretch;
+        penX += form.width * advance;
       }
 
       finishJoinedRun();
@@ -187,7 +221,7 @@ export function layOutHandwriting(text, settings, page, seed) {
         pathIndex += 1;
       }
 
-      penX += WORD_GAP * xHeight * (1 + random.normal() * 0.12 * variation);
+      penX += measureGap(shape) * xHeight * (1 + random.normal() * 0.12 * variation);
     }
 
     baseline -= lineHeight;

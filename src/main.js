@@ -6,6 +6,7 @@ import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { HANDWRITING_MARGIN_MM, layOutHandwriting, listWords } from "./handwriting.js";
 import { highlighter, layOutHighlights } from "./highlighter.js";
 import { InkSimulation, LAID_RELIEF_MM } from "./ink-simulation.js";
+import { LearnedHandwriting } from "./learned-hands.js";
 import { connectLightPad } from "./light-pad.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { LAYERS_OF_FIBRES } from "./paper-surface.js";
@@ -36,7 +37,7 @@ const RULINGS = ["none", "lines", "dots", "grid"];
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "pressure", "pressureVariation", "downstrokes", "hesitation",
-  "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
+  "letters", "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
 /** What a line drawn by hand keeps when another preset is chosen, so that replaying the sheet looks the same. */
 const PEN_KEYS = [
@@ -94,6 +95,11 @@ class Playground {
     this.automaticQuality = new AutomaticQuality();
     this.graph = new MotionGraph(byId("motion-graph"));
     this.lineGraph = new LineGraph(byId("line-graph"));
+    this.learnedHandwriting = new LearnedHandwriting(() => {
+      if (this.settings.content === "text" && this.settings.letters !== "own") {
+        this.restart({ fade: false });
+      }
+    });
     this.tip = { x: 0, y: 0 };
     this.page = this.measurePage();
 
@@ -201,13 +207,26 @@ class Playground {
     }
   }
 
+  /** Writes the text in the chosen hand. The sheet stays empty until a learned hand is ready. */
+  writeText(page) {
+    const { settings } = this;
+
+    if (settings.letters === "own") {
+      return layOutHandwriting(settings.text, settings, page, this.seed);
+    }
+
+    const learnedWords = this.learnedHandwriting.find(settings.text, settings.letters);
+
+    return learnedWords ? layOutHandwriting(settings.text, settings, page, this.seed, learnedWords) : [];
+  }
+
   writeInNoteArea() {
     const area = this.webPage.findNoteArea(this.page);
     const size = {
       width: area.right - area.left + HANDWRITING_MARGIN_MM * 2,
       height: area.top - area.bottom + HANDWRITING_MARGIN_MM * 2,
     };
-    const paths = layOutHandwriting(this.settings.text, this.settings, size, this.seed);
+    const paths = this.writeText(size);
 
     for (const path of paths) {
       for (let index = 0; index < path.xs.length; index += 1) {
@@ -237,7 +256,7 @@ class Playground {
       paths = this.writeInNoteArea();
       sweeps = layOutHighlights(this.webPage.findWords(this.page), settings, this.seed);
     } else {
-      paths = layOutHandwriting(settings.text, settings, this.page, this.seed);
+      paths = this.writeText(this.page);
       sweeps = layOutHighlights(listWords(paths), settings, this.seed);
     }
 
