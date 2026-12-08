@@ -4,14 +4,26 @@ import { drawPreview, keepDrawing } from "./saved-drawings.js";
 import { QUALITY_LEVELS } from "./settings.js";
 
 const PICTURE_SCALES = [1, 2, 3];
+const PICTURE_NAME = "pen-playground.png";
 
-function download(blob) {
+function downloadByLink(blob) {
   const link = document.createElement("a");
 
   link.href = URL.createObjectURL(blob);
-  link.download = "pen-playground.png";
+  link.download = PICTURE_NAME;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+}
+
+/** How this page can hand over a file, or null where it cannot. Inside a frame, links that download are blocked, but a Claude artifact has its own way. */
+async function findDownload() {
+  if (window.top === window) {
+    return downloadByLink;
+  }
+
+  const downloads = await window.claude?.use("downloads");
+
+  return downloads ? (blob) => downloads.save({ filename: PICTURE_NAME, data: blob }) : null;
 }
 
 function measurePicture({ canvas }, scale) {
@@ -35,10 +47,12 @@ async function withCopy(playground, qualityName, onProgress, use) {
   }
 }
 
-async function savePicture(playground, qualityName, scale, onProgress) {
+async function savePicture(playground, qualityName, scale, onProgress, download) {
   const { width, height } = measurePicture(playground, scale);
 
-  download(await withCopy(playground, qualityName, onProgress, (sheet) => sheet.drawPicture(width, height)));
+  const picture = await withCopy(playground, qualityName, onProgress, (sheet) => sheet.drawPicture(width, height));
+
+  await download(picture);
 }
 
 async function saveDrawing(playground, qualityName, onProgress) {
@@ -65,9 +79,17 @@ export function connectSaving(playground, button, panel) {
   const { quality, size } = form.elements;
   const note = panel.querySelector("[data-quality-note]");
 
-  // Hosted previews block downloads, so only offer this when the page is open by itself.
-  panel.querySelector('[value="picture"]').hidden = window.top !== window;
-  size.parentElement.hidden = window.top !== window;
+  const pictureButton = panel.querySelector('[value="picture"]');
+  let download = null;
+
+  function offerPicture(found) {
+    download = found;
+    pictureButton.hidden = !found;
+    size.parentElement.hidden = !found;
+  }
+
+  offerPicture(null);
+  findDownload().then(offerPicture, console.error);
 
   function explainQuality() {
     const asDrawn = quality.value === playground.qualityName;
@@ -123,7 +145,7 @@ export function connectSaving(playground, button, panel) {
 
     try {
       if (event.submitter.value === "picture") {
-        await savePicture(playground, quality.value, Number(size.value), showProgress);
+        await savePicture(playground, quality.value, Number(size.value), showProgress, download);
       } else {
         await saveDrawing(playground, quality.value, showProgress);
       }
