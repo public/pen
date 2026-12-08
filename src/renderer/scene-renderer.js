@@ -765,6 +765,10 @@ ${normals === "shine" ? "  return normal;" : ""}
     return max(overWhite - (1.0 - opacity), 0.0);
   }
 
+  if (u_layer == 4) {
+    return overWhite;
+  }
+
   return overWhite - encode(passed);
 }
 
@@ -787,10 +791,10 @@ void main() {
 }`;
 }
 
-/** "ink" and "light" go over a web page. "cutout" is the ink by itself, with nothing where the paper was. */
-const LAYERS = ["everything", "ink", "light", "cutout"];
+/** "ink" and "light" go over a web page. "cutout" is the ink by itself, with nothing where the paper was. "on-white" is a web page's ink on plain white. */
+const LAYERS = ["everything", "ink", "light", "cutout", "on-white"];
 /** Red, green, blue and opacity where there is no ink, for layers that leave the paper out. */
-const BLANK_LAYERS = { ink: [1, 1, 1, 1], light: [0, 0, 0, 1], cutout: [0, 0, 0, 0] };
+const BLANK_LAYERS = { ink: [1, 1, 1, 1], light: [0, 0, 0, 1], cutout: [0, 0, 0, 0], "on-white": [1, 1, 1, 1] };
 /** Light spreads a little past the ink that changed, and further in paper that lets it. */
 const CHANGE_REACH_MM = 1;
 const CHANGE_REACH_SCATTERS = 4;

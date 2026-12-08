@@ -47,7 +47,7 @@ export class FinerSheet {
       return "cutout";
     }
 
-    return this.drawing.settings.surface === "web" ? "ink" : "everything";
+    return this.drawing.settings.surface === "web" ? "on-white" : "everything";
   }
 
   async drawPicture(width, height) {
