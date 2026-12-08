@@ -175,11 +175,11 @@ No set passes every test. No pressure below is calibrated in newtons. Tablet pre
 
 | Idea | Who does it | For us |
 |---|---|---|
-| Smooth more when slow, less when fast | Krita's stabiliser [S], the 1€ filter [S], Clip Studio's "adjust by speed" [S] | **Yes.** Jitter shows when slow, lag shows when fast |
+| Smooth more when slow, less when fast | Krita's stabiliser [R], the 1€ filter [S], Clip Studio's "adjust by speed" [S] | **Only for jitter.** For tidying shapes, Elasticurves does the opposite: see "Curve fixing with a mouse" |
 | Smooth pressure and tilt too | Krita, Hej Stylus [S] | Pressure: we do |
 | A dead zone or pulled string, for sharp corners | Krita, Lazy Nezumi, Hej Stylus [S] | Optional. Good for lettering, feels unlike a pen |
 | Finish the line when the pen lifts | Krita [S] | Check that a fast flick reaches the pointer |
-| Tidy the line after it is drawn | Clip Studio [S] | No. Our ink is already wet on the page |
+| Tidy the line after it is drawn | Clip Studio [S] | No, once ink is down. But ink could wait a moment before it goes down: see below |
 | A pressure curve per user | Clip Studio, Hej Stylus [S] | **Yes**, one curve, because pens differ |
 | All pointer samples between frames (`getCoalescedEvents`) | A browser feature [I] | **Yes.** Not used in `src/` today [R] |
 
@@ -195,6 +195,44 @@ Its authors tune from 1 Hz and `beta` 0: lower `minCutoff` until slow lines stop
 s = min(1, distance / size);   pressure += (1 − s − pressure) · s · 0.275
 ```
 It looks lively, but measured force does not follow speed, and our ink already reacts to speed. Use the model above instead [I]: direction works as it is. A mouse has no baseline, so take height against its own recent average: `dh/dt = vertical speed − h / 0.3 s`, then `u = h / letterSize`. Add `habit` and `mood` as for planned writing.
+
+## Curve fixing with a mouse (`pen-103`)
+
+8 December 2026. Nothing built.
+
+**Two different problems, with opposite cures.** Jitter is a shaky line, worst when slow. Untidiness is a badly shaped line, worst when fast.
+
+| Source | What it does | What it means for us |
+|---|---|---|
+| [Elasticurves](https://www.dgp.toronto.edu/~ravin/papers/uist2011_elasticurves.pdf) (2011), read except its appendix | The line grows a fixed share (half by default) of the way to the pointer at each time step, along an arc. Fast parts are smoothed, slow parts are followed exactly. A pause makes a sharp corner, and lifting finishes the line [R] | The closest match. People slow down where they want detail [R]. Six people tried it, three with a mouse; no measurements. One found the lag distracting [R]. Drawings, not handwriting |
+| [Handwriting beautification](https://orenbochman.github.io/blog/reviews/2013/HandwritingBeautification/paper.pdf) (Zitnick 2013), read in full | Averages what you write with the same two or three letters you wrote earlier. No letter recognition [R] | The only one tested on handwriting: tidied writing preferred 72% of the time, the original 17% (8 judges, 13 writers, pen display) [R]. Most words had been written only 4 to 6 times [R]. Changes ink over the next 30 samples, two or three letters [R], which wet ink does not allow [I] |
+| [Google's ink stroke modeler](https://github.com/google/ink-stroke-modeler) (Apache 2.0), README read by a helper | Averages the last 40 ms when slow, fading to none when fast; then a spring with drag; then catches up when the pen lifts [R] | A good recipe for jitter. It says direct mouse input is accurate "but looks bad" [R] |
+| [Krita](https://docs.krita.org/en/reference_manual/tools/freehand_brush.html), manual read by a helper | Averages more samples when slow. A circle round the cursor while the line lags. A dead zone for sharp corners [R] | Showing the gap is normal in drawing apps |
+
+Still not read: Lazy Nezumi, Photoshop and Clip Studio manuals. All refused or were missing.
+
+### What our own code does
+
+A rough check on made-up lines: a row of joined arches 3 mm tall, drawn at constant speed. Real hands slow at bends, so the losses below are probably too big [I].
+
+| Letter height kept by the live spring | 20 mm/s | 40 mm/s | 80 mm/s |
+|---|---|---|---|
+| Stiffness 50 | 83% | 61% | 32% |
+| **75, today** | **91%** | **76%** | **49%** |
+| 150 | 97% | 90% | 76% |
+
+- **Our spring already smooths more when fast**, and pays for it by flattening letters. A softer spring would look smoother and write worse.
+- **Replay does not tidy anything.** The planned hand sets timing, then follows the line it is given. Wobble of 0.085 mm came out as 0.09 to 0.10.
+- **Its bend finder is useful.** It found all 12 bends with 0.08 mm of wobble, and about 14 with 0.15 mm, so stronger wobble needs light smoothing first.
+- **Fitting one smooth curve between bends keeps letters' height** (96% with no wobble), whatever the speed. This simple fit only cut the distance from the true line by 5 to 17%. It cannot know a badly placed bend was a mistake.
+- **The cost is waiting.** A curve cannot be fitted until the next bend, about 0.14 s on a 4 mm stroke at our planner's pace [I].
+
+### Order of work
+
+1. **Record real mouse writing first**, with times and every sample between frames. Everything above is made-up lines or other people's drawings.
+2. **Compare on those recordings**, blind: today's spring, Elasticurves with arcs, and curves fitted between bends.
+3. **Build the winner live.** Ink follows a little behind the pointer, with a thin plain line across the gap. It catches up at a pause or a lift.
+4. **Later, averaging with your own earlier letters.** Best evidence, most work. It fits Replay, or ink that waits for the end of a word.
 
 ## What looks human, and what looks mechanical
 
