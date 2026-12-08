@@ -112,6 +112,8 @@ export class NeatPen {
 
     this.spacing = SPACING * scale;
     this.pointer = { x, y };
+    /** Exactly where the pointer went, to compare with the ink. */
+    this.pointerPath = [this.pointer];
     this.waiting = [];
     this.lifted = false;
     this.liftedAt = null;
@@ -122,22 +124,17 @@ export class NeatPen {
     /** The same places on the neat line. Those up to `laid` have ink on them or just ahead of them, and stay put. */
     this.neat = [{ x, y }];
     this.laid = 0;
-    this.place = 0;
   }
 
   follow({ x, y }) {
     if (!this.lifted) {
       this.waiting.push({ x, y });
+      this.pointerPath.push({ x, y });
     }
   }
 
   lift() {
     this.lifted = true;
-  }
-
-  /** The way still to go, up to the pointer. */
-  get ahead() {
-    return this.finished ? [] : [{ x: this.x, y: this.y }, ...this.neat.slice(Math.floor(this.place) + 1), this.pointer];
   }
 
   move(seconds, onStep) {
@@ -267,7 +264,6 @@ export class NeatPen {
       const next = neat[this.laid];
       const from = { x: this.x, y: this.y };
 
-      this.place = index + share;
       this.x = neat[index].x + (next.x - neat[index].x) * share;
       this.y = neat[index].y + (next.y - neat[index].y) * share;
       this.velocityY = (this.y - from.y) / span;

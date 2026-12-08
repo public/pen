@@ -37,8 +37,8 @@ export class SpringyPen {
     this.finished = false;
   }
 
-  /** The pen is so close behind that there is nothing to show. */
-  get ahead() {
+  /** The ink goes so nearly where the pointer does that there is nothing to compare. */
+  get pointerPath() {
     return [];
   }
 
