@@ -576,7 +576,7 @@ Inks now mix by hue and amount instead of adding up dyes (`src/ink-mixing.js`). 
 - **Fable on what is still wrong, most important first:** wet smears are too even across the stroke; writing under the highlighter does not soften or feather; edges and fill are too regular; some overlaps with orange are too red.
 - **Blind test `highlighter-smears`, seven shots of smears: Alex chose the new version 7 to 0**, and again in both repeats. Merged. Together with the filled gaps from `joins`, the shots look the same as those voted on (0.4 levels of 255 or less on average).
 
-## Drawings get their own hand (branch drawing-hand, awaiting votes)
+## Drawings get their own hand (merged 8 Dec)
 Drawings now have their own looseness and fluency. Handwriting and calligraphy are unchanged: identical pen tracks, 3 seeds each.
 
 - **Speed:** fluency 0.6 for drawings. Speed spread round a circle falls from 0.45, 0.40, 0.31 to 0.21, 0.18, 0.12 (people 0.15, 0.12, 0.15: careful, normal, fast).
