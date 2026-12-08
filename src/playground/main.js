@@ -46,6 +46,8 @@ const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
   "letters", "slant", "letterSize", "lineSpacing", "joined", "text", "sketch", "content", "highlightWidth", "surface",
 ]);
+/** These change how text is written in calligraphy. Your own lines are never written again for them. */
+const CALLIGRAPHY_KEYS = new Set(["calligraphySmoothing", "calligraphySwell", "calligraphyTurning", "pen", "stub", "nibAngle"]);
 /** These change the looks of all the ink from the pen in use, so drawing only what changed would leave patches. */
 const INK_LOOK_KEYS = new Set(["inkColor", "strength", "deepening", "thickColor", "edgeDarkening", "sheen", "sheenColor", "shimmer"]);
 const PAPER_KEYS = new Set(["fibres", "strands", "laid", "toothSize", "tooth", "pressing", "fibreLength", "fibreWidth", "fibreAlignment"]);
@@ -282,7 +284,9 @@ class Playground {
       sweeps = layOutHighlights(listWords(paths), settings, this.seed);
     }
 
-    const writing = performPaths(paths, settings, this.page, this.seed);
+    const writing = performPaths(paths, settings, this.page, this.seed, {
+      calligraphic: settings.calligraphy && settings.content === "text",
+    });
     const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
     this.performance = joinPerformances(writing, performPaths(sweeps, steadyHand, this.page, this.seed + 1));
     this.tremor = createTremor(this.seed);
@@ -463,7 +467,17 @@ class Playground {
     this.change("surface", "paper", { restarts: this.overWebPage });
   }
 
-  change(key, value, { restarts = REPLAN_KEYS.has(key) } = {}) {
+  needsWritingAgain(key) {
+    const { content, calligraphy } = this.settings;
+
+    if (content === "text" && (key === "calligraphy" || (calligraphy && CALLIGRAPHY_KEYS.has(key)))) {
+      return true;
+    }
+
+    return REPLAN_KEYS.has(key);
+  }
+
+  change(key, value, { restarts = this.needsWritingAgain(key) } = {}) {
     if (key === "pen") {
       this.putPenAway();
     }
@@ -891,7 +905,7 @@ function connectTransport(playground, onPenChange) {
     textInput.hidden = settings.content !== "text";
     sketchSelect.hidden = settings.content !== "sketch";
     byId("freehand-hint").hidden = settings.content !== "freehand";
-    byId("calligraphy-label").hidden = settings.content !== "freehand";
+    byId("calligraphy-label").hidden = settings.content === "sketch";
     replayButton.hidden = settings.content !== "freehand";
     replayButton.disabled = playground.drawnLines.length === 0;
 

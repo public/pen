@@ -2,7 +2,7 @@ export const CONTROL_GROUPS = [
   {
     title: "Nib",
     controls: [
-      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["highlighter", "Highlighter"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A highlighter has its own colour and width, under Highlighter" },
+      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A highlighter has its own colour and width, under Highlighter. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
       { key: "nibWidth", label: "Width", min: 0.15, max: 3, step: 0.05, unit: "mm", hint: "How wide a line the pen draws at medium pressure. A highlighter uses its own tip width" },
       { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Fountain pen only. Flattens a round nib into a broad edge, so lines are wide in one direction and thin in the other" },
       { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°", hint: "Fountain pen only. Which way a flattened nib is turned, and so which strokes come out thin. Needs some stub" },
@@ -10,6 +10,7 @@ export const CONTROL_GROUPS = [
       { key: "flow", label: "Ink flow", min: 0, max: 1, step: 0.01, hint: "At zero the pen is dry and only dents the paper" },
       { key: "feedSpeed", label: "Feed speed", min: 0.5, max: 10, step: 0.1, hint: "A slow feed leaves pale ink where the pen is fast and dark ink where it slows" },
       { key: "pressureFlow", label: "Ink from pressure", min: 0, max: 1.5, step: 0.01, hint: "How much more ink flows when the pen is pressed" },
+      { key: "impression", label: "Dent depth", min: 0, max: 3, step: 0.05, unit: "×", hint: "Fountain pen and embossing tool only. How deeply the point presses into the paper. Low light shows it best" },
       { key: "skipping", label: "Skipping", min: 0, max: 1, step: 0.01, hint: "Misses hollows in rough paper when light or fast" },
     ],
   },
@@ -53,6 +54,7 @@ export const CONTROL_GROUPS = [
         hint: "Lines, dots or a grid printed on the sheet",
       },
       { key: "paperWeight", label: "Weight", min: 40, max: 300, step: 1, unit: "g/m²", hint: "Heavier paper is thicker: grooves can go deeper and less light comes through. Copy paper is 80" },
+      { key: "seeThrough", label: "See-through", min: 0, max: 1, step: 0.01, hint: "How easily light comes through, whatever the paper's colour. 0 is ordinary paper, 1 is like tracing paper. Needs some light behind the paper" },
       { key: "absorbency", label: "Absorbency", min: 0, max: 1, step: 0.01, hint: "How fast ink soaks in. Low keeps it on the surface, where it pools and shines. High soaks it up quickly and looks flatter" },
       { key: "feathering", label: "Feathering", min: 0, max: 1, step: 0.01, hint: "How far ink spreads sideways through the paper. High gives wide, blurry lines, as on cheap paper" },
       { key: "wicking", label: "Ragged edges", min: 0, max: 0.15, step: 0.005, unit: "mm", hint: "How far ink runs out along the fibres at its edge. About 0.04 on smooth paper and 0.11 on copy paper" },
@@ -103,12 +105,12 @@ export const CONTROL_GROUPS = [
     ],
   },
   {
-    title: "Calligraphy, on your own lines",
+    title: "Calligraphy",
     controls: [
-      { key: "calligraphySmoothing", label: "Smoothing", min: 0, max: 10, step: 0.5, unit: "%", hint: "Needs Calligraphy on, under Yours. How far the ink may move from your line to make a smoother one, as a share of its size" },
+      { key: "calligraphySmoothing", label: "Smoothing", min: 0, max: 10, step: 0.5, unit: "%", hint: "Needs Calligraphy on, under Write or Yours. How far the ink may move from the line to make a smoother one, as a share of its size" },
       { key: "calligraphySwell", label: "Swell", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and a flexible nib. Presses on the way down and lets go before a turn. At 0 the pressure stays even" },
       { key: "calligraphyTurning", label: "Turn the pen", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and some stub. Holds a broad nib steeper on diagonals and turns it to finish the ends. At 0 the angle never changes" },
-      { key: "calligraphyTrailing", label: "Stay behind", min: 0.2, max: 2, step: 0.05, unit: "×", hint: "Needs Calligraphy on. How far the ink follows behind the mouse, as a share of the size of what you draw. Further behind is smoother" },
+      { key: "calligraphyTrailing", label: "Stay behind", min: 0.2, max: 2, step: 0.05, unit: "×", hint: "Your own lines only, with Calligraphy on. How far the ink follows behind the mouse, as a share of the size of what you draw. Further behind is smoother" },
     ],
   },
   {

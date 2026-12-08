@@ -12,6 +12,9 @@ const COLOR = /^[0-9a-f]{6}$/i;
 /** In a link, "pen" is a preset, so the setting of that name needs another. */
 const NAMES_IN_LINK = { pen: "penType" };
 
+/** What this name in a link stood for before there was an embossing tool. */
+const DRY_PEN = { values: { flow: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, skipping: 0, pressure: 0.85, impression: 2.4, letterSize: 6 } };
+
 const CONTROLS = [
   ...CONTROL_GROUPS.flatMap(({ controls }) => controls),
   { key: "speed", type: "speed" },
@@ -145,7 +148,8 @@ export function readLink(link) {
   const parameters = new URLSearchParams(link.replace(/^#/, ""));
   const example = EXAMPLE_GROUPS.flatMap(({ examples }) => examples).find(({ id }) => id === parameters.get("example"));
   const olderPen = Object.hasOwn(OLDER_HIGHLIGHTER_PENS, parameters.get("pen")) ? OLDER_HIGHLIGHTER_PENS[parameters.get("pen")] : undefined;
-  const pen = olderPen ?? PEN_PRESETS.find((preset) => namePreset(preset) === parameters.get("pen"));
+  const dryPen = parameters.get("pen") === "dry-pen-dents-only" ? DRY_PEN : undefined;
+  const pen = olderPen ?? dryPen ?? PEN_PRESETS.find((preset) => namePreset(preset) === parameters.get("pen"));
   const highlight = parameters.has("highlight") ? parameters.get("highlight") === "true" : olderPen !== undefined;
   const paper = PAPER_PRESETS.find((preset) => namePreset(preset) === parameters.get("paper"));
   const content = {};

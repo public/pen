@@ -9,6 +9,7 @@
 //   needs    raised to this, or set to it, when the setting would otherwise do nothing
 //   set      always set to this, to make the difference easy to see
 //   liquidInk  true when a gel pen would show little of it, so a fountain pen draws instead
+//   embosses  true when an embossing tool shows it best
 //   names    what to call the samples, for colours. The two least like the current one are shown
 //   filter   CSS that makes a faint difference visible. Say so in the note
 //   note     describes those changes, where a list of settings would be unclear
@@ -37,6 +38,7 @@ export const EXAMPLE_SCENES = {
   flow: { ...LETTERS, liquidInk: true },
   feedSpeed: { ...LETTERS, samples: [0.5, 2, 8], needs: { flow: 0.4 }, liquidInk: true },
   pressureFlow: { ...LETTERS, set: { pressureVariation: 1, downstrokes: 1.5, flex: 0, feedSpeed: 8 }, needs: { pen: "fountain-pen" } },
+  impression: { ...CLOSE, samples: [0, 1, 3], set: { ...LOW_LIGHT, pen: "embossing-tool" }, embosses: true },
   skipping: { ...CLOSE, set: { pressing: 0 }, needs: { tooth: 0.9 } },
 
   inkColor: { ...LETTERS, samples: ["#c22a2a", "#1f7a4c", "#22409a"], names: ["Red", "Green", "Blue"] },
@@ -61,6 +63,7 @@ export const EXAMPLE_SCENES = {
   paperColor: { ...LETTERS, samples: ["#ffffff", "#e9d9b4"], names: ["White", "Tan"] },
   ruling: { draw: "nothing", across: 60, lifeSize: true, filter: "brightness(0.65) contrast(3)", note: "the contrast raised, as the lines are faint" },
   paperWeight: { ...CLOSE, set: { backlight: 0.8 }, liquidInk: true },
+  seeThrough: { ...CLOSE, set: { backlight: 0.8 }, liquidInk: true },
   absorbency: { ...CLOSE, samples: [0.02, 0.3, 1], set: { flow: 0.6, lightElevation: 75, tooth: 0.15 }, dry: 1.5, needs: { pen: "fountain-pen", dryingTime: 12 } },
   feathering: { ...CLOSE, samples: [0, 0.12, 1], set: { wicking: 0.02, flow: 1, absorbency: 0.8 }, liquidInk: true },
   wicking: VERY_CLOSE,

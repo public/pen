@@ -134,7 +134,7 @@ so slow strokes are darker than fast ones. Pigment in gel ink stays on the surfa
 
 - Reflections use a GGX microfacet model, lit by one lamp and a photographed room. Bumps too small for a pixel widen the highlight, in the spirit of LEAN mapping [Olano and Baker 2010].
 - Light that enters the sheet leaves it a distance $`\rho`$ away, with density proportional to $`e^{-\rho/\ell}/\rho`$. It is sampled exactly by $`\rho = -\ell \ln(1-u)`$. Happel et al. [2010] measured this kind of spread in printing papers.
-- Light from behind crosses the sheet by Kubelka–Munk theory, from its weight and colour.
+- How much light from behind crosses the sheet depends on its weight and how see-through it is. Its colour only tints that light.
 - Thick dried dye reflects its own colour, as bronzing does in printed ink [Arney et al. 2008].
 
 ### 3.6 The hand

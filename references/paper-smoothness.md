@@ -60,6 +60,11 @@ One repeating 16.4 mm square of drawn fibres at 8 µm, apart from the ink grid (
 - **Bumps too small to see** still widen reflections (LEAN mapping).
 
 **Guesses:** light scattering of 0.05 m²/g, used for light through the sheet; how height grows with grain size above 0.12 mm; how far a shiny crust of dye fills the grain (half).
+**Light through coloured paper (8 December).** We used Kubelka and Munk's layers with dye all through the sheet. Navy then passed 0.0000002% of the light, against 19% for cream.
+- Their theory is known to fail here: the scattering it finds falls where dye absorbs strongly (Koukoulas and Jordan, J. Pulp Paper Sci. 23, 1997; only the abstract read). They put it down to pulp lying unevenly.
+- Now pulp decides how much light crosses and the colour tints it, as if each face held half the dye. Cream goes from 19.3% to 18.3% in red, navy to 0.25% in red and 1.2% in blue.
+- We found no measurement of light through navy or black paper. How see-through tracing paper is (85% less scattering) is a guess.
+
 **Not done:** absorbency does not depend on weight or pressing yet. Ragged ink edges still follow the old invented fibres. How far light spreads inside the sheet is unmeasured.
 
 ## Are the broad lumps too tall? No evidence that they are (7 December)

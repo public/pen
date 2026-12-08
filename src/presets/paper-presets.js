@@ -19,6 +19,6 @@ export const PAPER_PRESETS = [
 ];
 
 export const PAPER_PRESET_KEYS = [
-  "paperColor", "ruling", "absorbency", "feathering", "wicking", "whiskers", "tooth", "toothSize", "paperWeight", "pressing", "mottle", "fibreLength", "fibreWidth", "fibreAlignment",
+  "paperColor", "ruling", "absorbency", "feathering", "wicking", "whiskers", "tooth", "toothSize", "paperWeight", "seeThrough", "pressing", "mottle", "fibreLength", "fibreWidth", "fibreAlignment",
   "fibres", "strands", "laid", "gloss", "softness", "scatter",
 ];

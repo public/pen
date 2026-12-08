@@ -13,7 +13,7 @@ const MATCHED_PAIRS = [
   { name: "Cheap notepad", pen: "Wet nib, dark blue", paper: "Cheap notepad", matched: { dryingTime: 4 } },
   { name: "Washi, blue-black", pen: "Blue-black", paper: "Washi", matched: {} },
   { name: "Violet, gold shimmer", pen: "Violet, gold shimmer", paper: "Smooth notebook", matched: { paperColor: "#fbf8f1", fibres: 0.3 } },
-  { name: "Dry pen, dents only", pen: "Dry pen, dents only", paper: "Smooth notebook", matched: { paperColor: "#f5f0e3", absorbency: 0.17, feathering: 0.07, wicking: 0, fibres: 0.3, softness: 0.85 } },
+  { name: "Dry pen, dents only", pen: "Royal blue", paper: "Smooth notebook", matched: { flow: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0.1, skipping: 0, pressure: 0.85, letterSize: 6, paperColor: "#f5f0e3", absorbency: 0.17, feathering: 0.07, wicking: 0, fibres: 0.3, softness: 0.85 } },
   { name: "Rollerball, black", pen: "Rollerball, black", paper: "Smooth notebook", matched: { absorbency: 0.2, wicking: 0.06 } },
   { name: "Rollerball, blue", pen: "Rollerball, blue", paper: "Smooth notebook", matched: { absorbency: 0.2, wicking: 0.06 } },
   { name: "Gel, blue", pen: "Gel, blue", paper: "Smooth notebook", matched: { absorbency: 0.1, feathering: 0 } },

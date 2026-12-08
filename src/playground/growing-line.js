@@ -1,6 +1,6 @@
-import { turnLikeScribe } from "./broad-pen-turning.js";
-import { pressLikeCopybook } from "./copybook-pressure.js";
-import { chooseCornerReach, chooseLongestHook, chooseSpacing, dropHooks, ease, fairLine, findCorners, measureAlong, measureSize } from "./fair-line.js";
+import { turnLikeScribe } from "../hand/broad-pen-turning.js";
+import { pressLikeCopybook } from "../hand/copybook-pressure.js";
+import { chooseCornerReach, chooseLongestHook, chooseSpacing, dropHooks, ease, fairLine, findCorners, measureAlong, measureSize } from "../hand/fair-line.js";
 
 /** How much of the line behind the pen still counts, as a share of its size. Further back makes no difference. */
 const LOOK_BACK_SHARE = 2;

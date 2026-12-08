@@ -351,6 +351,17 @@ Read in the originals, both out of copyright. Texts are in `references/papers/ca
 
 Scripts and pictures: `references/papers/pen-movement/calligraphy-pen/` (not in git).
 
+### Calligraphy on written text (`pen-114`)
+
+8 December 2026. The same switch, now also under **Write**.
+
+- **What letters had:** PenGPT gives places and pen lifts only. Every hand pressed by one simple rule, heavier going down with a short delay, and the pen never turned. Only the calligraphy examples had angles of their own.
+- **Now:** the rules above, with the whole line known in advance (`src/hand/calligraphic-line.js`). Down is measured along the slant, and a stem as tall as a small letter gets full weight.
+- **Pointed nib:** thin upstrokes, weight in the stems, released before turns. Clearest on the built-in letters. Learned 1 stays thin, as its stems are shallow and sprawling.
+- **Broad nib:** a smaller change. Even tone, and stems that end level. Joined letters are mostly curves, which keep the usual angle.
+- **Weak spot:** the ends of diagonals, as in X and A, flare where the pen turns to finish them.
+- **Guesses:** full weight at 0.8 letter heights, and a quarter of the usual wandering in pressure. Judged by eye on 4 of the 7 hands.
+
 ## What looks human, and what looks mechanical
 
 - **Still pictures hide a lot, movement does not.** Classifiers told lognormal handwriting from real with at most about 75% accuracy from pictures, and about 95% from movement ([Leiva 2020](https://arxiv.org/abs/2010.13231)) [R]. Real speed curves are rougher than the model's [R]. This matters for our animation more than for the dry page [I].

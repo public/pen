@@ -1,8 +1,10 @@
+import { BentSheet } from "./bent-sheet.js";
 import { FELT, FeltTip } from "./felt-tip.js";
 import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { DRYING_INK, FLOWING_INK, HOLDING_INK, InkDrying } from "./ink-drying.js";
 import { THICK_INK, InkFinish } from "./ink-finish.js";
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
+import { FILM_UNIT_MM, ROUNDING_MM } from "./ink-properties.js";
 import { InkedTiles } from "./inked-tiles.js";
 import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
@@ -342,6 +344,8 @@ uniform float u_cell;
 uniform float u_levelling;
 uniform float u_deepFlow;
 uniform float u_stain;
+uniform sampler2D u_depths;
+uniform bool u_isBent;
 ${FLOWING_INK}
 
 const float WET = 0.002;
@@ -349,6 +353,10 @@ const float PINNED_DEPTH = 1.1;
 const float DAMP = 0.0015;
 // The most of a released film that can move on in one step.
 const float FASTEST_DRAWING_BACK = 0.2;
+// The same for a film that runs into a groove.
+const float FASTEST_SINKING = 0.1;
+const vec2 STILL_INSIDE = vec2(0.8, 0.97);
+const float RUNNING_INSIDE = 0.1;
 
 // Height of the settled film where liquid crosses between two cells: the lower of the two on the matched grid.
 float shapeBetween(float shape, float otherShape) {
@@ -364,10 +372,30 @@ float pressure(float film, float shape) {
   return film / max(shape, 1e-7);
 }
 
+// How far down the sheet is bent, and how much that changes from one cell to the next, in the same unit as the film.
+vec2 bentAt(ivec2 cell) {
+  return texelFetch(u_depths, cell, 0).rg / ${FILM_UNIT_MM};
+}
+
+// Far from any outline, liquid hardly runs: 1 near one, as in all lines of a usual width.
+// Otherwise strokes laid over each other sweep dye together into dark lines. How far from it, and how little, are guesses.
+float easeOfRunning(float shape, float otherShape, ivec2 here, ivec2 there) {
+  // A film without an outline nearby settles to this height.
+  float inside = min(shape, otherShape) / ${(ROUNDING_MM ** 2).toFixed(6)};
+  float still = smoothstep(STILL_INSIDE.x, STILL_INSIDE.y, inside);
+
+  // Ink still has to find its level in a groove.
+  if (u_isBent && still > 0.0) {
+    still *= 1.0 - smoothstep(0.0, 0.5, max(bentAt(here).x, bentAt(there).x));
+  }
+
+  return mix(1.0, RUNNING_INSIDE, still);
+}
+
 // Each cell gives its film, the share of it that is wetted, its row of u_shape, its row of u_paper and how its ink flows.
 float filmFlow(float film, float otherFilm, float coverage, float otherCoverage, vec4 shapes, vec4 otherShapes, vec4 paper, vec4 otherPaper,
-  FlowingInk ink, FlowingInk otherInk) {
-  float levelling = min(0.24, u_levelling * (u_dt / (u_cell * u_cell)));
+  FlowingInk ink, FlowingInk otherInk, float ease) {
+  float levelling = ease * min(0.24, u_levelling * (u_dt / (u_cell * u_cell)));
   float shape = shapes.r;
   float otherShape = otherShapes.r;
   bool released = shapes.a >= 1.0;
@@ -404,7 +432,7 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
     float along = smoothstep(0.5, 0.9, toShape / max(fromShape, 1e-7));
     float leaving = max(0.0, (leavingHere ? film : otherFilm) - u_stain * fromShape);
     // A bulge pushes back, or a notch between two lines would collect a black bead.
-    float room = 1.0 - smoothstep(0.5, 0.9, (leavingHere ? otherFilm / otherInk.fullFilm : film / ink.fullFilm));
+    float room = 1.0 - smoothstep(0.5, 0.9, (leavingHere ? otherFilm / max(otherInk.fullFilm, 1e-3) : film / max(ink.fullFilm, 1e-3)));
 
     // Ink that has let go only gathers against ink that still holds. Otherwise it would leave dark blotches on the way there.
     if (released && otherReleased) {
@@ -421,6 +449,24 @@ float filmFlow(float film, float otherFilm, float coverage, float otherCoverage,
   float running = min(0.24, levelling * (1.0 + u_deepFlow * pow(max(film, otherFilm), 3.0)));
 
   return running * shapeBetween(shape, otherShape) * push * open * (1.0 - spilling) + levelling * (otherFilm - film) * spilling + drawnBack;
+}
+
+// Ink runs down into a groove where the sheet was bent, until its surface is level. A pen's own dents are too shallow to matter.
+float sinkingFlow(float film, float otherFilm, float coverage, float otherCoverage, ivec2 here, ivec2 there) {
+  if (!u_isBent) {
+    return 0.0;
+  }
+
+  vec2 bent = bentAt(here);
+  vec2 otherBent = bentAt(there);
+  float deeper = bent.x - otherBent.x;
+  bool arriving = deeper > 0.0;
+  float giving = arriving ? otherFilm : film;
+  float steepest = max(arriving ? otherBent.y : bent.y, abs(deeper));
+  float running = min(0.24, u_levelling * (u_dt / (u_cell * u_cell)));
+
+  // The limit is on the whole flow. With one for each direction, ink would run along the grid instead of straight down the slope.
+  return (arriving ? coverage : otherCoverage) * deeper * min(running, FASTEST_SINKING * giving / max(steepest, 1e-9));
 }
 
 // Each cell gives how soaked it is, its row of u_paper, how deeply it is dented and how its ink flows.
@@ -478,6 +524,9 @@ uniform float u_fixing;
 // Water leaves the paper this much more slowly than the film.
 const float PAPER_DRYING = 0.8;
 
+// How fast dried dye spreads under fresh ink, in mm² per second. Faster than it would in still water, as the nib stirs it. A guess.
+const float LOOSENING = 0.002;
+
 // Width of the strip along the outline that dries faster.
 const float EDGE_MM = 0.1;
 ${MATCHED_CELL}
@@ -501,6 +550,17 @@ float sameInk(vec3 hue) {
   vec3 own = u_inkHues / max(u_inkDoses, 1e-6);
 
   return 1.0 - smoothstep(0.15, 0.5, total(abs(hue - own)) / max(total(hue + own), 1e-6));
+}
+
+// Dye that comes loose again under fresh ink of the same kind. Only ink that has dried before left any on top of the paper, which is the last part, in doses.
+vec4 looseDye(vec4 fixedDye, float dosesPerDye) {
+  float doses = total(fixedDye.rgb) * dosesPerDye;
+
+  if (u_layering >= 1.0 || fixedDye.a <= 0.0 || doses < 1e-6) {
+    return vec4(0.0);
+  }
+
+  return fixedDye * min(1.0, 4.0 * fixedDye.a / doses) * sameInk(fixedDye.rgb / doses);
 }
 
 void main() {
@@ -544,6 +604,8 @@ void main() {
   float saturationChange = 0.0;
   vec3 filmDyeChange = vec3(0.0);
   vec3 soakedDyeChange = vec3(0.0);
+  vec4 fixedDyeChange = vec4(0.0);
+  vec4 loose = looseDye(fixedDye, water.z);
   float dryNeighbours = 0.0;
 
   // Doses in the dye here, and the share of them that fluoresces, kept up to date as dye arrives from elsewhere.
@@ -574,7 +636,10 @@ void main() {
       vec3 otherFilmDye = otherSuspended.rgb;
 
       float otherCoverage = wettedShare(waters[i], texelFetch(u_mobile, there, 0).a);
-      float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, texelFetch(u_shape, there, 0), paper, otherPaper, ink, otherInk);
+      vec4 otherShapes = texelFetch(u_shape, there, 0);
+      float ease = easeOfRunning(shapes.r, otherShapes.r, here, there);
+      float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, otherShapes, paper, otherPaper, ink, otherInk, ease);
+      flow += sinkingFlow(film, otherFilm, coverage, otherCoverage, here, there);
 
       filmChange += flow;
 
@@ -591,6 +656,19 @@ void main() {
       glowArriving += arriving * waters[i].z * otherSuspended.a;
 
       filmDyeChange += mixing * (otherDyeInFilm - dyeInFilm);
+
+      // The rim of a dried line holds more dye. Unless fresh ink loosens it, it stays behind as a dark line under every later coat.
+      if (thin > WET) {
+        vec4 otherLoose = looseDye(texelFetch(u_fixed, there, 0), waters[i].z);
+        float spreading = min(0.12, LOOSENING * perCellArea);
+        float loosened = spreading * total(otherLoose.rgb);
+
+        fixedDyeChange += spreading * (otherLoose - loose);
+        dyeArriving += loosened;
+        dosesArriving += loosened * waters[i].z;
+        glowArriving += loosened * waters[i].z * otherSuspended.a;
+      }
+
       dryNeighbours += otherFilm < film ? 1.0 - min(coverage, otherCoverage) : 0.0;
     }
 
@@ -619,6 +697,7 @@ void main() {
   saturation = max(0.0, saturation + saturationChange);
   filmDye = max(vec3(0.0), filmDye + filmDyeChange);
   soakedDye = max(vec3(0.0), soakedDye + soakedDyeChange);
+  fixedDye = max(vec4(0.0), fixedDye + fixedDyeChange);
 
   if (contact.x > 0.0) {
     float pressure = contact.y / contact.x;
@@ -658,6 +737,11 @@ void main() {
       vec2 letGo = 1.0 - keptInTip(contact.x * pooling, u_releasing);
       vec4 left = texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25)) * letGo.x;
       left += texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.75)) * letGo.y;
+
+      if (u_scrubbing == 0.0) {
+        // A bare tip moves the liquid along with its dye. Felt is always wet.
+        film += left.a / u_inkDoses - film * shares.x;
+      }
 
       dyeHere -= total(mat3(filmDye, soakedDye, fixedDye.rgb) * shares);
       filmDye *= 1.0 - shares.x;
@@ -967,6 +1051,7 @@ export class InkSimulation {
     this.paperStrands = new PaperStrands(gl);
     this.cover = new SheetLayer(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F]);
     this.hasCover = false;
+    this.bentSheet = new BentSheet(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -1062,11 +1147,11 @@ export class InkSimulation {
     return createTarget(gl, formats.map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
   }
 
-  /** Takes up to four textures. Those from a sheet of another size, `from`, go in the middle. */
-  copyTextures([first, second = first, third = first, fourth = first], target, from = this.page) {
-    const width = (this.width * from.width) / this.page.width;
-    const height = (this.height * from.height) / this.page.height;
-    const viewport = [(this.width - width) / 2, (this.height - height) / 2, width, height].map(Math.round);
+  /** Takes up to four textures. Those from a sheet of another size, `from`, go in the middle. `grid` is the size of the target. */
+  copyTextures([first, second = first, third = first, fourth = first], target, from = this.page, grid = this) {
+    const width = (grid.width * from.width) / this.page.width;
+    const height = (grid.height * from.height) / this.page.height;
+    const viewport = [(grid.width - width) / 2, (grid.height - height) / 2, width, height].map(Math.round);
 
     // Every slot is set, because one left over from an earlier draw can hold the texture that is being written.
     this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth }, viewport);
@@ -1124,6 +1209,7 @@ export class InkSimulation {
 
     this.recording?.clear();
     this.hasCover = false;
+    this.bentSheet.flatten(this.page);
     this.cover.release();
     this.finish.clear();
     this.drying.clear();
@@ -1470,9 +1556,28 @@ export class InkSimulation {
     };
   }
 
+  bendSheet({ bending }) {
+    if (!bending || this.stampCount === 0) {
+      this.bentSheet.lift();
+      return;
+    }
+
+    const touches = [];
+
+    for (let stamp = 0; stamp < this.stampCount; stamp += 1) {
+      const start = stamp * STAMP_FLOATS;
+
+      touches.push({ x: this.stampData[start], y: this.stampData[start + 1], pressure: this.stampData[start + 6] });
+    }
+
+    this.bentSheet.press(touches, bending);
+  }
+
   /** Moves the ink on by `seconds`. Returns the area that changed, or null. */
   advance(seconds, steps, physics, delivery) {
     this.clock += seconds;
+    this.bendSheet(delivery);
+    this.bentSheet.settle(this);
 
     const area = this.findWetArea(physics);
 
@@ -1504,13 +1609,13 @@ export class InkSimulation {
     if (depositing) {
       this.dentPaper(area, physics, delivery);
 
-      if (this.drying.hasKept) {
+      if (this.drying.hasKept && delivery.fullFilm > 0) {
         this.drying.kept.writeOver(this, area, delivery);
       }
     }
 
     const hue = describeHue(delivery.inkAbsorbance.map((absorbance) => Math.exp(-absorbance * delivery.dose)));
-    const inkHues = hue.map((part) => part / delivery.dose);
+    const inkHues = hue.map((part) => (delivery.fullFilm > 0 ? part / delivery.dose : 0));
     const felt = depositing && delivery.felt;
     const page = [this.page.width, this.page.height];
     const touch = felt ? this.describeTouch() : { tip: [0, 0, 1, 0], size: [1, 1], resting: 0 };
@@ -1533,6 +1638,7 @@ export class InkSimulation {
       u_retreat: physics.retreat,
       u_spread: physics.spread,
       u_dyeSplit: physics.dyeSplit,
+      ...this.bentSheet.describeDepths(),
       ...this.drying.describe(),
     };
 
@@ -1581,6 +1687,7 @@ export class InkSimulation {
         u_seepage: felt ? felt.seepage : 0,
         u_lifting: felt ? felt.lifting : 0,
         u_releasing: felt ? felt.releasing : 0,
+        u_scrubbing: felt ? (felt.scrubbing ?? 1) : 0,
         // What the tip held before this step. With what it lifts now, a smear would start ahead of the line it comes from.
         u_carried: this.feltTip.spare.textures[0],
         u_page: page,
@@ -1611,6 +1718,7 @@ export class InkSimulation {
 
   /** Turns the ink state into what the renderer needs: transmission, film, sheen, damp share, inked share, damp, glow and dents. `settings` are those of the pen in use. */
   updateOptics(area, settings) {
+    this.bentSheet.settle(this);
     this.finish.show(this, area, settings);
 
     const { gl } = this;

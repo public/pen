@@ -58,6 +58,7 @@ export const OVERLAY_GROUPS = [
       { id: "openness", label: "How easily ink passes", kind: "amount", measure: "paper.g", shown: "true", from: 0.4, to: 1.6, unit: "" },
       { id: "resistance", label: "How damp before ink passes", kind: "amount", measure: "paper.b * 100.0", shown: "true", from: 10, to: 40, unit: "%" },
       { id: "dents", label: "Dents from the nib", kind: "amount", measure: "dents.r * 100.0", shown: "dents.r > 0.001", from: 0, to: 60, stretched: true, unit: "%" },
+      { id: "bends", label: "How far the sheet is bent", kind: "amount", measure: `bentAt(ivec2(gl_FragCoord.xy)).x * ${MICRONS.toFixed(1)}`, shown: "u_isBent && value > 1.0", from: 0, to: 300, unit: "µm" },
     ],
   },
   {
@@ -123,8 +124,11 @@ vec2 measureFilmFlow() {
     ivec2 there = findBeside(side);
     vec4 otherWater = texelFetch(u_water, there, 0);
     float otherCoverage = wettedShare(otherWater, texelFetch(u_mobile, there, 0).a);
-    float arriving = filmFlow(water.x, otherWater.x, coverage, otherCoverage, texelFetch(u_shape, here, 0), texelFetch(u_shape, there, 0),
-      texelFetch(u_paper, here, 0), texelFetch(u_paper, there, 0), flowingInkAt(here), flowingInkAt(there));
+    vec4 shapes = texelFetch(u_shape, here, 0);
+    vec4 otherShapes = texelFetch(u_shape, there, 0);
+    float arriving = filmFlow(water.x, otherWater.x, coverage, otherCoverage, shapes, otherShapes, texelFetch(u_paper, here, 0), texelFetch(u_paper, there, 0),
+      flowingInkAt(here), flowingInkAt(there), easeOfRunning(shapes.r, otherShapes.r, here, there));
+    arriving += sinkingFlow(water.x, otherWater.x, coverage, otherCoverage, here, there);
 
     moved -= 0.5 * arriving * vec2(BESIDE[side]);
   }
@@ -310,6 +314,7 @@ export class ModelOverlay {
       u_dents: simulation.dents.textures[0],
       u_page: [page.width, page.height],
       ...(simulation.flowing ?? STILL),
+      ...simulation.bentSheet.describeDepths(),
       u_cell: simulation.cell,
     });
     gl.bindTexture(gl.TEXTURE_2D, target.textures[0]);
