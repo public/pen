@@ -9,6 +9,8 @@ const { findExample } = await import(new URL("src/examples.js", document.baseURI
 const { DrawnLines } = await import(new URL("src/drawn-lines.js", document.baseURI));
 const aimAtInk = DrawnLines.prototype.aimAtInk;
 
+// The hand as it was voted on. Lift and pressure lost, so they are now off by default.
+const NEW = { drawingFluency: 0.6, drawingLift: 0.7, drawingBuildUp: 1, drawingDownstrokes: 0 };
 const OLD = {
   aim: { aims: false },
   press: { drawingBuildUp: 0, drawingDownstrokes: 0.8 },
@@ -52,7 +54,7 @@ export async function captureDrawingHand(round, { only = Object.keys(SHOTS) } = 
 
     for (const side of ["old", "new"]) {
       const { aims = true, ...hand } = side === "old" ? OLD[change] : {};
-      const settings = { content: "sketch", sketch, ...findExample(sketch).pen, ...extra, ...hand };
+      const settings = { content: "sketch", sketch, ...findExample(sketch).pen, ...NEW, ...extra, ...hand };
 
       DrawnLines.prototype.aimAtInk = aims ? aimAtInk : (path) => path;
 

@@ -208,11 +208,11 @@ export const DEFAULT_SETTINGS = {
   drawingLooseness: 0.35,
   // People go round a circle at nearly constant speed, which takes more overlap than writing.
   drawingFluency: 0.6,
-  // People spend 15 to 18% of the time on the last 15% of a drawn line. So does this, or close to it.
-  drawingLift: 0.7,
-  // In recorded drawings, pressure builds through each line and does not follow downstrokes as it does in writing.
-  drawingBuildUp: 1,
-  drawingDownstrokes: 0,
+  // Lift 0.7 moves most like people with a stylus, and build-up 1 without downstrokes presses like a recorded artist. Both lost 2 to 1 in
+  // blind tests.
+  drawingLift: 0,
+  drawingBuildUp: 0,
+  drawingDownstrokes: 0.8,
   tremor: 0.012,
   pressure: 0.5,
   pressureVariation: 0.55,
@@ -272,7 +272,7 @@ export function loadSettings() {
     }
 
     // Drawings used to share these with handwriting, so keep any you had changed.
-    for (const [shared, drawing] of [["looseness", "drawingLooseness"], ["fluency", "drawingFluency"]]) {
+    for (const [shared, drawing] of [["looseness", "drawingLooseness"], ["fluency", "drawingFluency"], ["downstrokes", "drawingDownstrokes"]]) {
       if (saved[drawing] === undefined && settings[shared] !== DEFAULT_SETTINGS[shared]) {
         settings[drawing] = settings[shared];
       }
