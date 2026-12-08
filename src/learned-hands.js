@@ -1,3 +1,4 @@
+import { canDraw, drawAccents, measureLetter, replacesDot, splitAccents } from "./accents.js";
 import { findLetterform } from "./letterforms.js";
 
 /**
@@ -15,7 +16,7 @@ export const LEARNED_HANDS = {
 
 /**
  * The model drops or swaps punctuation and symbols, so it writes only the runs of letters and digits between them. It turns
- * accented letters into others, so words with those are built from our own.
+ * accented letters into others, so it writes them plain and we add the accents.
  */
 const RUN = /[A-Za-z0-9](?:[A-Za-z0-9'-]*[A-Za-z0-9])?/g;
 const MOST_LETTERS = 24;
@@ -23,26 +24,60 @@ const MOST_LETTERS = 24;
 const DOT_LENGTH = 0.03;
 const MARK_GAP = 0.2;
 const MOST_DRIFT = 0.45;
+const LONGEST_DOT = 0.5;
+const LOWEST_DOT = 1.05;
+const FURTHEST_DOT = 1;
+/** Joined up, these look much the same as the two letters. */
+const WRITTEN_AS_TWO = { æ: "ae", Æ: "AE", œ: "oe", Œ: "OE" };
+const TALL = /[A-Z0-9bdfhklt]/;
 
 function listWordsOf(text) {
-  return text.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').split(/\s+/).filter(Boolean);
+  return text.normalize("NFC").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').split(/\s+/).filter(Boolean);
 }
 
 function isMark(character) {
   return !/[\p{L}\p{M}\p{N}]/u.test(character) && findLetterform(character) !== undefined;
 }
 
+/** The word without its accents, and the accents by the place of their letter in it. */
+function takeAccents(word) {
+  const accents = new Map();
+  let plain = "";
+
+  for (const character of word) {
+    const { letter, marks } = /\p{L}/u.test(character) ? splitAccents(character) : { letter: character, marks: [] };
+    const drawable = marks.filter(canDraw);
+
+    if (drawable.length > 0) {
+      accents.set(plain.length, drawable);
+    }
+
+    plain += WRITTEN_AS_TWO[letter] ?? letter;
+  }
+
+  return { plain, accents };
+}
+
 /** The word as runs for the model to write, each with the marks before it, and the marks at the end. Null if the model cannot write it. */
 function splitWord(word) {
+  const { plain, accents } = takeAccents(word);
   const runs = [];
   let end = 0;
 
-  for (const { 0: letters, index } of word.matchAll(RUN)) {
-    runs.push({ before: word.slice(end, index), letters });
+  for (const { 0: letters, index } of plain.matchAll(RUN)) {
+    const accented = [];
+
+    for (let place = 0; place < letters.length; place += 1) {
+      if (accents.has(index + place)) {
+        accented.push({ place, marks: accents.get(index + place) });
+      }
+    }
+
+    runs.push({ before: plain.slice(end, index), letters, accented });
     end = index + letters.length;
   }
 
-  const after = word.slice(end);
+  const after = plain.slice(end);
   const marks = runs.map(({ before }) => before).join("") + after;
   const writable = runs.length > 0 && runs.every(({ letters }) => letters.length <= MOST_LETTERS) && [...marks].every(isMark);
 
@@ -50,7 +85,7 @@ function splitWord(word) {
 }
 
 /** Turns the model's points into upright strokes measured in letter heights, starting at x = 0 on the baseline. */
-function shapeWord(written, { height, slant }) {
+function shapeWord({ points: written, letters }, { height, slant }) {
   const lean = Math.tan((slant * Math.PI) / 180);
   const strokes = [];
   let stroke = [];
@@ -62,7 +97,7 @@ function shapeWord(written, { height, slant }) {
       const y = -written[index + 1] / height;
       const x = written[index] / height - y * lean;
 
-      stroke.push({ x, y });
+      stroke.push({ x, y, letter: letters[index / 3] });
       left = Math.min(left, x);
       right = Math.max(right, x);
     } else if (stroke.length > 0) {
@@ -82,11 +117,74 @@ function shapeWord(written, { height, slant }) {
 
     // A dot is a single point, but a pen path needs somewhere to go.
     if (points.length === 1) {
-      points.push({ x: points[0].x + DOT_LENGTH, y: points[0].y - DOT_LENGTH });
+      points.push({ ...points[0], x: points[0].x + DOT_LENGTH, y: points[0].y - DOT_LENGTH });
     }
   }
 
   return { strokes, width: right - left };
+}
+
+function isDot(stroke) {
+  const xs = stroke.map(({ x }) => x);
+  const ys = stroke.map(({ y }) => y);
+
+  return Math.min(...ys) > LOWEST_DOT && Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) < LONGEST_DOT;
+}
+
+/** Finds a letter in a written word. Its height is the usual one, as the strokes that join letters can reach higher. */
+function findLetter({ strokes }, letter, place) {
+  const points = strokes.filter((stroke) => !isDot(stroke)).flat().filter((point) => point.letter === place);
+
+  if (points.length === 0) {
+    return null;
+  }
+
+  const ys = points.map(({ y }) => y);
+  const highest = Math.max(...ys);
+  const top = TALL.test(letter) ? Math.max(1.5, Math.min(2.6, highest)) : Math.max(0.8, Math.min(1.35, highest));
+  const lowest = Math.min(...ys);
+
+  return { ...measureLetter(points, Math.min(top, highest)), top, foot: Math.abs(lowest) < MOST_DRIFT ? lowest : 0 };
+}
+
+/** The dots come after the word, when the model no longer looks at their letters, so this goes by place. */
+function findDot(strokes, { middle }) {
+  let nearest = null;
+  let distance = FURTHEST_DOT;
+
+  for (const stroke of strokes.filter(isDot)) {
+    const away = Math.abs(stroke[0].x - middle);
+
+    if (away < distance) {
+      nearest = stroke;
+      distance = away;
+    }
+  }
+
+  return nearest;
+}
+
+function accentWord(shape, { letters, accented }) {
+  let { strokes } = shape;
+
+  for (const { place, marks } of accented) {
+    const letter = letters[place];
+    const found = findLetter(shape, letter, place);
+
+    if (!found) {
+      continue;
+    }
+
+    if ("ij".includes(letter) && replacesDot(marks)) {
+      const dot = findDot(strokes, found);
+
+      strokes = strokes.filter((stroke) => stroke !== dot);
+    }
+
+    strokes = [...strokes, ...drawAccents(letter, marks, found)];
+  }
+
+  return { ...shape, strokes };
 }
 
 /** How far the last letter sits above or below the line, as the model's words drift. */
@@ -157,9 +255,9 @@ export function shapeWords(text, writtenWords, hand) {
 
     next += parts.runs.length;
 
-    const complete = written.length === parts.runs.length && written.every((points) => points?.length > 0);
+    const complete = written.length === parts.runs.length && written.every((run) => run?.points.length > 0);
 
-    shapes.push(complete ? joinRuns(parts, written.map((points) => shapeWord(points, LEARNED_HANDS[hand]))) : null);
+    shapes.push(complete ? joinRuns(parts, written.map((run, index) => accentWord(shapeWord(run, LEARNED_HANDS[hand]), parts.runs[index]))) : null);
   }
 
   return shapes;
