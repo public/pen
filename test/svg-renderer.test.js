@@ -326,9 +326,11 @@ async function withFakeCanvases(run, { decode = () => Promise.resolve() } = {}) 
       this.drawn = [];
       this.reads = 0;
       this.writes = 0;
+      this.composites = [];
     }
     setTransform() {} clearRect() {} fillRect() {} save() {} restore() {}
     drawImage(image, x = 0, y = 0) { this.drawn.push({ image, x, y }); }
+    set globalCompositeOperation(value) { this.composites.push(value); }
     getImageData() { this.reads += 1; return { data: new Uint8ClampedArray(Math.max(1, this.canvas.width * this.canvas.height * 4)) }; }
     putImageData() { this.writes += 1; }
     beginPath() {} moveTo() {} lineTo() {} stroke() {}
@@ -367,7 +369,7 @@ function loneMark({ dpr = 2 } = {}) {
   return { stroke, mark };
 }
 
-test("the wet ink multiplies the frame's colour without changing its opacity", async () => {
+test("the wet ink multiplies the frame's colour without reading it back", async () => {
   await withFakeCanvases(async ({ canvases }) => {
     const { mark } = loneMark();
     const ink = inkLite();
@@ -381,8 +383,10 @@ test("the wet ink multiplies the frame's colour without changing its opacity", a
     const picture = await ink.frame(mark, frame);
 
     assert.equal(picture, scratch);
-    assert.equal(scratch.context.reads, 1, "the frame is read once for the multiply");
-    assert.equal(scratch.context.writes, 1, "the multiplied frame is written back");
+    assert.equal(scratch.context.reads, 0, "no getImageData: a GPU-backed canvas would stall for it");
+    assert.equal(scratch.context.writes, 0, "no putImageData either");
+    assert.equal(scratch.context.drawn.at(-1).image, canvases.at(-1), "the wet layer is the last thing drawn");
+    assert.ok(scratch.context.composites.includes("multiply"), "the wet layer multiplies into the frame");
   });
 });
 

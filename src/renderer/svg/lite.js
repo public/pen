@@ -330,23 +330,17 @@ export function inkLite() {
       return;
     }
 
-    // multiply the colour where the layer is wet, leaving every pixel's opacity as it is (canvas compositing
-    // cannot: it would change the edges' opacity or tint them). Any wet coverage counts in full, as it did
-    // before; blending by the wet layer's antialiased alpha made its edges visibly lighter.
-    const { context } = frame, size = [frame.canvas.width, frame.canvas.height];
-    const image = context.getImageData(0, 0, ...size), px = image.data, wl = w.getImageData(0, 0, ...size).data;
+    // Multiply the colour where the layer is wet. The layer is transparent where the ink is dry, so only
+    // the wet runs touch the frame. Canvas blending fades by the wet layer's antialiased edge alpha, where
+    // the old whole-frame read multiplied any wet coverage in full: the difference is a fraction of a pixel
+    // along the wet edge while the ink is still wet, and it is gone once the ink has dried.
+    const { context } = frame;
 
-    for (let i = 0; i < px.length; i += 4) {
-      if (!wl[i + 3] || !px[i + 3]) {
-        continue;
-      }
-
-      px[i] = px[i] * wl[i] / 255;
-      px[i + 1] = px[i + 1] * wl[i + 1] / 255;
-      px[i + 2] = px[i + 2] * wl[i + 2] / 255;
-    }
-
-    context.putImageData(image, 0, 0);
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = "multiply";
+    context.drawImage(layer, 0, 0);
+    context.restore();
   }
 
   return {
