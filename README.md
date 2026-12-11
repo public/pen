@@ -201,20 +201,30 @@ Add a pen, a paper and any settings with `&`, as in [`#write=Hello&pen=teal-red-
 
 ## Running it locally
 
-There is nothing to install or build. Serve the folder and open it in a browser with WebGL2:
+There is nothing to install or build. Serve the folder and open it in a browser:
 
 ```bash
 python3 -m http.server 4747
 ```
 
-Then go to <http://localhost:4747>. Draw on the page with a mouse or stylus, or pick something for the simulated hand to draw.
+Then go to <http://localhost:4747>. Draw on the page with a mouse or stylus, or pick something for the simulated hand to draw. WebGL2 is used when the browser has it. Without it, or on a software renderer, the page falls back to the SVG preview (`Draw with` under Renderer), which draws the same strokes with filters and a canvas instead of the simulation.
+
+## Tests
+
+The pure parts of the SVG preview, its mapping from millimetres, colours and times, and the choice between backends run under Node's own test runner. There is nothing to install:
+
+```bash
+node --test
+```
+
+What needs a browser, such as SVG filters and the playground itself, is checked by hand; see the notes in [`test`](test).
 
 ## Code layout
 
 | Folder | What it holds | Uses |
 |---|---|---|
 | [`src/simulation`](src/simulation) | Ink, paper and pens: what happens on the sheet | |
-| [`src/renderer`](src/renderer) | Light, reflections and the picture | simulation |
+| [`src/renderer`](src/renderer) | Light, reflections and the picture; the SVG preview is in [`svg`](src/renderer/svg) | simulation |
 | [`src/hand`](src/hand) | Movement, handwriting and the example drawings | |
 | [`src/presets`](src/presets) | Plain values: default parameters, pens, papers and quality levels | |
 | [`src/playground`](src/playground) | The page: controls, saving and the frame loop | all of the above |

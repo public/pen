@@ -1,5 +1,17 @@
 export const CONTROL_GROUPS = [
   {
+    title: "Renderer",
+    controls: [
+      {
+        key: "renderer",
+        label: "Draw with",
+        type: "choice",
+        options: [["auto", "Automatic"], ["webgl", "WebGL"], ["svg", "SVG"]],
+        hint: "WebGL simulates the ink, paper and light. SVG draws the same strokes with filters and a canvas, which is quicker and works without WebGL2",
+      },
+    ],
+  },
+  {
     title: "Nib",
     controls: [
       { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A highlighter has its own colour and width, under Highlighter. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },

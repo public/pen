@@ -23,6 +23,8 @@ export const DEFAULT_SETTINGS = {
   follow: false,
 
   quality: "auto",
+  // Which backend draws the ink: "webgl", "svg", or "auto" (WebGL, or SVG when the graphics card cannot).
+  renderer: "auto",
 };
 
 const STORAGE_KEY = "pen-playground-settings";

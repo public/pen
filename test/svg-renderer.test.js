@@ -1,0 +1,316 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { SAMPLES_PER_SECOND } from "../src/hand/pen-motion.js";
+import { CONTROL_GROUPS } from "../src/playground/control-groups.js";
+import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
+import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
+import { chooseRenderer, isSoftwareRenderer } from "../src/playground/renderer-choice.js";
+import { drawnSoFar } from "../src/renderer/svg/lite.js";
+import { fillIn, markPicture, rgbOf, toLin, toSrgb } from "../src/renderer/svg/lite-svg.js";
+import { createPenRecorder, findPenWidth, findPixelsPerMillimetre, isDarkSurface, markFromPenStroke, pageToPixels, planPenStrokes, surfaceOf } from "../src/renderer/svg/pen-mark.js";
+import { SvgScene, strokesReached } from "../src/renderer/svg/svg-scene.js";
+import { fountainPen } from "../src/simulation/fountain-pen.js";
+import { highlighter } from "../src/simulation/highlighter.js";
+import { rollerball } from "../src/simulation/ball-pens.js";
+
+/* The SVG backend's mapping from pen's millimetres and time to light ink's pixels, colours and reveals.
+   No browser needed: these are the pure parts. What needs a browser is noted in test/README.md. */
+
+const settings = (changes = {}) => ({ ...DEFAULT_PARAMETERS, ...changes });
+
+/** A performance with one pen-down run for each list of [x, y, pressure], separated by the pen in the air. */
+function performanceOf(runs, rest = 10) {
+  const x = [], y = [], height = [], pressure = [], turn = [];
+
+  for (const points of runs) {
+    for (let index = 0; index < rest; index += 1) {
+      x.push(x.at(-1) ?? 0);
+      y.push(y.at(-1) ?? 0);
+      height.push(10);
+      pressure.push(0);
+      turn.push(0);
+    }
+
+    for (const [px, py, p] of points) {
+      x.push(px);
+      y.push(py);
+      height.push(0);
+      pressure.push(p);
+      turn.push(0);
+    }
+  }
+
+  return { x: Float32Array.from(x), y: Float32Array.from(y), height: Float32Array.from(height), pressure: Float32Array.from(pressure), turn: Float32Array.from(turn), tools: [], duration: x.length / SAMPLES_PER_SECOND };
+}
+
+/** A straight run with a pressure ramp from 0 to 1. */
+function ramp({ length = 41, across = .1 } = {}) {
+  return Array.from({ length }, (_, index) => [index * across, 0, index / (length - 1)]);
+}
+
+test("the backend is WebGL when it can be, and SVG when WebGL2 is missing or software", () => {
+  assert.equal(chooseRenderer("auto", { webgl2: true, software: false }), "webgl");
+  assert.equal(chooseRenderer("auto", { webgl2: true, software: true }), "svg");
+  assert.equal(chooseRenderer("auto", { webgl2: false }), "svg");
+  assert.equal(chooseRenderer("webgl", { webgl2: true, software: false }), "webgl");
+  // an explicit WebGL choice cannot be honoured without WebGL2
+  assert.equal(chooseRenderer("webgl", { webgl2: false }), "svg");
+  assert.equal(chooseRenderer("svg", { webgl2: true }), "svg");
+
+  assert.equal(isSoftwareRenderer("Google SwiftShader"), true);
+  assert.equal(isSoftwareRenderer("Mesa/X.org llvmpipe (LLVM 15.0.7)"), true);
+  assert.equal(isSoftwareRenderer("Apple M5 Pro"), false);
+});
+
+test("the sheet's millimetres become the view's CSS pixels, with y turned to face down the screen", () => {
+  const view = { x: 10, y: -5, zoom: 2 };
+  const page = { width: 100, height: 50 };
+  const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, 800, view.zoom);
+
+  assert.equal(pixelsPerMillimetre, 16);
+  assert.deepEqual(pageToPixels({ x: 10, y: -5 }, view, 800, 400, pixelsPerMillimetre), { x: 400, y: 200 });
+  // ten millimetres right and five up from the middle of the view
+  assert.deepEqual(pageToPixels({ x: 20, y: 0 }, view, 800, 400, pixelsPerMillimetre), { x: 560, y: 120 });
+});
+
+test("a stroke becomes a mark at the canvas's size and device-pixel ratio", () => {
+  const performance = performanceOf([[[0, 0, .5], [1, 0, .5], [2, 0, .5]]]);
+  const [stroke] = planPenStrokes(performance, settings());
+  const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 2, seed: 7 });
+
+  assert.equal(mark.dpr, 2);
+  assert.equal(mark.strokes.length, 1);
+  // only the stroke's own corner of the sheet is kept, and its origin puts it back
+  assert.ok(mark.width < 800 && mark.height < 400);
+  // the sheet is 100 mm across 800 CSS px, so 8 px to the millimetre
+  assert.equal(mark.strokes[0].points[1].x + mark.origin.x, 400 + 8);
+  assert.equal(mark.strokes[0].points[1].y + mark.origin.y, 200);
+  // mm/s becomes px/s
+  assert.equal(mark.strokes[0].points[1].v, 1 * 8 * SAMPLES_PER_SECOND);
+});
+
+test("the nib's width, and its change with pressure, come from the same footprint the simulation stamps", () => {
+  const nibWidth = .6, flex = .5;
+  const fountain = settings({ nibWidth, flex, stub: 0, nibAngle: 40 });
+
+  const atZero = Math.max(.35, 1 + flex * -.5 * 2.2), atOne = 1 + flex * .5 * 2.2;
+
+  assert.ok(Math.abs(findPenWidth(fountainPen, fountain, 0, { x: 1, y: 0 }) - nibWidth * atZero) < 1e-9);
+  assert.ok(Math.abs(findPenWidth(fountainPen, fountain, 1, { x: 1, y: 0 }) - nibWidth * atOne) < 1e-9);
+
+  const [stroke] = planPenStrokes(performanceOf([ramp()]), fountain);
+  const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 1000, height: 500, dpr: 1, seed: 1 });
+  // ten CSS px to the millimetre
+  assert.ok(Math.abs(mark.strokes[0].min - nibWidth * atZero * 10) < .05);
+  assert.ok(Math.abs(mark.strokes[0].width - nibWidth * atOne * 10) < .2);
+
+  // a rollerball barely changes with pressure
+  const ball = settings({ nibWidth: .5 });
+  const narrow = findPenWidth(rollerball, ball, 0, { x: 1, y: 0 });
+  const wide = findPenWidth(rollerball, ball, 1, { x: 1, y: 0 });
+
+  assert.ok(Math.abs(narrow - .5 * .94) < 1e-9);
+  assert.ok(Math.abs(wide - .5 * 1.06) < 1e-9);
+  assert.ok(wide / narrow < 1.2);
+});
+
+test("a highlighter is a band as wide as its tip, in its own colour", () => {
+  const highlighterSettings = settings({ highlightWidth: 5, highlightColor: "#f3f768" });
+  const performance = performanceOf([[[0, 0, .5], [5, 0, .9], [10, 0, .3]]]);
+  performance.highlightFrom = 0;
+  const [stroke] = planPenStrokes(performance, highlighterSettings);
+
+  assert.equal(stroke.kind, "band");
+  assert.equal(stroke.ink, "#f3f768");
+
+  const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1, seed: 1 });
+
+  assert.equal(mark.kind, "band");
+  assert.equal(mark.strokes[0].width, 5 * 8);
+  assert.equal(mark.strokes[0].min, 5 * 8);
+});
+
+test("ink and paper colours are the setting's, and a dark sheet is drawn as a covering ink", () => {
+  const ink = "#1d429c", paper = "#f5f0e3", dark = "#1d2a44";
+  const light = settings({ inkColor: ink, paperColor: paper });
+  const [stroke] = planPenStrokes(performanceOf([ramp({ length: 9 })]), light);
+  const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1, seed: 1 });
+
+  assert.equal(mark.colour, ink);
+  assert.equal(mark.surface, paper);
+  assert.equal(mark.theme, "light");
+  assert.equal(surfaceOf(light), paper);
+  assert.equal(isDarkSurface(dark), true);
+
+  const darkPaper = settings({ inkColor: "#f6f5f0", paperColor: dark });
+  const [darkStroke] = planPenStrokes(performanceOf([ramp({ length: 9 })]), darkPaper);
+  const darkMark = markFromPenStroke(darkStroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1, seed: 1 });
+
+  assert.equal(darkMark.theme, "dark");
+  assert.equal(surfaceOf({ ...light, surface: "web" }), "#ffffff");
+  assert.equal(highlighter.id, "highlighter");
+});
+
+test("each pen-down run is a stroke, with the time its own pen landed", () => {
+  const performance = performanceOf([[[0, 0, .5], [1, 0, .5], [2, 0, .5]], [[10, 5, .5], [11, 5, .5]]]);
+  const strokes = planPenStrokes(performance, settings());
+
+  assert.equal(strokes.length, 2);
+  assert.ok(strokes[0].start < strokes[1].start);
+  // the second stroke starts when the second run's first touching sample does
+  let runs = 0, secondIndex = 0;
+
+  for (let index = 0; index < performance.height.length; index += 1) {
+    if (performance.height[index] === 0 && (index === 0 || performance.height[index - 1] !== 0)) {
+      runs += 1;
+
+      if (runs === 2) {
+        secondIndex = index;
+      }
+    }
+  }
+
+  assert.equal(strokes[1].start, secondIndex / SAMPLES_PER_SECOND);
+  assert.equal(strokes[0].points[0].t, 0);
+  assert.equal(strokes[1].points[0].t, 0);
+  assert.ok(strokes[0].duration > 0);
+});
+
+test("a stroke is revealed only once its pen gets there, and points before it are not", () => {
+  const performance = performanceOf([[[0, 0, .5], [1, 0, .5], [2, 0, .5]], [[10, 5, .5], [11, 5, .5], [12, 5, .5]]]);
+  const strokes = planPenStrokes(performance, settings());
+  const before = strokes[1].start - 1 / SAMPLES_PER_SECOND;
+
+  assert.deepEqual(strokesReached(strokes, before).map((s) => s.index), [0]);
+  assert.deepEqual(strokesReached(strokes, strokes[1].start).map((s) => s.index), [0, 1]);
+
+  // the second stroke's centreline has nothing at all before the pen lands
+  assert.deepEqual(drawnSoFar(strokes[1].points, -1e-6), []);
+  assert.ok(drawnSoFar(strokes[1].points, 0).every((p) => p.t === 0));
+  assert.equal(drawnSoFar(strokes[1].points, 1.5 / SAMPLES_PER_SECOND).length, 3);
+});
+
+test("a measured nib width travels with the centreline, so a stub or flex nib keeps the width it had", () => {
+  const line = fillIn([{ x: 0, y: 0, t: 0, v: 0, p: .5, w: 3 }, { x: 10, y: 0, t: .1, v: 0, p: .5, w: 5 }], 1);
+
+  assert.ok(line.length > 2);
+  assert.ok(line.every((p) => p.w >= 3 && p.w <= 5));
+  assert.ok(Math.abs(line[0].w - 3) < 1e-9 && Math.abs(line.at(-1).w - 5) < 1e-9);
+});
+
+test("the recorder keeps one stroke while the pen moves, and starts another after it lifts or another pen takes over", () => {
+  const recorder = createPenRecorder();
+  const pen = settings();
+
+  recorder.penDown({ x: 0, y: 0 }, { x: 1, y: 0 }, .01, .5, pen, fountainPen);
+  recorder.penDown({ x: 1, y: 0 }, { x: 2, y: 0 }, .01, .5, pen, fountainPen);
+  recorder.advance(.02);
+  recorder.finish();
+
+  assert.equal(recorder.strokes.length, 1);
+  assert.equal(recorder.strokes[0].points.length, 3);
+  assert.equal(recorder.strokes[0].start, 0);
+  assert.ok(Math.abs(recorder.strokes[0].duration - .02) < 1e-9);
+
+  recorder.advance(.1);
+  recorder.penDown({ x: 10, y: 5 }, { x: 11, y: 5 }, .01, .5, pen, fountainPen);
+  recorder.advance(.01);
+  recorder.finish();
+
+  assert.equal(recorder.strokes.length, 2);
+  assert.ok(Math.abs(recorder.strokes[1].start - .12) < 1e-9);
+
+  recorder.penDown({ x: 11, y: 5 }, { x: 12, y: 5 }, .01, .5, { ...pen, inkColor: "#ff0000" }, fountainPen);
+  recorder.advance(.01);
+  recorder.finish();
+
+  assert.equal(recorder.strokes.length, 3);
+  assert.equal(recorder.strokes[2].ink, "#ff0000");
+});
+
+test("light ink's picture is made from the mark, deterministically, with no missing numbers", () => {
+  const performance = performanceOf([ramp({ length: 25 })]);
+  const [stroke] = planPenStrokes(performance, settings());
+  const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 2, seed: 7 });
+  const picture = markPicture(mark);
+
+  assert.match(picture.svg, /^<svg xmlns=/);
+  assert.ok(picture.svg.includes("stroke-width="));
+  assert.ok(!picture.svg.includes("NaN"));
+  assert.ok(picture.lines.length === 1 && picture.lines[0].length > 0);
+  assert.equal(picture.svg, markPicture(mark).svg);
+  assert.notEqual(picture.svg, markPicture({ ...mark, seed: mark.seed + 1 }).svg);
+});
+
+test("colour conversion is the usual sRGB one", () => {
+  assert.deepEqual(rgbOf("#ff8000"), [1, 128 / 255, 0]);
+  assert.deepEqual(rgbOf("#f80"), [1, 136 / 255, 0]);
+  assert.deepEqual(rgbOf("rgb(0, 128, 255)"), [0, 128 / 255, 1]);
+  assert.ok(Math.abs(toSrgb(toLin(.35)) - .35) < 1e-12);
+});
+
+test("the playground has a renderer setting next to the others, defaulting to automatic", () => {
+  assert.equal(DEFAULT_SETTINGS.renderer, "auto");
+
+  const control = CONTROL_GROUPS.flatMap((group) => group.controls).find(({ key }) => key === "renderer");
+  const values = control.options.map(([value]) => value);
+
+  assert.deepEqual(values, ["auto", "webgl", "svg"]);
+  assert.ok(values.includes(DEFAULT_SETTINGS.renderer));
+});
+
+test("the SVG scene puts a stroke on the canvas only once its pen has landed", async () => {
+  const oldDocument = globalThis.document, oldImage = globalThis.Image;
+  const draws = [];
+
+  class Context {
+    constructor() { this.drawn = []; }
+    setTransform() {} clearRect() {} fillRect() {} save() {} restore() {}
+    drawImage(image) { this.drawn.push(image); }
+    getImageData(x, y, width, height) { return { data: new Uint8ClampedArray(Math.max(1, width * height * 4)) }; }
+    putImageData() {} beginPath() {} moveTo() {} lineTo() {} stroke() {}
+  }
+  class FakeCanvas {
+    constructor() {
+      this.width = 1;
+      this.height = 1;
+      this.context = new Context();
+    }
+    getContext() { return this.context; }
+    get drawn() { return this.context.drawn; }
+  }
+
+  globalThis.document = { createElement: () => new FakeCanvas() };
+  globalThis.Image = class { set src(value) { this.source = value; } decode() { return Promise.resolve(); } };
+
+  try {
+    const canvas = new FakeCanvas();
+    canvas.width = 400;
+    canvas.height = 200;
+
+    const performance = performanceOf([[[0, 0, .5], [1, 0, .5], [2, 0, .5]], [[10, 5, .5], [11, 5, .5], [12, 5, .5]]]);
+    const strokes = planPenStrokes(performance, settings());
+    const scene = new SvgScene(canvas, () => {});
+    const environment = { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
+
+    scene.setPlanned(performance, settings());
+    scene.advance(strokes[1].start - 1 / SAMPLES_PER_SECOND);
+    scene.draw(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    canvas.drawn.length = 0;
+    scene.draw(environment);
+    assert.equal(canvas.drawn.length, 1, "the first stroke is there, the second not yet");
+
+    scene.advance(strokes[1].start - scene.time + 1 / SAMPLES_PER_SECOND);
+    scene.draw(environment);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    canvas.drawn.length = 0;
+    scene.draw(environment);
+    assert.ok(canvas.drawn.length >= 2, "both strokes are there once the pen reaches the second");
+  } finally {
+    globalThis.document = oldDocument;
+    globalThis.Image = oldImage;
+  }
+});

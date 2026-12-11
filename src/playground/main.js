@@ -9,6 +9,7 @@ import { PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { QUALITY_LEVELS } from "../presets/quality-levels.js";
 import { describeScene } from "../renderer/scene-description.js";
 import { SceneRenderer } from "../renderer/scene-renderer.js";
+import { SvgScene } from "../renderer/svg/svg-scene.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
@@ -25,6 +26,7 @@ import { ModelOverlay } from "./model-overlay.js";
 import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { updateOlderDrawing } from "./older-highlighter.js";
+import { chooseRenderer, findRendererName, isSoftwareRenderer } from "./renderer-choice.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
@@ -69,10 +71,11 @@ function listLinePoints({ points }) {
 }
 
 class Playground {
-  constructor(gl, canvas) {
+  constructor(gl, canvas, settings = chooseSettings(loadSettings(), location.hash), mode = gl ? "webgl" : "svg") {
     this.gl = gl;
     this.canvas = canvas;
-    this.settings = chooseSettings(loadSettings(), location.hash);
+    this.svg = mode === "svg";
+    this.settings = settings;
     this.toolSettings = this.settings;
     /** What the pen in use keeps from before a preset was chosen, or null if it follows the settings. */
     this.tool = null;
@@ -80,15 +83,29 @@ class Playground {
     this.lastTool = null;
     this.medium = PENS[this.settings.pen];
     this.lastMedium = this.medium;
-    this.simulation = new InkSimulation(gl);
-    this.simulation.recording = new SheetRecording();
-    this.renderer = new SceneRenderer(gl, () => {
-      this.redrawAll = true;
-      this.needsDrawing = true;
-    });
-    this.overlay = new ModelOverlay(gl);
+
+    if (this.svg) {
+      this.simulation = null;
+      this.renderer = null;
+      this.overlay = null;
+      this.timer = null;
+      this.svgScene = new SvgScene(canvas, () => {
+        this.redrawAll = true;
+        this.needsDrawing = true;
+      });
+    } else {
+      this.simulation = new InkSimulation(gl);
+      this.simulation.recording = new SheetRecording();
+      this.renderer = new SceneRenderer(gl, () => {
+        this.redrawAll = true;
+        this.needsDrawing = true;
+      });
+      this.overlay = new ModelOverlay(gl);
+      this.timer = new FrameTimer(gl);
+      this.svgScene = null;
+    }
+
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
-    this.timer = new FrameTimer(gl);
     this.automaticQuality = new AutomaticQuality();
     this.graph = new MotionGraph(byId("motion-graph"));
     this.lineGraph = new LineGraph(byId("line-graph"));
@@ -191,6 +208,13 @@ class Playground {
   }
 
   applyQuality() {
+    if (this.svg) {
+      this.redrawAll = true;
+      this.resizeCanvas();
+
+      return;
+    }
+
     this.simulation.setSheet(this.page, this.quality.detail);
     this.simulation.makePaper(this.settings);
     this.redrawAll = true;
@@ -202,7 +226,8 @@ class Playground {
     const cssWidth = Math.max(1, canvas.clientWidth);
     const cssHeight = Math.max(1, canvas.clientHeight);
     const wanted = window.devicePixelRatio || 1;
-    const affordable = Math.sqrt((this.quality.megapixels * 1e6) / (cssWidth * cssHeight));
+    // The SVG preview is cheap, but not free: two device pixels for each CSS pixel is plenty.
+    const affordable = this.svg ? 2 : Math.sqrt((this.quality.megapixels * 1e6) / (cssWidth * cssHeight));
     const scale = Math.min(wanted, affordable);
     const width = Math.round(cssWidth * scale);
     const height = Math.round(cssHeight * scale);
@@ -290,6 +315,7 @@ class Playground {
     const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
     this.performance = joinPerformances(writing, performPaths(sweeps, steadyHand, this.page, this.seed + 1));
     this.tremor = createTremor(this.seed);
+    this.svgScene?.setPlanned(this.performance, settings);
   }
 
   /** Starts again on a clean sheet. */
@@ -299,6 +325,7 @@ class Playground {
     }
 
     clearTimeout(this.replanTimer);
+    this.svgScene?.reset();
     this.planPerformance();
     this.toolSettings = this.settings;
     this.time = 0;
@@ -307,11 +334,11 @@ class Playground {
     this.freehand = null;
     this.opened = false;
 
-    if (fade) {
+    if (fade && !this.svg) {
       this.freshSheet = { elapsed: 0 };
     } else {
       this.freshSheet = null;
-      this.simulation.clear();
+      this.simulation?.clear();
     }
 
     this.redrawAll = true;
@@ -322,7 +349,7 @@ class Playground {
   layFreshSheet() {
     if (this.freshSheet) {
       this.freshSheet = null;
-      this.simulation.clear();
+      this.simulation?.clear();
       this.redrawAll = true;
       this.needsDrawing = true;
     }
@@ -449,6 +476,7 @@ class Playground {
     this.applySurface();
     this.finishedFor = 0;
     this.redrawAll = true;
+    this.svgScene?.setPlanned(this.performance, settings);
     saveSettings(settings);
   }
 
@@ -460,8 +488,9 @@ class Playground {
       settings[key] = preset.values[key] ?? DEFAULT_SETTINGS[key];
     }
 
-    this.simulation.makePaper(settings);
+    this.simulation?.makePaper(settings);
     this.redrawAll = true;
+    this.svgScene?.setPlanned(this.performance, settings);
 
     // Over a web page there is no sheet to see.
     this.change("surface", "paper", { restarts: this.overWebPage });
@@ -485,12 +514,24 @@ class Playground {
     this.settings[key] = value;
 
     if (PAPER_KEYS.has(key)) {
-      this.simulation.makePaper(this.settings);
+      this.simulation?.makePaper(this.settings);
       this.redrawAll = true;
     }
 
     if (INK_LOOK_KEYS.has(key)) {
       this.redrawAll = true;
+    }
+
+    if (this.svg && (PAPER_KEYS.has(key) || INK_LOOK_KEYS.has(key))) {
+      this.svgScene.setPlanned(this.performance, this.settings);
+    }
+
+    if (key === "renderer") {
+      // The two backends keep different state; start the page again with the new one.
+      saveSettings(this.settings);
+      location.reload();
+
+      return;
     }
 
     if (key === "quality") {
@@ -518,10 +559,21 @@ class Playground {
 
   /** Swaps every setting at once and starts on a clean sheet. */
   useSettings(settings) {
+    const rendererChanged = settings.renderer !== this.settings.renderer;
+
     Object.assign(this.settings, settings);
+
+    if (rendererChanged) {
+      // The two backends keep different state; start the page again with the new one.
+      saveSettings(this.settings);
+      location.reload();
+
+      return;
+    }
+
     this.view = { x: 0, y: 0 };
     this.applySurface();
-    this.simulation.makePaper(this.settings);
+    this.simulation?.makePaper(this.settings);
     this.change("quality", settings.quality);
     this.restart();
   }
@@ -532,7 +584,7 @@ class Playground {
 
   /** Once another pen touches the sheet, the ink already there stops following the settings. */
   keepEarlierInk() {
-    if (this.simulation.stampCount === 0) {
+    if (!this.simulation || this.simulation.stampCount === 0) {
       return;
     }
 
@@ -563,6 +615,15 @@ class Playground {
   }
 
   putPenDown(fromX, fromY, toX, toY, seconds, pressure, turn = 0) {
+    if (this.svg) {
+      // The hand's writing is already planned as strokes; only the lines you draw yourself arrive here.
+      if (this.freehand) {
+        this.svgScene.penDown({ x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure, this.toolSettings, this.medium, turn);
+      }
+
+      return;
+    }
+
     const footprint = findFootprint(this.medium, this.toolSettings, pressure, turn);
 
     putPenDown(this.simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
@@ -825,6 +886,27 @@ class Playground {
   }
 
   draw() {
+    if (this.svg) {
+      if (this.overWebPage) {
+        this.webPage.follow(this.shownView, this.page);
+      }
+
+      const width = Math.max(1, this.canvas.clientWidth), height = Math.max(1, this.canvas.clientHeight);
+
+      this.svgScene.draw({
+        page: this.page,
+        view: this.shownView,
+        width,
+        height,
+        dpr: this.canvas.width / width,
+        settings: this.settings,
+        seed: this.seed,
+      });
+      this.needsDrawing = false;
+
+      return;
+    }
+
     const changed = this.redrawAll || !this.changedArea ? null : this.simulation.measureArea(this.changedArea);
 
     if (this.redrawAll || this.changedArea) {
@@ -851,7 +933,7 @@ class Playground {
   frame(seconds) {
     this.resizeCanvas();
     this.moveCamera(seconds);
-    this.timer.begin();
+    this.timer?.begin();
 
     if (this.playing) {
       this.advance(seconds);
@@ -863,9 +945,9 @@ class Playground {
       this.draw();
     }
 
-    this.timer.end();
+    this.timer?.end();
 
-    if (drew && this.settings.quality === "auto" && this.automaticQuality.update(this.timer, seconds)) {
+    if (!this.svg && drew && this.settings.quality === "auto" && this.automaticQuality.update(this.timer, seconds)) {
       this.applyQuality();
     }
 
@@ -1181,6 +1263,12 @@ function connectQuality(playground) {
   select.addEventListener("change", () => playground.change("quality", select.value));
 
   function report() {
+    if (playground.svg) {
+      byId("quality-report").textContent = `SVG preview: ${playground.canvas.width} × ${playground.canvas.height} pixels. Quality is not used.`;
+
+      return;
+    }
+
     const { quality, simulation, timer, canvas } = playground;
     const gpu = timer.gpuMilliseconds === null ? "not available" : `${timer.gpuMilliseconds.toFixed(1)} ms`;
 
@@ -1218,20 +1306,33 @@ function connectActions(playground, link, refreshAll) {
 }
 
 function start() {
-  const canvas = byId("scene");
-  const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+  const webglCanvas = byId("scene");
+  const svgCanvas = byId("svg-scene");
+  const settings = chooseSettings(loadSettings(), location.hash);
+  let gl = null;
 
-  if (!gl) {
-    showProblem("This browser has no WebGL2, which the playground needs. Try a current version of Chrome, Safari, Edge or Firefox.");
-    return;
+  if (settings.renderer !== "svg") {
+    try {
+      gl = webglCanvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+    } catch {
+      gl = null;
+    }
   }
 
-  canvas.addEventListener("webglcontextlost", () => {
-    showProblem("The graphics card reset. Reload the page, and pick a lower quality if it happens again.");
-  });
+  const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
+  const mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), software });
+  const canvas = mode === "svg" ? svgCanvas : webglCanvas;
 
-  const playground = new Playground(gl, canvas);
-  const { settings } = playground;
+  webglCanvas.hidden = mode === "svg";
+  svgCanvas.hidden = mode !== "svg";
+
+  if (mode === "webgl") {
+    webglCanvas.addEventListener("webglcontextlost", () => {
+      showProblem("The graphics card reset. Reload the page, and pick a lower quality if it happens again.");
+    });
+  }
+
+  const playground = new Playground(mode === "webgl" ? gl : null, canvas, settings, mode);
   const transport = connectTransport(playground, () => panel.refresh());
   const quality = connectQuality(playground);
 
@@ -1263,15 +1364,24 @@ function start() {
     panel.refreshOne("lightElevation");
   });
   const viewControls = connectView(playground, panel.refresh);
-  const modelReadout = connectModelReadout({
-    select: byId("model-view"),
-    card: byId("model-card"),
-    canvas,
-    overlay: playground.overlay,
-    onChange() {
-      playground.needsDrawing = true;
-    },
-  });
+  const modelReadout = playground.overlay
+    ? connectModelReadout({
+      select: byId("model-view"),
+      card: byId("model-card"),
+      canvas,
+      overlay: playground.overlay,
+      onChange() {
+        playground.needsDrawing = true;
+      },
+    })
+    : null;
+
+  if (playground.svg) {
+    // The SVG backend is a preview: there is no model to inspect, no drawing to save, and no ink to keep.
+    byId("model-view").hidden = true;
+    byId("save").hidden = true;
+    byId("open").hidden = true;
+  }
 
   function refreshAll() {
     panel.refresh();
@@ -1288,8 +1398,11 @@ function start() {
   });
 
   connectActions(playground, link, refreshAll);
-  connectSaving(playground, byId("save"), byId("save-panel"));
-  connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
+
+  if (!playground.svg) {
+    connectSaving(playground, byId("save"), byId("save-panel"));
+    connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
+  }
 
   let fitTimer = 0;
 
@@ -1321,7 +1434,7 @@ function start() {
       throw error;
     }
 
-    modelReadout.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
+    modelReadout?.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
 
     const { line, penHeight } = playground;
 

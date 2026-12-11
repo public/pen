@@ -1,0 +1,357 @@
+import { clamp, hex, markPicture, markSvg, rgbOf, toSrgb, transmittance } from "./lite-svg.js";
+
+/* Light ink: an ink renderer for pen strokes made of SVG filters, with no WebGL.
+
+   Each mark is drawn once: its SVG (see lite-svg.js), at the frame's device-pixel size, goes through an
+   <img> (a data: URL) into a canvas, which is kept. A stroke's reveal is that finished picture masked to
+   the part of the stroke the pen has reached, with the newest ink still wet: deeper and even, as dye is
+   before it soaks in. Every frame after the first is drawn at once. The picture is a data: image drawn into
+   a canvas, so the canvas is not tainted. */
+
+/**
+ * Ink still wet, on a light surface, while a stroke is drawn in and settles: each point of the line's core is
+ * deeper than it will dry by `extra` of its own density, which fades with the point's age (the time since the
+ * pen passed it) over a drying time set by how fast the pen went there: the thin film a fast pen leaves
+ * (faster than about 600 CSS px/s) dries within a few tenths of a second behind it, ink laid slower stays wet.
+ * Ink that covers (dark surfaces) shows no change wet.
+ */
+const WET = { extra: .55, levels: 10 };
+
+/** drying time, s, of ink laid at `speed` CSS px/s */
+export const dryingTime = (speed) => speed <= 600 ? 15 : 2.5 * Math.exp(-(speed - 650) / 420);
+
+/**
+ * After the pen lifts, the wet ink stays for a moment, then dries over a few tenths of a second: the share of
+ * wetness left at s seconds after the lift (measured the same way), and how long frames are asked for.
+ */
+export const SETTLE = { holds: .27, dry: .62, seconds: 1 };
+export const afterLift = (s) => {
+  const u = clamp((s - SETTLE.holds) / (SETTLE.dry - SETTLE.holds));
+
+  return 1 - u * u * (3 - 2 * u);
+};
+
+/** the part of a stroke's centreline the pen has drawn by its local time, the last point interpolated */
+export function drawnSoFar(points, local) {
+  const out = [];
+
+  for (const p of points) {
+    if (p.t > local) {
+      const a = out.at(-1);
+
+      if (a) {
+        const u = (local - a.t) / Math.max(p.t - a.t, 1e-6);
+
+        out.push({ x: a.x + (p.x - a.x) * u, y: a.y + (p.y - a.y) * u, t: local, ...(p.w !== undefined && { w: p.w }), ...(p.speed !== undefined && { speed: p.speed }), ...(p.rel !== undefined && { rel: p.rel }) });
+      }
+
+      break;
+    }
+
+    out.push(p);
+  }
+
+  return out;
+}
+
+/** a canvas the size of another, and its context */
+function sibling(of) {
+  const canvas = document.createElement("canvas");
+
+  canvas.width = of.width;
+  canvas.height = of.height;
+
+  return [canvas, canvas.getContext("2d")];
+}
+
+/**
+ * A light ink renderer: one per page is enough (each mark's picture is kept while the mark is shown).
+ * @typedef {object} Entry
+ * @property {HTMLCanvasElement | null} canvas
+ * @property {HTMLCanvasElement[]} strokes
+ * @property {Promise<HTMLCanvasElement>} ready
+ * @property {[number, number, number] | null} transmittance
+ * @property {object[]} lines
+ * @property {number} ms
+ */
+
+/** A light ink renderer, keeping each mark's finished picture while the mark is shown. */
+export function inkLite() {
+  const cache = new WeakMap();
+
+  function finished(mark) {
+    const known = cache.get(mark);
+
+    if (known) {
+      return known;
+    }
+
+    const started = performance.now();
+    const { svg, lines, strokeSvgs } = markPicture(mark);
+    const draw = (src) => {
+      const image = new Image();
+
+      image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+
+      return image.decode().then(() => {
+        const canvas = document.createElement("canvas");
+
+        canvas.width = Math.ceil(mark.width * mark.dpr);
+        canvas.height = Math.ceil(mark.height * mark.dpr);
+        canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+
+        return canvas;
+      });
+    };
+    // the strokes' own pictures are only for a reveal: a finished mark needs the whole one alone
+    const reveals = strokeSvgs.length > 1;
+    const entry = {
+      canvas: null,
+      strokes: [],
+      ms: 0,
+      lines,
+      transmittance: mark.theme === "dark" ? null : transmittance(rgbOf(mark.surface), rgbOf(mark.colour)),
+      ready: Promise.all([draw(svg), ...(reveals ? strokeSvgs.map(draw) : [])]).then(([canvas, ...own]) => {
+        entry.canvas = canvas;
+        entry.strokes = own;
+        entry.ms = performance.now() - started;
+
+        return canvas;
+      }),
+    };
+
+    entry.ready.catch(() => {
+      if (cache.get(mark) === entry) {
+        cache.delete(mark);
+      }
+    });
+    cache.set(mark, entry);
+
+    return entry;
+  }
+
+  /** the finished picture masked to the part of each stroke the pen has reached by f.t, the newest ink wet */
+  function reveal(mark, frame, picture, entry) {
+    if (frame.t >= mark.duration) {
+      // the pen has finished: the whole picture, with what is still wet settling on it
+      const { context } = frame;
+
+      context.save();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, frame.canvas.width, frame.canvas.height);
+      context.drawImage(picture, 0, 0, frame.canvas.width, frame.canvas.height);
+      context.restore();
+
+      if (entry.transmittance) {
+        wetStage(mark, frame, entry);
+      }
+
+      return frame.canvas;
+    }
+
+    const { context } = frame;
+
+    if (entry.strokes.length) {
+      // each stroke from its own picture, through its own mask, laid in stroke order: where a later stroke
+      // starts on an earlier one, its ink shows only once its own pen gets there
+      context.save();
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      context.clearRect(0, 0, frame.canvas.width, frame.canvas.height);
+
+      const [one, o] = sibling(frame.canvas), [mask, m] = sibling(frame.canvas);
+
+      mark.strokes.forEach((st, k) => {
+        const pts = drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start);
+
+        if (!pts.length || !entry.strokes[k]) {
+          return;
+        }
+
+        // the stroke's mask on a canvas of its own, applied as an image: a path that draws nothing (the
+        // instant the pen lands) would not mask at all if stroked straight onto the picture
+        m.setTransform(1, 0, 0, 1, 0, 0);
+        m.clearRect(0, 0, mask.width, mask.height);
+        m.setTransform(mark.dpr, 0, 0, mark.dpr, 0, 0);
+        m.lineCap = "round";
+        m.lineJoin = "round";
+        m.strokeStyle = "#000";
+        m.lineWidth = st.width * 1.08 + 2 / mark.dpr;
+        m.beginPath();
+        pts.forEach((p, i) => (i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)));
+        m.stroke();
+        o.globalCompositeOperation = "source-over";
+        o.clearRect(0, 0, one.width, one.height);
+        o.drawImage(entry.strokes[k], 0, 0, one.width, one.height);
+        o.globalCompositeOperation = "destination-in";
+        o.drawImage(mask, 0, 0);
+        context.drawImage(one, 0, 0);
+      });
+      context.restore();
+
+      if (entry.transmittance) {
+        wetStage(mark, frame, entry);
+      }
+
+      return frame.canvas;
+    }
+
+    // one mask for every stroke the pen has reached (masking stroke by stroke would erase the earlier ones)
+    const [mask, m] = sibling(frame.canvas);
+
+    m.setTransform(mark.dpr, 0, 0, mark.dpr, 0, 0);
+    m.lineCap = "round";
+    m.lineJoin = "round";
+    m.strokeStyle = "#000";
+
+    mark.strokes.forEach((st, k) => {
+      // the filled-in centreline: samples can be far apart where the pen is fast, and straight lines between
+      // them would cut off the curve's ink
+      const pts = drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start);
+
+      if (!pts.length) {
+        return;
+      }
+
+      // the line's own width and two device pixels: any wider, and where a stroke passes near its start the
+      // finished end would show before the pen gets there
+      m.lineWidth = st.width * 1.08 + 2 / mark.dpr;
+      m.beginPath();
+      pts.forEach((p, i) => (i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)));
+      m.stroke();
+    });
+
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.clearRect(0, 0, frame.canvas.width, frame.canvas.height);
+    context.drawImage(picture, 0, 0, frame.canvas.width, frame.canvas.height);
+    context.globalCompositeOperation = "destination-in";
+    context.drawImage(mask, 0, 0);
+    context.restore();
+
+    if (entry.transmittance) {
+      wetStage(mark, frame, entry);
+    }
+
+    return frame.canvas;
+  }
+
+  /** The wet ink over a reveal frame: runs of the line drawn so far at one wetness each, multiplied into the frame's colour as more of the same dye. */
+  function wetStage(mark, frame, entry) {
+    const T = entry.transmittance;
+    // the wet ink as its own layer: empty where dry, painted opaque where wet (later runs cover earlier ones,
+    // so nothing is laid twice), then multiplied in once
+    const [layer, w] = sibling(frame.canvas);
+    let wet = false;
+
+    w.setTransform(mark.dpr, 0, 0, mark.dpr, 0, 0);
+    w.lineCap = "round";
+    w.lineJoin = "round";
+
+    mark.strokes.forEach((st, k) => {
+      const local = frame.t - st.start, pts = [];
+
+      for (const p of entry.lines[k] ?? []) {
+        if (p.t > local) {
+          const a = pts.at(-1);
+
+          if (a) {
+            const u = (local - a.t) / Math.max(p.t - a.t, 1e-6);
+
+            pts.push({ ...p, x: a.x + (p.x - a.x) * u, y: a.y + (p.y - a.y) * u, t: local });
+          }
+
+          break;
+        }
+
+        pts.push(p);
+      }
+
+      if (!pts.length) {
+        return;
+      }
+
+      // each point deeper by WET.extra of its own density, fading with its age over its drying time, and all of
+      // it drying once the pen has lifted
+      const lifted = afterLift(frame.t - mark.duration);
+      const extra = pts.map((p) => WET.extra * p.rel * Math.exp(-(local - p.t) / dryingTime(p.speed)) * lifted);
+      const level = extra.map((x) => Math.round(x / (WET.extra * 1.5) * WET.levels));
+
+      for (let a = 0; a < pts.length;) {
+        let b = a;
+
+        while (b < pts.length - 1 && level[b + 1] === level[a]) {
+          b++;
+        }
+
+        const x = level[a] / WET.levels * WET.extra * 1.5;
+
+        if (x > .01) {
+          wet = true;
+          w.strokeStyle = hex(T.map((t) => toSrgb(t ** x)));
+          // wet ink is deepest in the line's core, where the film is thickest; its edges are thin film already
+          w.lineWidth = Math.max(...pts.slice(a, b + 1).map((p) => p.w)) * .7;
+          w.beginPath();
+          w.moveTo(pts[a].x, pts[a].y);
+
+          for (let i = a + 1; i <= Math.min(b + 1, pts.length - 1); i++) {
+            w.lineTo(pts[i].x, pts[i].y);
+          }
+
+          if (b === a) {
+            w.lineTo(pts[a].x + .01, pts[a].y);
+          }
+
+          w.stroke();
+        }
+
+        a = b + 1;
+      }
+    });
+
+    if (!wet) {
+      return;
+    }
+
+    // multiply the colour where the layer is wet, leaving every pixel's opacity as it is (canvas compositing
+    // cannot: it would change the edges' opacity or tint them)
+    const { context } = frame, size = [frame.canvas.width, frame.canvas.height];
+    const image = context.getImageData(0, 0, ...size), px = image.data, wl = w.getImageData(0, 0, ...size).data;
+
+    for (let i = 0; i < px.length; i += 4) {
+      if (!wl[i + 3] || !px[i + 3]) {
+        continue;
+      }
+
+      px[i] = px[i] * wl[i] / 255;
+      px[i + 1] = px[i + 1] * wl[i + 1] / 255;
+      px[i + 2] = px[i + 2] * wl[i + 2] / 255;
+    }
+
+    context.putImageData(image, 0, 0);
+  }
+
+  return {
+    timeout: 3000,
+    settle: SETTLE.seconds,
+    frame(mark, frame) {
+      const entry = finished(mark);
+      const whole = Boolean(frame.final);
+
+      if (entry.canvas) {
+        return whole ? entry.canvas : reveal(mark, frame, entry.canvas, entry);
+      }
+
+      // an aborted frame answers nothing usable
+      return entry.ready.then((canvas) => (frame.signal?.aborted ? null : whole ? canvas : reveal(mark, frame, canvas, entry)));
+    },
+    release(mark) {
+      cache.delete(mark);
+    },
+    timings(mark) {
+      const entry = cache.get(mark);
+
+      return entry?.canvas ? { ms: entry.ms } : null;
+    },
+    svgOf: (mark) => markSvg(mark),
+  };
+}
