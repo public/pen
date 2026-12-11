@@ -43,10 +43,8 @@ const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
-/** The SVG preview's backing store: full at rest, a little less while the pen or the view is moving. */
+/** The SVG preview's backing store: two device pixels for each CSS pixel is plenty. */
 const SVG_MAX_SCALE = 2;
-const SVG_MOVING_SCALE = 1;
-const SVG_REST_DELAY_MS = 2000;
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
@@ -79,8 +77,6 @@ export class Playground {
     this.gl = gl;
     this.canvas = canvas;
     this.svg = mode === "svg";
-    this.svgActive = this.svg;
-    this.svgRestAt = 0;
     this.settings = settings;
     this.toolSettings = this.settings;
     /** What the pen in use keeps from before a preset was chosen, or null if it follows the settings. */
@@ -227,33 +223,15 @@ export class Playground {
     this.resizeCanvas();
   }
 
-  /** Lowers the SVG preview's backing store while it moves, and raises it again once it has been still. */
-  updateSvgScale(now = performance.now()) {
-    if (!this.svg) {
-      return;
-    }
-
-    const busy = this.svgScene.isAnimating || Math.abs(this.settings.zoom - this.shownView.zoom) > 0.003;
-
-    if (busy) {
-      this.svgActive = true;
-      this.svgRestAt = now + SVG_REST_DELAY_MS;
-    } else if (this.svgActive && now >= this.svgRestAt) {
-      this.svgActive = false;
-      this.needsDrawing = true;
-    }
-  }
-
   resizeCanvas() {
     const { canvas } = this;
     const cssWidth = Math.max(1, canvas.clientWidth);
     const cssHeight = Math.max(1, canvas.clientHeight);
     const wanted = window.devicePixelRatio || 1;
-    // The SVG preview is cheap, but not free: two device pixels for each CSS pixel is plenty at rest, and
-    // while it moves it is drawn smaller to keep the frames coming, then sharpened when it settles.
-    const full = Math.min(wanted, SVG_MAX_SCALE);
-    const affordable = this.svg ? (this.svgActive ? Math.min(full, SVG_MOVING_SCALE) : full) : Math.sqrt((this.quality.megapixels * 1e6) / (cssWidth * cssHeight));
-    const scale = this.svg ? affordable : Math.min(wanted, affordable);
+    // The SVG preview is cheap, but not free: two device pixels for each CSS pixel is plenty, while the pen
+    // writes and while the view moves. It never drops below that to buy frames.
+    const affordable = this.svg ? Math.min(wanted, SVG_MAX_SCALE) : Math.sqrt((this.quality.megapixels * 1e6) / (cssWidth * cssHeight));
+    const scale = Math.min(wanted, affordable);
     const width = Math.round(cssWidth * scale);
     const height = Math.round(cssHeight * scale);
 
@@ -955,7 +933,6 @@ export class Playground {
   }
 
   frame(seconds) {
-    this.updateSvgScale();
     this.resizeCanvas();
     this.moveCamera(seconds);
     this.timer?.begin();
@@ -1506,9 +1483,6 @@ function start() {
 
       playground.redrawAll = true;
       playground.needsDrawing = true;
-      playground.svgActive = false;
-      playground.svgRestAt = 0;
-      playground.resizeCanvas();
       playground.moveCamera(10);
       playground.draw();
       transport.refresh();
