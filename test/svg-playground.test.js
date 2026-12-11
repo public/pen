@@ -223,3 +223,20 @@ test("a frame's time is only measured where there is a WebGL timer", () => {
 
   assert.deepEqual(measured, [16]);
 });
+
+test("the SVG preview is drawn at full device pixels at rest and smaller while it moves", async () => {
+  await withFakePage(async () => {
+    const settings = { ...DEFAULT_SETTINGS, content: "text", text: "Hi", letters: "own", renderer: "svg", quality: "low" };
+    const canvas = new FakeCanvas(800, 400);
+    const playground = new Playground(null, canvas, settings, "svg");
+
+    assert.equal(playground.svgActive, true);
+    assert.equal(canvas.width, 800, "moving writes at one device pixel per CSS pixel");
+
+    playground.svgActive = false;
+    playground.resizeCanvas();
+
+    assert.equal(canvas.width, 1600, "rest returns to two device pixels per CSS pixel");
+    assert.equal(canvas.height, 800);
+  });
+});
