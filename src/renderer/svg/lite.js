@@ -319,6 +319,7 @@ export function inkLite() {
     // so nothing is laid twice), then multiplied in once
     const [layer, w] = spare(entry, "wet", frame.canvas);
     let wet = false;
+    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 
     w.setTransform(1, 0, 0, 1, 0, 0);
     w.globalCompositeOperation = "source-over";
@@ -370,6 +371,16 @@ export function inkLite() {
           w.strokeStyle = hex(T.map((t) => toSrgb(t ** x)));
           // wet ink is deepest in the line's core, where the film is thickest; its edges are thin film already
           w.lineWidth = Math.max(...pts.slice(a, b + 1).map((p) => p.w)) * .7;
+
+          const reach = w.lineWidth * .5;
+
+          for (let i = a; i <= Math.min(b + 1, pts.length - 1); i++) {
+            left = Math.min(left, pts[i].x - reach);
+            right = Math.max(right, pts[i].x + reach);
+            top = Math.min(top, pts[i].y - reach);
+            bottom = Math.max(bottom, pts[i].y + reach);
+          }
+
           w.beginPath();
           w.moveTo(pts[a].x, pts[a].y);
 
@@ -392,17 +403,31 @@ export function inkLite() {
       return;
     }
 
-    // Multiply the colour where the layer is wet. The layer is transparent where the ink is dry, so only
-    // the wet runs touch the frame. Canvas blending fades by the wet layer's antialiased edge alpha, where
-    // the old whole-frame read multiplied any wet coverage in full: the difference is a fraction of a pixel
-    // along the wet edge while the ink is still wet, and it is gone once the ink has dried.
-    const { context } = frame;
+    // multiply the colour where the layer is wet, leaving every pixel's opacity as it is (canvas compositing
+    // cannot: it would change the edges' opacity or tint them). Any wet coverage counts in full, as it did
+    // before; blending by the wet layer's antialiased alpha made its edges visibly lighter.
+    const { context } = frame, scale = mark.dpr;
+    const x = Math.max(0, Math.floor(left * scale) - 2), y = Math.max(0, Math.floor(top * scale) - 2);
+    const width = Math.min(frame.canvas.width, Math.ceil(right * scale) + 2) - x;
+    const height = Math.min(frame.canvas.height, Math.ceil(bottom * scale) + 2) - y;
 
-    context.save();
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.globalCompositeOperation = "multiply";
-    context.drawImage(layer, 0, 0);
-    context.restore();
+    if (width <= 0 || height <= 0) {
+      return;
+    }
+
+    const image = context.getImageData(x, y, width, height), px = image.data, wl = w.getImageData(x, y, width, height).data;
+
+    for (let i = 0; i < px.length; i += 4) {
+      if (!wl[i + 3] || !px[i + 3]) {
+        continue;
+      }
+
+      px[i] = px[i] * wl[i] / 255;
+      px[i + 1] = px[i + 1] * wl[i + 1] / 255;
+      px[i + 2] = px[i + 2] * wl[i + 2] / 255;
+    }
+
+    context.putImageData(image, x, y);
   }
 
   return {
