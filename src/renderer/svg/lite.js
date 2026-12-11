@@ -202,10 +202,49 @@ export function inkLite() {
     return entry;
   }
 
+  /**
+   * What the wet ink looks like at f.t, as the levels the wet stage would paint: equal levels mean an identical
+   * frame. Null once the ink is dry and there is no wet stage at all.
+   */
+  function wetKeyOf(mark, frame, entry) {
+    if (!entry.transmittance || frame.t >= mark.duration + SETTLE.dry) {
+      return null;
+    }
+
+    const lifted = afterLift(frame.t - mark.duration);
+    let key = "";
+
+    // by this point the pen has finished every stroke of the mark, so every point counts
+    mark.strokes.forEach((st, k) => {
+      const local = frame.t - st.start;
+
+      for (const p of entry.lines[k] ?? []) {
+        const extra = WET.extra * p.rel * Math.exp(-(local - p.t) / dryingTime(p.speed)) * lifted;
+
+        key += Math.round(extra / (WET.extra * 1.5) * WET.levels) + ",";
+      }
+
+      key += "|";
+    });
+
+    return key;
+  }
+
   /** the finished picture masked to the part of each stroke the pen has reached by f.t, the newest ink wet */
   function reveal(mark, frame, picture, entry) {
     if (frame.t >= mark.duration) {
-      // the pen has finished: the whole picture, with what is still wet settling on it
+      // the pen has finished: the whole picture, with what is still wet settling on it. Once the wet levels
+      // stop changing, the frame made for the last one is still exactly right: no redraw and no readback.
+      const key = wetKeyOf(mark, frame, entry);
+
+      if (key === null) {
+        return picture;
+      }
+
+      if (key === entry.wetKey && entry.wetCanvas === frame.canvas) {
+        return frame.canvas;
+      }
+
       const { context } = frame;
 
       context.save();
@@ -214,9 +253,9 @@ export function inkLite() {
       context.drawImage(picture, 0, 0, frame.canvas.width, frame.canvas.height);
       context.restore();
 
-      if (entry.transmittance) {
-        wetStage(mark, frame, entry);
-      }
+      wetStage(mark, frame, entry);
+      entry.wetKey = key;
+      entry.wetCanvas = frame.canvas;
 
       return frame.canvas;
     }
