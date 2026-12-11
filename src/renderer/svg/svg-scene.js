@@ -125,10 +125,7 @@ export class SvgScene {
     // A picture depends on the zoom, but not on where the view is panned to: its origin does, and that is
     // cheap to move. Leaving x and y out of the key keeps following the pen from rebuilding every picture.
     // The eased zoom only ever approaches its goal, so its last digits must not keep changing the key.
-    // While the ink is still being written, its pictures are made in a plain, quick form; when it settles
-    // they are rebuilt with the full grain and rim. The look at rest is the full one.
-    const fast = this.isAnimating;
-    const key = [page.width, page.height, width, height, dpr, view.zoom.toFixed(6), settings.surface, settings.paperColor, fast ? "fast" : "full"].join("|");
+    const key = [page.width, page.height, width, height, dpr, view.zoom.toFixed(6), settings.surface, settings.paperColor].join("|");
 
     if (key !== this.surfaceKey) {
       const old = this.shown;
@@ -169,7 +166,7 @@ export class SvgScene {
     // sheet fills in over the next few frames instead.
     this.buildsLeft = 1;
 
-    const environment = { page, view, width, height, dpr, seed, fast };
+    const environment = { page, view, width, height, dpr, seed };
 
     this.environment = environment;
 

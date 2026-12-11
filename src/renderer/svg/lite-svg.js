@@ -348,7 +348,7 @@ export function markPicture(mark) {
   const { width: W, height: H, dpr } = mark;
   const dev = 1 / dpr; // one device pixel, in CSS px
   const rand = prng(mark.seed ^ 0x9e3779b9);
-  const dark = mark.theme === "dark", band = mark.kind === "band", progress = mark.kind === "progress", fast = Boolean(mark.fast);
+  const dark = mark.theme === "dark", band = mark.kind === "band", progress = mark.kind === "progress";
   // a highlighter's pooled dye stays vivid (it fluoresces); a pen's thick ink dulls
   const colourAt = inkColours(mark, band ? .55 : .8, band ? 0 : .6);
   let cov = "", paint = "", marks = "", streaks = "", streakBlur = 0, channels = "", widest = 0;
@@ -526,7 +526,7 @@ export function markPicture(mark) {
   const toAxis = axis.map((v) => `${f2(v)} 0 0 0 ${f2(.5 - .5 * v)}`).join(" ") + " 0 0 0 0 1";
   const grey = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 0 0 0 1", redToAlpha = "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0";
   const fr = `filterUnits="userSpaceOnUse" x="0" y="0" width="${f2(W)}" height="${f2(H)}" color-interpolation-filters="sRGB"`;
-  const fullDefs = (cov) => `<defs>
+  const defs = (cov) => `<defs>
 <filter id="edge" ${fr}><feGaussianBlur in="SourceAlpha" stdDeviation="${edgeBlur}" result="b"/><feTurbulence type="fractalNoise" baseFrequency="${edgeF}" numOctaves="2" seed="${seed}"/><feColorMatrix type="matrix" values="${redToAlpha}" result="n"/><feComposite in="b" in2="n" operator="arithmetic" k1="0" k2="${f2(k2)}" k3="${f2(k3)}" k4="${f2(k4)}"/><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 1 0"/></filter>
 <filter id="chan" ${fr}><feGaussianBlur stdDeviation="${f2(dev * .6)}"/></filter>
 <filter id="soft" ${fr}><feGaussianBlur stdDeviation="${f2(streakBlur)}"/></filter>
@@ -546,13 +546,7 @@ export function markPicture(mark) {
 <g id="cov" fill="#fff" stroke="${band ? "none" : "#fff"}" stroke-linecap="round" stroke-linejoin="round">${band ? cov : cov.replaceAll("<path ", "<path fill=\"none\" ")}</g>
 <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${f2(W)}" height="${f2(H)}"><use href="#cov" filter="url(#edge)"/></mask>
 </defs>`;
-  // While writing, the ink is drawn without the grain, fibre edge, halo, rim and specks: the same shape and
-  // colour, but a fraction of the filters to rasterise. The settled picture is rebuilt with all of them.
-  const quickDefs = (cov) => `<defs><g id="cov" fill="#fff" stroke="${band ? "none" : "#fff"}" stroke-linecap="round" stroke-linejoin="round">${band ? cov : cov.replaceAll("<path ", "<path fill=\"none\" ")}</g><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${f2(W)}" height="${f2(H)}"><use href="#cov"/></mask></defs>`;
-  const defs = (cov) => (fast ? quickDefs(cov) : fullDefs(cov));
-  const body = (paint, streaks, channels, marks) => fast
-    ? `<g mask="url(#m)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${paint}${marks}</g></g>`
-    : `<use href="#cov" filter="url(#halo)"/><g mask="url(#m)"><g filter="url(#tex)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${paint}${streaks ? `<g filter="url(#soft)">${streaks}</g>` : ""}${channels ? `<g filter="url(#chan)">${channels}</g>` : ""}${marks}</g>${band ? `<rect width="${f2(W)}" height="${f2(H)}" fill="#fff" filter="url(#speck)"/>` : ""}</g><use href="#cov" filter="url(#rim)"/></g>`;
+  const body = (paint, streaks, channels, marks) => `<use href="#cov" filter="url(#halo)"/><g mask="url(#m)"><g filter="url(#tex)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${paint}${streaks ? `<g filter="url(#soft)">${streaks}</g>` : ""}${channels ? `<g filter="url(#chan)">${channels}</g>` : ""}${marks}</g>${band ? `<rect width="${f2(W)}" height="${f2(H)}" fill="#fff" filter="url(#speck)"/>` : ""}</g><use href="#cov" filter="url(#rim)"/></g>`;
   const svgOf = (cv, pt, sk, ch, mk) =>
     `<svg xmlns="${NS}" width="${Math.ceil(W * dpr)}" height="${Math.ceil(H * dpr)}" viewBox="0 0 ${f2(W)} ${f2(H)}">${defs(cv)}${body(pt, sk, ch, mk)}</svg>`;
   const strokeSvgs = mark.kind === "stroke" && own.length > 1 ? own.map((o) => svgOf(o.cov, o.paint, "", o.channels, o.marks)) : [];

@@ -243,19 +243,16 @@ test("light ink's picture is made from the mark, deterministically, with no miss
   assert.notEqual(picture.svg, markPicture({ ...mark, seed: mark.seed + 1 }).svg);
 });
 
-test("a picture made while the ink is still being written is the quick form, and the settled one has the grain", () => {
+test("every picture has the grain, fibre edge, halo and rim from the start, while the pen is still writing", () => {
   const performance = performanceOf([ramp({ length: 25 })]);
   const [stroke] = planPenStrokes(performance, settings());
   const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 2, seed: 7 });
+  const svg = markPicture(mark).svg;
 
-  assert.equal(mark.fast, false, "a mark is full by default");
-
-  const quick = markPicture({ ...mark, fast: true }).svg, full = markPicture(mark).svg;
-
-  assert.notEqual(quick, full);
-  assert.ok(!quick.includes("feTurbulence"), "the quick form has no fibre noise or grain");
-  assert.ok(full.includes("feTurbulence"), "the settled form has the full texture");
-  assert.ok(quick.includes("<path"), "the quick form still has the ink's shape and colour");
+  assert.ok(mark.fast === undefined, "a mark has no quick form to ask for");
+  assert.ok(svg.includes("feTurbulence"), "the fibre noise and grain are in every picture");
+  assert.ok(svg.includes('filter="url(#edge)"'), "the fibre edge is in every picture");
+  assert.ok(svg.includes('filter="url(#halo)"') && svg.includes('filter="url(#rim)"'), "the halo and rim are in every picture");
 });
 
 test("colour conversion is the usual sRGB one", () => {

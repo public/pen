@@ -191,7 +191,7 @@ export function planPenStrokes(performance, settings) {
  * `origin` on the canvas so the caller can put it back. `view` is pen's {x, y} in mm from the middle of the
  * sheet, at `zoom`; the canvas is `width` by `height` CSS px.
  */
-export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed = 0, fast = false }) {
+export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed = 0 }) {
   if (!stroke.points.length) {
     return null;
   }
@@ -220,7 +220,6 @@ export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed
     height: bottom - top,
     origin: { x: left, y: top },
     dpr,
-    fast,
     theme: isDarkSurface(stroke.surface) ? "dark" : "light",
     seed: markSeed,
   };
