@@ -11,6 +11,7 @@ import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, planPenS
 /** A live stroke is rebuilt after a pan this large, rather than sliding its antialiased picture; small moves translate. */
 const PAN_REBUILD_PIXELS = 40;
 
+
 /** The strokes whose pen has landed by `time`: only these are revealed, in the order they were drawn. */
 export function strokesReached(strokes, time) {
   return strokes.filter((stroke) => time >= stroke.start);
@@ -124,7 +125,10 @@ export class SvgScene {
     // A picture depends on the zoom, but not on where the view is panned to: its origin does, and that is
     // cheap to move. Leaving x and y out of the key keeps following the pen from rebuilding every picture.
     // The eased zoom only ever approaches its goal, so its last digits must not keep changing the key.
-    const key = [page.width, page.height, width, height, dpr, view.zoom.toFixed(6), settings.surface, settings.paperColor].join("|");
+    // While the ink is still being written, its pictures are made in a plain, quick form; when it settles
+    // they are rebuilt with the full grain and rim. The look at rest is the full one.
+    const fast = this.isAnimating;
+    const key = [page.width, page.height, width, height, dpr, view.zoom.toFixed(6), settings.surface, settings.paperColor, fast ? "fast" : "full"].join("|");
 
     if (key !== this.surfaceKey) {
       const old = this.shown;
@@ -165,12 +169,23 @@ export class SvgScene {
     // sheet fills in over the next few frames instead.
     this.buildsLeft = 1;
 
-    const environment = { page, view, width, height, dpr, seed };
+    const environment = { page, view, width, height, dpr, seed, fast };
 
     this.environment = environment;
 
     const reached = strokesReached(this.strokes, this.clock);
     const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
+
+    if (this.standIn && this.stableKey !== this.surfaceKey) {
+      // A zoom in progress: the last finished frame, scaled to the new view, stands in for every stroke.
+      // Nothing else is drawn or built until the view settles, so following the eased zoom stays cheap.
+      context.setTransform(1, 0, 0, 1, 0, 0);
+      this.placeStandIn(context, settings);
+      this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
+      context.globalCompositeOperation = "source-over";
+
+      return;
+    }
 
     // Bake the run of finished, dry strokes into one layer, in order. Later frames draw that layer once
     // instead of every stroke again, and the pictures are not even asked for.
@@ -211,15 +226,6 @@ export class SvgScene {
     if (settings.surface !== "web") {
       context.fillStyle = settings.paperColor;
       context.fillRect(0, 0, canvas.width, canvas.height);
-    }
-
-    if (this.standIn && this.stableKey !== this.surfaceKey) {
-      // A zoom in progress: the last finished frame, scaled to the new view, stands in for every stroke.
-      this.placeStandIn(context);
-      this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
-      context.globalCompositeOperation = "source-over";
-
-      return;
     }
 
     if (this.settled) {
@@ -267,14 +273,24 @@ export class SvgScene {
     this.standIn = { canvas, view: old.view, width: old.width, height: old.height, dpr: old.dpr, pixelsPerMillimetre: old.pixelsPerMillimetre };
   }
 
-  placeStandIn(context) {
+  placeStandIn(context, settings) {
     const from = this.standIn, environment = this.environment;
     const pixelsPerMillimetre = findPixelsPerMillimetre(environment.page.width, environment.width, environment.view.zoom);
     const scale = (pixelsPerMillimetre / from.pixelsPerMillimetre) * (environment.dpr / from.dpr);
     const x = environment.width / 2 + ((0 - from.width / 2) / from.pixelsPerMillimetre + from.view.x - environment.view.x) * pixelsPerMillimetre;
     const y = environment.height / 2 - ((from.height / 2 - 0) / from.pixelsPerMillimetre + from.view.y - environment.view.y) * pixelsPerMillimetre;
+    const left = x * environment.dpr, top = y * environment.dpr;
+    const width = from.canvas.width * scale, height = from.canvas.height * scale;
 
-    context.drawImage(from.canvas, x * environment.dpr, y * environment.dpr, from.canvas.width * scale, from.canvas.height * scale);
+    if (settings.surface === "web") {
+      context.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    } else if (!(left <= 0 && top <= 0 && left + width >= this.canvas.width && top + height >= this.canvas.height)) {
+      // Zooming out shows sheet the old frame did not: paper around it. Zooming in, the frame covers all.
+      context.fillStyle = settings.paperColor;
+      context.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+
+    context.drawImage(from.canvas, left, top, width, height);
   }
 
   /** Where a picture made for an older view sits now, in device pixels. */

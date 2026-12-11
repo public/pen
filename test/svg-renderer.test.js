@@ -243,6 +243,21 @@ test("light ink's picture is made from the mark, deterministically, with no miss
   assert.notEqual(picture.svg, markPicture({ ...mark, seed: mark.seed + 1 }).svg);
 });
 
+test("a picture made while the ink is still being written is the quick form, and the settled one has the grain", () => {
+  const performance = performanceOf([ramp({ length: 25 })]);
+  const [stroke] = planPenStrokes(performance, settings());
+  const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 2, seed: 7 });
+
+  assert.equal(mark.fast, false, "a mark is full by default");
+
+  const quick = markPicture({ ...mark, fast: true }).svg, full = markPicture(mark).svg;
+
+  assert.notEqual(quick, full);
+  assert.ok(!quick.includes("feTurbulence"), "the quick form has no fibre noise or grain");
+  assert.ok(full.includes("feTurbulence"), "the settled form has the full texture");
+  assert.ok(quick.includes("<path"), "the quick form still has the ink's shape and colour");
+});
+
 test("colour conversion is the usual sRGB one", () => {
   assert.deepEqual(rgbOf("#ff8000"), [1, 128 / 255, 0]);
   assert.deepEqual(rgbOf("#f80"), [1, 136 / 255, 0]);
@@ -478,6 +493,55 @@ test("panning a baked stroke moves the settled layer without making another pict
   });
 });
 
+
+test("a zoom shows the last finished frame as one stand-in, then rebuilds after the view settles", async () => {
+  await withFakeCanvases(async ({ images }) => {
+    const performance = performanceOf([ramp({ length: 25 })]);
+    const [stroke] = planPenStrokes(performance, settings());
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 800;
+    canvas.height = 400;
+
+    const scene = new SvgScene(canvas, () => {});
+    const page = { width: 100, height: 50 };
+    const first = { page, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
+
+    scene.setPlanned(performance, settings());
+    scene.advance(stroke.start + stroke.duration + SETTLE.seconds + .01);
+    scene.draw(first);
+
+    const ready = () => scene.strokes.every((s) => scene.ready.has(scene.marks.get(s)?.mark));
+
+    for (let turn = 0; turn < 100 && !ready(); turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scene.draw(first);
+    }
+
+    assert.ok(scene.settled, "the first view has a finished frame");
+
+    const made = images.length, drawn = canvas.context.drawn.length;
+
+    scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2 } });
+    assert.equal(images.length, made, "a moving zoom does not start new pictures");
+    assert.equal(canvas.context.drawn.length, drawn + 1, "one stand-in picture is drawn");
+    assert.equal(canvas.context.drawn.at(-1).image, scene.standIn.canvas);
+
+    // While the view keeps changing, the same stand-in is used, not a rebuilt mark for every frame.
+    scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2.2 } });
+    assert.equal(images.length, made);
+    assert.equal(canvas.context.drawn.at(-1).image, scene.standIn.canvas);
+
+    // Once it has been still, the stand-in is dropped and the sharp pictures are built for the new zoom.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(scene.standIn, null);
+    assert.equal(scene.stableKey, scene.surfaceKey);
+
+    scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2.2 } });
+    assert.notEqual(canvas.context.drawn.at(-1).image, null);
+    assert.ok(scene.rebuildQueue.length > 0 || images.length > made, "the new view starts rebuilding");
+  });
+});
 
 test("a dry stroke that the settled canvas would clip is drawn in the frame instead", async () => {
   await withFakeCanvases(async () => {

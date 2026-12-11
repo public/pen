@@ -73,6 +73,55 @@ function spare(entry, name, of) {
   return [canvas, context];
 }
 
+/* Making a mark's SVG off the main thread: the worker returns the same picture, and the page is free for
+   frames while a long stroke's filters and paths are built. Tests and old browsers without Worker fall back
+   to the plain function. */
+let pictureWorker = null, pictureId = 0;
+const pictureWaiters = new Map();
+
+function workerPicture(mark) {
+  if (typeof Worker === "undefined") {
+    return Promise.resolve(markPicture(mark));
+  }
+
+  if (!pictureWorker) {
+    try {
+      pictureWorker = new Worker(new URL("./mark-worker.js", import.meta.url), { type: "module" });
+      pictureWorker.onmessage = ({ data }) => {
+        const waiter = pictureWaiters.get(data.id);
+
+        if (!waiter) {
+          return;
+        }
+
+        pictureWaiters.delete(data.id);
+        data.error ? waiter.reject(new Error(data.error)) : waiter.resolve(data.picture);
+      };
+      pictureWorker.onerror = (event) => {
+        for (const waiter of pictureWaiters.values()) {
+          waiter.reject(new Error(event.message || "the SVG picture worker failed"));
+        }
+
+        pictureWaiters.clear();
+        pictureWorker = null;
+      };
+    } catch {
+      pictureWorker = null;
+    }
+  }
+
+  if (!pictureWorker) {
+    return Promise.resolve(markPicture(mark));
+  }
+
+  return new Promise((resolve, reject) => {
+    const id = ++pictureId;
+
+    pictureWaiters.set(id, { resolve, reject });
+    pictureWorker.postMessage({ id, mark });
+  });
+}
+
 /**
  * A light ink renderer: one per page is enough (each mark's picture is kept while the mark is shown).
  * @typedef {object} Entry
@@ -96,11 +145,15 @@ export function inkLite() {
     }
 
     const started = performance.now();
-    const { svg, lines, strokeSvgs } = markPicture(mark);
     const draw = (src) => {
       const image = new Image();
+      // A blob URL hands the SVG straight to the image loader; a data URL first percent-encodes the whole
+      // document on the main thread, which a long stroke's paths and filters make expensive.
+      const url = typeof URL.createObjectURL === "function" && typeof Blob !== "undefined"
+        ? URL.createObjectURL(new Blob([src], { type: "image/svg+xml" }))
+        : "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
 
-      image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
+      image.src = url;
 
       return image.decode().then(() => {
         const canvas = document.createElement("canvas");
@@ -110,23 +163,32 @@ export function inkLite() {
         canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
 
         return canvas;
+      }).finally(() => {
+        if (url.startsWith("blob:")) {
+          URL.revokeObjectURL(url);
+        }
       });
     };
-    // the strokes' own pictures are only for a reveal: a finished mark needs the whole one alone
-    const reveals = strokeSvgs.length > 1;
     const entry = {
       canvas: null,
       strokes: [],
       scratch: {},
       ms: 0,
-      lines,
+      lines: [],
       transmittance: mark.theme === "dark" ? null : transmittance(rgbOf(mark.surface), rgbOf(mark.colour)),
-      ready: Promise.all([draw(svg), ...(reveals ? strokeSvgs.map(draw) : [])]).then(([canvas, ...own]) => {
-        entry.canvas = canvas;
-        entry.strokes = own;
-        entry.ms = performance.now() - started;
+      ready: workerPicture(mark).then(({ svg, lines, strokeSvgs }) => {
+        entry.lines = lines;
 
-        return canvas;
+        // the strokes' own pictures are only for a reveal: a finished mark needs the whole one alone
+        const reveals = strokeSvgs.length > 1;
+
+        return Promise.all([draw(svg), ...(reveals ? strokeSvgs.map(draw) : [])]).then(([canvas, ...own]) => {
+          entry.canvas = canvas;
+          entry.strokes = own;
+          entry.ms = performance.now() - started;
+
+          return canvas;
+        });
       }),
     };
 
