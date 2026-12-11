@@ -6,7 +6,7 @@ The pure parts of the SVG preview run under Node's own test runner, with no pack
 node --test
 ```
 
-`svg-renderer.test.js` covers the adapter (millimetres to CSS pixels, nib widths and flex, highlighter bands, ink and paper colours, the time each pen stroke starts), the per-stroke reveal in a fake canvas, wet compositing without pixel reads, reuse of reveal canvases, the live recorder, light ink's deterministic picture, the settled layer and one-picture-per-frame budget, panning without rebuilding, and the choice between WebGL and SVG.
+`svg-renderer.test.js` covers the adapter (millimetres to CSS pixels, nib widths and flex, highlighter bands, ink and paper colours, the time each pen stroke starts), the per-stroke reveal in a fake canvas, the wet multiply preserving the frame's opacity, reuse of reveal canvases, the live recorder, light ink's deterministic picture, the settled layer and one-picture-per-frame budget, pending pictures finishing after frames stop, panning baked strokes without rebuilding (and clipped strokes staying in the frame), and the choice between WebGL and SVG.
 
 `svg-playground.test.js` steps the playground's per-frame ink in SVG mode with no simulation, renderer, frame timer or WebGL context, and draws real frames on a fake page. It also covers the loop restarting once the SVG ink has settled, the WebGL simulation branch, and the frame-time measurement that only exists with WebGL.
 

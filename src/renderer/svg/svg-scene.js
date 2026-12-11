@@ -8,6 +8,9 @@ import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, planPenS
    with the playground's, so a stroke is revealed only once its pen gets there.
 */
 
+/** A live stroke is rebuilt after a pan this large, rather than sliding its antialiased picture; small moves translate. */
+const PAN_REBUILD_PIXELS = 40;
+
 /** The strokes whose pen has landed by `time`: only these are revealed, in the order they were drawn. */
 export function strokesReached(strokes, time) {
   return strokes.filter((stroke) => time >= stroke.start);
@@ -38,6 +41,8 @@ export class SvgScene {
     this.settled = null;
     this.settledView = null;
     this.baked = new WeakSet();
+    this.buildQueue = [];
+    this.building = false;
     this.buildsLeft = 1;
     this.surfaceKey = "";
   }
@@ -78,6 +83,7 @@ export class SvgScene {
     this.settled = null;
     this.settledView = null;
     this.baked = new WeakSet();
+    this.buildQueue = [];
   }
 
   /** True while a stroke is being drawn, or its ink is still settling. */
@@ -107,6 +113,7 @@ export class SvgScene {
       this.settled = null;
       this.settledView = null;
       this.baked = new WeakSet();
+      this.buildQueue = [];
 
       // pictures kept for the old view would put the ink in the wrong place
       for (const stroke of this.strokes) {
@@ -146,7 +153,13 @@ export class SvgScene {
         ? { x: (view.x - this.settledView.x) * pixelsPerMillimetre, y: (this.settledView.y - view.y) * pixelsPerMillimetre }
         : { x: 0, y: 0 };
 
-      this.bake(drawn, stroke, settings, moved, view);
+      // Leave a stroke that does not fit completely inside the settled canvas in the frame layer: the
+      // settled layer is clipped to its canvas, so baking a partly off-screen picture would lose the part
+      // that a later pan brings into view. Keep the order too: no later stroke is baked past this one.
+      if (!this.bake(drawn, stroke, settings, moved, view)) {
+        break;
+      }
+
       this.baked.add(stroke);
     }
 
@@ -183,6 +196,8 @@ export class SvgScene {
       this.place(context, drawn, stroke);
     }
 
+    // start a queued picture even if no new stroke asked for one this frame
+    this.startBuild();
     context.globalCompositeOperation = "source-over";
   }
 
@@ -195,8 +210,20 @@ export class SvgScene {
     context.drawImage(drawn.picture, Math.round(origin.x * scale + moved.x * scale), Math.round(origin.y * scale + moved.y * scale));
   }
 
-  /** Add one finished, dry stroke to the settled layer, at the view that layer was made for. */
+  /**
+   * Add one finished, dry stroke to the settled layer, at the view that layer was made for. Returns false,
+   * without baking, when the picture would have to be clipped by the settled canvas.
+   */
   bake(drawn, stroke, settings, moved, view) {
+    const origin = drawn.mark.origin ?? { x: 0, y: 0 };
+    const scale = drawn.mark.dpr;
+    const x = Math.round(origin.x * scale + moved.x * scale), y = Math.round(origin.y * scale + moved.y * scale);
+    const width = drawn.picture.width, height = drawn.picture.height;
+
+    if (x < 0 || y < 0 || x + width > this.canvas.width || y + height > this.canvas.height) {
+      return false;
+    }
+
     if (!this.settled) {
       this.settled = document.createElement("canvas");
       this.settled.width = this.canvas.width;
@@ -215,6 +242,8 @@ export class SvgScene {
 
     this.place(context, drawn, stroke, moved);
     context.globalCompositeOperation = "source-over";
+
+    return true;
   }
 
   /** A canvas the size of one mark's cropped picture, kept for its reveal frames. */
@@ -239,9 +268,28 @@ export class SvgScene {
         return null;
       }
 
-      // the same picture, moved by the pan since it was made
       const pixelsPerMillimetre = findPixelsPerMillimetre(environment.page.width, environment.width, environment.view.zoom);
 
+      // A baked stroke is in the settled layer, which is moved as a whole. A live stroke is rebuilt after a
+      // large pan instead: reusing its picture can move an antialiased edge by less than a pixel but change
+      // which side of a filter threshold a sample falls on. Small moves only translate, so following the
+      // pen does not rebuild pictures every frame.
+      const dry = this.clock >= stroke.start + stroke.duration + SETTLE.seconds;
+      const moved = Math.hypot(known.view.x - environment.view.x, known.view.y - environment.view.y) * pixelsPerMillimetre;
+      if (!this.baked.has(stroke) && !dry && moved > PAN_REBUILD_PIXELS) {
+        // Keep the old picture in its new place while the rebuilt one is being made.
+        known.mark.origin.x += (known.view.x - environment.view.x) * pixelsPerMillimetre;
+        known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
+
+        const mark = markFromPenStroke(stroke, environment);
+        const entry = { version, mark, view: { x: environment.view.x, y: environment.view.y } };
+
+        this.marks.set(stroke, entry);
+
+        return mark;
+      }
+
+      // the same picture, moved by the pan since it was made
       known.mark.origin.x += (known.view.x - environment.view.x) * pixelsPerMillimetre;
       known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
       known.view = { x: environment.view.x, y: environment.view.y };
@@ -305,49 +353,89 @@ export class SvgScene {
   }
 
   warm(stroke, mark, environment) {
-    if (this.ready.has(mark) || stroke.warming === mark || this.buildsLeft <= 0) {
+    if (this.ready.has(mark) || stroke.warming === mark) {
       return;
     }
 
-    this.buildsLeft -= 1;
+    // Queue every reached stroke that still needs a picture. `startBuild` starts at most one per frame while
+    // frames keep coming; once they stop, each finished build starts the next one itself.
     stroke.warming = mark;
+    this.buildQueue.push({ stroke, mark });
+    this.startBuild();
+  }
 
-    const scratch = this.scratchFor(mark);
-    const frame = {
-      t: mark.duration + SETTLE.seconds,
-      final: true,
-      canvas: scratch.canvas,
-      context: scratch.context,
-      signal: new AbortController().signal,
-    };
-
-    // Build in a task of its own, after this frame: one big picture cannot then make a long task out of a
-    // frame's drawing and motion graphs as well. A new view or sheet drops the work before it starts.
-    setTimeout(() => {
-      if (stroke.warming !== mark) {
+  /**
+   * Start the next queued picture in a task of its own. A frame gets one start; a finished build gets the
+   * next one even if no frame follows, so a reached stroke can never be left waiting for a redraw that never
+   * comes. Each completed build also asks for a redraw, which bakes the newly ready strokes.
+   */
+  startBuild(chained = false) {
+    while (!this.building && this.buildQueue.length) {
+      if (!chained && this.buildsLeft <= 0) {
         return;
       }
 
-      const picture = this.ink.frame(mark, frame);
+      const { stroke, mark } = this.buildQueue.shift();
 
-      if (picture && typeof picture.then === "function") {
-        picture.then(() => {
-          this.ready.add(mark);
-
-          if (stroke.warming === mark) {
-            stroke.warming = null;
-          }
-
-          this.onReady();
-        }, () => {
-          if (stroke.warming === mark) {
-            stroke.warming = null;
-          }
-        });
-      } else {
-        this.ready.add(mark);
-        stroke.warming = null;
+      if (this.ready.has(mark) || stroke.warming !== mark) {
+        continue;
       }
-    }, 0);
+
+      if (!chained) {
+        this.buildsLeft -= 1;
+      }
+
+      this.building = true;
+
+      const scratch = this.scratchFor(mark);
+      const frame = {
+        t: mark.duration + SETTLE.seconds,
+        final: true,
+        canvas: scratch.canvas,
+        context: scratch.context,
+        signal: new AbortController().signal,
+      };
+
+      // Build in a task of its own, after this frame: one big picture cannot then make a long task out of a
+      // frame's drawing and motion graphs as well. A new view or sheet drops the work before it starts.
+      setTimeout(() => {
+        const done = () => {
+          this.building = false;
+          this.startBuild(true);
+          this.onReady();
+        };
+
+        if (stroke.warming !== mark) {
+          done();
+          return;
+        }
+
+        const picture = this.ink.frame(mark, frame);
+
+        if (picture && typeof picture.then === "function") {
+          picture.then(() => {
+            this.ready.add(mark);
+
+            if (stroke.warming === mark) {
+              stroke.warming = null;
+            }
+
+            done();
+          }, () => {
+            if (stroke.warming === mark) {
+              stroke.warming = null;
+            }
+
+            done();
+          });
+        } else {
+          this.ready.add(mark);
+          stroke.warming = null;
+          done();
+        }
+      }, 0);
+
+      return;
+    }
   }
 }

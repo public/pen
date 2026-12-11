@@ -367,7 +367,7 @@ function loneMark({ dpr = 2 } = {}) {
   return { stroke, mark };
 }
 
-test("the wet ink multiplies with canvas compositing, with no per-pixel read", async () => {
+test("the wet ink multiplies the frame's colour without changing its opacity", async () => {
   await withFakeCanvases(async ({ canvases }) => {
     const { mark } = loneMark();
     const ink = inkLite();
@@ -381,9 +381,8 @@ test("the wet ink multiplies with canvas compositing, with no per-pixel read", a
     const picture = await ink.frame(mark, frame);
 
     assert.equal(picture, scratch);
-    assert.equal(scratch.context.reads, 0, "no getImageData");
-    assert.equal(scratch.context.writes, 0, "no putImageData");
-    assert.ok(scratch.context.drawn.length > 0, "the multiplied frame is laid back with compositing");
+    assert.equal(scratch.context.reads, 1, "the frame is read once for the multiply");
+    assert.equal(scratch.context.writes, 1, "the multiplied frame is written back");
   });
 });
 
@@ -408,7 +407,7 @@ test("a mark's reveal canvases are kept and reused between frames", async () => 
   });
 });
 
-test("pictures are built one per frame when many strokes are already reached", async () => {
+test("pictures are built one at a time when many strokes are already reached", async () => {
   const never = () => new Promise(() => {});
 
   await withFakeCanvases(async ({ images }) => {
@@ -431,37 +430,78 @@ test("pictures are built one per frame when many strokes are already reached", a
     scene.draw(environment);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    assert.equal(images.length, 2, "one new picture on each frame, not all strokes at once");
+    assert.equal(images.length, 1, "one picture at a time, not all strokes at once");
     assert.ok(images.length < scene.strokes.length);
   }, { decode: never });
 });
 
-test("panning a ready stroke moves its picture without making another", async () => {
+test("panning a baked stroke moves the settled layer without making another picture", async () => {
   await withFakeCanvases(async ({ images }) => {
     const performance = performanceOf([ramp({ length: 25 })]);
     const [stroke] = planPenStrokes(performance, settings());
-    const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, seed: 7 });
+    const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 2, seed: 7 });
     const canvas = document.createElement("canvas");
 
-    canvas.width = 400;
-    canvas.height = 200;
+    canvas.width = 1600;
+    canvas.height = 800;
 
-    const scene = new SvgScene(canvas, () => {});
+    const redraws = [];
+    const scene = new SvgScene(canvas, () => redraws.push(true));
     const page = { width: 100, height: 50 };
-    const first = { page, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
+    const first = { page, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 2, settings: settings(), seed: 7 };
 
     scene.setPlanned(performance, settings());
-    scene.advance(stroke.start + mark.duration * .5);
-    scene.draw(first);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    scene.advance(stroke.start + mark.duration + SETTLE.seconds + .01);
     scene.draw(first);
 
-    const drawn = scene.strokes[0], made = images.length, origin = drawn.readyMark.origin.x, pixelsPerMillimetre = 4;
+    for (let turn = 0; turn < 100 && !scene.baked.has(scene.strokes[0]); turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scene.draw(first);
+    }
+
+    const made = images.length, drawn = scene.strokes[0];
+
+    assert.ok(scene.baked.has(drawn), "the stroke is baked before the pan");
+
+    const before = canvas.context.drawn.length, pixelsPerMillimetre = 8;
 
     scene.draw({ ...first, view: { x: 10, y: 5, zoom: 1 } });
 
     assert.equal(images.length, made, "the same picture is reused");
-    assert.ok(Math.abs(drawn.readyMark.origin.x - (origin - 10 * pixelsPerMillimetre)) < 1e-9);
+    assert.equal(canvas.context.drawn.at(-1).image, scene.settled, "the settled layer is drawn");
+    assert.equal(canvas.context.drawn.at(-1).x, -10 * pixelsPerMillimetre, "moved left by the pan");
+    assert.ok(canvas.context.drawn.length > before);
+  });
+});
+
+
+test("a dry stroke that the settled canvas would clip is drawn in the frame instead", async () => {
+  await withFakeCanvases(async () => {
+    const performance = performanceOf([ramp({ length: 25 })]);
+    const [stroke] = planPenStrokes(performance, settings());
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 800;
+    canvas.height = 400;
+
+    const scene = new SvgScene(canvas, () => {});
+    // the stroke sits partly beyond the left edge of this view
+    const environment = { page: { width: 100, height: 50 }, view: { x: 52, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
+
+    scene.setPlanned(performance, settings());
+    scene.advance(stroke.start + stroke.duration + SETTLE.seconds + .01);
+    scene.draw(environment);
+
+    for (let turn = 0; turn < 100 && !scene.ready.has(scene.marks.get(stroke)?.mark); turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    canvas.context.drawn.length = 0;
+    scene.draw(environment);
+
+    assert.equal(scene.baked.has(stroke), false, "it is not baked into a layer that would clip it");
+    assert.ok(canvas.context.drawn.length > 0, "it is still drawn on the frame");
+    assert.notEqual(canvas.context.drawn.at(-1).image, scene.settled);
   });
 });
 
@@ -470,8 +510,8 @@ test("finished, dry strokes are baked once and later frames draw only the settle
     const performance = performanceOf([ramp({ length: 9 }), ramp({ length: 9 })]);
     const canvas = document.createElement("canvas");
 
-    canvas.width = 400;
-    canvas.height = 200;
+    canvas.width = 800;
+    canvas.height = 400;
 
     const scene = new SvgScene(canvas, () => {});
     const environment = { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
@@ -496,5 +536,47 @@ test("finished, dry strokes are baked once and later frames draw only the settle
 
     assert.equal(canvas.context.drawn.length - drawn, 1, "one draw of the settled layer");
     assert.equal(canvas.context.drawn.at(-1).image, scene.settled);
+  });
+});
+
+test("pending stroke pictures keep building when frames stop, and every reached stroke ends up drawn", async () => {
+  await withFakeCanvases(async () => {
+    const performance = performanceOf([ramp({ length: 9 }), ramp({ length: 9 }), ramp({ length: 9 }), ramp({ length: 9 })]);
+    const strokes = planPenStrokes(performance, settings());
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 800;
+    canvas.height = 400;
+
+    const redraws = [];
+    const scene = new SvgScene(canvas, () => redraws.push(scene.time));
+    const environment = { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
+
+    scene.setPlanned(performance, settings());
+
+    const last = strokes.at(-1);
+
+    // Every stroke has been reached and is dry, but only one frame is drawn: no more frames follow.
+    scene.advance(last.start + last.duration + SETTLE.seconds + .01);
+    scene.draw(environment);
+
+    const ready = () => scene.strokes.every((stroke) => scene.ready.has(scene.marks.get(stroke)?.mark));
+
+    for (let turn = 0; turn < 100 && !ready(); turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+
+    assert.ok(ready(), "the build task keeps starting the next pending picture without another frame");
+    assert.ok(redraws.length >= strokes.length, "each finished picture asks for a redraw");
+
+    // The redraw that those requests asked for: with every picture ready, all strokes are baked at once.
+    scene.draw(environment);
+
+    assert.ok(scene.settled, "the settled layer exists");
+    assert.ok(scene.strokes.every((stroke) => scene.baked.has(stroke)), "every reached, dry stroke is in the settled layer");
+    assert.equal(canvas.context.drawn.at(-1).image, scene.settled, "the frame draws the settled layer");
+
+    // Let any task scheduled after the last build settle before the fake page goes away.
+    await new Promise((resolve) => setTimeout(resolve, 0));
   });
 });

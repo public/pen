@@ -330,24 +330,23 @@ export function inkLite() {
       return;
     }
 
-    // Multiply the wet layer into a copy of the frame, then lay that copy over the frame clipped to the ink's
-    // own alpha: the colour multiplies, while every pixel keeps the opacity it had. Doing the multiply on the
-    // copy avoids the alpha growth of a plain 'multiply', which would make the ink's edges opaque.
-    const { context } = frame;
-    const [mult, m] = spare(entry, "multiply", frame.canvas);
+    // multiply the colour where the layer is wet, leaving every pixel's opacity as it is (canvas compositing
+    // cannot: it would change the edges' opacity or tint them). Any wet coverage counts in full, as it did
+    // before; blending by the wet layer's antialiased alpha made its edges visibly lighter.
+    const { context } = frame, size = [frame.canvas.width, frame.canvas.height];
+    const image = context.getImageData(0, 0, ...size), px = image.data, wl = w.getImageData(0, 0, ...size).data;
 
-    m.setTransform(1, 0, 0, 1, 0, 0);
-    m.globalCompositeOperation = "source-over";
-    m.clearRect(0, 0, mult.width, mult.height);
-    m.drawImage(frame.canvas, 0, 0);
-    m.globalCompositeOperation = "multiply";
-    m.drawImage(layer, 0, 0);
+    for (let i = 0; i < px.length; i += 4) {
+      if (!wl[i + 3] || !px[i + 3]) {
+        continue;
+      }
 
-    context.save();
-    context.setTransform(1, 0, 0, 1, 0, 0);
-    context.globalCompositeOperation = "source-atop";
-    context.drawImage(mult, 0, 0);
-    context.restore();
+      px[i] = px[i] * wl[i] / 255;
+      px[i + 1] = px[i + 1] * wl[i + 1] / 255;
+      px[i + 2] = px[i + 2] * wl[i + 2] / 255;
+    }
+
+    context.putImageData(image, 0, 0);
   }
 
   return {
