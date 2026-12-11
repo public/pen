@@ -46,7 +46,7 @@ const DOT_MM = 0.15;
 /** The SVG preview's backing store: full at rest, a little less while the pen or the view is moving. */
 const SVG_MAX_SCALE = 2;
 const SVG_MOVING_SCALE = 1;
-const SVG_REST_DELAY_MS = 1500;
+const SVG_REST_DELAY_MS = 2000;
 
 const REPLAN_KEYS = new Set([
   "pace", "fluency", "cornerCutting", "variation", "looseness", "drawingLooseness", "drawingFluency", "drawingLift", "drawingBuildUp", "drawingDownstrokes", "pressure", "pressureVariation", "downstrokes", "hesitation",
