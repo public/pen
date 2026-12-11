@@ -401,7 +401,8 @@ export class SvgScene {
       this.settledView = { x: view.x, y: view.y };
 
       if (settings.surface !== "web") {
-        const context = this.settled.getContext("2d");
+        // opaque: the layer is paper and ink all the way across, so it can be drawn without blending
+        const context = this.settled.getContext("2d", { alpha: false });
 
         context.fillStyle = settings.paperColor;
         context.fillRect(0, 0, this.settled.width, this.settled.height);
