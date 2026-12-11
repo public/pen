@@ -10,10 +10,12 @@ node --test
 
 `svg-playground.test.js` steps the playground's per-frame ink in SVG mode with no simulation, renderer, frame timer or WebGL context, and draws real frames on a fake page. It also covers the loop restarting once the SVG ink has settled, the backing store staying at full device pixels while the pen writes and the view moves, the WebGL simulation branch, and the frame-time measurement that only exists with WebGL.
 
+`svg-worker.test.js` covers the compositor's message protocol with fake canvases and workers: choosing the worker only when the canvas and browser APIs allow it, transferring the canvas once and pictures once, frame acknowledgements, bakes and the settled layer, a zoom's stand-in, and the page's own path when `transferControlToOffscreen` is missing.
+
 What still needs a browser to check:
 
 - That an SVG data URL decodes and draws in the kept canvas, and that its filters (grain, edge, rim, halo, wet ink) look as they did in ma.
-- That the SVG scene's asynchronous warm picture does not flicker while writing, panning or zooming.
-- That the fallback takes over with no WebGL2 (for example with hardware acceleration switched off) and with a software renderer, and that the page then draws and responds to drawing instead of showing a problem.
+- That the SVG scene's asynchronous warm picture does not flicker while writing, panning or zooming, and that the compositor worker's canvas looks identical to the page's own canvas.
+- That the fallback takes over with no WebGL2 (for example with hardware acceleration switched off) and with a software renderer, and that the page then draws and responds to drawing instead of showing a problem. The compositor's fallback with no OffscreenCanvas or `transferControlToOffscreen` needs the same browser check.
 - That the hidden model, saving, opening and light controls leave the SVG preview usable, and that switching `Draw with` reloads into the other backend.
 - That highlighter bands multiply over text on a web page.

@@ -235,6 +235,17 @@ export class Playground {
     const width = Math.round(cssWidth * scale);
     const height = Math.round(cssHeight * scale);
 
+    if (this.svg && this.svgScene?.compositor) {
+      // A canvas handed to the compositor cannot be resized. Keep its backing store and let CSS scale it; a
+      // new size is redrawn once at the new logical size, not resized every frame.
+      if (this.svgDesiredSize !== `${width}x${height}`) {
+        this.svgDesiredSize = `${width}x${height}`;
+        this.needsDrawing = true;
+      }
+
+      return;
+    }
+
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
       canvas.height = height;

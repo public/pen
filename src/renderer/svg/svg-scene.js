@@ -1,4 +1,7 @@
 import { inkLite, SETTLE } from "./lite.js";
+import { rgbOf, transmittance } from "./lite-svg.js";
+import { markBitmaps } from "./bitmap-pictures.js";
+import { SvgCompositorClient, supportsCompositor } from "./svg-compositor-client.js";
 import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, planPenStrokes } from "./pen-mark.js";
 
 /*
@@ -31,7 +34,14 @@ export class SvgScene {
   constructor(canvas, onReady) {
     this.canvas = canvas;
     this.onReady = onReady;
-    this.context = canvas.getContext("2d");
+    // The canvas is handed over on the first draw, after the page has sized it for this view. Once transferred
+    // there is no way back, so browsers without the full set keep today's path.
+    this.workerCapable = supportsCompositor(canvas);
+    this.compositor = null;
+    this.context = this.workerCapable ? null : canvas.getContext("2d");
+    this.strokeIds = new WeakMap();
+    this.nextStrokeId = 1;
+    this.nextPicture = 1;
     this.ink = inkLite();
     this.recorder = createPenRecorder();
     this.planned = [];
@@ -106,6 +116,7 @@ export class SvgScene {
     this.standIn = null;
     this.shown = null;
     this.environment = null;
+    this.compositor?.reset();
   }
 
   /** True while a stroke is being drawn, or its ink is still settling. */
@@ -120,7 +131,23 @@ export class SvgScene {
   }
 
   /** The paper, and every stroke the pen has reached, at the sheet's clock. */
-  draw({ page, view, width, height, dpr, settings, seed = 0 }) {
+  draw(input) {
+    if (!this.compositor && this.workerCapable) {
+      try {
+        this.compositor = new SvgCompositorClient(this.canvas);
+      } catch {
+        // The transfer did not happen; keep today's main-thread path on this canvas.
+        this.workerCapable = false;
+        this.context = this.canvas.getContext("2d");
+      }
+    }
+
+    if (this.compositor) {
+      this.drawInWorker(input);
+      return;
+    }
+
+    const { page, view, width, height, dpr, settings, seed = 0 } = input;
     const { canvas, context } = this;
     // A picture depends on the zoom, but not on where the view is panned to: its origin does, and that is
     // cheap to move. Leaving x and y out of the key keeps following the pen from rebuilding every picture.
@@ -256,9 +283,232 @@ export class SvgScene {
     context.globalCompositeOperation = "source-over";
   }
 
+  /**
+   * The same scene when the canvas belongs to the compositor worker. The page still decides which strokes are
+   * reached, builds their marks and pictures, and keeps the settled layer's bookkeeping; the worker does every
+   * pixel of the frame. Only the frame's inputs cross the boundary.
+   */
+  drawInWorker({ page, view, width, height, dpr, settings, seed = 0 }) {
+    // A picture depends on the zoom, but not on where the view is panned to (see draw).
+    const key = [page.width, page.height, width, height, dpr, view.zoom.toFixed(6), settings.surface, settings.paperColor].join("|");
+
+    if (key !== this.surfaceKey) {
+      const old = this.shown;
+      const sameCanvas = old && old.width === width && old.height === height && old.dpr === dpr;
+
+      this.surfaceKey = key;
+      this.generation += 1;
+      clearTimeout(this.rebuildTimer);
+      this.rebuildTimer = 0;
+      this.rebuilding = false;
+      this.rebuildQueue = [];
+
+      if (sameCanvas && this.surfaceKey !== "") {
+        // The worker keeps the pixels of the old frame; the page only records the view they were made at.
+        this.keepStandIn(old);
+      } else {
+        this.standIn = null;
+        this.stableKey = key;
+      }
+
+      this.settled = null;
+      this.settledView = null;
+      this.baked = new WeakSet();
+      this.buildQueue = [];
+
+      for (const stroke of this.strokes) {
+        stroke.warming = null;
+        stroke.rebuilding = false;
+      }
+
+      this.refineAfterSettling();
+    }
+
+    // Build at most one new picture this frame, as on the page's own path.
+    this.buildsLeft = 1;
+
+    const environment = { page, view, width, height, dpr, seed };
+
+    this.environment = environment;
+
+    const reached = strokesReached(this.strokes, this.clock);
+    const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
+
+    if (this.standIn && this.stableKey !== this.surfaceKey) {
+      // A zoom in progress: the worker scales its last finished frame and nothing else is built this frame.
+      this.compositor.frame({
+        key, time: this.clock, page, view, width, height, dpr, settings,
+        standIn: true, bakes: [], items: [],
+      });
+      this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
+
+      return;
+    }
+
+    const bakes = [];
+
+    // Bake the run of finished, dry strokes, in order. The page's own path breaks at the first one that is
+    // not ready or would be clipped, and so does this one.
+    for (const stroke of reached) {
+      if (this.baked.has(stroke)) {
+        continue;
+      }
+
+      const mark = this.markFor(stroke, environment);
+
+      if (!mark || this.clock < stroke.start + stroke.duration + SETTLE.seconds) {
+        break;
+      }
+
+      const drawn = this.displayForWorker(stroke, mark, environment);
+
+      if (!drawn) {
+        break;
+      }
+
+      const moved = this.settledView
+        ? { x: (view.x - this.settledView.x) * pixelsPerMillimetre, y: (this.settledView.y - view.y) * pixelsPerMillimetre }
+        : { x: 0, y: 0 };
+
+      if (!this.fitsSettled(drawn.mark, moved)) {
+        break;
+      }
+
+      if (!this.settled) {
+        this.settled = { inWorker: true };
+        this.settledView = { x: view.x, y: view.y };
+      }
+
+      bakes.push({
+        id: this.idFor(stroke),
+        picture: drawn.picture,
+        origin: { ...drawn.mark.origin },
+        moved,
+        kind: stroke.kind,
+      });
+      this.baked.add(stroke);
+    }
+
+    const items = [];
+
+    for (const stroke of reached) {
+      if (this.baked.has(stroke)) {
+        continue;
+      }
+
+      const mark = this.markFor(stroke, environment);
+
+      if (!mark) {
+        continue;
+      }
+
+      const drawn = this.displayForWorker(stroke, mark, environment);
+
+      if (drawn) {
+        items.push({
+          id: this.idFor(stroke),
+          picture: drawn.picture,
+          start: stroke.start,
+          duration: stroke.duration,
+          kind: stroke.kind,
+          origin: { ...drawn.mark.origin },
+        });
+      }
+    }
+
+    this.compositor.frame({
+      key, time: this.clock, page, view, width, height, dpr, settings,
+      standIn: false, bakes, items,
+    });
+
+    this.startBuild();
+    this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
+  }
+
+  /** The mark version that would be shown for a stroke, without making its reveal pixels. */
+  displayForWorker(stroke, mark, environment) {
+    const entry = this.marks.get(stroke);
+
+    if (this.ready.has(mark)) {
+      return { mark, picture: entry.picture };
+    }
+
+    const standIn = entry && entry.mark === mark && entry.key !== this.surfaceKey;
+
+    if (!standIn) {
+      this.warm(stroke, mark, environment);
+    }
+
+    const from = entry?.fallback ?? (standIn ? entry : null);
+
+    if (!from) {
+      return null;
+    }
+
+    return { mark: from.mark, picture: from.picture };
+  }
+
+  /** Whether a mark's whole picture can go into the settled layer without being clipped by its canvas. */
+  fitsSettled(mark, moved) {
+    const scale = mark.dpr;
+    const x = Math.round(mark.origin.x * scale + moved.x * scale), y = Math.round(mark.origin.y * scale + moved.y * scale);
+    const width = Math.ceil(mark.width * scale), height = Math.ceil(mark.height * scale);
+
+    return !(x < 0 || y < 0 || x + width > this.canvas.width || y + height > this.canvas.height);
+  }
+
+  /** A stable number for one stroke, which the worker uses to keep its marks and pictures apart. */
+  idFor(stroke) {
+    let id = this.strokeIds.get(stroke);
+
+    if (!id) {
+      id = this.nextStrokeId++;
+      this.strokeIds.set(stroke, id);
+    }
+
+    return id;
+  }
+
+  /** Decode one mark's SVG pictures on the page, then hand them to the worker once. */
+  async buildInWorker(stroke, mark) {
+    const entry = this.marks.get(stroke);
+
+    if (!entry || entry.mark !== mark) {
+      return false;
+    }
+
+    const { lines, whole, strokes } = await markBitmaps(mark);
+
+    if (this.marks.get(stroke) !== entry) {
+      whole.close?.();
+      strokes.forEach((strokePicture) => strokePicture.close?.());
+
+      return false;
+    }
+
+    this.compositor.pictures({
+      id: this.idFor(stroke),
+      picture: entry.picture,
+      mark,
+      lines,
+      transmittance: mark.theme === "dark" ? null : transmittance(rgbOf(mark.surface), rgbOf(mark.colour)),
+      whole,
+      strokes,
+    });
+
+    return true;
+  }
+
   /** Keep the last finished frame as the one picture that stands in while a zoom settles. */
   keepStandIn(old) {
     if (this.standIn) {
+      return;
+    }
+
+    if (this.compositor) {
+      // The worker has the old frame's pixels and copies them itself when the key changes.
+      this.standIn = { view: old.view, width: old.width, height: old.height, dpr: old.dpr, pixelsPerMillimetre: old.pixelsPerMillimetre };
+
       return;
     }
 
@@ -352,6 +602,7 @@ export class SvgScene {
       const mark = markFromPenStroke(stroke, environment);
       const entry = {
         version: stroke.version ?? 0,
+        picture: this.nextPicture++,
         mark,
         view: { x: environment.view.x, y: environment.view.y },
         key: this.surfaceKey,
@@ -493,7 +744,7 @@ export class SvgScene {
         known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
 
         const mark = markFromPenStroke(stroke, environment);
-        const entry = { version, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, fallback: known };
+        const entry = { version, picture: this.nextPicture++, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, fallback: known };
 
         this.marks.set(stroke, entry);
 
@@ -509,7 +760,7 @@ export class SvgScene {
     }
 
     const mark = markFromPenStroke(stroke, environment);
-    const entry = { version, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, fallback: known?.mark ? known : null };
+    const entry = { version, picture: this.nextPicture++, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, fallback: known?.mark ? known : null };
 
     this.marks.set(stroke, entry);
 
@@ -624,6 +875,30 @@ export class SvgScene {
 
         if (stroke.warming !== mark) {
           done();
+          return;
+        }
+
+        if (this.compositor) {
+          this.buildInWorker(stroke, mark).then((built) => {
+            if (built) {
+              this.ready.add(mark);
+
+              if (stroke.warming === mark) {
+                stroke.warming = null;
+              }
+            } else if (stroke.warming === mark) {
+              stroke.warming = null;
+            }
+
+            done();
+          }, () => {
+            if (stroke.warming === mark) {
+              stroke.warming = null;
+            }
+
+            done();
+          });
+
           return;
         }
 
