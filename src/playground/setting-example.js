@@ -51,6 +51,7 @@ function openStudio() {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false });
 
   if (!gl) {
+    // The examples are made by the simulation. Without WebGL2, as in the SVG preview, their help text still shows.
     return null;
   }
 

@@ -16,11 +16,12 @@ import { InkSimulation } from "../simulation/ink-simulation.js";
 import { putInkBack, takeInk } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS } from "../simulation/pens.js";
-import { SheetRecording, countSteps } from "../simulation/sheet-recording.js";
+import { SheetRecording } from "../simulation/sheet-recording.js";
 import { CalligraphyPen } from "./calligraphy-pen.js";
 import { createControlPanel } from "./control-panel.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { keepPen } from "./kept-pen.js";
+import { recordFrame, stepFrameInk } from "./ink-step.js";
 import { connectLightPad } from "./light-pad.js";
 import { ModelOverlay } from "./model-overlay.js";
 import { connectModelReadout } from "./model-readout.js";
@@ -40,7 +41,6 @@ import { WebPage } from "./web-page.js";
 // The sheet takes the shape of the window, and is always big enough for the sketches.
 const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
-const HOLD_FINISHED_PAGE_SECONDS = 4;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
 
@@ -70,7 +70,7 @@ function listLinePoints({ points }) {
   return points.length === 1 ? [first, { x: first.x + DOT_MM, y: first.y }] : points;
 }
 
-class Playground {
+export class Playground {
   constructor(gl, canvas, settings = chooseSettings(loadSettings(), location.hash), mode = gl ? "webgl" : "svg") {
     this.gl = gl;
     this.canvas = canvas;
@@ -385,12 +385,18 @@ class Playground {
       tool,
       lastTool,
       highlightedLast: this.lastMedium === highlighter,
-      recording: simulation.recording.complete ? simulation.recording.take() : null,
-      ink: withInk ? takeInk(simulation) : null,
+      // The SVG preview has no recording or ink to copy; saving and opening are hidden in this mode.
+      recording: this.svg || !simulation.recording.complete ? null : simulation.recording.take(),
+      ink: this.svg || !withInk ? null : takeInk(simulation),
     });
   }
 
   openDrawing(drawing) {
+    // The SVG preview has no simulation to put saved ink into; the page hides Open in this mode.
+    if (this.svg) {
+      return;
+    }
+
     const { settings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink } = updateOlderDrawing(drawing);
     // Ink saved on a finer grid would lose its detail on this one.
     const finer = QUALITY_LEVELS[savedQuality]?.detail > this.quality.detail;
@@ -846,15 +852,7 @@ class Playground {
 
     this.keepEarlierInk();
 
-    const lastSettings = this.describeTool(this.lastTool);
-    const changed = this.simulation.advance(scaled, countSteps(this.quality, scaled), describeInkPhysics(lastSettings), this.lastMedium.delivery(lastSettings));
-
-    if (changed) {
-      this.changedArea = changed;
-      this.needsDrawing = true;
-    } else if (!this.freehand && !this.blank && settings.loop && this.playedDuration > 0.5 && this.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
-      this.restart({ newVariation: true });
-    }
+    stepFrameInk(this, scaled);
   }
 
   moveCamera(seconds) {
@@ -888,6 +886,7 @@ class Playground {
   draw() {
     if (this.svg) {
       if (this.overWebPage) {
+        // The SVG preview has no reflected room light, so the light layer under the ink stays as it is.
         this.webPage.follow(this.shownView, this.page);
       }
 
@@ -1357,12 +1356,14 @@ function start() {
     },
   });
 
-  const lightPad = connectLightPad(byId("light-pad"), settings, (azimuth, elevation) => {
-    playground.change("lightAzimuth", azimuth);
-    playground.change("lightElevation", elevation);
-    panel.refreshOne("lightAzimuth");
-    panel.refreshOne("lightElevation");
-  });
+  const lightPad = playground.svg
+    ? { refresh() {} } // the SVG preview has no room light or reflection to move
+    : connectLightPad(byId("light-pad"), settings, (azimuth, elevation) => {
+      playground.change("lightAzimuth", azimuth);
+      playground.change("lightElevation", elevation);
+      panel.refreshOne("lightAzimuth");
+      panel.refreshOne("lightElevation");
+    });
   const viewControls = connectView(playground, panel.refresh);
   const modelReadout = playground.overlay
     ? connectModelReadout({
@@ -1377,10 +1378,12 @@ function start() {
     : null;
 
   if (playground.svg) {
-    // The SVG backend is a preview: there is no model to inspect, no drawing to save, and no ink to keep.
+    // The SVG backend is a preview: there is no model to inspect, no drawing to save, no room light to move,
+    // and no ink to keep.
     byId("model-view").hidden = true;
     byId("save").hidden = true;
     byId("open").hidden = true;
+    document.querySelector(".light").hidden = true;
   }
 
   function refreshAll() {
@@ -1427,7 +1430,7 @@ function start() {
       tipOutlines.update(playground);
 
       if (drew) {
-        playground.timer.recordFrame(elapsed);
+        recordFrame(playground, elapsed);
       }
     } catch (error) {
       showProblem(error.message);
@@ -1477,9 +1480,11 @@ function start() {
   };
 }
 
-try {
-  start();
-} catch (error) {
-  showProblem(error.message);
-  throw error;
+if (typeof document !== "undefined") {
+  try {
+    start();
+  } catch (error) {
+    showProblem(error.message);
+    throw error;
+  }
 }

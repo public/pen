@@ -1,0 +1,49 @@
+import { describeInkPhysics } from "../simulation/ink-properties.js";
+import { countSteps } from "../simulation/sheet-recording.js";
+
+/*
+   One frame's worth of ink, in whichever backend the playground is using.
+
+   The SVG preview has no simulation: its scene keeps the sheet's clock and knows when the last stroke has
+   dried. Nothing here may touch the simulation in SVG mode, where it is null.
+*/
+
+export const HOLD_FINISHED_PAGE_SECONDS = 4;
+
+/** Moves the ink on by a frame, and says whether it has settled. */
+export function stepInk(sheet, seconds) {
+  if (sheet.svg) {
+    sheet.svgScene.advance(seconds);
+
+    return !sheet.svgScene.isAnimating;
+  }
+
+  const settings = sheet.describeTool(sheet.lastTool);
+  const changed = sheet.simulation.advance(seconds, countSteps(sheet.quality, seconds), describeInkPhysics(settings), sheet.lastMedium.delivery(settings));
+
+  if (changed) {
+    sheet.changedArea = changed;
+    sheet.needsDrawing = true;
+
+    return false;
+  }
+
+  return true;
+}
+
+/** Moves the ink a frame on, and starts a looping performance again once it has settled. */
+export function stepFrameInk(sheet, seconds) {
+  const settled = stepInk(sheet, seconds);
+  const { settings } = sheet;
+
+  if (settled && !sheet.freehand && !sheet.blank && settings.loop && sheet.playedDuration > 0.5 && sheet.finishedFor > HOLD_FINISHED_PAGE_SECONDS) {
+    sheet.restart({ newVariation: true });
+  }
+
+  return settled;
+}
+
+/** Measures a frame's time, where WebGL has a timer to measure it with. */
+export function recordFrame(sheet, milliseconds) {
+  sheet.timer?.recordFrame(milliseconds);
+}
