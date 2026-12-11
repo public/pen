@@ -54,14 +54,23 @@ export function drawnSoFar(points, local) {
   return out;
 }
 
-/** a canvas the size of another, and its context */
-function sibling(of) {
-  const canvas = document.createElement("canvas");
+/** a canvas the size of another, kept on `entry` under `name`, and its context */
+function spare(entry, name, of) {
+  const kept = entry.scratch ??= {};
+  let [canvas, context] = kept[name] ?? [];
 
-  canvas.width = of.width;
-  canvas.height = of.height;
+  if (!canvas) {
+    canvas = document.createElement("canvas");
+    context = canvas.getContext("2d");
+    kept[name] = [canvas, context];
+  }
 
-  return [canvas, canvas.getContext("2d")];
+  if (canvas.width !== of.width || canvas.height !== of.height) {
+    canvas.width = of.width;
+    canvas.height = of.height;
+  }
+
+  return [canvas, context];
 }
 
 /**
@@ -108,6 +117,7 @@ export function inkLite() {
     const entry = {
       canvas: null,
       strokes: [],
+      scratch: {},
       ms: 0,
       lines,
       transmittance: mark.theme === "dark" ? null : transmittance(rgbOf(mark.surface), rgbOf(mark.colour)),
@@ -158,7 +168,7 @@ export function inkLite() {
       context.setTransform(1, 0, 0, 1, 0, 0);
       context.clearRect(0, 0, frame.canvas.width, frame.canvas.height);
 
-      const [one, o] = sibling(frame.canvas), [mask, m] = sibling(frame.canvas);
+      const [one, o] = spare(entry, "one", frame.canvas), [mask, m] = spare(entry, "mask", frame.canvas);
 
       mark.strokes.forEach((st, k) => {
         const pts = drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start);
@@ -196,7 +206,7 @@ export function inkLite() {
     }
 
     // one mask for every stroke the pen has reached (masking stroke by stroke would erase the earlier ones)
-    const [mask, m] = sibling(frame.canvas);
+    const [mask, m] = spare(entry, "mask", frame.canvas);
 
     m.setTransform(mark.dpr, 0, 0, mark.dpr, 0, 0);
     m.lineCap = "round";
@@ -237,12 +247,20 @@ export function inkLite() {
 
   /** The wet ink over a reveal frame: runs of the line drawn so far at one wetness each, multiplied into the frame's colour as more of the same dye. */
   function wetStage(mark, frame, entry) {
+    // after the lift the ink is dry by SETTLE.dry; past it there is no wet layer to make at all
+    if (frame.t >= mark.duration + SETTLE.dry) {
+      return;
+    }
+
     const T = entry.transmittance;
     // the wet ink as its own layer: empty where dry, painted opaque where wet (later runs cover earlier ones,
     // so nothing is laid twice), then multiplied in once
-    const [layer, w] = sibling(frame.canvas);
+    const [layer, w] = spare(entry, "wet", frame.canvas);
     let wet = false;
 
+    w.setTransform(1, 0, 0, 1, 0, 0);
+    w.globalCompositeOperation = "source-over";
+    w.clearRect(0, 0, layer.width, layer.height);
     w.setTransform(mark.dpr, 0, 0, mark.dpr, 0, 0);
     w.lineCap = "round";
     w.lineJoin = "round";
@@ -312,22 +330,24 @@ export function inkLite() {
       return;
     }
 
-    // multiply the colour where the layer is wet, leaving every pixel's opacity as it is (canvas compositing
-    // cannot: it would change the edges' opacity or tint them)
-    const { context } = frame, size = [frame.canvas.width, frame.canvas.height];
-    const image = context.getImageData(0, 0, ...size), px = image.data, wl = w.getImageData(0, 0, ...size).data;
+    // Multiply the wet layer into a copy of the frame, then lay that copy over the frame clipped to the ink's
+    // own alpha: the colour multiplies, while every pixel keeps the opacity it had. Doing the multiply on the
+    // copy avoids the alpha growth of a plain 'multiply', which would make the ink's edges opaque.
+    const { context } = frame;
+    const [mult, m] = spare(entry, "multiply", frame.canvas);
 
-    for (let i = 0; i < px.length; i += 4) {
-      if (!wl[i + 3] || !px[i + 3]) {
-        continue;
-      }
+    m.setTransform(1, 0, 0, 1, 0, 0);
+    m.globalCompositeOperation = "source-over";
+    m.clearRect(0, 0, mult.width, mult.height);
+    m.drawImage(frame.canvas, 0, 0);
+    m.globalCompositeOperation = "multiply";
+    m.drawImage(layer, 0, 0);
 
-      px[i] = px[i] * wl[i] / 255;
-      px[i + 1] = px[i + 1] * wl[i + 1] / 255;
-      px[i + 2] = px[i + 2] * wl[i + 2] / 255;
-    }
-
-    context.putImageData(image, 0, 0);
+    context.save();
+    context.setTransform(1, 0, 0, 1, 0, 0);
+    context.globalCompositeOperation = "source-atop";
+    context.drawImage(mult, 0, 0);
+    context.restore();
   }
 
   return {

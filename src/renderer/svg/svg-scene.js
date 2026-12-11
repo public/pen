@@ -1,5 +1,5 @@
 import { inkLite, SETTLE } from "./lite.js";
-import { createPenRecorder, markFromPenStroke, planPenStrokes } from "./pen-mark.js";
+import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, planPenStrokes } from "./pen-mark.js";
 
 /*
    The playground's SVG backend: it draws the same pen-down strokes as the WebGL renderer, at the same times,
@@ -35,6 +35,10 @@ export class SvgScene {
     this.marks = new WeakMap();
     this.scratches = new WeakMap();
     this.ready = new WeakSet();
+    this.settled = null;
+    this.settledView = null;
+    this.baked = new WeakSet();
+    this.buildsLeft = 1;
     this.surfaceKey = "";
   }
 
@@ -71,6 +75,9 @@ export class SvgScene {
     this.marks = new WeakMap();
     this.scratches = new WeakMap();
     this.ready = new WeakSet();
+    this.settled = null;
+    this.settledView = null;
+    this.baked = new WeakSet();
   }
 
   /** True while a stroke is being drawn, or its ink is still settling. */
@@ -87,19 +94,60 @@ export class SvgScene {
   /** The paper, and every stroke the pen has reached, at the sheet's clock. */
   draw({ page, view, width, height, dpr, settings, seed = 0 }) {
     const { canvas, context } = this;
-    const key = [page.width, page.height, width, height, dpr, view.x, view.y, view.zoom, settings.surface, settings.paperColor].join("|");
+    // A picture depends on the zoom, but not on where the view is panned to: its origin does, and that is
+    // cheap to move. Leaving x and y out of the key keeps following the pen from rebuilding every picture.
+    // The eased zoom only ever approaches its goal, so its last digits must not keep changing the key.
+    const key = [page.width, page.height, width, height, dpr, view.zoom.toFixed(6), settings.surface, settings.paperColor].join("|");
 
     if (key !== this.surfaceKey) {
       this.surfaceKey = key;
       this.marks = new WeakMap();
       this.scratches = new WeakMap();
       this.ready = new WeakSet();
+      this.settled = null;
+      this.settledView = null;
+      this.baked = new WeakSet();
 
       // pictures kept for the old view would put the ink in the wrong place
       for (const stroke of this.strokes) {
         stroke.readyMark = null;
         stroke.warming = null;
       }
+    }
+
+    // Build at most one new picture this frame: a long wait makes many strokes' pictures at once, and the
+    // sheet fills in over the next few frames instead.
+    this.buildsLeft = 1;
+
+    const environment = { page, view, width, height, dpr, seed };
+    const reached = strokesReached(this.strokes, this.clock);
+    const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
+
+    // Bake the run of finished, dry strokes into one layer, in order. Later frames draw that layer once
+    // instead of every stroke again, and the pictures are not even asked for.
+    for (const stroke of reached) {
+      if (this.baked.has(stroke)) {
+        continue;
+      }
+
+      const mark = this.markFor(stroke, environment);
+
+      if (!mark || this.clock < stroke.start + stroke.duration + SETTLE.seconds) {
+        break;
+      }
+
+      const drawn = this.pictureFor(stroke, mark, environment);
+
+      if (!drawn) {
+        break;
+      }
+
+      const moved = this.settledView
+        ? { x: (view.x - this.settledView.x) * pixelsPerMillimetre, y: (this.settledView.y - view.y) * pixelsPerMillimetre }
+        : { x: 0, y: 0 };
+
+      this.bake(drawn, stroke, settings, moved, view);
+      this.baked.add(stroke);
     }
 
     context.setTransform(1, 0, 0, 1, 0, 0);
@@ -110,9 +158,16 @@ export class SvgScene {
       context.fillRect(0, 0, canvas.width, canvas.height);
     }
 
-    const environment = { page, view, width, height, dpr, seed };
+    if (this.settled) {
+      // the settled layer is kept where it was made; a pan only moves it
+      context.drawImage(this.settled, (this.settledView.x - view.x) * pixelsPerMillimetre, (view.y - this.settledView.y) * pixelsPerMillimetre);
+    }
 
-    for (const stroke of strokesReached(this.strokes, this.clock)) {
+    for (const stroke of reached) {
+      if (this.baked.has(stroke)) {
+        continue;
+      }
+
       const mark = this.markFor(stroke, environment);
 
       if (!mark) {
@@ -125,14 +180,40 @@ export class SvgScene {
         continue;
       }
 
-      // a highlighter's dye goes over what is already there, so the words under it still show
-      const origin = drawn.mark.origin ?? { x: 0, y: 0 };
-      const scale = drawn.mark.dpr;
-
-      context.globalCompositeOperation = stroke.kind === "band" ? "multiply" : "source-over";
-      context.drawImage(drawn.picture, Math.round(origin.x * scale), Math.round(origin.y * scale));
+      this.place(context, drawn, stroke);
     }
 
+    context.globalCompositeOperation = "source-over";
+  }
+
+  /** Put a picture on a canvas, with the highlighter's dye going over what is already there. */
+  place(context, drawn, stroke, moved = { x: 0, y: 0 }) {
+    const origin = drawn.mark.origin ?? { x: 0, y: 0 };
+    const scale = drawn.mark.dpr;
+
+    context.globalCompositeOperation = stroke.kind === "band" ? "multiply" : "source-over";
+    context.drawImage(drawn.picture, Math.round(origin.x * scale + moved.x * scale), Math.round(origin.y * scale + moved.y * scale));
+  }
+
+  /** Add one finished, dry stroke to the settled layer, at the view that layer was made for. */
+  bake(drawn, stroke, settings, moved, view) {
+    if (!this.settled) {
+      this.settled = document.createElement("canvas");
+      this.settled.width = this.canvas.width;
+      this.settled.height = this.canvas.height;
+      this.settledView = { x: view.x, y: view.y };
+
+      if (settings.surface !== "web") {
+        const context = this.settled.getContext("2d");
+
+        context.fillStyle = settings.paperColor;
+        context.fillRect(0, 0, this.settled.width, this.settled.height);
+      }
+    }
+
+    const context = this.settled.getContext("2d");
+
+    this.place(context, drawn, stroke, moved);
     context.globalCompositeOperation = "source-over";
   }
 
@@ -154,11 +235,22 @@ export class SvgScene {
     const version = stroke.version ?? 0;
 
     if (known && known.version === version) {
+      if (!known.mark) {
+        return null;
+      }
+
+      // the same picture, moved by the pan since it was made
+      const pixelsPerMillimetre = findPixelsPerMillimetre(environment.page.width, environment.width, environment.view.zoom);
+
+      known.mark.origin.x += (known.view.x - environment.view.x) * pixelsPerMillimetre;
+      known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
+      known.view = { x: environment.view.x, y: environment.view.y };
+
       return known.mark;
     }
 
     const mark = markFromPenStroke(stroke, environment);
-    const entry = { version, mark };
+    const entry = { version, mark, view: { x: environment.view.x, y: environment.view.y } };
 
     this.marks.set(stroke, entry);
 
@@ -213,10 +305,11 @@ export class SvgScene {
   }
 
   warm(stroke, mark, environment) {
-    if (this.ready.has(mark) || stroke.warming === mark) {
+    if (this.ready.has(mark) || stroke.warming === mark || this.buildsLeft <= 0) {
       return;
     }
 
+    this.buildsLeft -= 1;
     stroke.warming = mark;
 
     const scratch = this.scratchFor(mark);
@@ -227,25 +320,34 @@ export class SvgScene {
       context: scratch.context,
       signal: new AbortController().signal,
     };
-    const picture = this.ink.frame(mark, frame);
 
-    if (picture && typeof picture.then === "function") {
-      picture.then(() => {
+    // Build in a task of its own, after this frame: one big picture cannot then make a long task out of a
+    // frame's drawing and motion graphs as well. A new view or sheet drops the work before it starts.
+    setTimeout(() => {
+      if (stroke.warming !== mark) {
+        return;
+      }
+
+      const picture = this.ink.frame(mark, frame);
+
+      if (picture && typeof picture.then === "function") {
+        picture.then(() => {
+          this.ready.add(mark);
+
+          if (stroke.warming === mark) {
+            stroke.warming = null;
+          }
+
+          this.onReady();
+        }, () => {
+          if (stroke.warming === mark) {
+            stroke.warming = null;
+          }
+        });
+      } else {
         this.ready.add(mark);
-
-        if (stroke.warming === mark) {
-          stroke.warming = null;
-        }
-
-        this.onReady();
-      }, () => {
-        if (stroke.warming === mark) {
-          stroke.warming = null;
-        }
-      });
-    } else {
-      this.ready.add(mark);
-      stroke.warming = null;
-    }
+        stroke.warming = null;
+      }
+    }, 0);
   }
 }
