@@ -99,12 +99,18 @@ export function markPictureInWorker(mark) {
  * - 'svg': an SVG element and no canvas, the picture frozen as an image and the reveal and wet ink as masks
  *   (see svg-frames.js).
  * A mark with forcedColors is a plain line in its colour; one with reducedMotion, or of a kind listed in
- * `still` (none by default; ma lists 'band' and 'progress'), is only ever its finished picture.
- * @param {{output?: 'canvas' | 'svg', still?: string[]}} [options]
+ * `still` (none by default; ma lists 'band' and 'progress'), is only ever its finished picture. The canvas
+ * output loads each picture as a blob: image (images: 'blob', the default, quicker for long strokes) or a
+ * data: one (images: 'data', for a Content Security Policy that allows only data: images).
+ * @param {{output?: 'canvas' | 'svg', still?: string[], images?: 'blob' | 'data'}} [options]
  */
-export function inkLite({ output = "canvas", still = [] } = {}) {
+export function inkLite({ output = "canvas", still = [], images = "blob" } = {}) {
   if (output !== "svg" && output !== "canvas") {
     throw new TypeError(`inkLite: output is 'canvas' or 'svg', not ${String(output)}`);
+  }
+
+  if (images !== "blob" && images !== "data") {
+    throw new TypeError(`inkLite: images is 'blob' or 'data', not ${String(images)}`);
   }
 
   const cache = new WeakMap();
@@ -140,8 +146,9 @@ export function inkLite({ output = "canvas", still = [] } = {}) {
     const draw = (src) => {
       const image = new Image();
       // A blob URL hands the SVG straight to the image loader; a data URL first percent-encodes the whole
-      // document on the main thread, which a long stroke's paths and filters make expensive.
-      const url = typeof URL.createObjectURL === "function" && typeof Blob !== "undefined"
+      // document on the main thread, which a long stroke's paths and filters make expensive. A page whose
+      // Content Security Policy allows data: images and not blob: ones asks for images: 'data'.
+      const url = images === "blob" && typeof URL.createObjectURL === "function" && typeof Blob !== "undefined"
         ? URL.createObjectURL(new Blob([src], { type: "image/svg+xml" }))
         : "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
 

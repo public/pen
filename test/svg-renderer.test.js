@@ -657,6 +657,7 @@ test("light ink answers as a canvas or as SVG, and refuses any other output", ()
   assert.equal(inkLite().output, "canvas");
   assert.equal(inkLite({ output: "svg" }).output, "svg");
   assert.throws(() => inkLite({ output: "webgl" }), TypeError);
+  assert.throws(() => inkLite({ images: "file" }), TypeError);
 });
 
 test("under forced colours light ink's SVG frame is a plain line in the mark's colour, a band a thin line under its box", () => {
