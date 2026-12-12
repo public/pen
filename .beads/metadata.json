@@ -1,0 +1,10 @@
+{
+  "database": "dolt",
+  "dolt_mode": "server",
+  "dolt_server_host": "home1.local",
+  "dolt_server_port": 20001,
+  "dolt_server_user": "beads",
+  "dolt_database": "pen",
+  "dolt_server_tls": true,
+  "project_id": "ddba56df-2bc0-402e-bbbb-7fd97c0e210f"
+}
