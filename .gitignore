@@ -11,3 +11,4 @@ references/data/
 references/samples/
 visual-tests/targets/
 artifact/built/
+.beads.gate.lock
