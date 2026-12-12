@@ -19,6 +19,17 @@ export { drawnSoFar, dryingTime, SETTLE, afterLift };
 let pictureWorker = null, pictureId = 0;
 const pictureWaiters = new Map();
 
+/**
+ * What a mark's picture is made from, and nothing else: a caller's mark may carry more (ma's carries the
+ * element it is drawn for), which could not be sent to a worker.
+ */
+function pictureFields(mark) {
+  const { kind, colour, surface, duration, width, height, dpr, theme, seed } = mark;
+  const strokes = mark.strokes.map(({ points, start, duration, width, min, box }) => ({ points, start, duration, width, min, box }));
+
+  return { kind, colour, surface, strokes, duration, width, height, dpr, theme, seed };
+}
+
 export function markPictureInWorker(mark) {
   if (typeof Worker === "undefined") {
     return Promise.resolve(markPicture(mark));
@@ -58,7 +69,7 @@ export function markPictureInWorker(mark) {
     const id = ++pictureId;
 
     pictureWaiters.set(id, { resolve, reject });
-    pictureWorker.postMessage({ id, mark });
+    pictureWorker.postMessage({ id, mark: pictureFields(mark) });
   });
 }
 

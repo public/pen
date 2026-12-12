@@ -671,3 +671,28 @@ test("under forced colours light ink's SVG frame is a plain line in the mark's c
   assert.match(pen, /<path d="M2 3L20 9"/);
   assert.match(band, /<path d="M2 11L20 11" stroke-width="1.5"/);
 });
+
+test("light ink sends a worker only what a mark's picture is made from", async () => {
+  const sent = [];
+  const saved = globalThis.Worker;
+
+  globalThis.Worker = class {
+    postMessage(message) {
+      structuredClone(message);
+      sent.push(message);
+      queueMicrotask(() => this.onmessage({ data: { id: message.id, picture: { svg: "", lines: [], strokeSvgs: [] } } }));
+    }
+  };
+
+  try {
+    const { markPictureInWorker } = await import("../src/renderer/svg/lite.js");
+    const stroke = { points: [{ x: 0, y: 0, t: 0, v: 0, p: .5 }], start: 0, duration: .1, width: 2, min: 1, box: { x: 0, y: 0, width: 4, height: 4 }, owner: () => {} };
+
+    await markPictureInWorker({ kind: "stroke", colour: "#000", surface: "#fff", strokes: [stroke], duration: .1, width: 4, height: 4, dpr: 1, theme: "light", seed: 1, element: { cannot: () => {} } });
+    assert.equal(sent.length, 1);
+    assert.equal("element" in sent[0].mark, false);
+    assert.equal("owner" in sent[0].mark.strokes[0], false);
+  } finally {
+    globalThis.Worker = saved;
+  }
+});
