@@ -69,13 +69,15 @@ function fakeElement(extra = {}) {
   };
 }
 
-/** Just enough of the dialog for its saving logic: the form, its choices and the three submit buttons. */
+/** Just enough of the dialog for its saving logic: the form, its choices, the three submit buttons and the notes. */
 function fakePanel() {
   const fieldset = fakeElement();
   const pictureButton = fakeElement({ value: "picture", closest: () => fieldset });
   const drawingButton = fakeElement({ value: "drawing" });
   const svgButton = fakeElement({ value: "svg" });
   const note = fakeElement();
+  const drawingNote = fakeElement();
+  const picturePointer = fakeElement();
   const quality = fakeElement();
   const size = fakeElement({ parentElement: fakeElement() });
   const paper = fakeElement();
@@ -83,6 +85,8 @@ function fakePanel() {
   const elements = {
     form,
     "[data-quality-note]": note,
+    "[data-drawing-note]": drawingNote,
+    "[data-picture-pointer]": picturePointer,
     '[value="picture"]': pictureButton,
     '[value="drawing"]': drawingButton,
     '[value="svg"]': svgButton,
@@ -95,7 +99,7 @@ function fakePanel() {
     querySelector: (selector) => elements[selector],
   };
 
-  return { panel, form, fieldset, pictureButton, drawingButton, svgButton, note };
+  return { panel, form, fieldset, pictureButton, drawingButton, svgButton, note, drawingNote, picturePointer };
 }
 
 /** Opens the dialog on a page that downloads through the host's own way, and records what it saves. */
@@ -160,6 +164,33 @@ test("the Save dialog's SVG note says what the file is, in plain words", () => {
   for (const jargon of ["metadata", "namespace", "delta"]) {
     assert.ok(!note.toLowerCase().includes(jargon), `the note avoids "${jargon}"`);
   }
+});
+
+test("the Save dialog's notes point only at what its renderer is offered", async () => {
+  const dialog = between('<dialog id="save-panel"', "</dialog>");
+  const svgNote = dialog.match(/<p class="note">(Download SVG saves[\s\S]*?)<\/p>/)?.[1] ?? "";
+  const pointer = svgNote.match(/<span data-picture-pointer>([\s\S]*?)<\/span>/);
+
+  assert.ok(pointer, "the SVG note's pointer to the picture is a part of its own, so it can go");
+  assert.match(pointer[1], /^: for those, download the picture$/);
+
+  const noteWithoutTags = (withPointer) => `${svgNote.slice(0, pointer.index)}${withPointer ? pointer[1] : ""}${svgNote.slice(pointer.index + pointer[0].length)}`;
+
+  await withDialog(fakePlayground({ svg: true }), async ({ drawingNote, picturePointer }) => {
+    // With no picture on offer, the note keeps its wording but leaves the pointer to the picture out.
+    assert.equal(picturePointer.hidden, true);
+    assert.match(noteWithoutTags(false), /not the ink's texture, pooling or drying\.$/);
+    assert.doesNotMatch(noteWithoutTags(false), /picture/i);
+
+    // Keep drawing has no button here, so its note goes with it.
+    assert.equal(drawingNote.hidden, true);
+  });
+
+  await withDialog(fakePlayground(), async ({ drawingNote, picturePointer }) => {
+    assert.equal(picturePointer.hidden, false);
+    assert.match(noteWithoutTags(true), /drying: for those, download the picture\.$/);
+    assert.equal(drawingNote.hidden, false);
+  });
 });
 
 test("the transport bar has no export button", () => {

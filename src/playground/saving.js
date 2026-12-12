@@ -90,6 +90,8 @@ export function connectSaving(playground, button, panel) {
   const pictureButton = panel.querySelector('[value="picture"]');
   const pictureChoices = pictureButton.closest("fieldset");
   const drawingButton = panel.querySelector('[value="drawing"]');
+  const drawingNote = panel.querySelector("[data-drawing-note]");
+  const picturePointer = panel.querySelector("[data-picture-pointer]");
   let download = null;
 
   function offerDownload(found) {
@@ -98,6 +100,10 @@ export function connectSaving(playground, button, panel) {
     // download stays: it reads the performance, which either renderer has.
     pictureChoices.hidden = !found || playground.svg;
     drawingButton.hidden = playground.svg;
+    // Each note only mentions what its own offer is: with no picture to download, the SVG note does not point at
+    // one, and Keep drawing's note goes with its button.
+    picturePointer.hidden = pictureChoices.hidden;
+    drawingNote.hidden = drawingButton.hidden;
   }
 
   offerDownload(null);
