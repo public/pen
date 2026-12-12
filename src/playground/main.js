@@ -456,9 +456,10 @@ export class Playground {
     // Nothing of the sheet before this one belongs on its scene: its settled ink and the pointer's live strokes.
     this.svgScene?.reset();
 
-    // The saved performance is the drawing itself. The pointer's own lines were not in the plan when it was
-    // kept, so a drawing of them is planned again from them; anything older is planned from its settings.
-    if (performance && this.settings.content !== "freehand") {
+    // The saved performance is the drawing itself, which is what the SVG renderer has to draw. The pointer's
+    // own lines were not in the plan when it was kept, so a drawing of them is planned again from them; the
+    // simulation plans from the settings as it always has, and puts its ink back instead.
+    if (this.svg && performance && this.settings.content !== "freehand") {
       this.usePerformance(performance);
     } else {
       this.planPerformance();
