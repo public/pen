@@ -8,6 +8,14 @@ import { PENS } from "../simulation/pens.js";
 /** The XML namespace of the drawing data, beside SVG's own. */
 export const PEN_NAMESPACE = "https://github.com/public/pen/ns/1";
 
+/**
+ * Traces are stored at this rate rather than the performance's 500 Hz. At 125 Hz an 8 Hz tremor has 15.6
+ * samples a cycle, and the 19 Hz drift in createTremor 6.6, enough to keep their shape; 100 Hz leaves only
+ * 12.5 and 5.3. The pen's own path is smoother than that, so this is a quarter of the trace text without
+ * losing the motion a reader replays.
+ */
+export const TRACE_SAMPLE_RATE = 125;
+
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 const SVG_VERSION = "1";
 /** Samples are rounded to these units before being made into deltas: hundredths of a millimetre, 1/255 of a pressure, tenths of a degree. */
@@ -472,6 +480,45 @@ function traceText(samples) {
   return encoded.join(";");
 }
 
+/**
+ * Keeps every stride-th sample at the target rate, then the last sample, so the stroke still ends where the pen
+ * lifted. The final interval can be shorter than the others; a reader that replays by time keeps the real end.
+ */
+export function reduceSamples(samples, rate, targetRate = TRACE_SAMPLE_RATE) {
+  const count = samples.x.length;
+
+  if (count <= 2 || targetRate >= rate) {
+    return { x: [...samples.x], y: [...samples.y], pressure: [...samples.pressure], turn: [...samples.turn] };
+  }
+
+  const stride = rate / targetRate;
+  const reduced = { x: [], y: [], pressure: [], turn: [] };
+
+  function keep(source) {
+    reduced.x.push(samples.x[source]);
+    reduced.y.push(samples.y[source]);
+    reduced.pressure.push(samples.pressure[source]);
+    reduced.turn.push(samples.turn[source]);
+  }
+
+  let last = -1;
+
+  for (let index = 0; index < count; index += stride) {
+    const source = Math.round(index);
+
+    if (source !== last) {
+      keep(source);
+      last = source;
+    }
+  }
+
+  if (last !== count - 1) {
+    keep(count - 1);
+  }
+
+  return reduced;
+}
+
 /** The rounded deltas as compact text: each sample is dx,dy,dp,dt from the one before, with no time column. */
 export function encodeSamples(samples) {
   return traceText(samples);
@@ -596,7 +643,7 @@ export function exportPenSvg({ strokes, page, paper }) {
     `<svg xmlns="${SVG_NAMESPACE}" xmlns:pen="${PEN_NAMESPACE}" viewBox="0 0 ${mm(width)} ${mm(height)}" width="${mm(width)}mm" height="${mm(height)}mm">`,
   );
   parts.push(`<style>\n${revealStyles(prepared)}\n</style>`);
-  parts.push(`<metadata><pen:drawing version="${SVG_VERSION}" width="${mm(width)}" height="${mm(height)}" rate="${SAMPLES_PER_SECOND}">`);
+  parts.push(`<metadata><pen:drawing version="${SVG_VERSION}" width="${mm(width)}" height="${mm(height)}" rate="${TRACE_SAMPLE_RATE}">`);
   parts.push(`<pen:paper preset="${escapeXml(paper.preset)}" colour="${escapeXml(paper.colour)}"/>`);
 
   for (const group of groups) {
@@ -604,8 +651,10 @@ export function exportPenSvg({ strokes, page, paper }) {
   }
 
   for (const stroke of prepared) {
+    const samples = reduceSamples(stroke.samples, stroke.rate ?? SAMPLES_PER_SECOND);
+
     parts.push(
-      `<pen:trace id="${stroke.id}" tool="${stroke.groupId}" ink="${escapeXml(stroke.ink)}" start="${number(stroke.start)}" rate="${stroke.rate}">${traceText(stroke.samples)}</pen:trace>`,
+      `<pen:trace id="${stroke.id}" tool="${stroke.groupId}" ink="${escapeXml(stroke.ink)}" start="${number(stroke.start, 8)}" rate="${TRACE_SAMPLE_RATE}">${traceText(samples)}</pen:trace>`,
     );
   }
 
@@ -674,7 +723,7 @@ export function readPenSvg(svgText) {
       tool: found.tool ?? "",
       ink: found.ink ?? "",
       start: Number(found.start ?? 0),
-      rate: Number(found.rate ?? SAMPLES_PER_SECOND),
+      rate: Number(found.rate ?? TRACE_SAMPLE_RATE),
       samples: decodeSamples(body),
     };
   });
@@ -685,7 +734,7 @@ export function readPenSvg(svgText) {
     version: Number(header.version ?? SVG_VERSION),
     width: Number(header.width ?? 0),
     height: Number(header.height ?? 0),
-    rate: Number(header.rate ?? SAMPLES_PER_SECOND),
+    rate: Number(header.rate ?? TRACE_SAMPLE_RATE),
     paper,
     tools,
     strokes,

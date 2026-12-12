@@ -29,24 +29,26 @@ The `<style>` element gives every stroke a `<mask>` whose content is the stroke'
 
 `<metadata>` holds one `<pen:drawing>` in the namespace `xmlns:pen="https://github.com/public/pen/ns/1"`. The prefix is declared on the root `<svg>`.
 
+Traces are stored at **125 samples a second**, a quarter of the performance's 500. At 125 Hz the hand's 8 Hz tremor has 15.6 samples in each cycle, and the 19 Hz drift in `createTremor` has 6.6; at 100 Hz those fall to 12.5 and 5.3. The pen's own path is smoother than either, so 125 keeps the motion and its tremor with margin while cutting the trace text to a quarter. A reader that wants 500 Hz interpolates between them.
+
 ```xml
 <metadata>
-  <pen:drawing version="1" width="132" height="95" rate="500">
+  <pen:drawing version="1" width="132" height="95" rate="125">
     <pen:paper preset="Cream office" colour="#f5f0e3"/>
     <pen:tool id="ink-fountain-pen-1d429c" medium="fountain-pen" ink="#1d429c"
               pen="fountain-pen" nibWidth="0.6" stub="0" nibAngle="40" flex="0.5" .../>
     <pen:trace id="s1" tool="ink-fountain-pen-1d429c" ink="#1d429c"
-               start="0.312" rate="500">0,0,128,0;100,0,25,0;100,0,-51,0</pen:trace>
+               start="0.312" rate="125">0,0,128,0;100,0,25,0;100,0,-51,0</pen:trace>
   </pen:drawing>
 </metadata>
 ```
 
 | Element | Attributes | Meaning |
 |---|---|---|
-| `pen:drawing` | `version`, `width`, `height`, `rate` | The export format, the sheet in mm, and the sample rate (500 a second) |
+| `pen:drawing` | `version`, `width`, `height`, `rate` | The export format, the sheet in mm, and the trace sample rate (125 a second) |
 | `pen:paper` | `preset`, `colour` | The nearest paper preset and the colour actually used |
 | `pen:tool` | `id`, `medium`, `ink`, and settings | One pen and ink: `nibWidth`, `stub`, `nibAngle`, `flex`, `flow`, `highlightWidth`, and the other settings in `TOOL_SETTING_KEYS` |
-| `pen:trace` | `id`, `tool`, `ink`, `start`, `rate` | One stroke. `id` matches its `<path>`; `start` is when its pen landed, in seconds |
+| `pen:trace` | `id`, `tool`, `ink`, `start`, `rate` | One stroke. `id` matches its `<path>`; `start` is when its pen landed, in seconds; `rate` is 125 |
 
 A `pen:trace`'s text is its touching samples, four integers a sample and no time column:
 
@@ -54,7 +56,7 @@ A `pen:trace`'s text is its touching samples, four integers a sample and no time
 - `pressure` in 1/255,
 - `turn` in tenths of a degree.
 
-Each sample is the difference from the sample before it, in those units. Samples are separated by `;` and the four differences by `,`. The first sample is therefore a difference from zero, and the time of sample *n* is `start + n / rate`. For example `0,0,128,0;100,0,25,0;100,0,-51,0` is three samples: at the start, 1 mm further on at a little more pressure, then 1 mm further again as the pressure falls.
+Each sample is the difference from the sample before it, in those units. Samples are separated by `;` and the four differences by `,`. The first sample is therefore a difference from zero, and the time of sample *n* is `start + n / rate`. The last sample is the performance's last touching sample even when it falls between 125 Hz times, so the final interval can be up to one sample shorter. For example `0,0,128,0;100,0,25,0;100,0,-51,0` is three samples: at the start, 1 mm further on at a little more pressure, then 1 mm further again as the pressure falls.
 
 ## Reading it back
 
@@ -67,6 +69,8 @@ drawing.paper;   // { preset: "Cream office", colour: "#f5f0e3" }
 drawing.width;   // 132
 drawing.strokes; // [{ id, tool, ink, start, rate, samples: { x, y, pressure, turn } }, ...]
 ```
+
+Each trace comes back at 125 Hz, not the 500 Hz performance it was exported from. To replay it at 500 Hz, interpolate a position between neighbouring samples; the trace's `start` and `rate` give the time of each sample.
 
 `readPenSvg` is a small XML reader for this format, not a general XML parser: it reads the `<pen:*>` metadata and leaves the picture alone. Decoded values are within half a unit of the original sample (0.005 mm, 1/510 pressure, 0.05°).
 

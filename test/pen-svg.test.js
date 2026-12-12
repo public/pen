@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { SAMPLES_PER_SECOND } from "../src/hand/pen-motion.js";
+import { SAMPLES_PER_SECOND, createTremor } from "../src/hand/pen-motion.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
-import { decodeSamples, describePaper, encodeSamples, exportPenSvg, readPenSvg, strokesFromPerformance } from "../src/export/pen-svg.js";
+import { TRACE_SAMPLE_RATE, decodeSamples, describePaper, encodeSamples, exportPenSvg, readPenSvg, reduceSamples, strokesFromPerformance } from "../src/export/pen-svg.js";
 
 /* The SVG export and its reader are pure functions over a performance: no browser, no canvas, no DOM. */
 
@@ -53,7 +53,7 @@ function exported(performance, changes = {}) {
   return exportPenSvg({ strokes: strokesFromPerformance(performance, choice), page: PAGE, paper: describePaper(choice) });
 }
 
-test("a drawing exports and reads back with its samples within the rounding", () => {
+test("a drawing exports and reads back at the trace rate within the rounding", () => {
   const performance = performanceOf([
     [
       [-7.25, 3.1, 0.2, -4],
@@ -77,22 +77,79 @@ test("a drawing exports and reads back with its samples within the rounding", ()
   assert.equal(read.paper.colour, DEFAULT_PARAMETERS.paperColor);
   assert.equal(read.width, PAGE.width);
   assert.equal(read.height, PAGE.height);
+  assert.equal(read.rate, TRACE_SAMPLE_RATE);
 
   for (const [index, trace] of read.strokes.entries()) {
     const source = original[index];
+    const reduced = reduceSamples(source.samples, source.rate);
 
     assert.equal(trace.start, source.start);
-    assert.equal(trace.rate, SAMPLES_PER_SECOND);
+    assert.equal(trace.rate, TRACE_SAMPLE_RATE);
     assert.equal(trace.ink, source.ink);
-    assert.equal(trace.samples.x.length, source.samples.x.length);
+    assert.equal(trace.samples.x.length, reduced.x.length);
 
     for (let sample = 0; sample < trace.samples.x.length; sample += 1) {
-      assert.ok(Math.abs(trace.samples.x[sample] - source.samples.x[sample]) <= 0.005 + 1e-9);
-      assert.ok(Math.abs(trace.samples.y[sample] - source.samples.y[sample]) <= 0.005 + 1e-9);
-      assert.ok(Math.abs(trace.samples.pressure[sample] - source.samples.pressure[sample]) <= 1 / 510 + 1e-9);
-      assert.ok(Math.abs(trace.samples.turn[sample] - source.samples.turn[sample]) <= 0.05 + 1e-9);
+      assert.ok(Math.abs(trace.samples.x[sample] - reduced.x[sample]) <= 0.005 + 1e-9);
+      assert.ok(Math.abs(trace.samples.y[sample] - reduced.y[sample]) <= 0.005 + 1e-9);
+      assert.ok(Math.abs(trace.samples.pressure[sample] - reduced.pressure[sample]) <= 1 / 510 + 1e-9);
+      assert.ok(Math.abs(trace.samples.turn[sample] - reduced.turn[sample]) <= 0.05 + 1e-9);
     }
   }
+});
+
+test("traces are stored at the stated rate, and read back at it", () => {
+  const points = [];
+
+  for (let index = 0; index < 201; index += 1) {
+    points.push([index * 0.03, Math.sin(index / 17) * 2]);
+  }
+
+  const text = exported(performanceOf([points]));
+  const read = readPenSvg(text);
+  const trace = read.strokes[0];
+
+  assert.equal(read.rate, TRACE_SAMPLE_RATE);
+  assert.equal(trace.rate, TRACE_SAMPLE_RATE);
+  assert.equal(trace.samples.x.length, Math.ceil(200 / (SAMPLES_PER_SECOND / TRACE_SAMPLE_RATE)) + 1);
+  assert.match(text, new RegExp(`<pen:trace[^>]*rate="${TRACE_SAMPLE_RATE}"`));
+});
+
+test("a recorded stroke's reduced trace interpolates back within 0.02 mm", () => {
+  // A pen path as a tablet would record it at 500 Hz: a slow curve, a faster sweep, and the hand's 8 Hz tremor.
+  const tremor = createTremor(23);
+  const points = [];
+
+  for (let index = 0; index <= SAMPLES_PER_SECOND; index += 1) {
+    const time = index / SAMPLES_PER_SECOND;
+    const shake = tremor(time, 0.05);
+
+    points.push([
+      Math.sin(time * Math.PI * 1.6) * 7 + time * 5 + shake.x,
+      Math.cos(time * Math.PI * 2.2) * 3 + Math.sin(time * Math.PI * 0.7) * 1.5 + shake.y,
+      0.5 + Math.sin(time * 6) * 0.2,
+      12 + Math.sin(time * 2) * 3,
+    ]);
+  }
+
+  const performance = performanceOf([points]);
+  const trace = readPenSvg(exported(performance)).strokes[0];
+  const source = strokesFromPerformance(performance, settings())[0];
+  let worst = 0;
+
+  assert.equal(trace.rate, TRACE_SAMPLE_RATE);
+
+  for (let sample = 0; sample < source.samples.x.length; sample += 1) {
+    const time = source.start + sample / source.rate;
+    const place = (time - trace.start) * trace.rate;
+    const index = Math.min(trace.samples.x.length - 2, Math.max(0, Math.floor(place)));
+    const share = Math.min(1, Math.max(0, place - index));
+    const x = trace.samples.x[index] + (trace.samples.x[index + 1] - trace.samples.x[index]) * share;
+    const y = trace.samples.y[index] + (trace.samples.y[index + 1] - trace.samples.y[index]) * share;
+
+    worst = Math.max(worst, Math.hypot(x - source.samples.x[sample], y - source.samples.y[sample]));
+  }
+
+  assert.ok(worst < 0.02, `the interpolated trace strays ${worst} mm from the recorded stroke`);
 });
 
 test("the trace text is a delta encoding, and smaller than plain rounded numbers", () => {
