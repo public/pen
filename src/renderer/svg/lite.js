@@ -1,6 +1,7 @@
 import { drawnSoFar, dryingTime, afterLift, SETTLE } from "./ink-drying.js";
 import { reveal } from "./ink-render.js";
 import { markPicture, markSvg, rgbOf, transmittance } from "./lite-svg.js";
+import { plainOnCanvas, plainSvg, svgEntry, svgFrame } from "./svg-frames.js";
 
 export { drawnSoFar, dryingTime, SETTLE, afterLift };
 
@@ -72,9 +73,42 @@ export function markPictureInWorker(mark) {
  * @property {number} ms
  */
 
-/** A light ink renderer, keeping each mark's finished picture while the mark is shown. */
-export function inkLite() {
+/**
+ * A light ink renderer, keeping each mark's finished picture while the mark is shown. It answers each frame
+ * in one of two ways (output):
+ * - 'canvas' (the default): pixels on the frame's canvas, composited from the kept picture;
+ * - 'svg': an SVG element and no canvas, the picture frozen as an image and the reveal and wet ink as masks
+ *   (see svg-frames.js).
+ * A mark with forcedColors is a plain line in its colour; one with reducedMotion, or of a kind listed in
+ * `still` (none by default; ma lists 'band' and 'progress'), is only ever its finished picture.
+ * @param {{output?: 'canvas' | 'svg', still?: string[]}} [options]
+ */
+export function inkLite({ output = "canvas", still = [] } = {}) {
+  if (output !== "svg" && output !== "canvas") {
+    throw new TypeError(`inkLite: output is 'canvas' or 'svg', not ${String(output)}`);
+  }
+
   const cache = new WeakMap();
+  const svgCache = new WeakMap();
+
+  function svgFinished(mark) {
+    const known = svgCache.get(mark);
+
+    if (known) {
+      return known;
+    }
+
+    const entry = svgEntry(mark, still.includes(mark.kind));
+
+    entry.ready.catch(() => {
+      if (svgCache.get(mark) === entry) {
+        svgCache.delete(mark);
+      }
+    });
+    svgCache.set(mark, entry);
+
+    return entry;
+  }
 
   function finished(mark) {
     const known = cache.get(mark);
@@ -118,8 +152,8 @@ export function inkLite() {
       ready: markPictureInWorker(mark).then(({ svg, lines, strokeSvgs }) => {
         entry.lines = lines;
 
-        // the strokes' own pictures are only for a reveal: a finished mark needs the whole one alone
-        const reveals = strokeSvgs.length > 1;
+        // the strokes' own pictures are only for a reveal: a finished or still mark needs the whole one alone
+        const reveals = !still.includes(mark.kind) && !mark.reducedMotion && strokeSvgs.length > 1;
 
         return Promise.all([draw(svg), ...(reveals ? strokeSvgs.map(draw) : [])]).then(([canvas, ...own]) => {
           entry.canvas = canvas;
@@ -142,11 +176,32 @@ export function inkLite() {
   }
 
   return {
+    output,
     timeout: 3000,
     settle: SETTLE.seconds,
     frame(mark, frame) {
+      if (output === "svg") {
+        if (mark.forcedColors) {
+          return plainSvg(mark);
+        }
+
+        const entry = svgFinished(mark);
+
+        if (entry.done) {
+          return svgFrame(mark, frame, entry);
+        }
+
+        return entry.ready.then(() => (frame.signal?.aborted ? null : svgFrame(mark, frame, entry)));
+      }
+
+      if (mark.forcedColors) {
+        plainOnCanvas(mark, frame.context);
+
+        return frame.canvas;
+      }
+
       const entry = finished(mark);
-      const whole = Boolean(frame.final);
+      const whole = Boolean(frame.final || mark.reducedMotion || still.includes(mark.kind));
 
       if (entry.canvas) {
         return whole ? entry.canvas : reveal(mark, frame, entry.canvas, entry);
@@ -157,8 +212,15 @@ export function inkLite() {
     },
     release(mark) {
       cache.delete(mark);
+      svgCache.delete(mark);
     },
     timings(mark) {
+      if (output === "svg") {
+        const entry = svgCache.get(mark);
+
+        return entry?.done ? { ms: entry.ms } : null;
+      }
+
       const entry = cache.get(mark);
 
       return entry?.canvas ? { ms: entry.ms } : null;

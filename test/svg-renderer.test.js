@@ -652,3 +652,22 @@ test("pending stroke pictures keep building when frames stop, and every reached 
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 });
+
+test("light ink answers as a canvas or as SVG, and refuses any other output", () => {
+  assert.equal(inkLite().output, "canvas");
+  assert.equal(inkLite({ output: "svg" }).output, "svg");
+  assert.throws(() => inkLite({ output: "webgl" }), TypeError);
+});
+
+test("under forced colours light ink's SVG frame is a plain line in the mark's colour, a band a thin line under its box", () => {
+  const stroke = { points: [{ x: 2, y: 3, t: 0 }, { x: 20, y: 9, t: .1 }], start: 0, duration: .1, width: 2, min: 1, box: { x: 0, y: 0, width: 24, height: 12 } };
+  const mark = (kind) => ({ kind, colour: "CanvasText", surface: "Canvas", strokes: [stroke], duration: .1, width: 24, height: 12, dpr: 1, theme: "light", seed: 1, forcedColors: true });
+  const frame = { t: .05, final: false };
+  const pen = inkLite({ output: "svg" }).frame(mark("stroke"), frame);
+  const band = inkLite({ output: "svg" }).frame(mark("band"), frame);
+
+  assert.match(pen, /^<svg [^>]*viewBox="0 0 24 12"/);
+  assert.match(pen, /stroke="CanvasText"/);
+  assert.match(pen, /<path d="M2 3L20 9"/);
+  assert.match(band, /<path d="M2 11L20 11" stroke-width="1.5"/);
+});
