@@ -16,6 +16,21 @@ const STEP_SECONDS = 1 / 60;
 /** How many steps to run before letting the page and the graphics card catch up. */
 const STEPS_AT_ONCE = 12;
 
+/** The tool the performance holds at a time: the last one that has started. */
+function toolAt(tools, time) {
+  let held = null;
+
+  for (const entry of tools ?? []) {
+    if (entry.from > time) {
+      break;
+    }
+
+    held = entry.tool;
+  }
+
+  return held;
+}
+
 /**
  * Makes the ink of a performance again on a clean sheet: the strokes the hand planned, up to `until` (or all
  * of them when it is not finite). The simulation records the strokes as it goes, so the drawing can be saved
@@ -33,6 +48,7 @@ export async function replayPerformance(simulation, performance, settings, quali
 
   for (let index = 0; index < end; index += 1) {
     const time = index / SAMPLES_PER_SECOND;
+    const tool = toolAt(performance.tools, time);
     const { medium, toolSettings } = mediumAt(performance, settings, time);
 
     if (!medium) {
@@ -40,7 +56,7 @@ export async function replayPerformance(simulation, performance, settings, quali
     }
 
     // As while drawing: the ink already on the sheet stops following the pen that has been put down.
-    if (held && (held.toolSettings !== toolSettings || held.medium !== medium) && simulation.stampCount > 0) {
+    if (held && (held.tool !== tool || held.medium !== medium) && simulation.stampCount > 0) {
       simulation.keepInk(held.toolSettings, describeInkPhysics(held.toolSettings), held.medium.delivery(held.toolSettings));
     }
 
@@ -52,7 +68,7 @@ export async function replayPerformance(simulation, performance, settings, quali
       putPenDown(simulation, footprint, { x: x[index], y: y[index] }, { x: x[index + 1], y: y[index + 1] }, 1 / SAMPLES_PER_SECOND, penPressure);
     }
 
-    held = { toolSettings, medium };
+    held = { tool, toolSettings, medium };
 
     const reached = (index + 1) / SAMPLES_PER_SECOND;
 

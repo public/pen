@@ -11,7 +11,7 @@ import { replayPerformance } from "../src/playground/replay-performance.js";
    graphics card can confirm is the ink that comes out of it. */
 
 /** A performance whose pen is on the paper between two samples, with nothing else. */
-function fakePerformance({ touchFrom = 10, touchTo = 40 } = {}) {
+function fakePerformance({ touchFrom = 10, touchTo = 40, tools = [] } = {}) {
   const count = 60;
 
   return {
@@ -20,7 +20,7 @@ function fakePerformance({ touchFrom = 10, touchTo = 40 } = {}) {
     height: Float32Array.from({ length: count }, (_, index) => (index < touchFrom || index > touchTo ? 10 : 0)),
     pressure: Float32Array.from({ length: count }, () => 0.5),
     turn: Float32Array.from({ length: count }, () => 0),
-    tools: [],
+    tools,
     duration: (count - 1) / SAMPLES_PER_SECOND,
   };
 }
@@ -79,6 +79,21 @@ test("a performance is stamped on the sheet again and its ink moved on a frame a
 
   await replayPerformance(counting, performance, DEFAULT_PARAMETERS, QUALITY_LEVELS.low);
   assert.ok(stamps > 0, "the pen's own strokes were stamped");
+});
+
+test("the ink of a pen that has been put down is kept when another pen takes over", async () => {
+  const performance = fakePerformance({
+    tools: [
+      { from: 0, tool: { pen: "fountain-pen" } },
+      { from: 20 / SAMPLES_PER_SECOND, tool: { pen: "rollerball" } },
+    ],
+  });
+  const simulation = fakeSimulation();
+
+  await replayPerformance(simulation, performance, DEFAULT_PARAMETERS, QUALITY_LEVELS.low);
+
+  // Once, where the pen changes, not every step the ink moves on.
+  assert.equal(simulation.calls.filter((call) => call.what === "keep").length, 1);
 });
 
 test("a performance is played only up to the moment a drawing was kept at", async () => {
