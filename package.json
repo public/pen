@@ -1,0 +1,21 @@
+{
+  "name": "wet-ink",
+  "version": "0.1.0",
+  "description": "Wet Ink: real-time simulation of pen, ink and paper in the browser (WebGL2), and a light SVG renderer.",
+  "license": "MIT",
+  "author": "Alex Stapleton",
+  "type": "module",
+  "repository": { "type": "git", "url": "https://github.com/public/pen.git" },
+  "exports": {
+    "./svg": "./src/renderer/svg/lite.js",
+    "./svg/*": "./src/renderer/svg/*",
+    "./simulation/*": "./src/simulation/*",
+    "./renderer/*": "./src/renderer/*",
+    "./presets/*": "./src/presets/*",
+    "./hand/*": "./src/hand/*",
+    "./random.js": "./src/random.js",
+    "./rooms/*": "./rooms/*"
+  },
+  "files": ["src", "rooms", "LICENSE", "README.md"],
+  "scripts": { "test": "node --test" }
+}

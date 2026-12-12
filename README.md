@@ -233,6 +233,8 @@ The simulation, renderer and hand take their parameters as arguments. None of th
 
 ## Acknowledgements
 
+Wet Ink is under the [MIT licence](LICENSE). It installs as a package (`npm install github:public/pen`) whose exports are its SVG renderer (`wet-ink/svg`) and its simulation, renderer, presets and hand modules.
+
 Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/hand/pengpt/LICENSE)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
 
 ## References
