@@ -1,0 +1,9 @@
+# CI on microforge. pen has no dependencies: its tests run on Node alone (the `web` runner
+# profile has Node and a headless Chromium). What needs a browser and a GPU is checked by hand.
+jobs:
+  test:
+    runs-on: web
+    timeout-minutes: 10
+    steps:
+      - name: Tests (node --test)
+        run: node --test
