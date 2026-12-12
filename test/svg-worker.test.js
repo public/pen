@@ -171,3 +171,72 @@ test("a canvas without transferControlToOffscreen keeps the page's own drawing p
   assert.ok(context.fills.length > 0, "the page draws its own paper");
   assert.equal(context.cleared, 1);
 });
+
+test("a panned settled layer moves in device pixels, and an old picture is placed at its scaled target", () => {
+  const canvases = [];
+  const make = (width, height) => { const canvas = new Canvas(width, height); canvases.push(canvas); return canvas; };
+  const visible = new Canvas(800, 400);
+  const compositor = new SvgCompositor(visible, { canvasFactory: make });
+  const whole = { kind: "whole" };
+  const mark = { dpr: 2, duration: 1, width: 50, height: 25, theme: "light", strokes: [] };
+  const page = { width: 100, height: 50 };
+  const view = { x: 0, y: 0, zoom: 1 };
+  const settings = { surface: "paper", paperColor: "#f5f0e3" };
+  const frame = (extra) => ({
+    type: "frame", key: "one", time: 2, page, view, width: 400, height: 200, dpr: 2, settings,
+    standIn: false, bakes: [], items: [], ...extra,
+  });
+
+  compositor.handle({ type: "pictures", id: 1, picture: 7, mark, lines: [[]], transmittance: null, whole, strokes: [] });
+  compositor.handle(frame({ bakes: [{ id: 1, picture: 7, origin: { x: 10, y: 20 }, moved: { x: 0, y: 0 }, kind: "stroke" }] }));
+
+  assert.deepEqual(visible.context.drawn.at(-1).args.slice(0, 2), [0, 0]);
+  const settled = canvases.at(-1);
+
+  // 10 mm at 4 CSS px/mm and 2 device px per CSS px is 80 device pixels
+  compositor.handle({ ...frame({}), view: { x: 10, y: 0, zoom: 1 } });
+  assert.equal(visible.context.drawn.at(-1).image, settled);
+  assert.deepEqual(visible.context.drawn.at(-1).args.slice(0, 2), [-80, 0]);
+
+  compositor.handle({ type: "pictures", id: 2, picture: 8, mark, lines: [[]], transmittance: null, whole: { kind: "old" }, strokes: [] });
+  compositor.handle(frame({
+    items: [{ id: 2, picture: 8, start: 0, duration: 1, kind: "stroke", origin: { x: 3, y: 4 }, target: { x: 10, y: 20, width: 30, height: 40 } }],
+  }));
+
+  assert.deepEqual(visible.context.drawn.at(-1).args, [10, 20, 30, 40], "the target rectangle wins over the old origin");
+});
+
+test("a zoom's worker stand-in draws the strokes still being written over the old frame", () => {
+  const canvases = [];
+  const make = (width, height) => { const canvas = new Canvas(width, height); canvases.push(canvas); return canvas; };
+  const visible = new Canvas(800, 400);
+  const compositor = new SvgCompositor(visible, { canvasFactory: make });
+  const page = { width: 100, height: 50 };
+  const view = { x: 0, y: 0, zoom: 1 };
+  const settings = { surface: "paper", paperColor: "#f5f0e3" };
+  const mark = { dpr: 2, duration: .5, width: 50, height: 25, theme: "light", strokes: [] };
+  const frame = (extra) => ({
+    type: "frame", key: "one", time: 1, page, view, width: 400, height: 200, dpr: 2, settings,
+    standIn: false, bakes: [], items: [], ...extra,
+  });
+
+  compositor.handle({ type: "pictures", id: 1, picture: 7, mark, lines: [[]], transmittance: null, whole: { kind: "whole" }, strokes: [] });
+  compositor.handle(frame({}));
+  const oldFrame = compositor.standIn;
+  assert.equal(oldFrame, null);
+
+  // change the view: the worker keeps the last frame as a stand-in
+  compositor.handle(frame({ key: "two", view: { x: 0, y: 0, zoom: 2 }, standIn: true }));
+
+  assert.ok(compositor.standIn, "the old finished frame is kept");
+  const drawn = visible.context.drawn.length;
+  const target = { x: 10, y: 20, width: 30, height: 40 };
+
+  compositor.handle(frame({
+    key: "two", view: { x: 0, y: 0, zoom: 2 }, standIn: true,
+    items: [{ id: 1, picture: 7, start: 0, duration: .5, kind: "stroke", origin: { x: 3, y: 4 }, target }],
+  }));
+
+  assert.ok(visible.context.drawn.length > drawn, "the wet stroke is drawn too");
+  assert.deepEqual(visible.context.drawn.at(-1).args, [10, 20, 30, 40], "at its scaled target over the stand-in");
+});

@@ -229,6 +229,36 @@ test("the recorder keeps one stroke while the pen moves, and starts another afte
   assert.equal(recorder.strokes[2].ink, "#ff0000");
 });
 
+test("a stroke is part of the sheet while it is still under the pen, and a long frame does not lift it", () => {
+  const recorder = createPenRecorder();
+  const pen = settings();
+
+  recorder.penDown({ x: 0, y: 0 }, { x: 1, y: 0 }, .01, .5, pen, fountainPen);
+  assert.ok(recorder.current, "the open stroke is available before the pen lifts");
+  assert.equal(recorder.strokes.length, 0, "and is not counted as a finished stroke yet");
+
+  // a slow frame while the pen is still writing must not look like a lifted pen
+  recorder.advance(.2);
+  assert.ok(recorder.current, "the stroke stays open after a long frame");
+
+  recorder.penDown({ x: 1, y: 0 }, { x: 2, y: 0 }, .01, .5, pen, fountainPen);
+  assert.equal(recorder.current.points.length, 3);
+
+  // a frame with no penDown is the pen resting or gone: it finishes
+  recorder.advance(.06);
+  assert.ok(recorder.current, "the frame that carried the pen still counts as writing");
+  recorder.advance(.06);
+  assert.equal(recorder.current, null);
+  assert.equal(recorder.strokes.length, 1);
+  assert.equal(recorder.strokes[0].points.length, 3);
+
+  const canvas = { width: 1, height: 1, getContext: () => ({}) };
+  const scene = new SvgScene(canvas, () => {});
+
+  scene.penDown({ x: 0, y: 0 }, { x: 1, y: 0 }, .01, .5, pen, fountainPen);
+  assert.equal(scene.strokes.length, 1, "the scene draws the live stroke, not only finished ones");
+});
+
 test("light ink's picture is made from the mark, deterministically, with no missing numbers", () => {
   const performance = performanceOf([ramp({ length: 25 })]);
   const [stroke] = planPenStrokes(performance, settings());
@@ -341,7 +371,7 @@ async function withFakeCanvases(run, { decode = () => Promise.resolve() } = {}) 
       this.readsAt = [];
     }
     setTransform() {} clearRect() {} fillRect() {} save() {} restore() {}
-    drawImage(image, x = 0, y = 0) { this.drawn.push({ image, x, y }); }
+    drawImage(image, x = 0, y = 0, width, height) { this.drawn.push({ image, x, y, width, height }); }
     getImageData(x, y, width, height) {
       this.reads += 1;
       this.readsAt.push([x, y, width, height]);
@@ -492,7 +522,7 @@ test("panning a baked stroke moves the settled layer without making another pict
 
     assert.equal(images.length, made, "the same picture is reused");
     assert.equal(canvas.context.drawn.at(-1).image, scene.settled, "the settled layer is drawn");
-    assert.equal(canvas.context.drawn.at(-1).x, -10 * pixelsPerMillimetre, "moved left by the pan");
+    assert.equal(canvas.context.drawn.at(-1).x, -10 * pixelsPerMillimetre * first.dpr, "moved left by the pan in device pixels");
     assert.ok(canvas.context.drawn.length > before);
   });
 });
@@ -544,6 +574,94 @@ test("a zoom shows the last finished frame as one stand-in, then rebuilds after 
     scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2.2 } });
     assert.notEqual(canvas.context.drawn.at(-1).image, null);
     assert.ok(scene.rebuildQueue.length > 0 || images.length > made, "the new view starts rebuilding");
+  });
+});
+
+test("a zoom's old picture is scaled until its rebuilt mark is ready, and is never baked early", async () => {
+  let stopDecoding = false;
+
+  await withFakeCanvases(async () => {
+    const performance = performanceOf([ramp({ length: 25 })]);
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 800;
+    canvas.height = 400;
+
+    const scene = new SvgScene(canvas, () => {});
+    const page = { width: 100, height: 50 };
+    const first = { page, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
+
+    scene.setPlanned(performance, settings());
+    const stroke = scene.strokes[0];
+
+    scene.advance(stroke.start + stroke.duration + SETTLE.seconds + .01);
+    scene.draw(first);
+
+    for (let turn = 0; turn < 100 && !scene.baked.has(stroke); turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scene.draw(first);
+    }
+
+    assert.ok(scene.baked.has(stroke), "the first view has baked the stroke");
+    const old = scene.marks.get(stroke), oldWidth = old.mark.width * old.mark.dpr;
+
+    stopDecoding = true;
+    scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2 } });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    assert.equal(scene.standIn, null, "the moving zoom has settled");
+
+    canvas.context.drawn.length = 0;
+    scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2 } });
+
+    assert.equal(scene.baked.has(stroke), false, "the old picture is not baked at the new scale");
+    const placed = canvas.context.drawn.at(-1);
+    assert.ok(Math.abs(placed.width - oldWidth * 2) < 2, "the old picture is drawn at twice its size, not its old size");
+    assert.ok(Math.abs(placed.height - old.mark.height * old.mark.dpr * 2) < 2);
+
+    // Even once a task has started the rebuilt mark, its old fallback stays scaled and unbaked.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    canvas.context.drawn.length = 0;
+    scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2 } });
+
+    assert.equal(scene.baked.has(stroke), false);
+    assert.ok(Math.abs(canvas.context.drawn.at(-1).width - oldWidth * 2) < 2);
+  }, { decode: () => (stopDecoding ? new Promise(() => {}) : Promise.resolve()) });
+});
+
+test("a zoom's stand-in still shows a stroke that is being written or is still wet", async () => {
+  await withFakeCanvases(async () => {
+    const performance = performanceOf([ramp({ length: 25 })]);
+    const canvas = document.createElement("canvas");
+
+    canvas.width = 800;
+    canvas.height = 400;
+
+    const scene = new SvgScene(canvas, () => {});
+    const page = { width: 100, height: 50 };
+    const first = { page, view: { x: 0, y: 0, zoom: 1 }, width: 400, height: 200, dpr: 2, settings: settings(), seed: 7 };
+
+    scene.setPlanned(performance, settings());
+    const stroke = scene.strokes[0];
+
+    // midway through the stroke, so its ink is wet and it has not finished
+    scene.advance(stroke.start + stroke.duration * .5);
+    scene.draw(first);
+
+    for (let turn = 0; turn < 100 && !scene.ready.has(scene.marks.get(stroke)?.mark); turn += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scene.draw(first);
+    }
+
+    assert.ok(scene.ready.has(scene.marks.get(stroke)?.mark), "its picture is ready");
+    scene.draw(first);
+    canvas.context.drawn.length = 0;
+
+    scene.draw({ ...first, view: { x: 0, y: 0, zoom: 2 } });
+
+    assert.ok(scene.standIn, "the moving zoom has a stand-in");
+    assert.ok(canvas.context.drawn.length >= 2, "the stand-in and the wet stroke are both drawn");
+    assert.equal(canvas.context.drawn[0].image, scene.standIn.canvas);
+    assert.notEqual(canvas.context.drawn.at(-1).image, scene.standIn.canvas, "the wet stroke is over it, not frozen inside it");
   });
 });
 
@@ -651,6 +769,42 @@ test("pending stroke pictures keep building when frames stop, and every reached 
     // Let any task scheduled after the last build settle before the fake page goes away.
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
+});
+
+test("a live stroke's older picture can finish after a newer mark replaces it, and is still handed to the worker", async () => {
+  const oldDocument = globalThis.document, oldImage = globalThis.Image, oldBitmap = globalThis.createImageBitmap;
+  const sent = [];
+
+  globalThis.Image = class { set src(value) { this.source = value; } decode() { return Promise.resolve(); } };
+  globalThis.createImageBitmap = async (image) => ({ image, close() {} });
+
+  try {
+    const canvas = { width: 1, height: 1, getContext: () => ({}) };
+    const scene = new SvgScene(canvas, () => {});
+    const points = [{ x: 2, y: 2, t: 0, v: 10, p: .5, w: 2 }, { x: 20, y: 4, t: .05, v: 10, p: .5, w: 2 }];
+    const mark = { kind: "stroke", colour: "#203060", surface: "#fafaf7", strokes: [{ points, start: 0, duration: .05, width: 2, min: 2 }], duration: .05, width: 24, height: 6, dpr: 1, theme: "light", seed: 1 };
+    const newer = { ...mark, seed: 2 };
+    const stroke = { start: 0, duration: .05, points, kind: "stroke" };
+    const oldEntry = { mark, picture: 3, key: scene.surfaceKey, fallback: null };
+
+    // a newer version has replaced the mark by the time the older build finishes
+    scene.marks.set(stroke, { mark: newer, picture: 4, key: scene.surfaceKey, fallback: oldEntry });
+    scene.compositor = { pictures(message) { sent.push(message); } };
+
+    assert.equal(await scene.buildInWorker(stroke, mark, oldEntry, scene.generation), true);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].picture, 3, "the captured entry's picture number, not the newest entry's");
+    assert.equal(sent[0].mark, mark);
+
+    // a new view or sheet throws the old work away
+    scene.generation += 1;
+    assert.equal(await scene.buildInWorker(stroke, mark, oldEntry, scene.generation - 1), false);
+    assert.equal(sent.length, 1);
+  } finally {
+    globalThis.document = oldDocument;
+    globalThis.Image = oldImage;
+    globalThis.createImageBitmap = oldBitmap;
+  }
 });
 
 test("light ink answers as a canvas or as SVG, and refuses any other output", () => {
