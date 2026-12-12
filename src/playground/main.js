@@ -32,7 +32,7 @@ import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
-import { SettingsLink, chooseSettings } from "./settings-link.js";
+import { SettingsLink, chooseSettings, rememberForReload } from "./settings-link.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
 import { SpringyPen } from "./springy-pen.js";
 import { TipOutlines } from "./tip-outline.js";
@@ -548,7 +548,7 @@ export class Playground {
 
     if (key === "renderer") {
       // The two backends keep different state; start the page again with the new one.
-      saveSettings(this.settings);
+      rememberForReload(this.settings);
       location.reload();
 
       return;
@@ -585,7 +585,7 @@ export class Playground {
 
     if (rendererChanged) {
       // The two backends keep different state; start the page again with the new one.
-      saveSettings(this.settings);
+      rememberForReload(this.settings);
       location.reload();
 
       return;

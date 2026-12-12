@@ -3,7 +3,7 @@ import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { CONTROL_GROUPS } from "./control-groups.js";
 import { OLDER_HIGHLIGHTER_PENS, updateOlderSettings } from "./older-highlighter.js";
-import { DEFAULT_SETTINGS } from "./settings.js";
+import { DEFAULT_SETTINGS, saveSettings } from "./settings.js";
 
 const LONGEST_TEXT = 400;
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
@@ -179,16 +179,50 @@ export function readLink(link) {
   return updateOlderSettings({ ...combine(content, pen ?? PEN_PRESETS[0], paper ?? PAPER_PRESETS[0]), ...changes, highlight });
 }
 
+/** Whether a link names this setting, rather than leaving it to the viewer. */
+function linkNamesSetting(link, key) {
+  return new URLSearchParams(link.replace(/^#/, "")).has(nameInLink(key));
+}
+
 /** What to start with: the link if there is one, or else what this browser remembers. */
 export function chooseSettings(remembered, link) {
   const linked = readLink(link);
 
+  if (!linked) {
+    return remembered;
+  }
+
+  // The renderer belongs to the viewer, unless the link asks for one.
+  if (!linkNamesSetting(link, "renderer")) {
+    linked.renderer = remembered.renderer;
+  }
+
   // After a reload the link says what is remembered, which also holds your own pen from before an example.
-  if (!linked || describeInLink(linked) === describeInLink(remembered)) {
+  if (describeInLink(linked) === describeInLink(remembered)) {
     return remembered;
   }
 
   return { ...linked, quality: remembered.quality };
+}
+
+/**
+ * Saves these settings and puts them in the address before a reload, so that the reload cannot take an older
+ * link instead. The two steps are given so that this can be tested without a browser.
+ */
+export function rememberForReload(settings, {
+  save = saveSettings,
+  show = (hash) => {
+    const address = new URL(location.href);
+
+    address.hash = hash;
+    history.replaceState(history.state, "", address.href);
+  },
+} = {}) {
+  save(settings);
+
+  const link = describeInLink(settings);
+
+  show(link === describeInLink(DEFAULT_SETTINGS) ? "" : `#${link}`);
 }
 
 /** Keeps the address up to date, so that it can be copied at any time, and follows links opened while the page is. */
@@ -204,10 +238,10 @@ export class SettingsLink {
     }
 
     window.addEventListener("hashchange", () => {
-      const linked = readLink(location.hash);
+      const chosen = chooseSettings(settings, location.hash);
 
-      if (linked) {
-        onOpen({ ...linked, quality: settings.quality });
+      if (chosen !== settings) {
+        onOpen({ ...chosen, quality: settings.quality });
       }
     });
   }

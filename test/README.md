@@ -1,10 +1,12 @@
 # Tests
 
-The pure parts of the SVG preview run under Node's own test runner, with no packages and no browser:
+The parts that do not need a browser run under Node's own test runner, with no packages and no browser:
 
 ```bash
 node --test
 ```
+
+`settings-link.test.js` covers what a reload and a shared link do with the renderer: a chosen renderer is saved into the address before the reload, a link that names one still chooses it, and a link without one leaves the viewer's own choice alone.
 
 `svg-renderer.test.js` covers the adapter (millimetres to CSS pixels, nib widths and flex, highlighter bands, ink and paper colours, the time each pen stroke starts), the per-stroke reveal in a fake canvas, the wet multiply preserving the frame's opacity, reuse of reveal canvases, the live recorder, light ink's deterministic picture, the full grain and rim in a picture made while the pen is still writing, the settled layer and one-picture-per-frame budget, pending pictures finishing after frames stop, panning baked strokes without rebuilding (and clipped strokes staying in the frame), and the choice between WebGL and SVG.
 
