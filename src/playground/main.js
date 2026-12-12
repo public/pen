@@ -453,6 +453,9 @@ export class Playground {
 
     this.applySurface();
 
+    // Nothing of the sheet before this one belongs on its scene: its settled ink and the pointer's live strokes.
+    this.svgScene?.reset();
+
     // The saved performance is the drawing itself. The pointer's own lines were not in the plan when it was
     // kept, so a drawing of them is planned again from them; anything older is planned from its settings.
     if (performance && this.settings.content !== "freehand") {

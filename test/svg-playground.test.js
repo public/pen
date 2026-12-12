@@ -234,6 +234,8 @@ test("opening a WebGL-kept drawing with the SVG renderer uses its performance", 
     };
 
     const stored = structuredClone(drawing);
+    // A line the pointer drew on the page before it is replaced: it belongs to the old sheet.
+    playground.svgScene.recorder.strokes.push({ start: 0, duration: 1, points: [{ x: 0, y: 0, t: 0, v: 0, p: 0.5, w: 1 }], kind: "stroke", ink: "#000000", surface: "#ffffff", key: "older", index: 99 });
 
     await playground.openDrawing(stored);
 
@@ -243,6 +245,7 @@ test("opening a WebGL-kept drawing with the SVG renderer uses its performance", 
     assert.ok(playground.svgScene.planned.length > 0);
     assert.equal(playground.svgScene.planned[0].points[0].x, performance.x[5], "the planned strokes come from those samples");
     assert.equal(playground.svgScene.time, 0.08, "the sheet shows the moment it was kept at");
+    assert.equal(playground.svgScene.strokes.length, playground.svgScene.planned.length, "nothing of the sheet before is left");
   });
 });
 
