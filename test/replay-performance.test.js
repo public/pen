@@ -1,0 +1,97 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import { SAMPLES_PER_SECOND } from "../src/hand/pen-motion.js";
+import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
+import { QUALITY_LEVELS } from "../src/presets/quality-levels.js";
+import { replayPerformance } from "../src/playground/replay-performance.js";
+
+/* A drawing kept without ink is run again on the simulation. This is the run itself, against a fake sheet:
+   the strokes are stamped, the clock moves on in steps, and the recording is built again. What only a
+   graphics card can confirm is the ink that comes out of it. */
+
+/** A performance whose pen is on the paper between two samples, with nothing else. */
+function fakePerformance({ touchFrom = 10, touchTo = 40 } = {}) {
+  const count = 60;
+
+  return {
+    x: Float32Array.from({ length: count }, (_, index) => index / 10),
+    y: Float32Array.from({ length: count }, (_, index) => Math.sin(index / 10)),
+    height: Float32Array.from({ length: count }, (_, index) => (index < touchFrom || index > touchTo ? 10 : 0)),
+    pressure: Float32Array.from({ length: count }, () => 0.5),
+    turn: Float32Array.from({ length: count }, () => 0),
+    tools: [],
+    duration: (count - 1) / SAMPLES_PER_SECOND,
+  };
+}
+
+function fakeSimulation() {
+  const calls = [];
+  let stampCount = 0;
+
+  return {
+    calls,
+    get stampCount() {
+      return stampCount;
+    },
+    recording: { complete: false },
+    clear() {
+      calls.push({ what: "clear" });
+      stampCount = 0;
+      this.recording.complete = true;
+    },
+    makePaper(settings) {
+      calls.push({ what: "paper", settings });
+    },
+    addStamp() {
+      stampCount += 1;
+    },
+    keepInk() {
+      calls.push({ what: "keep" });
+      stampCount = 0;
+    },
+    advance(seconds, steps) {
+      calls.push({ what: "advance", seconds, steps });
+      stampCount = 0;
+    },
+  };
+}
+
+test("a performance is stamped on the sheet again and its ink moved on a frame at a time", async () => {
+  const simulation = fakeSimulation();
+  const performance = fakePerformance();
+
+  await replayPerformance(simulation, performance, DEFAULT_PARAMETERS, QUALITY_LEVELS.low);
+
+  assert.equal(simulation.calls[0].what, "clear", "the sheet starts clean");
+  assert.equal(simulation.calls[1].what, "paper", "and gets its paper again");
+  assert.ok(simulation.calls.some((call) => call.what === "advance"), "the ink is moved on");
+  assert.ok(simulation.calls.some((call) => call.what === "advance" && call.steps >= 1));
+
+  const advanced = simulation.calls.filter((call) => call.what === "advance").reduce((total, call) => total + call.seconds, 0);
+
+  assert.ok(Math.abs(advanced - performance.duration) < 1e-9, "the whole drawing was played");
+  assert.equal(simulation.recording.complete, true, "the sheet can be saved again with its ink");
+
+  // The stamps happen between advances; count them through a second run that keeps its own tally.
+  let stamps = 0;
+  const counting = { ...fakeSimulation(), addStamp() { stamps += 1; } };
+
+  await replayPerformance(counting, performance, DEFAULT_PARAMETERS, QUALITY_LEVELS.low);
+  assert.ok(stamps > 0, "the pen's own strokes were stamped");
+});
+
+test("a performance is played only up to the moment a drawing was kept at", async () => {
+  const performance = fakePerformance({ touchFrom: 10, touchTo: 40 });
+  let stamps = 0;
+  const simulation = { ...fakeSimulation(), addStamp() { stamps += 1; } };
+
+  // Before the pen touches the paper: no stroke lands, though the page's clock still moves.
+  await replayPerformance(simulation, performance, DEFAULT_PARAMETERS, QUALITY_LEVELS.low, 5 / SAMPLES_PER_SECOND);
+
+  assert.equal(stamps, 0);
+
+  const advanced = simulation.calls.filter((call) => call.what === "advance").reduce((total, call) => total + call.seconds, 0);
+
+  assert.ok(advanced <= 5 / SAMPLES_PER_SECOND + 1e-9);
+});

@@ -4,7 +4,8 @@ import { readFile } from "node:fs/promises";
 
 import { readPenSvg } from "../src/export/pen-svg.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
-import { connectSaving } from "../src/playground/saving.js";
+import { QUALITY_LEVELS } from "../src/presets/quality-levels.js";
+import { connectSaving, describeQuality } from "../src/playground/saving.js";
 import { SVG_FILE_NAME, drawingSvg } from "../src/playground/svg-export.js";
 
 /* The SVG download lives in the Save dialog. These tests read the page's markup and drive the dialog's logic
@@ -46,6 +47,10 @@ function fakePlayground({ svg = false } = {}) {
     svg,
     settings: { ...DEFAULT_PARAMETERS },
     page: { width: 132, height: 95 },
+    canvas: { clientWidth: 800, clientHeight: 500 },
+    qualityName: "high",
+    quality: QUALITY_LEVELS.high,
+    simulation: svg ? null : { recording: { complete: true } },
     performance: fakePerformance(),
     freehandStrokes: [],
   };
@@ -59,6 +64,7 @@ function fakeElement(extra = {}) {
     textContent: "",
     title: "",
     disabled: false,
+    replaceChildren() {},
     addEventListener(type, handler) {
       handlers.set(type, handler);
     },
@@ -76,17 +82,16 @@ function fakePanel() {
   const drawingButton = fakeElement({ value: "drawing" });
   const svgButton = fakeElement({ value: "svg" });
   const note = fakeElement();
-  const drawingNote = fakeElement();
-  const picturePointer = fakeElement();
-  const quality = fakeElement();
-  const size = fakeElement({ parentElement: fakeElement() });
+  const svgNote = fakeElement();
+  const qualityLabel = fakeElement();
+  const quality = fakeElement({ closest: () => qualityLabel });
+  const size = fakeElement();
   const paper = fakeElement();
   const form = fakeElement({ elements: { quality, size, paper } });
   const elements = {
     form,
     "[data-quality-note]": note,
-    "[data-drawing-note]": drawingNote,
-    "[data-picture-pointer]": picturePointer,
+    "[data-svg-note]": svgNote,
     '[value="picture"]': pictureButton,
     '[value="drawing"]': drawingButton,
     '[value="svg"]': svgButton,
@@ -96,15 +101,17 @@ function fakePanel() {
     close() {
       this.closed = true;
     },
+    showModal() {},
     querySelector: (selector) => elements[selector],
   };
 
-  return { panel, form, fieldset, pictureButton, drawingButton, svgButton, note, drawingNote, picturePointer };
+  return { panel, form, fieldset, pictureButton, drawingButton, svgButton, note, svgNote, quality, qualityLabel };
 }
 
 /** Opens the dialog on a page that downloads through the host's own way, and records what it saves. */
 async function withDialog(playground, run) {
   const oldWindow = globalThis.window;
+  const oldOption = globalThis.Option;
   const saved = [];
   const downloads = {
     save({ filename, data }) {
@@ -113,6 +120,13 @@ async function withDialog(playground, run) {
   };
 
   globalThis.window = { top: {}, devicePixelRatio: 2, claude: { use: async () => downloads } };
+  // The dialog fills its selects with options; Node has no Option of its own.
+  globalThis.Option ??= class {
+    constructor(text, value) {
+      this.text = text;
+      this.value = value;
+    }
+  };
 
   try {
     const dom = fakePanel();
@@ -125,6 +139,7 @@ async function withDialog(playground, run) {
     return await run({ ...dom, saveButton, saved });
   } finally {
     globalThis.window = oldWindow;
+    globalThis.Option = oldOption;
   }
 }
 
@@ -153,7 +168,7 @@ test("the SVG download is in the Save dialog, beside the other two ways to save"
 
 test("the Save dialog's SVG note says what the file is, in plain words", () => {
   const dialog = between('<dialog id="save-panel"', "</dialog>");
-  const note = dialog.match(/<p class="note">Download SVG saves ([\s\S]*?)<\/p>/)?.[1] ?? "";
+  const note = dialog.match(/<p class="note" data-svg-note>Download SVG saves ([\s\S]*?)<\/p>/)?.[1] ?? "";
 
   assert.ok(note, "there is a note under the SVG button");
 
@@ -166,31 +181,38 @@ test("the Save dialog's SVG note says what the file is, in plain words", () => {
   }
 });
 
-test("the Save dialog's notes point only at what its renderer is offered", async () => {
-  const dialog = between('<dialog id="save-panel"', "</dialog>");
-  const svgNote = dialog.match(/<p class="note">(Download SVG saves[\s\S]*?)<\/p>/)?.[1] ?? "";
-  const pointer = svgNote.match(/<span data-picture-pointer>([\s\S]*?)<\/span>/);
+test("the Save dialog offers the same actions with either renderer", async () => {
+  for (const svg of [false, true]) {
+    await withDialog(fakePlayground({ svg }), async ({ saveButton, fieldset, drawingButton, svgButton, svgNote, qualityLabel, note }) => {
+      saveButton.emit("click");
 
-  assert.ok(pointer, "the SVG note's pointer to the picture is a part of its own, so it can go");
-  assert.match(pointer[1], /^: for those, download the picture$/);
+      // The picture, the SVG and Keep drawing are offered by both renderers.
+      assert.equal(fieldset.hidden, false, `the picture is offered with svg=${svg}`);
+      assert.equal(drawingButton.hidden, false, `Keep drawing is offered with svg=${svg}`);
+      assert.equal(svgButton.hidden, false, `the SVG download is offered with svg=${svg}`);
+      assert.equal(svgNote.hidden, false, `the SVG note is shown with svg=${svg}`);
 
-  const noteWithoutTags = (withPointer) => `${svgNote.slice(0, pointer.index)}${withPointer ? pointer[1] : ""}${svgNote.slice(pointer.index + pointer[0].length)}`;
+      // Quality is the simulation's detail: the SVG renderer says so instead of offering a choice that does nothing.
+      assert.equal(qualityLabel.hidden, svg, `the quality choice ${svg ? "goes" : "stays"} with svg=${svg}`);
+      assert.equal(note.textContent, describeQuality({ svg, qualityName: "high", simulation: { recording: { complete: true } } }, "high"));
 
-  await withDialog(fakePlayground({ svg: true }), async ({ drawingNote, picturePointer }) => {
-    // With no picture on offer, the note keeps its wording but leaves the pointer to the picture out.
-    assert.equal(picturePointer.hidden, true);
-    assert.match(noteWithoutTags(false), /not the ink's texture, pooling or drying\.$/);
-    assert.doesNotMatch(noteWithoutTags(false), /picture/i);
+      if (svg) {
+        assert.match(note.textContent, /SVG renderer/);
+        assert.match(note.textContent, /does not apply/);
+      } else {
+        assert.doesNotMatch(note.textContent, /does not apply/);
+      }
+    });
+  }
+});
 
-    // Keep drawing has no button here, so its note goes with it.
-    assert.equal(drawingNote.hidden, true);
-  });
+test("the Quality note says what the simulation will do, and that it does not apply to the SVG renderer", () => {
+  const simulation = { recording: { complete: true } };
 
-  await withDialog(fakePlayground(), async ({ drawingNote, picturePointer }) => {
-    assert.equal(picturePointer.hidden, false);
-    assert.match(noteWithoutTags(true), /drying: for those, download the picture\.$/);
-    assert.equal(drawingNote.hidden, false);
-  });
+  assert.equal(describeQuality({ svg: true, qualityName: "high", simulation }, "high"), "Quality sets how finely the simulation works out the ink. The SVG renderer draws the strokes without it, so Quality does not apply.");
+  assert.equal(describeQuality({ svg: false, qualityName: "high", simulation }, "high"), "The ink as it is on the sheet.");
+  assert.match(describeQuality({ svg: false, qualityName: "high", simulation }, "ultra"), /finer ink/);
+  assert.match(describeQuality({ svg: false, qualityName: "high", simulation: { recording: { complete: false } } }, "ultra"), /only the paper gets finer/);
 });
 
 test("the transport bar has no export button", () => {
@@ -202,10 +224,10 @@ test("the transport bar has no export button", () => {
 });
 
 test("a drawing exports as one SVG file from a playground with no ink simulation", async () => {
-  const playground = fakePlayground();
+  const playground = fakePlayground({ svg: true });
   const svg = drawingSvg(playground);
 
-  assert.equal(playground.simulation, undefined);
+  assert.equal(playground.simulation, null);
   assert.equal(SVG_FILE_NAME, "wet-ink.svg");
   assert.match(svg, /^<svg /);
 
@@ -218,12 +240,7 @@ test("a drawing exports as one SVG file from a playground with no ink simulation
 });
 
 test("the Save dialog downloads the SVG under its own name for the SVG renderer", async () => {
-  await withDialog(fakePlayground({ svg: true }), async ({ form, fieldset, drawingButton, svgButton, saved, panel, saveButton }) => {
-    // With no ink to keep and no picture to draw, the SVG download is what the dialog offers.
-    assert.equal(fieldset.hidden, true);
-    assert.equal(drawingButton.hidden, true);
-    assert.equal(svgButton.hidden, false);
-
+  await withDialog(fakePlayground({ svg: true }), async ({ form, svgButton, saved, panel, saveButton }) => {
     await form.emit("submit", { preventDefault() {}, submitter: svgButton });
 
     assert.equal(panel.closed, true);
@@ -240,7 +257,9 @@ test("the Save dialog downloads the SVG under its own name for the SVG renderer"
 });
 
 test("the Save dialog still offers the picture and the kept drawing with the ink simulation", async () => {
-  await withDialog(fakePlayground(), async ({ fieldset, drawingButton, svgButton }) => {
+  await withDialog(fakePlayground(), async ({ saveButton, fieldset, drawingButton, svgButton }) => {
+    saveButton.emit("click");
+
     assert.equal(fieldset.hidden, false);
     assert.equal(drawingButton.hidden, false);
     assert.equal(svgButton.hidden, false);

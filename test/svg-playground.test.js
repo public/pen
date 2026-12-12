@@ -150,12 +150,99 @@ test("the playground draws SVG frames with no simulation, renderer, timer or Web
     assert.doesNotThrow(() => playground.change("quality", "medium"));
     assert.doesNotThrow(() => playground.frame(1 / 60));
 
-    // Saving and opening are hidden in this mode; neither may ask the missing simulation for ink.
+    // Saving keeps the performance, and never asks the missing simulation for ink.
     const drawing = playground.takeDrawing({ withInk: true });
 
     assert.equal(drawing.recording, null);
     assert.equal(drawing.ink, null);
-    assert.doesNotThrow(() => playground.openDrawing({}));
+    assert.ok(drawing.performance.x.length > 0, "the plan travels with the drawing");
+
+    // Opening it again draws the performance, with no simulation to put ink into.
+    await assert.doesNotReject(() => playground.openDrawing(structuredClone(drawing)));
+    assert.equal(playground.opened, true);
+    assert.ok(playground.svgScene.planned.length > 0, "the performance is planned again");
+  });
+});
+
+test("a drawing kept with the SVG renderer has no ink, and its plan and pointer strokes round-trip", async () => {
+  await withFakePage(async () => {
+    const settings = { ...DEFAULT_SETTINGS, content: "sketch", sketch: "sprig", renderer: "svg", quality: "low" };
+    const canvas = new FakeCanvas(800, 400);
+    const playground = new Playground(null, canvas, settings, "svg");
+
+    playground.frame(1 / 60);
+
+    const drawing = playground.takeDrawing({ withInk: true });
+
+    assert.equal(drawing.ink, null, "the SVG renderer has no simulated ink to keep");
+    assert.equal(drawing.recording, null);
+    assert.ok(drawing.performance.x.length > 0);
+    assert.ok(drawing.settings.inkColor, "the settings travel with it");
+
+    // IndexedDB stores it as a structured clone, so that is the round trip that matters.
+    const stored = structuredClone(drawing);
+
+    assert.deepEqual([...stored.performance.x], [...drawing.performance.x]);
+    assert.deepEqual([...stored.performance.height], [...drawing.performance.height]);
+    assert.deepEqual(stored.settings, drawing.settings);
+    assert.deepEqual(stored.drawnLines, drawing.drawnLines);
+
+    // A fresh SVG page opens it and plans the same performance.
+    const reopened = new Playground(null, new FakeCanvas(800, 400), settings, "svg");
+
+    await reopened.openDrawing(structuredClone(stored));
+
+    assert.equal(reopened.opened, true);
+    assert.equal(reopened.performance.duration, drawing.performance.duration);
+    assert.equal(reopened.svgScene.planned.length, playground.svgScene.planned.length);
+  });
+});
+
+test("opening a WebGL-kept drawing with the SVG renderer uses its performance", async () => {
+  await withFakePage(async () => {
+    const settings = { ...DEFAULT_SETTINGS, content: "text", text: "Hi", letters: "own", renderer: "svg", quality: "low" };
+    const playground = new Playground(null, new FakeCanvas(800, 400), settings, "svg");
+    // Not what the page would plan for the same settings: only the saved performance has these samples.
+    const count = 60;
+    const performance = {
+      x: Float32Array.from({ length: count }, (_, index) => 40 + index / 10),
+      y: Float32Array.from({ length: count }, (_, index) => 20 + Math.sin(index / 10)),
+      height: Float32Array.from({ length: count }, (_, index) => (index < 5 || index > 45 ? 10 : 0)),
+      pressure: Float32Array.from({ length: count }, () => 0.5),
+      turn: Float32Array.from({ length: count }, () => 0),
+      tools: [],
+      duration: count / 500,
+    };
+    // Ink is what a WebGL-kept drawing has, and the SVG renderer must not need it.
+    const ink = { page: { width: playground.page.width, height: playground.page.height } };
+    const drawing = {
+      settings: { ...settings },
+      page: playground.page,
+      shownView: { x: 0, y: 0, zoom: 1 },
+      quality: "low",
+      seed: 7,
+      time: 0.08,
+      view: { x: 0, y: 0 },
+      tip: { x: 40, y: 20 },
+      drawnLines: [],
+      tool: null,
+      lastTool: null,
+      highlightedLast: false,
+      performance,
+      recording: { firstPaper: null, events: [], complete: true },
+      ink,
+    };
+
+    const stored = structuredClone(drawing);
+
+    await playground.openDrawing(stored);
+
+    assert.equal(playground.performance, stored.performance, "the saved performance is the one the SVG renderer draws");
+    assert.deepEqual([...playground.performance.x], [...performance.x]);
+    assert.equal(playground.simulation, null, "and no simulation is needed");
+    assert.ok(playground.svgScene.planned.length > 0);
+    assert.equal(playground.svgScene.planned[0].points[0].x, performance.x[5], "the planned strokes come from those samples");
+    assert.equal(playground.svgScene.time, 0.08, "the sheet shows the moment it was kept at");
   });
 });
 

@@ -28,6 +28,7 @@ import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { updateOlderDrawing } from "./older-highlighter.js";
 import { chooseRenderer, findRendererName, isSoftwareRenderer } from "./renderer-choice.js";
+import { replayPerformance } from "./replay-performance.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
@@ -331,9 +332,15 @@ export class Playground {
       calligraphic: settings.calligraphy && settings.content === "text",
     });
     const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
-    this.performance = joinPerformances(writing, performPaths(sweeps, steadyHand, this.page, this.seed + 1));
+
+    this.usePerformance(joinPerformances(writing, performPaths(sweeps, steadyHand, this.page, this.seed + 1)));
+  }
+
+  /** The performance on the sheet: what the hand plans to draw, which either renderer can draw or run again. */
+  usePerformance(performance) {
+    this.performance = performance;
     this.tremor = createTremor(this.seed);
-    this.svgScene?.setPlanned(this.performance, settings);
+    this.svgScene?.setPlanned(performance, this.settings);
     // Planned writing now says what is on the sheet; the pointer's own lines only matter until it is planned.
     this.freehandStrokes = [];
     this.freehandClock = 0;
@@ -392,7 +399,7 @@ export class Playground {
     this.layFreshSheet();
     this.writeWaitingLines();
 
-    const { settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation } = this;
+    const { settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation, performance } = this;
 
     return structuredClone({
       settings,
@@ -407,23 +414,22 @@ export class Playground {
       tool,
       lastTool,
       highlightedLast: this.lastMedium === highlighter,
-      // The SVG preview has no recording or ink to copy; saving and opening are hidden in this mode.
-      recording: this.svg || !simulation.recording.complete ? null : simulation.recording.take(),
-      ink: this.svg || !withInk ? null : takeInk(simulation),
+      // What the hand planned to draw: the SVG renderer draws it, and the simulation can run it again, so a
+      // drawing kept without ink can still be opened.
+      performance,
+      recording: simulation?.recording.complete ? simulation.recording.take() : null,
+      ink: !withInk || !simulation ? null : takeInk(simulation),
     });
   }
 
-  openDrawing(drawing) {
-    // The SVG preview has no simulation to put saved ink into; the page hides Open in this mode.
-    if (this.svg) {
-      return;
-    }
-
-    const { settings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink } = updateOlderDrawing(drawing);
+  /** Puts a saved drawing back on the sheet, with whichever renderer the page uses. */
+  async openDrawing(drawing) {
+    const { settings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink, page: savedPage, performance } = updateOlderDrawing(drawing);
     // Ink saved on a finer grid would lose its detail on this one.
-    const finer = QUALITY_LEVELS[savedQuality]?.detail > this.quality.detail;
+    const finer = Boolean(ink) && QUALITY_LEVELS[savedQuality]?.detail > this.quality.detail;
     const quality = finer ? savedQuality : this.settings.quality;
-    const samePage = Math.abs(ink.page.width - this.page.width) + Math.abs(ink.page.height - this.page.height) < 1;
+    const page = ink?.page ?? savedPage ?? this.page;
+    const samePage = Math.abs(page.width - this.page.width) + Math.abs(page.height - this.page.height) < 1;
 
     // Repeat would soon swap the drawing for a fresh one.
     Object.assign(this.settings, DEFAULT_SETTINGS, settings, { quality, loop: false });
@@ -446,15 +452,33 @@ export class Playground {
     this.tip = tip;
 
     this.applySurface();
-    this.planPerformance();
+
+    // The saved performance is the drawing itself. The pointer's own lines were not in the plan when it was
+    // kept, so a drawing of them is planned again from them; anything older is planned from its settings.
+    if (performance && this.settings.content !== "freehand") {
+      this.usePerformance(performance);
+    } else {
+      this.planPerformance();
+    }
+
     // Text is laid out to fit the sheet, so on another size the pen would carry on in the wrong place.
     this.time = samePage ? time : Infinity;
 
     this.applyQuality();
-    putInkBack(this.simulation, ink);
-    this.simulation.recording.resume(recording);
     this.redrawAll = true;
     this.needsDrawing = true;
+
+    if (this.svg) {
+      // The SVG renderer has no ink to put back: it draws the performance it has, up to the sheet's time.
+      this.svgScene.seek(this.time);
+    } else if (ink) {
+      putInkBack(this.simulation, ink);
+      this.simulation.recording.resume(recording);
+    } else {
+      // Kept by the SVG renderer, which has no ink: run the pen over the sheet again to make it.
+      await replayPerformance(this.simulation, this.performance, this.settings, this.quality, this.time);
+    }
+
     saveSettings(this.settings);
   }
 
@@ -1434,11 +1458,9 @@ function start() {
     : null;
 
   if (playground.svg) {
-    // The SVG backend is a preview: there is no model to inspect, no drawing to keep, no room light to move,
-    // and no ink to save as a picture. The Save dialog still offers the SVG download, which reads the
-    // performance rather than the ink.
+    // The SVG backend is a preview: there is no model to inspect and no room light to move. It saves and
+    // opens drawings like the simulation does, from the performance rather than the ink.
     byId("model-view").hidden = true;
-    byId("open").hidden = true;
     document.querySelector(".light").hidden = true;
   }
 
@@ -1458,10 +1480,8 @@ function start() {
 
   connectActions(playground, link, refreshAll);
   connectSaving(playground, byId("save"), byId("save-panel"));
-
-  if (!playground.svg) {
-    connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
-  }
+  // Both renderers keep drawings in this browser, so both can open them again.
+  connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
 
   let fitTimer = 0;
 

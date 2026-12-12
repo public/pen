@@ -93,6 +93,13 @@ export class SvgScene {
     this.recorder.advance(seconds);
   }
 
+  /** Moves the sheet's clock to a time in the drawing, as when a saved drawing is opened. */
+  seek(seconds) {
+    const latest = this.strokes.reduce((last, stroke) => Math.max(last, stroke.start + stroke.duration + SETTLE.seconds), 0);
+
+    this.clock = Number.isFinite(seconds) ? Math.max(0, seconds) : latest;
+  }
+
   reset() {
     this.clock = 0;
     this.planned = [];

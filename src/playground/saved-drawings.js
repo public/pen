@@ -69,13 +69,20 @@ export function drawPreview(canvas) {
   const context = preview.getContext("2d");
 
   context.imageSmoothingQuality = "high";
-  context.drawImage(canvas, 0, 0, preview.width, preview.height);
+
+  try {
+    context.drawImage(canvas, 0, 0, preview.width, preview.height);
+  } catch {
+    // A canvas the SVG compositor worker owns may not be readable from here; the drawing is kept without one.
+    return Promise.resolve(null);
+  }
 
   return new Promise((resolve) => preview.toBlob(resolve, "image/webp", 0.85));
 }
 
 export async function keepDrawing(drawing, preview) {
-  const ink = await changeValues(drawing.ink, squeeze);
+  // A drawing kept by the SVG renderer has no simulated ink, only the performance it can be drawn from again.
+  const ink = drawing.ink ? await changeValues(drawing.ink, squeeze) : null;
 
   await useDrawings("readwrite", (drawings) => drawings.add({ savedAt: new Date(), preview, drawing: { ...drawing, ink } }));
 }
@@ -83,23 +90,29 @@ export async function keepDrawing(drawing, preview) {
 async function openDrawing(playground, id) {
   const { drawing } = await useDrawings("readonly", (drawings) => drawings.get(id));
 
-  playground.openDrawing({ ...drawing, ink: await changeValues(drawing.ink, unsqueeze) });
+  await playground.openDrawing({ ...drawing, ink: drawing.ink ? await changeValues(drawing.ink, unsqueeze) : null });
 }
 
 function createCard({ id, savedAt, preview }, { onOpen, onDelete }) {
   const card = document.createElement("li");
   const openButton = document.createElement("button");
-  const picture = document.createElement("img");
   const when = document.createElement("span");
   const deleteButton = document.createElement("button");
 
-  picture.src = URL.createObjectURL(preview);
-  picture.alt = "";
-  picture.addEventListener("load", () => URL.revokeObjectURL(picture.src));
   when.textContent = savedAt.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   openButton.type = "button";
   openButton.className = "saved-drawing";
-  openButton.append(picture, when);
+  openButton.append(when);
+
+  if (preview) {
+    const picture = document.createElement("img");
+
+    picture.src = URL.createObjectURL(preview);
+    picture.alt = "";
+    picture.addEventListener("load", () => URL.revokeObjectURL(picture.src));
+    openButton.prepend(picture);
+  }
+
   openButton.addEventListener("click", () => onOpen(id));
   deleteButton.type = "button";
   deleteButton.textContent = "Delete";
