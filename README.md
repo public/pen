@@ -221,12 +221,15 @@ What needs a browser, such as SVG filters and the playground itself, is checked 
 
 ## Code layout
 
+**Export SVG** in the playground downloads the drawing as one SVG file: the filled strokes, a CSS writing animation timed by the pen's own speed, and the rounded samples in `<metadata>`. The file and its reader are described in [`docs/svg-export.md`](docs/svg-export.md).
+
 | Folder | What it holds | Uses |
 |---|---|---|
 | [`src/simulation`](src/simulation) | Ink, paper and pens: what happens on the sheet | |
 | [`src/renderer`](src/renderer) | Light, reflections and the picture; the SVG preview is in [`svg`](src/renderer/svg) | simulation |
 | [`src/hand`](src/hand) | Movement, handwriting and the example drawings | |
 | [`src/presets`](src/presets) | Plain values: default parameters, pens, papers and quality levels | |
+| [`src/export`](src/export) | The SVG export and its reader, [described here](docs/svg-export.md) | hand, simulation, presets |
 | [`src/playground`](src/playground) | The page: controls, saving and the frame loop | all of the above |
 
 The simulation, renderer and hand take their parameters as arguments. None of them imports a preset or anything from the playground.
