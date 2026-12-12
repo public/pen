@@ -1,5 +1,6 @@
 {
   "database": "dolt",
+  "backend": "http",
   "dolt_mode": "server",
   "dolt_server_host": "home1.local",
   "dolt_server_port": 20001,
