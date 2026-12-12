@@ -16,6 +16,6 @@
     "./random.js": "./src/random.js",
     "./rooms/*": "./rooms/*"
   },
-  "files": ["src", "rooms", "LICENSE", "README.md"],
+  "files": ["src", "rooms", "index.html", "style.css", "LICENSE", "README.md"],
   "scripts": { "test": "node --test" }
 }
