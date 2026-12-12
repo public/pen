@@ -12,6 +12,8 @@ node --test
 
 `svg-playground.test.js` steps the playground's per-frame ink in SVG mode with no simulation, renderer, frame timer or WebGL context, and draws real frames on a fake page. It also covers the loop restarting once the SVG ink has settled, the backing store staying at full device pixels while the pen writes and the view moves, the WebGL simulation branch, and the frame-time measurement that only exists with WebGL.
 
+`pen-svg.test.js` covers the SVG export and its reader: a drawing round-trips within the rounding, the metadata is a delta text that beats plain numbers, the base SVG fills every stroke without hiding any, reduced motion switches the reveal off, and the keyframe stops slow down where the pen did.
+
 `svg-worker.test.js` covers the compositor's message protocol with fake canvases and workers: choosing the worker only when the canvas and browser APIs allow it, transferring the canvas once and pictures once, frame acknowledgements, bakes and the settled layer, a zoom's stand-in, and the page's own path when `transferControlToOffscreen` is missing.
 
 What still needs a browser to check:
