@@ -67,9 +67,9 @@ export class SvgScene {
     this.environment = null;
   }
 
-  /** The planned writing, then the lines drawn by hand. */
+  /** The planned writing, then the lines drawn by hand, including the one still under the pen. */
   get strokes() {
-    return [...this.planned, ...this.recorder.strokes];
+    return [...this.planned, ...this.recorder.strokes, ...(this.recorder.current ? [this.recorder.current] : [])];
   }
 
   /** The sheet's clock, in the performance's seconds. */
@@ -201,10 +201,30 @@ export class SvgScene {
     const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
 
     if (this.standIn && this.stableKey !== this.surfaceKey) {
-      // A zoom in progress: the last finished frame, scaled to the new view, stands in for every stroke.
-      // Nothing else is drawn or built until the view settles, so following the eased zoom stays cheap.
+      // A zoom in progress: the last finished frame, scaled to the new view, stands in for the settled ink.
+      // A stroke still being written or drying is drawn over it, so the writing goes on during the zoom
+      // instead of freezing and jumping ahead when the view settles.
       context.setTransform(1, 0, 0, 1, 0, 0);
       this.placeStandIn(context, settings);
+
+      for (const stroke of reached) {
+        if (this.clock >= stroke.start + stroke.duration + SETTLE.seconds) {
+          continue;
+        }
+
+        const mark = this.markFor(stroke, environment);
+
+        if (!mark) {
+          continue;
+        }
+
+        const drawn = this.pictureFor(stroke, mark, environment);
+
+        if (drawn) {
+          this.place(context, drawn, stroke, undefined, drawn.from ? this.targetOf(drawn.from, environment) : null);
+        }
+      }
+
       this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
       context.globalCompositeOperation = "source-over";
 
@@ -226,7 +246,9 @@ export class SvgScene {
 
       const drawn = this.pictureFor(stroke, mark, environment);
 
-      if (!drawn) {
+      // An old picture from a moving view is only a stand-in until its rebuilt mark is ready; baking it
+      // would put it in the settled layer at the wrong scale for good.
+      if (!drawn || drawn.from) {
         break;
       }
 
@@ -253,8 +275,9 @@ export class SvgScene {
     }
 
     if (this.settled) {
-      // the settled layer is kept where it was made; a pan only moves it
-      context.drawImage(this.settled, (this.settledView.x - view.x) * pixelsPerMillimetre, (view.y - this.settledView.y) * pixelsPerMillimetre);
+      // the settled layer is kept where it was made; a pan only moves it. Its canvas is in device pixels,
+      // as the pictures' origins are, so the pan in CSS pixels is scaled too.
+      context.drawImage(this.settled, (this.settledView.x - view.x) * pixelsPerMillimetre * dpr, (view.y - this.settledView.y) * pixelsPerMillimetre * dpr);
     }
 
     for (const stroke of reached) {
@@ -274,7 +297,7 @@ export class SvgScene {
         continue;
       }
 
-      this.place(context, drawn, stroke);
+      this.place(context, drawn, stroke, undefined, drawn.from ? this.targetOf(drawn.from, environment) : null);
     }
 
     // start a queued picture even if no new stroke asked for one this frame
@@ -335,11 +358,46 @@ export class SvgScene {
     const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
 
     if (this.standIn && this.stableKey !== this.surfaceKey) {
-      // A zoom in progress: the worker scales its last finished frame and nothing else is built this frame.
+      // A zoom in progress: the worker scales its last finished frame, and the strokes still being written
+      // or drying are drawn over it so the writing does not freeze until the view settles.
+      const items = [];
+
+      for (const stroke of reached) {
+        if (this.clock >= stroke.start + stroke.duration + SETTLE.seconds) {
+          continue;
+        }
+
+        const mark = this.markFor(stroke, environment);
+
+        if (!mark) {
+          continue;
+        }
+
+        const drawn = this.displayForWorker(stroke, mark, environment);
+
+        if (drawn) {
+          const item = {
+            id: this.idFor(stroke),
+            picture: drawn.picture,
+            start: stroke.start,
+            duration: stroke.duration,
+            kind: stroke.kind,
+            origin: { ...drawn.mark.origin },
+          };
+
+          if (drawn.from) {
+            item.target = this.targetOf(drawn.from, environment);
+          }
+
+          items.push(item);
+        }
+      }
+
       this.compositor.frame({
         key, time: this.clock, page, view, width, height, dpr, settings,
-        standIn: true, bakes: [], items: [],
+        standIn: true, bakes: [], items,
       });
+      this.startBuild();
       this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
 
       return;
@@ -362,7 +420,8 @@ export class SvgScene {
 
       const drawn = this.displayForWorker(stroke, mark, environment);
 
-      if (!drawn) {
+      // As on the page's own path, an old stand-in must not be baked at the new view's scale.
+      if (!drawn || drawn.from) {
         break;
       }
 
@@ -405,14 +464,21 @@ export class SvgScene {
       const drawn = this.displayForWorker(stroke, mark, environment);
 
       if (drawn) {
-        items.push({
+        const item = {
           id: this.idFor(stroke),
           picture: drawn.picture,
           start: stroke.start,
           duration: stroke.duration,
           kind: stroke.kind,
           origin: { ...drawn.mark.origin },
-        });
+        };
+
+        // A picture made for an older view is drawn into where that view now sits, not at its old origin.
+        if (drawn.from) {
+          item.target = this.targetOf(drawn.from, environment);
+        }
+
+        items.push(item);
       }
     }
 
@@ -425,12 +491,24 @@ export class SvgScene {
     this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
   }
 
+  /** The newest ready picture in a mark entry's chain of stand-ins, if there is one. */
+  shownEntry(entry) {
+    for (let known = entry; known; known = known.fallback) {
+      if (known.mark && this.ready.has(known.mark)) {
+        return known;
+      }
+    }
+
+    return null;
+  }
+
   /** The mark version that would be shown for a stroke, without making its reveal pixels. */
   displayForWorker(stroke, mark, environment) {
     const entry = this.marks.get(stroke);
 
     if (this.ready.has(mark)) {
-      return { mark, picture: entry.picture };
+      // A ready picture made for an older view is still shown, scaled, until the rebuilt one is ready.
+      return entry.key !== this.surfaceKey ? { mark, picture: entry.picture, from: entry } : { mark, picture: entry.picture };
     }
 
     const standIn = entry && entry.mark === mark && entry.key !== this.surfaceKey;
@@ -439,13 +517,13 @@ export class SvgScene {
       this.warm(stroke, mark, environment);
     }
 
-    const from = entry?.fallback ?? (standIn ? entry : null);
+    const from = this.shownEntry(entry);
 
     if (!from) {
       return null;
     }
 
-    return { mark: from.mark, picture: from.picture };
+    return { mark: from.mark, picture: from.picture, from };
   }
 
   /** Whether a mark's whole picture can go into the settled layer without being clipped by its canvas. */
@@ -469,17 +547,19 @@ export class SvgScene {
     return id;
   }
 
-  /** Decode one mark's SVG pictures on the page, then hand them to the worker once. */
-  async buildInWorker(stroke, mark) {
-    const entry = this.marks.get(stroke);
-
+  /**
+   * Decode one mark's SVG pictures on the page, then hand them to the worker once. The entry is the one the
+   * build was queued for: a live stroke may have moved on to a newer version meanwhile, and this picture is
+   * still useful as its stand-in. Only a new view or sheet (a new generation) throws the work away.
+   */
+  async buildInWorker(stroke, mark, entry, generation) {
     if (!entry || entry.mark !== mark) {
       return false;
     }
 
     const { lines, whole, strokes } = await markBitmaps(mark);
 
-    if (this.marks.get(stroke) !== entry) {
+    if (generation !== this.generation) {
       whole.close?.();
       strokes.forEach((strokePicture) => strokePicture.close?.());
 
@@ -623,11 +703,18 @@ export class SvgScene {
   }
 
   /** Put a picture on a canvas, with the highlighter's dye going over what is already there. */
-  place(context, drawn, stroke, moved = { x: 0, y: 0 }) {
+  place(context, drawn, stroke, moved = { x: 0, y: 0 }, target = null) {
     const origin = drawn.mark.origin ?? { x: 0, y: 0 };
     const scale = drawn.mark.dpr;
 
     context.globalCompositeOperation = stroke.kind === "band" ? "multiply" : "source-over";
+
+    if (target) {
+      context.drawImage(drawn.picture, target.x, target.y, target.width, target.height);
+
+      return;
+    }
+
     context.drawImage(drawn.picture, Math.round(origin.x * scale + moved.x * scale), Math.round(origin.y * scale + moved.y * scale));
   }
 
@@ -785,13 +872,16 @@ export class SvgScene {
         this.warm(stroke, mark, environment);
       }
 
-      from = entry?.fallback ?? (standIn ? entry : null);
+      from = this.shownEntry(entry);
 
       if (!from) {
         return null;
       }
 
       mark = from.mark;
+    } else if (entry && entry.key !== this.surfaceKey) {
+      // It is ready, but for an older view: draw it where that view sits now until its rebuild arrives.
+      from = entry;
     } else {
       stroke.readyMark = mark;
     }
@@ -826,9 +916,13 @@ export class SvgScene {
     }
 
     // Queue every reached stroke that still needs a picture. `startBuild` starts at most one per frame while
-    // frames keep coming; once they stop, each finished build starts the next one itself.
+    // frames keep coming; once they stop, each finished build starts the next one itself. A live stroke's
+    // newer version replaces its older queued work, so a slow build never leaves a long queue of dead marks.
+    const entry = this.marks.get(stroke);
+
     stroke.warming = mark;
-    this.buildQueue.push({ stroke, mark });
+    this.buildQueue = this.buildQueue.filter((item) => item.stroke !== stroke);
+    this.buildQueue.push({ stroke, mark, entry, generation: this.generation });
     this.startBuild();
   }
 
@@ -843,9 +937,9 @@ export class SvgScene {
         return;
       }
 
-      const { stroke, mark } = this.buildQueue.shift();
+      const { stroke, mark, entry, generation } = this.buildQueue.shift();
 
-      if (this.ready.has(mark) || stroke.warming !== mark) {
+      if (this.ready.has(mark) || !entry || entry.mark !== mark) {
         continue;
       }
 
@@ -873,13 +967,13 @@ export class SvgScene {
           this.onReady();
         };
 
-        if (stroke.warming !== mark) {
+        if (generation !== this.generation) {
           done();
           return;
         }
 
         if (this.compositor) {
-          this.buildInWorker(stroke, mark).then((built) => {
+          this.buildInWorker(stroke, mark, entry, generation).then((built) => {
             if (built) {
               this.ready.add(mark);
 

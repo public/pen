@@ -112,10 +112,17 @@ export class SvgCompositor {
   }
 
   /** Draw a whole mark picture, with the highlighter's dye multiplying over what is there. */
-  place(context, picture, mark, kind, origin, moved = { x: 0, y: 0 }) {
+  place(context, picture, mark, kind, origin, moved = { x: 0, y: 0 }, target = null) {
     const scale = mark.dpr;
 
     context.globalCompositeOperation = kind === "band" ? "multiply" : "source-over";
+
+    if (target) {
+      context.drawImage(picture, target.x, target.y, target.width, target.height);
+
+      return;
+    }
+
     context.drawImage(picture, Math.round(origin.x * scale + moved.x * scale), Math.round(origin.y * scale + moved.y * scale));
   }
 
@@ -208,6 +215,22 @@ export class SvgCompositor {
 
     if (standIn && this.standIn && this.last) {
       this.placeStandIn(context, { page, view, width, height, dpr, settings });
+
+      // The writable ink is not in the old finished frame for long: draw the strokes still being written or
+      // drying over the stand-in, so writing carries on during the zoom rather than waiting for it to settle.
+      for (const item of items) {
+        if (this.baked.has(item.id)) {
+          continue;
+        }
+
+        const entry = this.entry(item.id, item.picture);
+        const picture = this.picture(item, time);
+
+        if (entry && picture) {
+          this.place(context, picture, entry.mark, item.kind, item.origin, { x: 0, y: 0 }, item.target);
+        }
+      }
+
       this.last = { view: { ...view }, width, height, dpr, page, pixelsPerMillimetre: width * view.zoom / page.width };
       this.context.globalCompositeOperation = "source-over";
 
@@ -233,8 +256,9 @@ export class SvgCompositor {
     if (this.settled) {
       const pixelsPerMillimetre = width * view.zoom / page.width;
 
-      // the settled layer is kept where it was made; a pan only moves it
-      context.drawImage(this.settled, (this.settledView.x - view.x) * pixelsPerMillimetre, (view.y - this.settledView.y) * pixelsPerMillimetre);
+      // the settled layer is kept where it was made; a pan only moves it. It is a device-pixel canvas, so
+      // the CSS-pixel pan is scaled to device pixels as every mark origin is.
+      context.drawImage(this.settled, (this.settledView.x - view.x) * pixelsPerMillimetre * dpr, (view.y - this.settledView.y) * pixelsPerMillimetre * dpr);
     }
 
     for (const item of items) {
@@ -249,7 +273,7 @@ export class SvgCompositor {
         continue;
       }
 
-      this.place(context, picture, entry.mark, item.kind, item.origin);
+      this.place(context, picture, entry.mark, item.kind, item.origin, { x: 0, y: 0 }, item.target);
     }
 
     context.globalCompositeOperation = "source-over";

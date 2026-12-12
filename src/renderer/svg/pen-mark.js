@@ -274,6 +274,7 @@ export function createPenRecorder() {
         key,
         index: strokes.length,
         lastClock: clock,
+        wrote: false,
         version: 0,
       };
     }
@@ -282,6 +283,7 @@ export function createPenRecorder() {
     open.points.push({ x: to.x, y: to.y, t: clock - open.start, v: speed, p: pressure, w: width });
     open.duration = clock - open.start;
     open.lastClock = clock;
+    open.wrote = true;
     open.version += 1;
   }
 
@@ -289,17 +291,26 @@ export function createPenRecorder() {
     penDown,
     finish,
     strokes,
+    /** The stroke the pen is still on, or null once it has lifted. */
+    get current() {
+      return open;
+    },
     get clock() {
       return clock;
     },
     advance(seconds) {
+      // Whether the pen wrote since the last advance: a long frame during a stroke must not look like a
+      // lifted pen, or a laptop's slow frame would cut every stroke into pieces.
+      const written = open !== null && open.wrote;
+
       clock += seconds;
 
       if (open) {
         open.duration = clock - open.start;
+        open.wrote = false;
 
         // the pen has been off the paper for longer than a frame: the stroke is finished
-        if (clock - open.lastClock > .05) {
+        if (!written && clock - open.lastClock > .05) {
           finish();
         }
       }
