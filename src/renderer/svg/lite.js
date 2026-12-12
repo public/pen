@@ -16,7 +16,7 @@ export { drawnSoFar, dryingTime, SETTLE, afterLift };
 /* Making a mark's SVG off the main thread: the worker returns the same picture, and the page is free for
    frames while a long stroke's filters and paths are built. Tests and old browsers without Worker fall back
    to the plain function. */
-let pictureWorker = null, pictureId = 0;
+let pictureWorker = null, pictureId = 0, noWorker = false;
 const pictureWaiters = new Map();
 
 /**
@@ -31,7 +31,7 @@ function pictureFields(mark) {
 }
 
 export function markPictureInWorker(mark) {
-  if (typeof Worker === "undefined") {
+  if (typeof Worker === "undefined" || noWorker) {
     return Promise.resolve(markPicture(mark));
   }
 
@@ -48,13 +48,21 @@ export function markPictureInWorker(mark) {
         pictureWaiters.delete(data.id);
         data.error ? waiter.reject(new Error(data.error)) : waiter.resolve(data.picture);
       };
-      pictureWorker.onerror = (event) => {
+      // a worker that fails (its file missing, as when a bundler leaves it out) is not tried again: its
+      // pictures, and every later one, are made on the main thread instead
+      pictureWorker.onerror = () => {
         for (const waiter of pictureWaiters.values()) {
-          waiter.reject(new Error(event.message || "the SVG picture worker failed"));
+          try {
+            waiter.resolve(markPicture(waiter.mark));
+          } catch (error) {
+            waiter.reject(error);
+          }
         }
 
         pictureWaiters.clear();
+        pictureWorker?.terminate?.();
         pictureWorker = null;
+        noWorker = true;
       };
     } catch {
       pictureWorker = null;
@@ -68,7 +76,7 @@ export function markPictureInWorker(mark) {
   return new Promise((resolve, reject) => {
     const id = ++pictureId;
 
-    pictureWaiters.set(id, { resolve, reject });
+    pictureWaiters.set(id, { resolve, reject, mark });
     pictureWorker.postMessage({ id, mark: pictureFields(mark) });
   });
 }

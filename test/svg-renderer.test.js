@@ -696,3 +696,32 @@ test("light ink sends a worker only what a mark's picture is made from", async (
     globalThis.Worker = saved;
   }
 });
+
+test("light ink makes pictures on the main thread when its worker fails to load, and does not try it again", async () => {
+  let made = 0;
+  const saved = globalThis.Worker;
+
+  globalThis.Worker = class {
+    constructor() {
+      made += 1;
+    }
+
+    postMessage() {
+      queueMicrotask(() => this.onerror({ message: "404" }));
+    }
+  };
+
+  try {
+    const { markPictureInWorker } = await import(`../src/renderer/svg/lite.js?fresh=${Date.now()}`);
+    const points = [{ x: 4, y: 4, t: 0, v: 20, p: .5 }, { x: 20, y: 6, t: .05, v: 20, p: .5 }, { x: 36, y: 4, t: .1, v: 20, p: .5 }];
+    const mark = { kind: "stroke", colour: "#203060", surface: "#fafaf7", strokes: [{ points, start: 0, duration: .1, width: 2, min: 1 }], duration: .1, width: 40, height: 10, dpr: 1, theme: "light", seed: 1 };
+    const first = await markPictureInWorker(mark);
+    const second = await markPictureInWorker(mark);
+
+    assert.match(first.svg, /^<svg/);
+    assert.equal(second.svg, first.svg);
+    assert.equal(made, 1);
+  } finally {
+    globalThis.Worker = saved;
+  }
+});
