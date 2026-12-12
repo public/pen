@@ -53,6 +53,79 @@ function exported(performance, changes = {}) {
   return exportPenSvg({ strokes: strokesFromPerformance(performance, choice), page: PAGE, paper: describePaper(choice) });
 }
 
+/** The declarations a selector gets in the style block, merged in document order. */
+function rulesFor(style, selector) {
+  const declarations = {};
+
+  for (const [, body] of style.matchAll(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\{([^}]*)\\}`, "g"))) {
+    for (const declaration of body.split(";")) {
+      const [property, value] = declaration.split(":");
+
+      if (property?.trim() && value !== undefined) {
+        declarations[property.trim()] = value.trim();
+      }
+    }
+  }
+
+  return declarations;
+}
+
+/**
+ * What a stroke's reveal mask computes to at `time`, read from the exported style as a browser would: the
+ * `.pen-reveal` and `.pen-reveal-<id>` rules, then the animation's keyframes with fill-mode `both`, so the
+ * first frame holds through the delay. A property a keyframe leaves out keeps the value last named for it.
+ */
+function revealStateAt(style, id, time) {
+  const rule = { ...rulesFor(style, ".pen-reveal"), ...rulesFor(style, `.pen-reveal-${id}`) };
+  const animation = (rule.animation ?? "").split(/\s+/);
+  const seconds = animation.filter((token) => /^[\d.]+s$/.test(token)).map((token) => Number(token.slice(0, -1)));
+  const duration = seconds[0] ?? 0;
+  const delay = seconds[1] ?? 0;
+  const held = animation.includes("both") || animation.includes("backwards");
+  const progress = duration > 0 ? (held ? Math.min(100, Math.max(0, ((time - delay) / duration) * 100)) : ((time - delay) / duration) * 100) : time < delay ? 0 : 100;
+  const block = style.match(new RegExp(`@keyframes ${animation[0]}\\{([\\s\\S]*?)\\n\\.`))?.[1] ?? "";
+  const frames = [...block.matchAll(/(from|to|[\d.]+%)\{([^}]*)\}/g)].map(([, place, body]) => ({
+    percent: place === "from" ? 0 : place === "to" ? 100 : Number(place.slice(0, -1)),
+    declarations: Object.fromEntries(body.split(";").map((declaration) => declaration.split(":").map((part) => part.trim()))),
+  }));
+
+  function animated(property, fallback) {
+    const track = frames.filter((frame) => property in frame.declarations);
+
+    if (track.length === 0) {
+      return fallback;
+    }
+
+    if (progress <= track[0].percent) {
+      return Number(track[0].declarations[property]);
+    }
+
+    for (let index = 1; index < track.length; index += 1) {
+      if (progress <= track[index].percent) {
+        const before = track[index - 1];
+        const after = track[index];
+        const share = (progress - before.percent) / (after.percent - before.percent || 1);
+        const from = Number(before.declarations[property]);
+        const to = Number(after.declarations[property]);
+
+        return from + (to - from) * share;
+      }
+    }
+
+    return Number(track.at(-1).declarations[property]);
+  }
+
+  return {
+    opacity: animated("opacity", rule.opacity === undefined ? 1 : Number(rule.opacity)),
+    dashOffset: animated("stroke-dashoffset", Number(rule["stroke-dashoffset"] ?? 0)),
+    dashArray: Number(rule["stroke-dasharray"] ?? 0),
+    lineCap: rule["stroke-linecap"],
+    duration,
+    delay,
+    held,
+  };
+}
+
 test("a drawing exports and reads back at the trace rate within the rounding", () => {
   const performance = performanceOf([
     [
@@ -218,6 +291,56 @@ test("a stroke shorter than its reveal width is hidden until its start, and show
   assert.doesNotMatch(baseRule, /opacity\s*:\s*0(?![.\d])/, "the base style still shows the dot");
 });
 
+test("a long stroke's mask is fully hidden before its start, not only its dash", () => {
+  // Two long strokes: while the first is drawn the second has not begun, so anything its mask shows during
+  // that wait — the round cap of a zero-length dash — would be a dot of ink where the pen has not arrived.
+  const first = [];
+
+  for (let index = 0; index < 200; index += 1) {
+    first.push([index * 0.02, 0, 0.5]);
+  }
+
+  const second = [];
+
+  for (let index = 0; index < 100; index += 1) {
+    second.push([0, -3 + index * 0.02, 0.5]);
+  }
+
+  const text = exported(performanceOf([first, second]));
+  const style = text.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+  const trace = readPenSvg(text).strokes.find((entry) => entry.id === "s2");
+
+  assert.ok(trace, "the later stroke was exported");
+
+  const waiting = revealStateAt(style, "s2", trace.start / 2);
+
+  assert.equal(waiting.lineCap, "round", "the reveal draws with a round cap, which shows a dot for a zero dash");
+  assert.ok(waiting.dashArray > 0 && waiting.dashOffset >= waiting.dashArray, "the dash is fully offset, so only a cap could show");
+  assert.equal(waiting.opacity, 0, "the mask holds nothing during the wait");
+
+  // Every moment before the pen lands: the mask must be empty, however the dash is offset then.
+  for (let step = 0; step < 20; step += 1) {
+    const time = (trace.start * step) / 20;
+    const state = revealStateAt(style, "s2", time);
+
+    assert.equal(state.opacity, 0, `the mask shows at ${time}s, before the stroke begins at ${trace.start}s`);
+  }
+
+  // And once it is drawn the whole mask is there, so the finished drawing shows every stroke.
+  const drawn = revealStateAt(style, "s2", trace.start + waiting.duration);
+
+  assert.equal(drawn.opacity, 1, "the drawn stroke's mask is opaque");
+  assert.equal(drawn.dashOffset, 0, "the drawn stroke's dash covers its whole centreline");
+  assert.ok(waiting.held, "the animation holds its first frame through the delay");
+
+  // No stroke of the drawing may show before its start, short or long, pen or highlighter.
+  for (const entry of readPenSvg(text).strokes) {
+    const state = revealStateAt(style, entry.id, entry.start - 1e-6);
+
+    assert.equal(state.opacity, 0, `${entry.id} shows before its start at ${entry.start}s`);
+  }
+});
+
 test("reduced motion turns the reveal animation off", () => {
   const text = exported(performanceOf([[[0, 0], [1, 0]]]));
   const style = text.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
@@ -241,7 +364,7 @@ test("keyframe stops follow the stroke's time-to-distance, so a slowing pen ling
   const text = exported(performanceOf([points]));
   const style = text.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
   const block = style.match(/@keyframes reveal-s1\{([\s\S]*?)\n\.pen-reveal-s1\{/)?.[1] ?? "";
-  const stops = [...block.matchAll(/(from|to|[\d.]+%)\{stroke-dashoffset:([\d.]+)\}/g)].map(([, place, offset]) => ({
+  const stops = [...block.matchAll(/(from|to|[\d.]+%)\{stroke-dashoffset:([\d.]+)[;}]/g)].map(([, place, offset]) => ({
     percent: place === "from" ? 0 : place === "to" ? 100 : Number(place.replace("%", "")),
     offset: Number(offset),
   }));

@@ -28,6 +28,11 @@ const DENSIFY_MM = 0.08;
 const MOST_REVEAL_STOPS = 24;
 /** The pen's outline is never thinner than this in the mask, so even a dot appears. */
 const THINNEST_MASK_MM = 0.2;
+/**
+ * How far into its own animation a stroke's mask turns opaque. It is a hair after the stroke's start rather
+ * than the start itself, so the delay shows nothing at all; the fade is far too short to see.
+ */
+const APPEAR_PERCENT = 0.01;
 /** Room around the page in the mask, where a nib reaches past the edge. */
 const MASK_MARGIN_MM = 4;
 
@@ -579,14 +584,19 @@ function revealStyles(strokes) {
   for (const stroke of strokes) {
     if (stroke.short) {
       // A short stroke has no room for a dash, so its opacity waits out the delay and turns on at its start.
-      rules.push(`@keyframes reveal-${stroke.id}{from{opacity:0}0.01%{opacity:1}to{opacity:1}}`);
+      rules.push(`@keyframes reveal-${stroke.id}{from{opacity:0}${APPEAR_PERCENT}%{opacity:1}to{opacity:1}}`);
       rules.push(
         `.pen-reveal-${stroke.id}{animation:reveal-${stroke.id} ${number(stroke.duration)}s linear ${number(stroke.start)}s both}`,
       );
       continue;
     }
 
-    rules.push(`@keyframes reveal-${stroke.id}{from{stroke-dashoffset:${number(stroke.maskLength)}}`);
+    // A round cap draws a dot for a dash of zero length, and the reveal is exactly that before its start: the
+    // offset already equals the dash array. So the mask turns opaque a hair after the stroke begins, and the
+    // fill's own mode (both) keeps it empty until then, whatever the dash does.
+    rules.push(
+      `@keyframes reveal-${stroke.id}{from{stroke-dashoffset:${number(stroke.maskLength)};opacity:0}${APPEAR_PERCENT}%{opacity:1}`,
+    );
 
     for (const stop of stroke.stops) {
       if (stop.percent > 0 && stop.percent < 100) {
