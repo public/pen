@@ -1167,8 +1167,6 @@ function connectPointer(playground, transport, viewControls) {
       playground.drawnLines = [];
       playground.blank = false;
       settings.content = "freehand";
-      // The old writing belonged to another sheet; plan an empty one so the export does not show it.
-      playground.planPerformance();
       transport.refresh();
     }
 
