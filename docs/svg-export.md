@@ -22,6 +22,7 @@ The `<style>` element gives every stroke a `<mask>` whose content is the stroke'
 - The base rule sets `stroke-dasharray` to the centreline's length and no offset, so with no animation, with `prefers-reduced-motion: reduce`, or in a viewer that ignores CSS, the whole stroke is visible and the finished drawing shows.
 - `.pen-reveal-sN` applies `animation: reveal-sN <duration>s linear <start>s both`. `both` keeps the line hidden during its delay.
 - `@keyframes reveal-sN` goes from `stroke-dashoffset: length` (hidden) to `0` (drawn). Its intermediate stops are at the sample times, with the offset set from the distance the pen had covered by then. The pen therefore hurries and lingers as it did, rather than revealing at a constant speed.
+- A stroke whose centreline is shorter than the wide reveal stroke — a dot, a tick, a tiny highlighter touch — cannot be hidden by a dash. It animates `opacity` instead: `0` until its start, then `1`, so it waits for the pen too. Its base rule has no dash array, so it still shows without animation.
 - `@media (prefers-reduced-motion: reduce)` switches the animation off with `animation: none !important`.
 
 ## The metadata

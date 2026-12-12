@@ -439,6 +439,8 @@ function prepareStroke(stroke, page) {
     maskWidth,
     stops,
     hasLength: distances.at(-1) > 1e-6,
+    // A dash cannot hide a line shorter than the wide stroke that draws it: a dot shows from the first frame.
+    short: maskLength < maskWidth,
     groupId: groupIdOf(medium, stroke.ink),
   };
 }
@@ -528,6 +530,15 @@ function revealStyles(strokes) {
   ];
 
   for (const stroke of strokes) {
+    if (stroke.short) {
+      // A short stroke has no room for a dash, so its opacity waits out the delay and turns on at its start.
+      rules.push(`@keyframes reveal-${stroke.id}{from{opacity:0}0.01%{opacity:1}to{opacity:1}}`);
+      rules.push(
+        `.pen-reveal-${stroke.id}{animation:reveal-${stroke.id} ${number(stroke.duration)}s linear ${number(stroke.start)}s both}`,
+      );
+      continue;
+    }
+
     rules.push(`@keyframes reveal-${stroke.id}{from{stroke-dashoffset:${number(stroke.maskLength)}}`);
 
     for (const stop of stroke.stops) {

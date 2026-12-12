@@ -148,6 +148,19 @@ test("the default SVG shows finished, filled strokes without animation", () => {
   assert.doesNotMatch(baseRule, /stroke-dashoffset/);
 });
 
+test("a stroke shorter than its reveal width is hidden until its start, and shown without animation", () => {
+  // A dot: the pen lands and lifts at one point, so the centreline has no length to dash.
+  const text = exported(performanceOf([[[1, 1, 0.5]]]));
+  const style = text.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
+  const baseRule = style.match(/\.pen-reveal-s1\{([^}]*)\}/)?.[1] ?? "";
+  const keyframes = style.match(/@keyframes reveal-s1\{([^\n]*)\}/)?.[1] ?? "";
+
+  assert.match(keyframes, /from\{opacity:0\}/, "the animated stroke waits invisible");
+  assert.match(keyframes, /to\{opacity:1\}/, "the stroke appears when the pen makes it");
+  assert.doesNotMatch(baseRule, /stroke-dasharray:/, "a dot has no dash to hide it");
+  assert.doesNotMatch(baseRule, /opacity\s*:\s*0(?![.\d])/, "the base style still shows the dot");
+});
+
 test("reduced motion turns the reveal animation off", () => {
   const text = exported(performanceOf([[[0, 0], [1, 0]]]));
   const style = text.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? "";
