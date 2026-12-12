@@ -221,7 +221,7 @@ What needs a browser, such as SVG filters and the playground itself, is checked 
 
 ## Code layout
 
-**Export SVG** in the playground downloads the drawing as one SVG file: the filled strokes, a CSS writing animation timed by the pen's own speed, and the rounded samples in `<metadata>`. The file and its reader are described in [`docs/svg-export.md`](docs/svg-export.md).
+**Download SVG** in the playground's Save dialog saves the drawing as one SVG file: the filled strokes, a CSS writing animation timed by the pen's own speed, and the rounded samples in `<metadata>`. The file and its reader are described in [`docs/svg-export.md`](docs/svg-export.md).
 
 | Folder | What it holds | Uses |
 |---|---|---|

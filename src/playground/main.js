@@ -30,7 +30,6 @@ import { updateOlderDrawing } from "./older-highlighter.js";
 import { chooseRenderer, findRendererName, isSoftwareRenderer } from "./renderer-choice.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
-import { connectSvgExport } from "./svg-export.js";
 import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
 import { SettingsLink, chooseSettings, rememberForReload } from "./settings-link.js";
@@ -1435,10 +1434,10 @@ function start() {
     : null;
 
   if (playground.svg) {
-    // The SVG backend is a preview: there is no model to inspect, no drawing to save, no room light to move,
-    // and no ink to keep.
+    // The SVG backend is a preview: there is no model to inspect, no drawing to keep, no room light to move,
+    // and no ink to save as a picture. The Save dialog still offers the SVG download, which reads the
+    // performance rather than the ink.
     byId("model-view").hidden = true;
-    byId("save").hidden = true;
     byId("open").hidden = true;
     document.querySelector(".light").hidden = true;
   }
@@ -1458,10 +1457,9 @@ function start() {
   });
 
   connectActions(playground, link, refreshAll);
-  connectSvgExport(playground, byId("export-svg"));
+  connectSaving(playground, byId("save"), byId("save-panel"));
 
   if (!playground.svg) {
-    connectSaving(playground, byId("save"), byId("save-panel"));
     connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
   }
 

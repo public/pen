@@ -2,15 +2,17 @@ import { QUALITY_LEVELS } from "../presets/quality-levels.js";
 import { openDialog } from "./dialogs.js";
 import { FinerSheet } from "./finer-sheet.js";
 import { drawPreview, keepDrawing } from "./saved-drawings.js";
+import { SVG_FILE_NAME, drawingSvg } from "./svg-export.js";
 
 const PICTURE_SCALES = [1, 2, 3];
 const PICTURE_NAME = "pen-playground.png";
+const SVG_TYPE = { type: "image/svg+xml" };
 
-function downloadByLink(blob) {
+function downloadByLink(name, blob) {
   const link = document.createElement("a");
 
   link.href = URL.createObjectURL(blob);
-  link.download = PICTURE_NAME;
+  link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 5000);
 }
@@ -23,7 +25,7 @@ async function findDownload() {
 
   const downloads = await window.claude?.use("downloads");
 
-  return downloads ? (blob) => downloads.save({ filename: PICTURE_NAME, data: blob }) : null;
+  return downloads ? (name, blob) => downloads.save({ filename: name, data: blob }) : null;
 }
 
 function measurePicture({ canvas }, scale) {
@@ -52,7 +54,7 @@ async function savePicture(playground, qualityName, { scale, transparent }, onPr
 
   const picture = await withCopy(playground, qualityName, onProgress, (sheet) => sheet.drawPicture(width, height), { transparent });
 
-  await download(picture);
+  await download(PICTURE_NAME, picture);
 }
 
 async function saveDrawing(playground, qualityName, onProgress) {
@@ -74,23 +76,32 @@ async function saveDrawing(playground, qualityName, onProgress) {
   await keepDrawing(finer, await drawingPreview);
 }
 
+/** The SVG is built from the performance and the settings, so it needs neither the ink simulation nor a finer sheet: both renderers can hand it over. */
+async function saveSvg(playground, download) {
+  const svg = drawingSvg(playground);
+
+  await download(SVG_FILE_NAME, new Blob([svg], SVG_TYPE));
+}
+
 export function connectSaving(playground, button, panel) {
   const form = panel.querySelector("form");
   const { quality, size, paper } = form.elements;
   const note = panel.querySelector("[data-quality-note]");
-
   const pictureButton = panel.querySelector('[value="picture"]');
+  const pictureChoices = pictureButton.closest("fieldset");
+  const drawingButton = panel.querySelector('[value="drawing"]');
   let download = null;
 
-  function offerPicture(found) {
+  function offerDownload(found) {
     download = found;
-    pictureButton.hidden = !found;
-    size.parentElement.hidden = !found;
-    paper.parentElement.hidden = !found;
+    // The picture is a WebGL sheet, so the SVG preview has neither it nor the choices that shape it. The SVG
+    // download stays: it reads the performance, which either renderer has.
+    pictureChoices.hidden = !found || playground.svg;
+    drawingButton.hidden = playground.svg;
   }
 
-  offerPicture(null);
-  findDownload().then(offerPicture, console.error);
+  offerDownload(null);
+  findDownload().then(offerDownload, console.error);
 
   function explainQuality() {
     const asDrawn = quality.value === playground.qualityName;
@@ -120,7 +131,10 @@ export function connectSaving(playground, button, panel) {
       }),
     );
     size.value = scale;
-    explainQuality();
+
+    if (!pictureChoices.hidden) {
+      explainQuality();
+    }
   }
 
   function showProgress(share) {
@@ -145,7 +159,15 @@ export function connectSaving(playground, button, panel) {
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     try {
-      if (event.submitter.value === "picture") {
+      const choice = event.submitter.value;
+
+      if (!download) {
+        throw new Error("This page cannot download a file");
+      }
+
+      if (choice === "svg") {
+        await saveSvg(playground, download);
+      } else if (choice === "picture") {
         await savePicture(playground, quality.value, { scale: Number(size.value), transparent: paper.value === "transparent" }, showProgress, download);
       } else {
         await saveDrawing(playground, quality.value, showProgress);

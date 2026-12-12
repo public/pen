@@ -1,16 +1,7 @@
 import { describePaper, exportPenSvg, strokeFromSegments, strokesFromPerformance } from "../export/pen-svg.js";
 
-const FILE_NAME = "wet-ink.svg";
-const SVG_TYPE = { type: "image/svg+xml" };
-
-function download(blob) {
-  const link = document.createElement("a");
-
-  link.href = URL.createObjectURL(blob);
-  link.download = FILE_NAME;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
-}
+/** What the Save dialog's download is called. */
+export const SVG_FILE_NAME = "wet-ink.svg";
 
 /** The strokes the sheet holds: what the planned hand wrote, then the pointer's own lines that are not planned yet. */
 function sheetStrokes(playground) {
@@ -27,23 +18,11 @@ function sheetStrokes(playground) {
   return strokes;
 }
 
-/** Adds the button that downloads the drawing as one SVG file, data and animation included. */
-export function connectSvgExport(playground, button) {
-  const label = button.textContent;
-
-  button.addEventListener("click", () => {
-    try {
-      const strokes = sheetStrokes(playground);
-      const paper = describePaper(playground.settings);
-      const svg = exportPenSvg({ strokes, page: playground.page, paper });
-
-      download(new Blob([svg], SVG_TYPE));
-      button.textContent = "Exported";
-    } catch (error) {
-      console.error(error);
-      button.textContent = "Not exported";
-    }
-
-    setTimeout(() => (button.textContent = label), 2000);
+/** The drawing on the sheet as one SVG file: its picture, its writing animation and the samples the pen made. Works with either renderer, since it reads the performance, not the ink. */
+export function drawingSvg(playground) {
+  return exportPenSvg({
+    strokes: sheetStrokes(playground),
+    page: playground.page,
+    paper: describePaper(playground.settings),
   });
 }

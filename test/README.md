@@ -14,6 +14,8 @@ node --test
 
 `pen-svg.test.js` covers the SVG export and its reader: a drawing round-trips within the rounding, the metadata is a delta text that beats plain numbers, the base SVG fills every stroke without hiding any, reduced motion switches the reveal off, and the keyframe stops slow down where the pen did.
 
+`save-dialog.test.js` reads `index.html` for the Save dialog's SVG download, its note and the absence of an export button in the transport, then drives the dialog with a fake panel: the SVG renderer is offered only the SVG download, and a playground with no ink simulation still exports and reads back.
+
 `svg-worker.test.js` covers the compositor's message protocol with fake canvases and workers: choosing the worker only when the canvas and browser APIs allow it, transferring the canvas once and pictures once, frame acknowledgements, bakes and the settled layer, a zoom's stand-in, and the page's own path when `transferControlToOffscreen` is missing.
 
 What still needs a browser to check:
