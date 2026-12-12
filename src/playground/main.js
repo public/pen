@@ -30,6 +30,7 @@ import { updateOlderDrawing } from "./older-highlighter.js";
 import { chooseRenderer, findRendererName, isSoftwareRenderer } from "./renderer-choice.js";
 import { connectSavedDrawings } from "./saved-drawings.js";
 import { connectSaving } from "./saving.js";
+import { connectSvgExport } from "./svg-export.js";
 import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
 import { SettingsLink, chooseSettings, rememberForReload } from "./settings-link.js";
@@ -136,6 +137,10 @@ export class Playground {
     this.shownView = { x: 0, y: 0, zoom: this.settings.zoom };
     this.freehand = null;
     this.drawnLines = [];
+    /** The lines drawn with the pointer since the last replay, kept for the SVG export while they are not in the performance. */
+    this.freehandStrokes = [];
+    this.freehandClock = 0;
+    this.freehandRun = null;
     /** True on a new sheet for your own lines. The last ones are kept until you draw, so that they can still be replayed. */
     this.blank = false;
     this.penSpeed = 0;
@@ -330,6 +335,10 @@ export class Playground {
     this.performance = joinPerformances(writing, performPaths(sweeps, steadyHand, this.page, this.seed + 1));
     this.tremor = createTremor(this.seed);
     this.svgScene?.setPlanned(this.performance, settings);
+    // Planned writing now says what is on the sheet; the pointer's own lines only matter until it is planned.
+    this.freehandStrokes = [];
+    this.freehandClock = 0;
+    this.freehandRun = null;
   }
 
   /** Starts again on a clean sheet. */
@@ -635,6 +644,8 @@ export class Playground {
   }
 
   putPenDown(fromX, fromY, toX, toY, seconds, pressure, turn = 0) {
+    this.recordFreehandSegment(fromX, fromY, toX, toY, seconds, pressure, turn);
+
     if (this.svg) {
       // The hand's writing is already planned as strokes; only the lines you draw yourself arrive here.
       if (this.freehand) {
@@ -647,6 +658,34 @@ export class Playground {
     const footprint = findFootprint(this.medium, this.toolSettings, pressure, turn);
 
     putPenDown(this.simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
+  }
+
+  /** Starts a stroke for the export, timed after what the planned hand has already done. */
+  beginFreehandStroke() {
+    this.freehandClock = Math.max(this.freehandClock, this.performance?.duration ?? 0);
+    this.freehandRun = { start: this.freehandClock, settings: { ...this.settings }, medium: this.medium, segments: [] };
+    this.freehandStrokes.push(this.freehandRun);
+  }
+
+  /** Keeps a piece of a pointer's line for the SVG export, with the period of time and pressure it had. */
+  recordFreehandSegment(fromX, fromY, toX, toY, seconds, pressure, turn) {
+    if (!this.freehandRun || !(seconds > 0)) {
+      return;
+    }
+
+    this.freehandRun.segments.push({
+      at: this.freehandClock,
+      seconds,
+      from: { x: fromX, y: fromY },
+      to: { x: toX, y: toY },
+      pressure,
+      turn,
+    });
+    this.freehandClock += seconds;
+  }
+
+  endFreehandStroke() {
+    this.freehandRun = null;
   }
 
   readPerformance(time) {
@@ -798,6 +837,7 @@ export class Playground {
         pen.down = false;
       }
 
+      this.endFreehandStroke();
       return;
     }
 
@@ -806,6 +846,8 @@ export class Playground {
       this.rememberPoint(DOT_MM);
       pen.down = false;
     }
+
+    this.endFreehandStroke();
   }
 
   /** A pen that stands still keeps the direction it last moved in. */
@@ -1125,6 +1167,8 @@ function connectPointer(playground, transport, viewControls) {
       playground.drawnLines = [];
       playground.blank = false;
       settings.content = "freehand";
+      // The old writing belonged to another sheet; plan an empty one so the export does not show it.
+      playground.planPerformance();
       transport.refresh();
     }
 
@@ -1137,6 +1181,7 @@ function connectPointer(playground, transport, viewControls) {
     const kept = { points: [], tool: null };
 
     playground.drawnLines.push(kept);
+    playground.beginFreehandStroke();
 
     if (settings.calligraphy) {
       const calligraphy = playground.freehand?.calligraphy ?? new CalligraphyPen();
@@ -1415,6 +1460,7 @@ function start() {
   });
 
   connectActions(playground, link, refreshAll);
+  connectSvgExport(playground, byId("export-svg"));
 
   if (!playground.svg) {
     connectSaving(playground, byId("save"), byId("save-panel"));
