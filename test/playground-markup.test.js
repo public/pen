@@ -80,6 +80,8 @@ test("the page builds on ma's parts", () => {
   for (const id of ["save-panel", "saved-drawings"]) {
     assert.match(page, new RegExp(`<dialog id="${id}" class="ma-sheet"`), `${id} is an ma sheet`);
   }
+
+  assert.match(page, /<footer>\s*<form method="dialog">/, "the saved drawings sheet has a native way back");
 });
 
 test("pen's own stylesheet holds no old palette and no font stack", () => {
