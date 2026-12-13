@@ -16,6 +16,8 @@ node --test
 
 `playground-markup.test.js` reads the page and its stylesheet for the interface's move onto ma: that `index.html` links `vendor/ma/ma.css` before pen's own stylesheet, that no font CDN or `@font-face` comes from pen, that every id the playground's scripts look up is still in the page, that the Save form still has its `quality`, `size` and `paper` fields, that the chrome is built from ma's parts and both dialogs are ma sheets, and that pen's old palette and font stack are gone.
 
+`playground-transport.test.js` reads the page for the compact transport the review asked for: the paper's edge holds only play, Write/Examples/Yours, Save and More; those choices are ma filter chips with `aria-pressed`, play is the one filled primary, and the chips are a control tall too. Everything else (New sheet, Open, speed, Repeat, Copy link, Calligraphy, Page, Zoom, Follow, Model view and the graphs) is in the Playback and view `ma-sheet`, speed is a row of filter chips, the model view select has no cap that would cut its words, and the pen and paper tiles keep one line with the whole name in their title. It also checks that `style.css` has no more than 30 raw lengths.
+
 `save-dialog.test.js` reads `index.html` for the Save dialog's SVG download, its notes and the absence of an export button in the transport, then drives the dialog with a fake panel: both renderers offer the picture, the SVG and Keep drawing, the SVG renderer says Quality does not apply instead of offering it, the Quality note tells each renderer's truth, and a playground with no ink simulation still exports and reads back.
 
 `svg-picture.test.js` covers the picture of a drawing with the SVG renderer: its marks are made at the picture's own pixels (four times the width for a picture four times as wide, not a screen scaled up), the paper is the sheet's or absent for a transparent picture, a stroke the pen has not reached is left out (and one still being written is drawn as far as it has got), and a canvas becomes a PNG blob.
@@ -34,4 +36,6 @@ What still needs a browser to check:
 - That the hidden model and light controls leave the SVG preview usable, and that switching `Draw with` reloads into the other backend.
 - That the SVG renderer's picture decodes and looks like the sheet at the size asked for, that Keep drawing's preview of its canvas (which the compositor worker owns) is made, and that a saved drawing opens on either backend.
 - That highlighter bands multiply over text on a web page.
+- That the compact transport leaves the drawing more than half of a phone screen, at 390 px and at the narrowest phone the playground supports, and that the Playback and view sheet opens, scrolls, and closes with Escape and its own Close.
+- That the pens and papers keep one line at the panel's width, with a long name cut by an ellipsis and its full words in the browser's own title tooltip.
 - That following a long page and a busy example looks smooth in a browser: the pen stays comfortably in view at each zoom, new lines arrive without a visible jump, and reduced motion only moves the view in steps.
