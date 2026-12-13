@@ -53,7 +53,7 @@ test("the paper carries only the few controls drawing needs", () => {
 });
 
 test("what to draw and how fast are ma filter chips, pressed and unpressed", () => {
-  assert.match(transport, /class="ma-filters" role="group" aria-label="What to draw"/);
+  assert.match(transport, /class="ma-filters[^"]*" role="group" aria-label="What to draw"/);
 
   for (const content of ["text", "sketch", "freehand"]) {
     const tag = button(transport.match(new RegExp(`<button[^>]*data-content="${content}"[^>]*>`))[0]);
@@ -95,6 +95,26 @@ test("the transport has one filled primary and one style per job", () => {
 
   // A control's height on the transport's line is ma's control height; a chip there is not a baseline tall.
   assert.match(styles, /\.transport \.ma-filter\s*\{[^}]*height:\s*calc\(var\(--ma-h\) \* var\(--ma-control\)\)/s, "the chips match the buttons' height");
+});
+
+test("an action and a choice read apart: the choices are one group on their own line", () => {
+  const actions = between('<div class="transport-row transport-actions">', "</div>");
+  const choices = between('<div class="ma-filters transport-choices"', "</div>");
+
+  for (const id of ["play", "save", "more"]) {
+    assert.match(actions, new RegExp(`id="${id}"`), `the ${id} action is in the actions row`);
+  }
+
+  assert.doesNotMatch(actions, /data-content/, "no choice sits among the actions");
+  assert.doesNotMatch(choices, /id="play"/, "the primary action is not in the choice group");
+
+  for (const content of ["text", "sketch", "freehand"]) {
+    assert.match(choices, new RegExp(`data-content="${content}"`), `the ${content} choice is in the one filter group`);
+  }
+
+  assert.ok(page.indexOf(actions) < page.indexOf(choices), "the actions come first, then their own choice group");
+  assert.match(styles, /\.transport-choices\s*\{[^}]*padding-block-start:\s*var\(--ma-h\)/s, "the choices start on their own line below the actions");
+  assert.match(styles, /\.transport-choices\s*\{[^}]*box-shadow:\s*var\(--pen-rule-above\)/s, "a rule sets the choices off from the actions");
 });
 
 test("the model view select has room, so its words are never cut", () => {

@@ -48,15 +48,15 @@
       <!-- The few controls a person needs while drawing, on the paper's edge. Everything else is in the
            Playback and view sheet, so the drawing keeps the room. -->
       <section class="transport" aria-label="Playback">
-        <div class="transport-row">
+        <div class="transport-row transport-actions">
           <button type="button" id="play">Pause</button>
-          <div class="ma-filters" role="group" aria-label="What to draw">
-            <button type="button" class="ma-filter" data-content="text" aria-pressed="false">Write</button>
-            <button type="button" class="ma-filter" data-content="sketch" aria-pressed="false">Examples</button>
-            <button type="button" class="ma-filter" data-content="freehand" aria-pressed="false">Yours</button>
-          </div>
           <button type="button" id="save" class="ma-quiet">Save</button>
           <button type="button" id="more" class="ma-quiet" aria-haspopup="dialog" aria-controls="workbench">More</button>
+        </div>
+        <div class="ma-filters transport-choices" role="group" aria-label="What to draw">
+          <button type="button" class="ma-filter" data-content="text" aria-pressed="false">Write</button>
+          <button type="button" class="ma-filter" data-content="sketch" aria-pressed="false">Examples</button>
+          <button type="button" class="ma-filter" data-content="freehand" aria-pressed="false">Yours</button>
         </div>
         <div class="content">
           <input id="text" type="text" aria-label="Text to write" maxlength="400" autocomplete="off" />
