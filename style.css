@@ -4,7 +4,7 @@
    PARTS ma's: the grid, the voices, the controls, the chips, the facts, the details, the sheets */
 :root {
   /* pen's own measures, each a whole number of ma's half-baseline or a step of its scale */
-  --pen-panel: calc(var(--ma-lh) * 13);
+  --pen-panel: calc(var(--ma-lh) * 15);
   --pen-content: calc(var(--ma-r6) * 4);
   --pen-trace: calc(var(--ma-r6) * 3);
 }
@@ -42,8 +42,10 @@ body {
 .panel {
   grid-column: 2;
   grid-row: 1 / -1;
+  /* ma's grid with one content column: the panel's two vertical edges are its margins */
   --ma-columns: 1;
   --ma-margin: var(--ma-r3);
+  --ma-gutter: var(--ma-r2);
   --ma-display-1-size: var(--ma-r5);
   --ma-display-1-lines: 2;
   row-gap: var(--ma-h);
