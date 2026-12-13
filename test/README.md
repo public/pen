@@ -14,6 +14,8 @@ node --test
 
 `pen-svg.test.js` covers the SVG export and its reader: a drawing round-trips within the rounding, the metadata is a delta text that beats plain numbers, the base SVG fills every stroke without hiding any, reduced motion switches the reveal off, and the keyframe stops slow down where the pen did.
 
+`playground-markup.test.js` reads the page and its stylesheet for the interface's move onto ma: that `index.html` links `vendor/ma/ma.css` before pen's own stylesheet, that no font CDN or `@font-face` comes from pen, that every id the playground's scripts look up is still in the page, that the Save form still has its `quality`, `size` and `paper` fields, that the chrome is built from ma's parts and both dialogs are ma sheets, and that pen's old palette and font stack are gone.
+
 `save-dialog.test.js` reads `index.html` for the Save dialog's SVG download, its notes and the absence of an export button in the transport, then drives the dialog with a fake panel: both renderers offer the picture, the SVG and Keep drawing, the SVG renderer says Quality does not apply instead of offering it, the Quality note tells each renderer's truth, and a playground with no ink simulation still exports and reads back.
 
 `svg-picture.test.js` covers the picture of a drawing with the SVG renderer: its marks are made at the picture's own pixels (four times the width for a picture four times as wide, not a screen scaled up), the paper is the sheet's or absent for a transparent picture, a stroke the pen has not reached is left out (and one still being written is drawn as far as it has got), and a canvas becomes a PNG blob.
