@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.svg" width="180" alt="Wet Ink's logo: three strokes of a plum fountain pen, written as you watch"></p>
+
 # Wet Ink: Real-Time Simulation of Pen, Ink and Paper in the Browser
 
 <p align="center"><b>Alex Stapleton</b></p>
