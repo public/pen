@@ -118,8 +118,9 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
   background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px calc(100% / var(--parts, 5))) bottom / 100% 100% no-repeat border-box;
 }
 
-/* The transport: play, the three things to draw, Save and More, on the paper's bottom edge. Its choices
-   are ma filter chips and its actions ma buttons, each a control tall, so one line has one height. */
+/* The transport: play, Save and More on the paper's bottom edge, with the three things to draw ruled
+   off below them. Its choices are ma filter chips and its actions ma buttons, each a control tall, so
+   one line has one height. */
 .transport {
   position: absolute; z-index: 2; inset: auto auto var(--ma-r3) var(--ma-r3);
   inline-size: min(calc(100% - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 26));
@@ -128,13 +129,17 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 }
 .transport-row, .content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-h) var(--ma-r2); }
 #play { flex: none; }
+/* A choice is not an action: the chips are one group on their own line, ruled off from the buttons. */
+.transport-choices { padding-block-start: var(--ma-h); box-shadow: var(--pen-rule-above); }
 .transport .ma-filter { height: calc(var(--ma-h) * var(--ma-control)); padding-inline: var(--ma-r2); }
 .content > input, .content > select { flex: 1 1 var(--pen-content); min-inline-size: 0; }
 
-/* The panel: a headline, the pens and papers, the settings, and the way back to the defaults. */
+/* The panel: a headline, the pens and papers, the settings, and the way back to the defaults. The
+   headline is sized for the panel's 15 baselines, not ma's page display step, which is wider than the
+   panel on a wide screen; it takes two baselines a line so its height stays on the rhythm too. */
 .playground-title {
-  font-family: var(--ma-serif); font-size: var(--ma-display-1-size); font-weight: var(--ma-display-weight);
-  line-height: calc(var(--ma-lh) * var(--ma-display-1-lines)); text-wrap: balance;
+  font-family: var(--ma-serif); font-size: var(--ma-r5); font-weight: var(--ma-display-weight);
+  line-height: calc(var(--ma-lh) * 2); text-wrap: balance;
 }
 .panel h2 { margin-block-start: var(--ma-h); }
 .panel a { color: var(--ma-b-text); text-underline-offset: 0.2em; }

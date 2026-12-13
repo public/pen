@@ -84,6 +84,16 @@ test("the page builds on ma's parts", () => {
   assert.match(page, /<footer>\s*<form method="dialog">/, "the saved drawings sheet has a native way back");
 });
 
+test("the panel's headline is sized for the panel, not for the page", () => {
+  assert.match(page, /<h1 class="playground-title">Pen playground<\/h1>/, "the panel has its headline");
+
+  const rule = styles.match(/\.playground-title\s*\{([^}]*)\}/)?.[1] ?? "";
+
+  assert.doesNotMatch(rule, /--ma-display-1-size/, "the page display step grows too wide for the 15-baseline panel");
+  assert.match(rule, /font-size:\s*var\(--ma-r5\)/, "the headline takes a fixed step that fits the panel at every width");
+  assert.match(rule, /line-height:\s*calc\(var\(--ma-lh\)\s*\*\s*2\)/, "its two lines are whole baselines");
+});
+
 test("pen's own stylesheet holds no old palette and no font stack", () => {
   for (const token of ["--card:", "--ink:", "--quiet:", "--line:", "--wash:", "--leather:", "--sheet:"]) {
     assert.doesNotMatch(styles, new RegExp(token.replace(":", "\\s*:")), `style.css no longer declares ${token.slice(0, -1)}`);
