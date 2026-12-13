@@ -147,8 +147,8 @@ test("the SVG download is in the Save dialog, beside the other two ways to save"
   const dialog = between('<dialog id="save-panel"', "</dialog>");
 
   assert.match(dialog, /<button type="submit" value="picture"[^>]*>Download picture<\/button>/);
-  assert.match(dialog, /<button type="submit" value="drawing">Keep drawing<\/button>/);
-  assert.match(dialog, /<button type="submit" value="svg">Download SVG<\/button>/);
+  assert.match(dialog, /<button type="submit" value="drawing"[^>]*>Keep drawing<\/button>/);
+  assert.match(dialog, /<button type="submit" value="svg"[^>]*>Download SVG<\/button>/);
 
   // The picture's choices sit in the fieldset named for the picture, with its button; the SVG's button does not.
   const [picture] = dialog.match(/<fieldset>([\s\S]*?)<\/fieldset>/) ?? [];

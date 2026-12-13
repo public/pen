@@ -96,8 +96,12 @@ export function connectModelReadout({ select, card, canvas, overlay, onChange })
 
   function addRow(label) {
     const line = addElement(list, "div");
+    const name = addElement(line, "dt", label);
+    const value = addElement(line, "dd");
 
-    return { line, name: addElement(line, "dt", label), value: addElement(line, "dd") };
+    value.className = "ma-exact";
+
+    return { line, name, value };
   }
 
   function showLegend(view) {

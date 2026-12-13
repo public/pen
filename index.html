@@ -12,8 +12,7 @@
     <meta property="og:url" content="https://public.github.io/pen/" />
     <meta property="og:image" content="https://public.github.io/pen/figures/teaser.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap" />
+    <link rel="stylesheet" href="vendor/ma/ma.css" />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
@@ -33,22 +32,22 @@
         <g class="played" display="none"><path class="halo" /><path /></g>
         <g class="own" display="none"><path class="halo" /><path /></g>
       </svg>
-      <div id="problem" role="alert" hidden><p id="problem-text"></p></div>
+      <div id="problem" class="ma-callout" data-tone="problem" role="alert" hidden><p id="problem-text"></p></div>
       <div class="light" title="Drag to move the light. The exact angles are under Light.">
         <div id="light-pad" aria-hidden="true"><i></i></div>
         <span>Light</span>
       </div>
       <div id="model-card" hidden>
         <div data-legend></div>
-        <label>Strength <input type="range" min="10" max="100" step="1" /></label>
-        <p data-hint>Point at the page for its numbers.</p>
-        <dl></dl>
+        <label class="ma-label">Strength <input type="range" min="10" max="100" step="1" /></label>
+        <p class="note" data-hint>Point at the page for its numbers.</p>
+        <dl class="ma-facts"></dl>
       </div>
       <div class="stage-foot">
         <div class="view-bar">
-          <button type="button" data-view="page">Page</button>
-          <label>Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
-          <label class="check"><input id="follow" type="checkbox" /> Follow line</label>
+          <button type="button" class="ma-quiet" data-view="page">Page</button>
+          <label class="inline-field">Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
+          <label><input id="follow" type="checkbox" /> Follow line</label>
           <select id="model-view" aria-label="Show the model" title="Colours the page by what the model holds in each ink cell">
             <option value="">Model view: off</option>
           </select>
@@ -59,25 +58,25 @@
 
     <section class="transport" aria-label="Playback">
       <div class="buttons">
-        <button type="button" id="play" class="primary">Pause</button>
-        <button type="button" id="restart">New sheet</button>
-        <button type="button" id="save">Save</button>
-        <button type="button" id="open">Open</button>
+        <button type="button" id="play">Pause</button>
+        <button type="button" id="restart" class="ma-quiet">New sheet</button>
+        <button type="button" id="save" class="ma-quiet">Save</button>
+        <button type="button" id="open" class="ma-quiet">Open</button>
       </div>
       <div class="content">
-        <div class="tabs" role="group" aria-label="What to draw">
-          <button type="button" data-content="text">Write</button>
-          <button type="button" data-content="sketch">Examples</button>
-          <button type="button" data-content="freehand">Yours</button>
+        <div class="ma-filters" role="group" aria-label="What to draw">
+          <button type="button" class="ma-filter" data-content="text">Write</button>
+          <button type="button" class="ma-filter" data-content="sketch">Examples</button>
+          <button type="button" class="ma-filter" data-content="freehand">Yours</button>
         </div>
         <input id="text" type="text" aria-label="Text to write" maxlength="400" autocomplete="off" />
         <select id="sketch" aria-label="Example to draw"></select>
-        <button type="button" id="replay" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
-        <p id="freehand-hint" hidden>Draw on the page.</p>
-        <label id="calligraphy-label" class="check" title="Smooths the lines, presses a flexible nib on the way down, and turns a broad one. When you draw, the ink follows a little behind. Its settings are in the panel, under Calligraphy" hidden><input id="calligraphy" type="checkbox" /> Calligraphy</label>
+        <button type="button" id="replay" class="ma-quiet" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
+        <p id="freehand-hint" class="note" hidden>Draw on the page.</p>
+        <label id="calligraphy-label" title="Smooths the lines, presses a flexible nib on the way down, and turns a broad one. When you draw, the ink follows a little behind. Its settings are in the panel, under Calligraphy" hidden><input id="calligraphy" type="checkbox" /> Calligraphy</label>
       </div>
       <div class="pace">
-        <label>Speed
+        <label class="inline-field">Speed
           <select id="speed">
             <option value="0.25">¼×</option>
             <option value="0.5">½×</option>
@@ -87,77 +86,84 @@
             <option value="8">8×</option>
           </select>
         </label>
-        <label class="check"><input id="loop" type="checkbox" /> Repeat</label>
-        <button type="button" id="copy-link" title="A link that opens the playground with this writing or example, pen and paper">Copy link</button>
+        <label><input id="loop" type="checkbox" /> Repeat</label>
+        <button type="button" id="copy-link" class="ma-quiet" title="A link that opens the playground with this writing or example, pen and paper">Copy link</button>
       </div>
       <div class="graph">
         <div class="trace" title="Filled: speed. Line: pressure.">
           <canvas id="motion-graph" aria-hidden="true"></canvas>
-          <dl>
-            <div><dt>Speed</dt><dd id="speed-now">0 mm/s</dd></div>
-            <div><dt>Pressure</dt><dd id="pressure-now">0%</dd></div>
+          <dl class="ma-facts">
+            <div><dt>Speed</dt><dd class="ma-exact" id="speed-now">0 mm/s</dd></div>
+            <div><dt>Pressure</dt><dd class="ma-exact" id="pressure-now">0%</dd></div>
           </dl>
         </div>
         <div class="trace" title="The line pulled straight: its width, darker where more ink is laid. The thin line is the pen's height between strokes.">
           <canvas id="line-graph" aria-hidden="true"></canvas>
-          <dl>
-            <div><dt>Width</dt><dd id="width-now">–</dd></div>
-            <div><dt>Ink</dt><dd id="ink-now">–</dd></div>
-            <div><dt>Height</dt><dd id="height-now">–</dd></div>
+          <dl class="ma-facts">
+            <div><dt>Width</dt><dd class="ma-exact" id="width-now">–</dd></div>
+            <div><dt>Ink</dt><dd class="ma-exact" id="ink-now">–</dd></div>
+            <div><dt>Height</dt><dd class="ma-exact" id="height-now">–</dd></div>
           </dl>
         </div>
       </div>
     </section>
 
-    <aside class="panel" aria-label="Settings">
-      <h1>Pen playground</h1>
-      <p class="medium">Draw on the paper with a mouse, finger or stylus, or type something for the hand to write. <a href="https://github.com/public/pen" target="_blank" rel="noopener">How it works</a></p>
+    <aside class="panel ma-grid" aria-label="Settings">
+      <h1 class="playground-title">Pen playground</h1>
+      <p>Draw on the paper with a mouse, finger or stylus, or type something for the hand to write. <a href="https://github.com/public/pen" target="_blank" rel="noopener">How it works</a></p>
       <h2 id="pens-title">Pen</h2>
       <div id="pen-presets" class="presets" role="group" aria-labelledby="pens-title"></div>
       <h2 id="papers-title">Paper</h2>
       <div id="paper-presets" class="presets" role="group" aria-labelledby="papers-title"></div>
       <div id="groups"></div>
-      <details>
+      <details class="ma-details setting-group">
         <summary>Quality</summary>
         <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
         <p id="quality-report" class="note"></p>
       </details>
       <div class="actions">
-        <button type="button" id="copy-settings">Copy settings</button>
-        <button type="button" id="reset">Reset</button>
+        <button type="button" id="copy-settings" class="ma-quiet">Copy settings</button>
+        <button type="button" id="reset" class="ma-quiet">Reset</button>
       </div>
       <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
     </aside>
-    <dialog id="save-panel" aria-labelledby="save-title">
-      <form>
+
+    <dialog id="save-panel" class="ma-sheet" data-ma-free aria-labelledby="save-title">
+      <header>
         <h2 id="save-title">Save</h2>
+      </header>
+      <form class="ma-sheet-body save-body" data-ma-free>
         <fieldset>
           <legend>Picture</legend>
-          <label>Quality <select name="quality"></select></label>
+          <label class="ma-label">Quality <select name="quality"></select></label>
           <p class="note" data-quality-note></p>
-          <label>Picture size <select name="size"></select></label>
-          <label>Paper
+          <label class="ma-label">Picture size <select name="size"></select></label>
+          <label class="ma-label">Paper
             <select name="paper">
               <option value="shown">As shown</option>
               <option value="transparent">Transparent, only the ink</option>
             </select>
           </label>
-          <div class="buttons">
-            <button type="submit" value="picture" class="primary">Download picture</button>
+          <div class="ma-form-actions">
+            <button type="submit" value="picture">Download picture</button>
           </div>
         </fieldset>
-        <div class="buttons">
-          <button type="submit" value="svg">Download SVG</button>
-          <button type="submit" value="drawing">Keep drawing</button>
+        <div class="ma-form-actions">
+          <button type="submit" value="svg" class="ma-quiet">Download SVG</button>
+          <button type="submit" value="drawing" class="ma-quiet">Keep drawing</button>
         </div>
         <p class="note" data-svg-note>Download SVG saves each stroke as a clean shape in its ink's colour, which a browser plays back as it was written. It keeps the pen's movement, so the drawing can be read back, but not the ink's texture, pooling or drying: for those, download the picture.</p>
         <p class="note">Keep drawing stores it in this browser, so you can open it and carry on.</p>
       </form>
     </dialog>
-    <dialog id="saved-drawings" aria-labelledby="saved-title">
-      <h2 id="saved-title">Saved drawings</h2>
-      <p class="note" role="status"></p>
-      <ul></ul>
+    <dialog id="saved-drawings" class="ma-sheet" data-ma-free aria-labelledby="saved-title">
+      <header>
+        <h2 id="saved-title">Saved drawings</h2>
+      </header>
+      <div class="ma-sheet-body" data-ma-free>
+        <p class="note" role="status"></p>
+        <ul class="saved-list"></ul>
+      </div>
     </dialog>
     <script type="module" src="src/playground/main.js"></script>
   </body>

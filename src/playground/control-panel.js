@@ -89,7 +89,7 @@ function createPresets(element, { presets, keys, settings, isShown = () => true,
 
   for (const preset of presets) {
     const values = { ...DEFAULT_SETTINGS, ...preset.values };
-    const button = createElement("button", "preset");
+    const button = createElement("button", "preset ma-filter");
     const swatch = createElement("i");
 
     button.type = "button";
@@ -131,7 +131,7 @@ export function createControlPanel({ pensElement, papersElement, groupsElement, 
   });
 
   for (const group of CONTROL_GROUPS) {
-    const details = createElement("details");
+    const details = createElement("details", "ma-details setting-group");
     details.append(createElement("summary", "", group.title));
 
     for (const control of group.controls) {

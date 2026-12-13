@@ -97,8 +97,12 @@ function createCard({ id, savedAt, preview }, { onOpen, onDelete }) {
   const card = document.createElement("li");
   const openButton = document.createElement("button");
   const when = document.createElement("span");
+  const actions = document.createElement("div");
   const deleteButton = document.createElement("button");
 
+  card.className = "ma-card";
+  actions.className = "ma-row-actions";
+  when.className = "ma-meta-line";
   when.textContent = savedAt.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   openButton.type = "button";
   openButton.className = "saved-drawing";
@@ -131,7 +135,8 @@ function createCard({ id, savedAt, preview }, { onOpen, onDelete }) {
     deleteButton.textContent = "Delete";
   });
 
-  card.append(openButton, deleteButton);
+  actions.append(deleteButton);
+  card.append(openButton, actions);
 
   return card;
 }
