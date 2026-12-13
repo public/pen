@@ -1,4 +1,4 @@
-<p align="center"><img src="assets/logo.svg" width="180" alt="Wet Ink's logo: three strokes of a plum fountain pen, written as you watch"></p>
+<p align="center"><img src="assets/logo.jpg" width="240" alt="Wet Ink’s logo: “Pen” written in plum fountain-pen ink on cream paper"></p>
 
 # Wet Ink: Real-Time Simulation of Pen, Ink and Paper in the Browser
 
