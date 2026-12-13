@@ -20,6 +20,8 @@ node --test
 
 `replay-performance.test.js` covers running a drawing kept without ink on the simulation again: the sheet starts clean with its paper, the pen's strokes are stamped, the clock moves on in frame-sized steps for the whole performance (or only up to the moment it was kept at), and the recording is complete afterwards.
 
+`follow-camera.test.js` steps the follow camera at 60 Hz through the playground's default sentence and planned example drawings at zooms 3.4 and 9. It measures how long the pen is outside the central 70% of the view, and the camera's largest speed and acceleration in screen fractions, against the old pull-towards-the-tip camera. It also covers changing the zoom while following, reduced motion keeping the pen in view, and old settings or links that still name Page, Close or Macro.
+
 `svg-worker.test.js` covers the compositor's message protocol with fake canvases and workers: choosing the worker only when the canvas and browser APIs allow it, transferring the canvas once and pictures once, frame acknowledgements, bakes and the settled layer, a zoom's stand-in, and the page's own path when `transferControlToOffscreen` is missing.
 
 What still needs a browser to check:
@@ -30,3 +32,4 @@ What still needs a browser to check:
 - That the hidden model and light controls leave the SVG preview usable, and that switching `Draw with` reloads into the other backend.
 - That the SVG renderer's picture decodes and looks like the sheet at the size asked for, that Keep drawing's preview of its canvas (which the compositor worker owns) is made, and that a saved drawing opens on either backend.
 - That highlighter bands multiply over text on a web page.
+- That following a long page and a busy example looks smooth in a browser: the pen stays comfortably in view at each zoom, new lines arrive without a visible jump, and reduced motion only moves the view in steps.

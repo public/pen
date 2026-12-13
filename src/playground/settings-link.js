@@ -4,6 +4,7 @@ import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { CONTROL_GROUPS } from "./control-groups.js";
 import { OLDER_HIGHLIGHTER_PENS, updateOlderSettings } from "./older-highlighter.js";
 import { DEFAULT_SETTINGS, saveSettings } from "./settings.js";
+import { LEGACY_VIEWS } from "./views.js";
 
 const LONGEST_TEXT = 400;
 const SPEEDS = [0.25, 0.5, 1, 2, 4, 8];
@@ -169,6 +170,20 @@ export function readLink(link) {
 
     if (value !== undefined) {
       changes[control.key] = value;
+    }
+  }
+
+  // Links from before the one follow view could still name the fixed ones. An explicit zoom or follow
+  // alongside the old name wins; otherwise the name says both.
+  const older = LEGACY_VIEWS[String(parameters.get("view") ?? "").trim().toLowerCase()];
+
+  if (older) {
+    if (!parameters.has("zoom")) {
+      changes.zoom = older.zoom;
+    }
+
+    if (!parameters.has("follow")) {
+      changes.follow = older.follow;
     }
   }
 

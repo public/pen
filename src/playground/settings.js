@@ -1,5 +1,6 @@
 import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
 import { updateOlderSettings } from "./older-highlighter.js";
+import { updateOlderView } from "./views.js";
 
 /** Every parameter of the model, and what the playground itself remembers. */
 export const DEFAULT_SETTINGS = {
@@ -47,7 +48,8 @@ export function loadSettings() {
       }
     }
 
-    return updateOlderSettings({ ...settings, highlight: saved.highlight });
+    // `view` was not one of today's settings, so it has to be carried over to be read as the old view it names.
+    return updateOlderView(updateOlderSettings({ ...settings, highlight: saved.highlight, view: saved.view }));
   } catch {
     return { ...DEFAULT_SETTINGS };
   }

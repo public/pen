@@ -20,6 +20,7 @@ import { SheetRecording } from "../simulation/sheet-recording.js";
 import { CalligraphyPen } from "./calligraphy-pen.js";
 import { createControlPanel } from "./control-panel.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
+import { nextView } from "./follow-camera.js";
 import { keepPen } from "./kept-pen.js";
 import { recordFrame, stepFrameInk } from "./ink-step.js";
 import { connectLightPad } from "./light-pad.js";
@@ -35,6 +36,7 @@ import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
 import { SettingsLink, chooseSettings, rememberForReload } from "./settings-link.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
+import { updateOlderView } from "./views.js";
 import { SpringyPen } from "./springy-pen.js";
 import { TipOutlines } from "./tip-outline.js";
 import { WebPage } from "./web-page.js";
@@ -109,6 +111,7 @@ export class Playground {
     }
 
     this.webPage = new WebPage({ stage: document.querySelector(".stage"), content: byId("web-page"), lightCanvas: byId("light-layer") });
+    this.reducedMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
     this.automaticQuality = new AutomaticQuality();
     this.graph = new MotionGraph(byId("motion-graph"));
     this.lineGraph = new LineGraph(byId("line-graph"));
@@ -424,7 +427,8 @@ export class Playground {
 
   /** Puts a saved drawing back on the sheet, with whichever renderer the page uses. */
   async openDrawing(drawing) {
-    const { settings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink, page: savedPage, performance } = updateOlderDrawing(drawing);
+    const { settings: savedSettings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink, page: savedPage, performance } = updateOlderDrawing(drawing);
+    const settings = updateOlderView(savedSettings);
     // Ink saved on a finer grid would lose its detail on this one.
     const finer = Boolean(ink) && QUALITY_LEVELS[savedQuality]?.detail > this.quality.detail;
     const quality = finer ? savedQuality : this.settings.quality;
@@ -941,14 +945,39 @@ export class Playground {
   moveCamera(seconds) {
     const { settings, view, shownView } = this;
     const following = settings.follow && (this.freehand === null || !this.freehand.down);
-    const goal = this.limitView(following ? this.tip : view, settings.zoom);
-    const pull = 1 - Math.exp(-seconds / (following ? 0.55 : 0.07));
-    const quick = 1 - Math.exp(-seconds / 0.1);
     const before = { ...shownView };
 
-    shownView.x += (goal.x - shownView.x) * pull;
-    shownView.y += (goal.y - shownView.y) * pull;
-    shownView.zoom *= Math.pow(settings.zoom / shownView.zoom, quick);
+    if (following) {
+      const performance = this.freehand ? null : this.performance;
+      const time = this.freehand ? 0 : this.time;
+      const tip = this.freehand ? this.tip : undefined;
+      // A long pause (or the jumpTo helper) is stepped like frames, so the camera never takes one huge step.
+      let left = seconds;
+
+      do {
+        const step = Math.min(left, 1 / 30);
+
+        Object.assign(shownView, nextView(shownView, performance, time, this.page, settings.zoom, step, {
+          tip,
+          reducedMotion: this.reducedMotion,
+        }));
+        left -= step;
+      } while (left > 0);
+    } else {
+      const goal = this.limitView(view, settings.zoom);
+      const pull = 1 - Math.exp(-seconds / 0.07);
+      const quick = 1 - Math.exp(-seconds / 0.1);
+
+      shownView.x += (goal.x - shownView.x) * pull;
+      shownView.y += (goal.y - shownView.y) * pull;
+      shownView.zoom *= Math.pow(settings.zoom / shownView.zoom, quick);
+      shownView.vx = 0;
+      shownView.vy = 0;
+      shownView.targetVx = 0;
+      shownView.targetVy = 0;
+      shownView.lastTargetX = null;
+      shownView.lastTargetY = null;
+    }
 
     const moved =
       Math.abs(before.x - shownView.x) +
@@ -1144,14 +1173,27 @@ function connectView(playground, panelRefresh) {
 
   for (const button of document.querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => {
-      const [zoomTo, followPen] = button.dataset.view.split(" ");
+      const named = button.dataset.view;
+      // Older pages named the fixed views by their zoom and whether they followed.
+      const [zoomTo, followPen] = named.split(" ");
 
-      if (followPen === "0") {
+      if (named === "page" || followPen === "0") {
         playground.view = { x: 0, y: 0 };
       }
 
-      playground.change("zoom", Number(zoomTo));
-      playground.change("follow", followPen === "1");
+      if (named === "follow") {
+        playground.change("follow", true);
+      } else if (named === "page") {
+        playground.change("zoom", 1);
+        playground.change("follow", false);
+      } else {
+        if (zoomTo !== "follow") {
+          playground.change("zoom", Number(zoomTo));
+        }
+
+        playground.change("follow", followPen === "1");
+      }
+
       refresh();
       panelRefresh();
     });
