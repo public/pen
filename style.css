@@ -1,643 +1,266 @@
-/* IDEA the sheet with its playback under it, and the pen maker's settings beside it
-   SHELL pen's own: two columns on a wide screen, the sheet on top on a phone; everything inside is ma
+/* IDEA the paper, with the few controls drawing needs on its edge; the pen's settings beside it
+   SHELL pen's own: the paper, the compact transport on its edge, and the panel
    DATA pen's own: the ink, the paper, the graphs and the mock web page, in their own colours
-   PARTS ma's: the grid, the voices, the controls, the chips, the facts, the details, the sheets */
+   PARTS ma's: the grid, the voices, the buttons, the chips, the facts, the details, the sheets */
 :root {
   /* pen's own measures, each a whole number of ma's half-baseline or a step of its scale */
   --pen-panel: calc(var(--ma-lh) * 15);
   --pen-content: calc(var(--ma-r6) * 4);
   --pen-trace: calc(var(--ma-r6) * 3);
+  /* The paper's share of a phone screen. It is pen's shell, so it is a share of the window rather than
+     a step of ma's type scale; 88% leaves the drawing more than half the screen under the transport. */
+  --pen-stage: 88svh;
+  /* pen's hairlines, from ma's own rule colour: edges around things over the paper, and rules between
+     sections. Written once here, so no rule has a raw thickness of its own. */
+  --pen-edge: 0 0 0 1px var(--ma-rule);
+  --pen-edge-inset: inset 0 0 0 1px var(--ma-rule);
+  --pen-rule-above: inset 0 1px var(--ma-rule);
+  --pen-rule-below: inset 0 -1px var(--ma-rule);
+  --pen-rule-left: inset 1px 0 var(--ma-rule);
 }
 
-/* The shell: the sheet and its playback on the left, the settings on the right. */
-html,
-body {
-  block-size: 100%;
-}
-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--pen-panel);
-  grid-template-rows: minmax(0, 1fr) auto;
-  overflow: hidden;
-}
-.stage {
-  grid-column: 1;
-  grid-row: 1;
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
-  container-type: size;
-}
-.transport {
-  grid-column: 1;
-  grid-row: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ma-h) var(--ma-r3);
-  padding: var(--ma-h) var(--ma-r3);
-  background: var(--ma-bg);
-  box-shadow: inset 0 1px var(--ma-rule);
-}
+/* The shell: the paper fills the window beside the settings, and the transport floats on its edge. */
+html, body { block-size: 100%; }
+body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
+.stage { grid-column: 1; grid-row: 1; position: relative; overflow: hidden; isolation: isolate; container-type: size; }
 .panel {
-  grid-column: 2;
-  grid-row: 1 / -1;
+  grid-column: 2; grid-row: 1;
   /* ma's grid with one content column: the panel's two vertical edges are its margins */
-  --ma-columns: 1;
-  --ma-margin: var(--ma-r3);
-  --ma-gutter: var(--ma-r2);
-  --ma-display-1-size: var(--ma-r5);
-  --ma-display-1-lines: 2;
-  row-gap: var(--ma-h);
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding-block: var(--ma-r3);
-  background: var(--ma-bg);
-  box-shadow: inset 1px 0 var(--ma-rule);
+  --ma-columns: 1; --ma-margin: var(--ma-r3); --ma-gutter: var(--ma-r2);
+  row-gap: var(--ma-h); min-block-size: 0; overflow-y: auto; scrollbar-gutter: stable;
+  padding-block: var(--ma-r3); background: var(--ma-bg); box-shadow: var(--pen-rule-left);
 }
 
-/* The sheet itself: canvases and the mock web page drawn under the ink. */
-#scene,
-#svg-scene {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  touch-action: none;
-  cursor: crosshair;
-}
-#light-layer {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  pointer-events: none;
-  mix-blend-mode: plus-lighter;
-}
-.over-web-page #scene,
-.over-web-page #svg-scene {
-  mix-blend-mode: multiply;
-}
-#tip-outlines {
-  position: absolute;
-  inset: 0;
-  inline-size: 100%;
-  block-size: 100%;
-  pointer-events: none;
-}
-.showing-own-tip #scene,
-.showing-own-tip #svg-scene {
-  cursor: none;
-}
+/* The paper itself: canvases and the mock web page drawn under the ink. */
+#scene, #svg-scene, #light-layer, #tip-outlines { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
+#scene, #svg-scene { touch-action: none; cursor: crosshair; }
+#light-layer, #tip-outlines { pointer-events: none; }
+#light-layer { mix-blend-mode: plus-lighter; }
+.over-web-page #scene, .over-web-page #svg-scene { mix-blend-mode: multiply; }
+.showing-own-tip #scene, .showing-own-tip #svg-scene { cursor: none; }
+.stage:not(.over-web-page) :is(#web-page, #light-layer) { display: none; }
 /* Data: dark on light, so the outline shows on any ink or paper. */
-#tip-outlines path {
-  fill: none;
-  stroke: #222;
-  stroke-width: 1;
-}
-#tip-outlines .halo {
-  stroke: #fff;
-  stroke-width: 3;
-  opacity: 0.7;
-}
-#tip-outlines .guides {
-  opacity: 0.6;
-}
-#tip-outlines .lifted {
-  opacity: 0.4;
-}
-.stage:not(.over-web-page) :is(#web-page, #light-layer) {
-  display: none;
-}
+#tip-outlines path { fill: none; stroke: #222; stroke-width: 1; }
+#tip-outlines .halo { stroke: #fff; stroke-width: 3; opacity: 0.7; }
+#tip-outlines .guides { opacity: 0.6; }
+#tip-outlines .lifted { opacity: 0.4; }
+
 /* Data: the page the ink is drawn over, with its own type, links and colours. */
 #web-page {
-  position: absolute;
-  inset: 0;
-  padding: 36px 150px 0 48px;
-  background: #fff;
-  color: #1c1c1e;
+  position: absolute; inset: 0; padding: 36px 150px 0 48px; background: #fff; color: #1c1c1e;
   font: 19px/1.6 Georgia, "Times New Roman", serif;
 }
-#web-page h2 {
-  margin: 0 0 14px;
-  font-size: 32px;
-  line-height: 1.2;
-  text-wrap: balance;
-}
-#web-page p {
-  margin: 0 0 14px;
-  max-width: 64ch;
-}
-#web-page a {
-  color: #0b57d0;
-}
-.web-samples {
-  display: flex;
-  gap: 10px;
-  font: 600 16px/1 system-ui, sans-serif;
-}
-.web-samples b {
-  padding: 14px 26px;
-  border-radius: 8px;
-  background: #cfe3ff;
-}
-.web-samples b:nth-child(2) {
-  background: #ffd9c7;
-}
-.web-samples b:nth-child(3) {
-  background: #24292f;
-  color: #fff;
-}
-#web-page [data-note] {
-  position: absolute;
-  inset: auto 48px 76px;
-  block-size: 24%;
-}
+#web-page h2 { margin: 0 0 14px; font-size: 32px; line-height: 1.2; text-wrap: balance; }
+#web-page p { margin: 0 0 14px; max-width: 64ch; }
+#web-page a { color: #0b57d0; }
+.web-samples { display: flex; gap: 10px; font: 600 16px/1 system-ui, sans-serif; }
+.web-samples b { padding: 14px 26px; border-radius: 8px; background: #cfe3ff; }
+.web-samples b:nth-child(2) { background: #ffd9c7; }
+.web-samples b:nth-child(3) { background: #24292f; color: #fff; }
+#web-page [data-note] { position: absolute; inset: auto 48px 76px; block-size: 24%; }
 
-/* A problem while drawing, over the sheet but on the page's own surface, so it reads on any paper. */
+/* A problem while drawing, over the paper but on the page's own surface, so it reads on any paper.
+   It sits above the transport, which is on the paper's bottom edge. */
 #problem {
-  position: absolute;
-  inset: auto var(--ma-r4) calc(var(--ma-h) * 14) var(--ma-r4);
-  max-inline-size: calc(var(--ma-lh) * 20);
-  background: var(--ma-bg);
+  position: absolute; z-index: 3; inset: auto var(--ma-r4) calc(var(--ma-h) * 21) var(--ma-r4);
+  max-inline-size: calc(var(--ma-lh) * 20); background: var(--ma-bg);
 }
 
 /* The light: a disc seen from above, the dot where the light is. */
 .light {
-  position: absolute;
-  top: var(--ma-r3);
-  right: var(--ma-r3);
-  display: grid;
-  justify-items: center;
-  gap: calc(var(--ma-h) / 2);
-  padding: var(--ma-h);
-  background: var(--ma-bg);
-  box-shadow: 0 0 0 1px var(--ma-rule);
-  border-radius: var(--ma-r2);
-  corner-shape: squircle;
-  font: var(--ma-weight-medium) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans);
-  color: var(--ma-fg-2);
+  position: absolute; z-index: 1; top: var(--ma-r3); right: var(--ma-r3);
+  display: grid; justify-items: center; gap: calc(var(--ma-h) / 2); padding: var(--ma-h);
+  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
+  font: var(--ma-weight-medium) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2);
 }
 #light-pad {
-  position: relative;
-  inline-size: calc(var(--ma-h) * 7);
-  block-size: calc(var(--ma-h) * 7);
-  border-radius: 50%;
+  position: relative; inline-size: calc(var(--ma-h) * 7); block-size: calc(var(--ma-h) * 7); border-radius: 50%;
   background: radial-gradient(circle, var(--ma-bg) 0 22%, var(--ma-raised) 23% 60%, var(--ma-rule) 61%);
-  cursor: grab;
-  touch-action: none;
+  cursor: grab; touch-action: none;
 }
 #light-pad i {
-  position: absolute;
-  inline-size: var(--ma-h);
-  block-size: var(--ma-h);
-  margin: calc(var(--ma-h) / -2);
-  border: var(--ma-r1) solid var(--ma-bg);
-  border-radius: 50%;
-  background: var(--ma-fg);
+  position: absolute; inline-size: var(--ma-h); block-size: var(--ma-h); margin: calc(var(--ma-h) / -2);
+  border: var(--ma-r1) solid var(--ma-bg); border-radius: 50%; background: var(--ma-fg);
 }
 
-/* What the model holds in the cell under the pointer, over the sheet. */
+/* What the model holds in the cell under the pointer, over the paper. */
 #model-card {
-  position: absolute;
-  top: calc(var(--ma-h) * 12);
-  right: var(--ma-r3);
-  display: grid;
-  gap: var(--ma-h);
-  inline-size: calc(var(--ma-lh) * 9);
-  padding: var(--ma-h) var(--ma-r3);
-  background: var(--ma-bg);
-  box-shadow: 0 0 0 1px var(--ma-rule);
-  border-radius: var(--ma-r2);
-  corner-shape: squircle;
+  position: absolute; z-index: 1; top: calc(var(--ma-h) * 12); right: var(--ma-r3);
+  display: grid; gap: var(--ma-h); inline-size: calc(var(--ma-lh) * 9); padding: var(--ma-h) var(--ma-r3);
+  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
   pointer-events: none;
 }
-#model-card input {
-  pointer-events: auto;
-}
-#model-card .note {
-  font-size: var(--ma-size-micro);
-}
+#model-card input { pointer-events: auto; }
 #model-card [data-legend] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ma-h) var(--ma-r2);
-  font: var(--ma-weight) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans);
-  color: var(--ma-fg-2);
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-h) var(--ma-r2);
+  font: var(--ma-weight) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2);
 }
-#model-card [data-legend] b {
-  flex: 1 0 100%;
-  block-size: var(--ma-r1);
-  border-radius: var(--ma-r1);
-}
+#model-card [data-legend] b { flex: 1 0 100%; block-size: var(--ma-r1); border-radius: var(--ma-r1); }
 #model-card [data-legend] i {
-  display: inline-block;
-  inline-size: var(--ma-r2);
-  block-size: var(--ma-r2);
-  margin-inline-end: var(--ma-r1);
-  border-radius: var(--ma-r1);
-  vertical-align: middle;
+  display: inline-block; inline-size: var(--ma-r2); block-size: var(--ma-r2);
+  margin-inline-end: var(--ma-r1); border-radius: var(--ma-r1); vertical-align: middle;
 }
-#model-card [data-legend] canvas {
-  flex: none;
-  inline-size: calc(var(--ma-h) * 3);
-  block-size: calc(var(--ma-h) * 3);
-}
-#model-card [data-legend] p {
-  flex: 1 1 100%;
-  margin: 0;
-}
-#model-card dd {
-  white-space: nowrap;
-}
+#model-card [data-legend] canvas { flex: none; inline-size: calc(var(--ma-h) * 3); block-size: calc(var(--ma-h) * 3); }
+#model-card [data-legend] p { flex: 1 1 100%; margin: 0; }
+#model-card dd { white-space: nowrap; }
 /* The row named after the view on screen: a word, a mark in colour B, and its numbers. */
-#model-card .shown dt {
-  color: var(--ma-fg);
-  box-shadow: inset 0 -2px var(--ma-b-text);
-}
+#model-card .shown dt { color: var(--ma-fg); box-shadow: inset 0 -2px var(--ma-b-text); }
 
-/* The view controls, over the sheet. */
-.stage-foot {
-  position: absolute;
-  inset: auto var(--ma-r3) var(--ma-r3);
-  display: flex;
-  flex-wrap: wrap-reverse;
-  align-items: flex-end;
-  gap: var(--ma-h);
-  pointer-events: none;
-}
-.view-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ma-h) var(--ma-r2);
-  padding: var(--ma-h) var(--ma-r2);
-  background: var(--ma-bg);
-  box-shadow: 0 0 0 1px var(--ma-rule);
-  border-radius: var(--ma-r2);
-  corner-shape: squircle;
-  pointer-events: auto;
-}
-#zoom {
-  inline-size: calc(var(--ma-lh) * 4);
-}
-#model-view {
-  max-inline-size: calc(var(--ma-lh) * 7);
-}
+/* The scale: a small ruler on the paper, so the ruling has a size. Its width is set as the zoom changes. */
 #scale-ruler {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  align-self: flex-start;
-  margin-inline-start: auto;
-  padding: 0 var(--ma-r1);
-  background: var(--ma-bg);
-  box-shadow: 0 0 0 1px var(--ma-rule);
-  border-radius: var(--ma-r1);
-  color: var(--ma-fg);
+  position: absolute; z-index: 1; inset: var(--ma-r3) auto auto var(--ma-r3);
+  display: flex; flex-direction: column; align-items: center; padding: 0 var(--ma-r1);
+  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r1); color: var(--ma-fg);
   font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono);
 }
 #scale-ruler i {
-  block-size: var(--ma-h);
-  border: solid currentColor;
-  border-width: 0 1px 2px;
+  block-size: var(--ma-h); border: solid currentColor; border-width: 0 1px 2px;
   background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px calc(100% / var(--parts, 5))) bottom / 100% 100% no-repeat border-box;
 }
 
-/* The playback bar: what to draw, how fast, and what the pen is doing. */
-.buttons,
-.content,
-.pace,
-.graph {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ma-h) var(--ma-r2);
+/* The transport: play, the three things to draw, Save and More, on the paper's bottom edge. Its choices
+   are ma filter chips and its actions ma buttons, each a control tall, so one line has one height. */
+.transport {
+  position: absolute; z-index: 2; inset: auto auto var(--ma-r3) var(--ma-r3);
+  inline-size: min(calc(100% - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 26));
+  display: grid; gap: var(--ma-h); padding: var(--ma-h);
+  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
 }
-.content {
-  flex: 1 1 var(--pen-content);
-  min-inline-size: 0;
-}
-.pace {
-  gap: var(--ma-h) var(--ma-r4);
-}
-.graph {
-  flex: 1 1 100%;
-}
-.content > input,
-.content > select {
-  flex: 1 1 calc(var(--ma-r6) * 2);
-  min-inline-size: 0;
-}
-#save {
-  min-inline-size: calc(var(--ma-r5) * 2);
-  font-variant-numeric: tabular-nums;
-}
-.inline-field {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--ma-r2);
-  font: var(--ma-weight-medium) var(--ma-size-label) / var(--ma-lh) var(--ma-sans);
-  color: var(--ma-fg-2);
-  white-space: nowrap;
-}
-.trace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--ma-r2);
-  align-items: center;
-  flex: 1 1 var(--pen-trace);
-  min-inline-size: 0;
-}
-.trace canvas {
-  inline-size: 100%;
-  block-size: calc(var(--ma-h) * 4);
-  border-block-end: 1px solid var(--ma-rule);
-}
-.trace dd {
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
+.transport-row, .content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-h) var(--ma-r2); }
+#play { flex: none; }
+.transport .ma-filter { height: calc(var(--ma-h) * var(--ma-control)); padding-inline: var(--ma-r2); }
+.content > input, .content > select { flex: 1 1 var(--pen-content); min-inline-size: 0; }
 
 /* The panel: a headline, the pens and papers, the settings, and the way back to the defaults. */
 .playground-title {
-  font-family: var(--ma-serif);
-  font-size: var(--ma-display-1-size);
-  font-weight: var(--ma-display-weight);
-  line-height: calc(var(--ma-lh) * var(--ma-display-1-lines));
-  text-wrap: balance;
+  font-family: var(--ma-serif); font-size: var(--ma-display-1-size); font-weight: var(--ma-display-weight);
+  line-height: calc(var(--ma-lh) * var(--ma-display-1-lines)); text-wrap: balance;
 }
-.panel h2 {
-  margin-block-start: var(--ma-h);
-}
-.panel a {
-  color: var(--ma-b-text);
-  text-underline-offset: 0.2em;
-}
-.presets {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--ma-h) var(--ma-r2);
-}
-.preset {
-  justify-content: flex-start;
-  gap: var(--ma-r1);
-  inline-size: 100%;
-  block-size: auto;
-  min-block-size: var(--ma-chip);
-  padding-inline: var(--ma-r1);
-  line-height: var(--ma-lh);
-  text-align: start;
-  white-space: normal;
-}
+.panel h2 { margin-block-start: var(--ma-h); }
+.panel a { color: var(--ma-b-text); text-underline-offset: 0.2em; }
+/* Pen and paper tiles: one line each, so a long name never makes its neighbours taller. The name is
+   cut with an ellipsis; the tile carries the whole of it in its title. */
+.presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--ma-h) var(--ma-r2); }
+.preset { justify-content: flex-start; min-inline-size: 0; padding-inline: var(--ma-r1); text-align: start; }
+.preset-name { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Data: each swatch is the pen's ink or the sheet's own colour. */
 .preset i {
-  flex: none;
-  inline-size: var(--ma-r3);
-  block-size: calc(var(--ma-chip) - var(--ma-r1));
-  border: var(--ma-r1) solid transparent;
-  border-radius: 50% 50% 50% 50% / 64% 64% 36% 36%;
+  flex: none; inline-size: var(--ma-r3); block-size: calc(var(--ma-chip) - var(--ma-r1));
+  border: var(--ma-r1) solid transparent; border-radius: 50% 50% 50% 50% / 64% 64% 36% 36%;
 }
-#paper-presets i {
-  border: 1px solid var(--ma-rule);
-  border-radius: var(--ma-r1);
-}
-.setting-group {
-  display: grid;
-  gap: var(--ma-h);
-  padding-block: var(--ma-h);
-  box-shadow: inset 0 1px var(--ma-rule);
-}
+#paper-presets i { box-shadow: var(--pen-edge-inset); border-radius: var(--ma-r1); }
+.setting-group { display: grid; gap: var(--ma-h); padding-block: var(--ma-h); box-shadow: var(--pen-rule-above); }
 .control {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--ma-r2);
-  row-gap: var(--ma-h);
-  min-block-size: calc(var(--ma-h) * var(--ma-control));
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  column-gap: var(--ma-r2); row-gap: var(--ma-h); min-block-size: calc(var(--ma-h) * var(--ma-control));
   font: var(--ma-weight) var(--ma-size-control) / var(--ma-lh) var(--ma-sans);
 }
-.control-name {
-  display: flex;
-  align-items: center;
-  gap: var(--ma-r1);
-  min-inline-size: 0;
-}
+.control-name { display: flex; align-items: center; gap: var(--ma-r1); min-inline-size: 0; }
 .control output {
-  color: var(--ma-fg-2);
-  font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  color: var(--ma-fg-2); font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.control-range input[type="range"] {
-  grid-column: 1 / -1;
-  min-inline-size: 0;
-}
-input[type="range"] {
-  block-size: calc(var(--ma-h) * 2);
-}
+.control-range input[type="range"] { grid-column: 1 / -1; min-inline-size: 0; }
+input[type="range"] { block-size: calc(var(--ma-h) * 2); }
 .control-color input[type="color"] {
-  inline-size: var(--ma-r5);
-  block-size: calc(var(--ma-h) * 2);
-  padding: 0;
-  border: 1px solid var(--ma-rule);
-  border-radius: var(--ma-r1);
-  background: none;
-  cursor: pointer;
+  inline-size: var(--ma-r5); block-size: calc(var(--ma-h) * 2); padding: 0;
+  box-shadow: var(--pen-edge-inset); border-radius: var(--ma-r1); background: none; cursor: pointer;
 }
-.control-choice select {
-  max-inline-size: calc(var(--ma-lh) * 7);
-}
-#quality-report {
-  font-family: var(--ma-mono);
-}
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ma-h) var(--ma-r2);
-  padding-block-start: var(--ma-h);
-  box-shadow: inset 0 1px var(--ma-rule);
-}
-.note {
-  font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans);
-  color: var(--ma-fg-2);
-}
+#quality-report { font-family: var(--ma-mono); }
+.actions { padding-block-start: var(--ma-h); box-shadow: var(--pen-rule-above); }
+.note { font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2); }
 
 /* A (?) that explains a setting: a chip-sized squircle, with a target half a baseline around it. */
 .help {
-  position: relative;
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  inline-size: var(--ma-chip);
-  block-size: var(--ma-chip);
-  padding: 0;
-  background: transparent;
-  color: var(--ma-fg-2);
-  box-shadow: inset 0 0 0 1px var(--ma-rule);
-  border-radius: var(--ma-r1);
-  corner-shape: squircle;
-  font: var(--ma-weight-strong) var(--ma-size-micro) / 1 var(--ma-sans);
-  cursor: help;
+  position: relative; flex: none; display: inline-grid; place-items: center;
+  inline-size: var(--ma-chip); block-size: var(--ma-chip); padding: 0;
+  background: transparent; color: var(--ma-fg-2); box-shadow: var(--pen-edge-inset);
+  border-radius: var(--ma-r1); corner-shape: squircle;
+  font: var(--ma-weight-strong) var(--ma-size-micro) / 1 var(--ma-sans); cursor: help;
 }
-.help::after {
-  content: "";
-  position: absolute;
-  inset: calc(var(--ma-h) * -1);
-}
-.help:hover,
-.help:focus-visible {
-  color: var(--ma-fg);
-  background: var(--ma-raised);
-}
+.help::after { content: ""; position: absolute; inset: calc(var(--ma-h) * -1); }
+.help:hover, .help:focus-visible { color: var(--ma-fg); background: var(--ma-raised); }
 .help-text {
-  position: fixed;
-  inset: auto;
-  margin: 0;
+  position: fixed; inset: auto; margin: 0;
   max-inline-size: min(calc(var(--ma-lh) * 10), calc(100vw - var(--ma-r3)));
-  padding: var(--ma-h) var(--ma-r3);
-  border: 0;
-  border-radius: var(--ma-r2);
-  corner-shape: squircle;
-  background: var(--ma-bg);
-  color: var(--ma-fg);
-  box-shadow: 0 0 0 1px var(--ma-rule);
-  font: var(--ma-weight) var(--ma-size-label) / var(--ma-lh) var(--ma-sans);
-  pointer-events: none;
+  padding: var(--ma-h) var(--ma-r3); border: 0; border-radius: var(--ma-r2); corner-shape: squircle;
+  background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge);
+  font: var(--ma-weight) var(--ma-size-label) / var(--ma-lh) var(--ma-sans); pointer-events: none;
 }
-.help-text:has(.example) {
-  inline-size: calc(var(--ma-lh) * 13);
-}
-.example {
-  display: grid;
-  gap: var(--ma-h);
-  margin-block-start: var(--ma-h);
-}
+.help-text:has(.example) { inline-size: calc(var(--ma-lh) * 13); }
+.example { display: grid; gap: var(--ma-h); margin-block-start: var(--ma-h); }
 .example-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--ma-r2);
-  align-items: center;
-  font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans);
-  color: var(--ma-fg-2);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ma-r2); align-items: center;
+  font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2);
 }
+/* Data: a drawn sample of the setting's effect, at its own canvas proportions. */
 .example-row canvas {
-  inline-size: calc(var(--ma-lh) * 9);
-  block-size: auto;
-  aspect-ratio: 232 / 68;
-  border-radius: var(--ma-r1);
-  background: var(--ma-raised);
+  inline-size: calc(var(--ma-lh) * 9); block-size: auto; aspect-ratio: 232 / 68;
+  border-radius: var(--ma-r1); background: var(--ma-raised);
 }
-.example-row b {
-  margin-inline-end: var(--ma-r1);
-  font: var(--ma-weight-strong) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans);
-  color: var(--ma-fg);
-}
-.example-now {
-  color: var(--ma-fg);
-}
-.example p {
-  margin: 0;
-}
+.example-row b { margin-inline-end: var(--ma-r1); font: var(--ma-weight-strong) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg); }
+.example-now { color: var(--ma-fg); }
+.example p { margin: 0; }
+
+/* The sheet that holds playback and view: one column, its sections ruled apart like the panel. */
+.workbench-body { display: grid; align-content: start; gap: var(--ma-lh); }
+.workbench-section { display: grid; gap: var(--ma-h); }
+.workbench-section > h3 { color: var(--ma-fg-2); }
+.workbench-field { display: grid; gap: var(--ma-h); }
+#zoom, #model-view { inline-size: 100%; }
 
 /* The Save sheet: its fields stack, because a sheet is one column; its actions sit by what they act on. */
-.save-body {
-  display: grid;
-  gap: var(--ma-h);
-  align-content: start;
-}
-.save-body fieldset {
-  display: grid;
-  gap: var(--ma-h);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.save-body legend {
-  padding: 0;
-  font: var(--ma-weight-strong) var(--ma-size-label) / var(--ma-lh) var(--ma-sans);
-  color: var(--ma-fg-2);
-}
-.save-body .ma-form-actions {
-  justify-content: flex-start;
-}
+.save-body { display: grid; align-content: start; gap: var(--ma-h); }
+.save-body fieldset { display: grid; gap: var(--ma-h); margin: 0; padding: 0; border: 0; }
+.save-body legend { padding: 0; font: var(--ma-weight-strong) var(--ma-size-label) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2); }
+.save-body .ma-form-actions { justify-content: flex-start; }
 
 /* The saved drawings: a gallery of the pictures kept in this browser. */
 .saved-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--ma-lh) * 8), 1fr));
-  gap: var(--ma-lh) var(--ma-r3);
-  align-items: start;
-  margin: var(--ma-h) 0 0;
-  padding: 0;
-  list-style: none;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--ma-lh) * 8), 1fr));
+  gap: var(--ma-lh) var(--ma-r3); align-items: start; margin: var(--ma-h) 0 0; padding: 0; list-style: none;
 }
 .saved-drawing {
-  display: grid;
-  gap: var(--ma-h);
-  inline-size: 100%;
-  block-size: auto;
-  padding: 0;
-  background: none;
-  color: inherit;
-  text-align: start;
-  white-space: normal;
+  display: grid; gap: var(--ma-h); inline-size: 100%; block-size: auto; padding: 0;
+  background: none; color: inherit; text-align: start; white-space: normal;
 }
 .saved-drawing img {
-  inline-size: 100%;
-  block-size: calc(var(--ma-h) * 9);
-  object-fit: cover;
-  border-radius: var(--ma-r1);
-  background: var(--ma-raised);
+  inline-size: 100%; block-size: calc(var(--ma-h) * 9); object-fit: cover;
+  border-radius: var(--ma-r1); background: var(--ma-raised);
 }
+
+/* The graphs: what the pen is doing, pulled straight. */
+.graph { display: flex; flex-wrap: wrap; gap: var(--ma-h) var(--ma-r2); }
+.trace {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ma-r2); align-items: center;
+  flex: 1 1 var(--pen-trace); min-inline-size: 0;
+}
+.trace canvas { inline-size: 100%; block-size: calc(var(--ma-h) * 4); box-shadow: var(--pen-rule-below); }
+.trace dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* No room for the numbers under the light. */
-@container (max-height: 640px) {
-  #model-card {
-    top: var(--ma-r3);
-    right: calc(var(--ma-h) * 15);
-  }
+@container (max-height: calc(var(--ma-lh) * 24)) {
+  #model-card { top: var(--ma-r3); right: calc(var(--ma-h) * 15); }
 }
 
-/* A phone: the sheet on top, then the playback, then the settings, one column. ma's one layout
-   breakpoint (56rem) splits its tokens, so the shell splits at the same place. */
+/* A phone: the paper takes the top of the screen and stays there; the panel scrolls up over it. ma's
+   one layout breakpoint (56rem) splits its tokens, so the shell splits at the same place. */
 @media (width < 56rem) {
-  html,
-  body {
-    block-size: auto;
-  }
-  body {
-    display: block;
-    overflow: visible;
-  }
-  .stage {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    block-size: 46svh;
-  }
-  .panel {
-    box-shadow: inset 0 1px var(--ma-rule);
-    padding-block-end: var(--ma-r5);
-    overflow-y: visible;
-  }
+  html, body { block-size: auto; }
+  body { display: block; overflow: visible; }
+  .stage { position: sticky; top: 0; z-index: 1; block-size: var(--pen-stage); }
+  .panel { position: relative; z-index: 2; box-shadow: var(--pen-rule-above); padding-block-end: var(--ma-r5); overflow-y: visible; }
+  .transport { inset: auto var(--ma-r2) var(--ma-r2) var(--ma-r2); inline-size: auto; }
+  /* On a phone the bar's words keep their room without the buttons and chips growing wider than the
+     screen, so the same few controls stay on two lines beside the field instead of stacking. */
+  .transport #play, .transport #save, .transport #more { padding-inline: var(--ma-r2); }
+  .transport .ma-filter { padding-inline: var(--ma-r1); }
+  #scale-ruler { inset: var(--ma-h) auto auto var(--ma-r2); }
   #model-card {
-    top: var(--ma-h);
-    right: auto;
-    left: var(--ma-r3);
-    inline-size: calc(var(--ma-lh) * 8);
-    padding: var(--ma-h) var(--ma-r2);
+    top: calc(var(--ma-h) * 9); right: auto; left: var(--ma-r2);
+    inline-size: calc(var(--ma-lh) * 8); padding: var(--ma-h) var(--ma-r2);
   }
-  #model-card :is(dl, .note, label) {
-    display: none;
-  }
-  .light {
-    top: var(--ma-h);
-    right: var(--ma-r2);
-  }
-  #light-pad {
-    inline-size: calc(var(--ma-h) * 5);
-    block-size: calc(var(--ma-h) * 5);
-  }
+  #model-card :is(dl, .note, label) { display: none; }
+  .light { top: var(--ma-h); right: var(--ma-r2); }
+  #light-pad { inline-size: calc(var(--ma-h) * 5); block-size: calc(var(--ma-h) * 5); }
 }

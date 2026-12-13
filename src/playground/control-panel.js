@@ -91,10 +91,13 @@ function createPresets(element, { presets, keys, settings, isShown = () => true,
     const values = { ...DEFAULT_SETTINGS, ...preset.values };
     const button = createElement("button", "preset ma-filter");
     const swatch = createElement("i");
+    const name = createElement("span", "preset-name", preset.name);
 
     button.type = "button";
+    // The tile keeps one line: the visible name may be cut with an ellipsis, so the full one is its title.
+    button.title = preset.name;
     paintSwatch(swatch, values);
-    button.append(swatch, preset.name);
+    button.append(swatch, name);
     button.addEventListener("click", () => onChoose(preset));
     element.append(button);
     buttons.push({ button, values });

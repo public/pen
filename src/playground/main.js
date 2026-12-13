@@ -19,6 +19,7 @@ import { PENS } from "../simulation/pens.js";
 import { SheetRecording } from "../simulation/sheet-recording.js";
 import { CalligraphyPen } from "./calligraphy-pen.js";
 import { createControlPanel } from "./control-panel.js";
+import { openDialog } from "./dialogs.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { nextView } from "./follow-camera.js";
 import { keepPen } from "./kept-pen.js";
@@ -1073,7 +1074,8 @@ function connectTransport(playground, onPenChange) {
   const textInput = byId("text");
   const sketchSelect = byId("sketch");
   const contentButtons = document.querySelectorAll("[data-content]");
-  const speedSelect = byId("speed");
+  const speedChoices = byId("speed");
+  const speedButtons = speedChoices.querySelectorAll("[data-speed]");
   const loopInput = byId("loop");
   const calligraphyInput = byId("calligraphy");
 
@@ -1092,7 +1094,6 @@ function connectTransport(playground, onPenChange) {
     playButton.textContent = playground.playing ? "Pause" : "Play";
     textInput.value = settings.text;
     sketchSelect.value = findExample(settings.sketch).id;
-    speedSelect.value = String(settings.speed);
     loopInput.checked = settings.loop;
     calligraphyInput.checked = settings.calligraphy;
     textInput.hidden = settings.content !== "text";
@@ -1104,6 +1105,10 @@ function connectTransport(playground, onPenChange) {
 
     for (const button of contentButtons) {
       button.setAttribute("aria-pressed", String(button.dataset.content === settings.content));
+    }
+
+    for (const button of speedButtons) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.speed) === settings.speed));
     }
   }
 
@@ -1134,7 +1139,13 @@ function connectTransport(playground, onPenChange) {
     playground.change("sketch", sketchSelect.value);
     startWithItsPen();
   });
-  speedSelect.addEventListener("change", () => playground.change("speed", Number(speedSelect.value)));
+  for (const button of speedButtons) {
+    button.addEventListener("click", () => {
+      playground.change("speed", Number(button.dataset.speed));
+      refresh();
+    });
+  }
+
   loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
   calligraphyInput.addEventListener("change", () => playground.change("calligraphy", calligraphyInput.checked));
 
@@ -1506,7 +1517,7 @@ function start() {
   if (playground.svg) {
     // The SVG backend is a preview: there is no model to inspect and no room light to move. It saves and
     // opens drawings like the simulation does, from the performance rather than the ink.
-    byId("model-view").hidden = true;
+    byId("model-view-field").hidden = true;
     document.querySelector(".light").hidden = true;
   }
 
@@ -1525,6 +1536,7 @@ function start() {
   });
 
   connectActions(playground, link, refreshAll);
+  byId("more").addEventListener("click", () => openDialog(byId("workbench")));
   connectSaving(playground, byId("save"), byId("save-panel"));
   // Both renderers keep drawings in this browser, so both can open them again.
   connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });

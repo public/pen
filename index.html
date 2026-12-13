@@ -43,70 +43,29 @@
         <p class="note" data-hint>Point at the page for its numbers.</p>
         <dl class="ma-facts"></dl>
       </div>
-      <div class="stage-foot">
-        <div class="view-bar">
-          <button type="button" class="ma-quiet" data-view="page">Page</button>
-          <label class="inline-field">Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
-          <label><input id="follow" type="checkbox" /> Follow line</label>
-          <select id="model-view" aria-label="Show the model" title="Colours the page by what the model holds in each ink cell">
-            <option value="">Model view: off</option>
-          </select>
-        </div>
-        <div id="scale-ruler"><span></span><i></i></div>
-      </div>
-    </main>
+      <div id="scale-ruler"><span></span><i></i></div>
 
-    <section class="transport" aria-label="Playback">
-      <div class="buttons">
-        <button type="button" id="play">Pause</button>
-        <button type="button" id="restart" class="ma-quiet">New sheet</button>
-        <button type="button" id="save" class="ma-quiet">Save</button>
-        <button type="button" id="open" class="ma-quiet">Open</button>
-      </div>
-      <div class="content">
-        <div class="ma-filters" role="group" aria-label="What to draw">
-          <button type="button" class="ma-filter" data-content="text">Write</button>
-          <button type="button" class="ma-filter" data-content="sketch">Examples</button>
-          <button type="button" class="ma-filter" data-content="freehand">Yours</button>
+      <!-- The few controls a person needs while drawing, on the paper's edge. Everything else is in the
+           Playback and view sheet, so the drawing keeps the room. -->
+      <section class="transport" aria-label="Playback">
+        <div class="transport-row">
+          <button type="button" id="play">Pause</button>
+          <div class="ma-filters" role="group" aria-label="What to draw">
+            <button type="button" class="ma-filter" data-content="text" aria-pressed="false">Write</button>
+            <button type="button" class="ma-filter" data-content="sketch" aria-pressed="false">Examples</button>
+            <button type="button" class="ma-filter" data-content="freehand" aria-pressed="false">Yours</button>
+          </div>
+          <button type="button" id="save" class="ma-quiet">Save</button>
+          <button type="button" id="more" class="ma-quiet" aria-haspopup="dialog" aria-controls="workbench">More</button>
         </div>
-        <input id="text" type="text" aria-label="Text to write" maxlength="400" autocomplete="off" />
-        <select id="sketch" aria-label="Example to draw"></select>
-        <button type="button" id="replay" class="ma-quiet" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
-        <p id="freehand-hint" class="note" hidden>Draw on the page.</p>
-        <label id="calligraphy-label" title="Smooths the lines, presses a flexible nib on the way down, and turns a broad one. When you draw, the ink follows a little behind. Its settings are in the panel, under Calligraphy" hidden><input id="calligraphy" type="checkbox" /> Calligraphy</label>
-      </div>
-      <div class="pace">
-        <label class="inline-field">Speed
-          <select id="speed">
-            <option value="0.25">¼×</option>
-            <option value="0.5">½×</option>
-            <option value="1">1×</option>
-            <option value="2">2×</option>
-            <option value="4">4×</option>
-            <option value="8">8×</option>
-          </select>
-        </label>
-        <label><input id="loop" type="checkbox" /> Repeat</label>
-        <button type="button" id="copy-link" class="ma-quiet" title="A link that opens the playground with this writing or example, pen and paper">Copy link</button>
-      </div>
-      <div class="graph">
-        <div class="trace" title="Filled: speed. Line: pressure.">
-          <canvas id="motion-graph" aria-hidden="true"></canvas>
-          <dl class="ma-facts">
-            <div><dt>Speed</dt><dd class="ma-exact" id="speed-now">0 mm/s</dd></div>
-            <div><dt>Pressure</dt><dd class="ma-exact" id="pressure-now">0%</dd></div>
-          </dl>
+        <div class="content">
+          <input id="text" type="text" aria-label="Text to write" maxlength="400" autocomplete="off" />
+          <select id="sketch" aria-label="Example to draw"></select>
+          <button type="button" id="replay" class="ma-quiet" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
+          <p id="freehand-hint" class="note" hidden>Draw on the page.</p>
         </div>
-        <div class="trace" title="The line pulled straight: its width, darker where more ink is laid. The thin line is the pen's height between strokes.">
-          <canvas id="line-graph" aria-hidden="true"></canvas>
-          <dl class="ma-facts">
-            <div><dt>Width</dt><dd class="ma-exact" id="width-now">–</dd></div>
-            <div><dt>Ink</dt><dd class="ma-exact" id="ink-now">–</dd></div>
-            <div><dt>Height</dt><dd class="ma-exact" id="height-now">–</dd></div>
-          </dl>
-        </div>
-      </div>
-    </section>
+      </section>
+    </main>
 
     <aside class="panel ma-grid" aria-label="Settings">
       <h1 class="playground-title">Pen playground</h1>
@@ -121,12 +80,77 @@
         <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
         <p id="quality-report" class="note"></p>
       </details>
-      <div class="actions">
+      <div class="actions ma-form-actions">
         <button type="button" id="copy-settings" class="ma-quiet">Copy settings</button>
         <button type="button" id="reset" class="ma-quiet">Reset</button>
       </div>
       <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
     </aside>
+
+    <dialog id="workbench" class="ma-sheet" data-ma-free aria-labelledby="workbench-title">
+      <header>
+        <h2 id="workbench-title">Playback and view</h2>
+      </header>
+      <div class="ma-sheet-body workbench-body" data-ma-free>
+        <section class="workbench-section" aria-labelledby="playback-title">
+          <h3 id="playback-title">Playback</h3>
+          <div class="ma-form-actions">
+            <button type="button" id="restart" class="ma-quiet">New sheet</button>
+            <button type="button" id="open" class="ma-quiet">Open</button>
+            <button type="button" id="copy-link" class="ma-quiet" title="A link that opens the playground with this writing or example, pen and paper">Copy link</button>
+          </div>
+          <div class="ma-filters" id="speed" role="group" aria-label="Speed">
+            <button type="button" class="ma-filter" data-speed="0.25" aria-pressed="false">¼×</button>
+            <button type="button" class="ma-filter" data-speed="0.5" aria-pressed="false">½×</button>
+            <button type="button" class="ma-filter" data-speed="1" aria-pressed="true">1×</button>
+            <button type="button" class="ma-filter" data-speed="2" aria-pressed="false">2×</button>
+            <button type="button" class="ma-filter" data-speed="4" aria-pressed="false">4×</button>
+            <button type="button" class="ma-filter" data-speed="8" aria-pressed="false">8×</button>
+          </div>
+          <label><input id="loop" type="checkbox" /> Repeat</label>
+          <label id="calligraphy-label" title="Smooths the lines, presses a flexible nib on the way down, and turns a broad one. When you draw, the ink follows a little behind. Its settings are in the panel, under Calligraphy"><input id="calligraphy" type="checkbox" /> Calligraphy</label>
+        </section>
+
+        <section class="workbench-section" aria-labelledby="view-title">
+          <h3 id="view-title">View</h3>
+          <div class="ma-form-actions">
+            <button type="button" class="ma-quiet" data-view="page">Page</button>
+          </div>
+          <label class="ma-label">Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
+          <label><input id="follow" type="checkbox" /> Follow line</label>
+          <div class="workbench-field" id="model-view-field">
+            <label class="ma-label" for="model-view">Model view</label>
+            <select id="model-view" title="Colours the page by what the model holds in each ink cell">
+              <option value="">Off</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="workbench-section" aria-labelledby="pen-title">
+          <h3 id="pen-title">What the pen is doing</h3>
+          <div class="graph">
+            <div class="trace" title="Filled: speed. Line: pressure.">
+              <canvas id="motion-graph" aria-hidden="true"></canvas>
+              <dl class="ma-facts">
+                <div><dt>Speed</dt><dd class="ma-exact" id="speed-now">0 mm/s</dd></div>
+                <div><dt>Pressure</dt><dd class="ma-exact" id="pressure-now">0%</dd></div>
+              </dl>
+            </div>
+            <div class="trace" title="The line pulled straight: its width, darker where more ink is laid. The thin line is the pen's height between strokes.">
+              <canvas id="line-graph" aria-hidden="true"></canvas>
+              <dl class="ma-facts">
+                <div><dt>Width</dt><dd class="ma-exact" id="width-now">–</dd></div>
+                <div><dt>Ink</dt><dd class="ma-exact" id="ink-now">–</dd></div>
+                <div><dt>Height</dt><dd class="ma-exact" id="height-now">–</dd></div>
+              </dl>
+            </div>
+          </div>
+        </section>
+      </div>
+      <footer>
+        <form method="dialog"><button type="submit" class="ma-quiet">Close</button></form>
+      </footer>
+    </dialog>
 
     <dialog id="save-panel" class="ma-sheet" data-ma-free aria-labelledby="save-title">
       <header>
