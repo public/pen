@@ -600,8 +600,9 @@ input[type="range"] {
   }
 }
 
-/* A phone: the sheet on top, then the playback, then the settings, one column. */
-@media (max-width: 56rem) {
+/* A phone: the sheet on top, then the playback, then the settings, one column. ma's one layout
+   breakpoint (56rem) splits its tokens, so the shell splits at the same place. */
+@media (width < 56rem) {
   html,
   body {
     block-size: auto;
