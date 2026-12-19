@@ -756,7 +756,10 @@ ${normals === "shine" ? "  return normal;" : ""}
     float disc = smoothstep(size + soft, size - soft * 0.5, length(point - middle));
     float inked = 1.0 - dot(ink, vec3(0.3333));
     vec3 flakeNormal = normalize(vec3(hash12(flake + 13.1) - 0.5, hash12(flake + 71.7) - 0.5, 1.3));
-    float glint = pow(max(dot(normalize(VIEW + lightDirection), flakeNormal), 0.0), 90.0);
+    // A slight camera-dependent viewing angle keeps glints spread across the view while making them respond to panning.
+    vec2 cameraTilt = (u_viewCentre - point) / max(u_viewSize.y, 0.001);
+    vec3 flakeView = normalize(vec3(cameraTilt * 0.25, 1.0));
+    float glint = pow(max(dot(normalize(flakeView + lightDirection), flakeNormal), 0.0), 90.0);
     float settle = smoothstep(0.055, 0.03, u_pixelSize) * 0.8 + 0.2;
     shine += step(1.0 - finish.y * 0.3 * inked * inked, chance) * disc * glint * inked * inked * u_lightColor * vec3(1.0, 0.84, 0.5) * 4.5 * settle;
   }
