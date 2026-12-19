@@ -104,7 +104,7 @@ export function createTexture(gl, width, height, internalFormat, { filter = gl.N
   return texture;
 }
 
-export function createTarget(gl, textures) {
+export function createTarget(gl, textures, { check = true } = {}) {
   const framebuffer = gl.createFramebuffer();
   const attachments = [];
 
@@ -118,12 +118,16 @@ export function createTarget(gl, textures) {
 
   gl.drawBuffers(attachments);
 
-  const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  if (check) {
+    const status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
 
-  if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) {
-    throw new Error(`This GPU cannot draw to the ink textures (status ${status})`);
+    if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      throw new Error(`This GPU cannot draw to the ink textures (status ${status})`);
+    }
   }
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
   return { framebuffer, textures };
 }

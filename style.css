@@ -318,6 +318,19 @@ input[type="range"] { block-size: calc(var(--ma-h) * 1.6); margin-block-end: var
 }
 #workbench:not([open]) { display: none; }
 #workbench[open] { display: block; translate: 0 0; transition: none; }
+#workbench:has(#workbench-debug:not([hidden])) {
+  inset: var(--ma-r3) auto auto var(--ma-r3);
+  width: min(calc(100% - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 16));
+  max-height: calc(100% - var(--ma-r3) - var(--ma-r3));
+  overflow-y: auto;
+}
+#workbench:has(#workbench-debug:not([hidden])) .ma-sheet-body { padding: var(--ma-r1) var(--ma-r2); }
+#workbench-debug { gap: var(--ma-h); }
+#workbench-debug .workbench-field { gap: var(--ma-r1); }
+.frame-timing { display: grid; gap: var(--ma-r1); }
+.frame-timing-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--ma-r2); color: var(--ma-fg-2); font: var(--ma-weight-medium) var(--ma-size-tiny) / var(--ma-lh) var(--ma-sans); }
+.frame-timing-head .ma-exact { color: var(--ma-fg); font: var(--ma-weight) var(--ma-size-micro) / var(--ma-lh) var(--ma-mono); }
+#debug-frame-chart { display: block; inline-size: 100%; block-size: calc(var(--ma-h) * 6); border-radius: var(--ma-r1); background: var(--ma-raised); box-shadow: var(--pen-edge-inset); }
 #workbench::before, #workbench::backdrop { display: none; }
 #workbench .ma-sheet-body { padding: var(--ma-h) var(--ma-r3); overflow: visible; }
 .workbench-close {
@@ -336,6 +349,10 @@ html:has(#workbench[open]) { overflow: visible; }
 .workbench-section { display: grid; gap: var(--ma-h); }
 .workbench-section > h3 { color: var(--ma-fg-2); }
 .workbench-field { display: grid; gap: var(--ma-h); }
+.debug-facts { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); column-gap: var(--ma-r1); row-gap: 0; margin: 0; }
+.debug-facts dt { color: var(--ma-fg-2); white-space: nowrap; font-size: var(--ma-size-tiny); line-height: calc(var(--ma-lh) * 0.72); }
+.debug-facts dd { white-space: normal; font-size: var(--ma-size-micro); line-height: calc(var(--ma-lh) * 0.72); font-variant-numeric: tabular-nums; }
+@media (width < 56rem) { .debug-facts { grid-template-columns: max-content minmax(0, 1fr); } }
 #zoom, #model-view { inline-size: 100%; }
 
 /* Save and Saved drawings are centred modal dialogs, not side drawers. */
@@ -392,7 +409,7 @@ html:has(#workbench[open]) { overflow: visible; }
   .transport { inset: auto var(--ma-r2) var(--ma-r2) var(--ma-r2); inline-size: auto; }
   /* On a phone the bar's words keep their room without the buttons and chips growing wider than the
      screen, so the same few controls stay on two lines beside the field instead of stacking. */
-  .transport #play, .transport #save, .transport #restart { padding-inline: var(--ma-r2); }
+  .transport #play, .transport #save, .transport #restart, .transport #undo, .transport #redo { padding-inline: var(--ma-r2); }
   .transport .ma-filter { padding-inline: var(--ma-r1); }
   #scale-ruler { inset: var(--ma-h) auto auto var(--ma-r2); }
   #workbench {

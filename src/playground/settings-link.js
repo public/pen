@@ -220,7 +220,7 @@ export function chooseSettings(remembered, link) {
     return remembered;
   }
 
-  return { ...linked, quality: remembered.quality };
+  return { ...linked, quality: remembered.quality, undoBuffer: remembered.undoBuffer };
 }
 
 /**

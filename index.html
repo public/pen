@@ -47,15 +47,17 @@
       <div id="scale-ruler"><span></span><i></i></div>
 
       <!-- The few controls a person needs while drawing, on the paper's edge. Everything else is in the
-           Playback and view sheet, so the drawing keeps the room. -->
+           Playback and camera sheet, so the drawing keeps the room. -->
       <section class="transport" aria-label="Playback">
         <div class="transport-row transport-actions">
           <button type="button" id="play">Pause</button>
           <button type="button" id="save" class="ma-quiet">Save</button>
-          <button type="button" id="restart" class="ma-quiet">New sheet</button>
+          <button type="button" id="restart" class="ma-quiet" title="New sheet">New sheet</button>
+          <button type="button" id="undo" class="ma-quiet" title="Undo (Ctrl+Z)" disabled>Undo</button>
+          <button type="button" id="redo" class="ma-quiet" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
           <div class="ma-filters transport-tabs" role="tablist" aria-label="More controls">
             <button type="button" class="ma-filter" role="tab" id="workbench-tab-playback" aria-controls="workbench-playback" aria-selected="false" data-workbench-tab="playback">Playback</button>
-            <button type="button" class="ma-filter" role="tab" id="workbench-tab-view" aria-controls="workbench-view" aria-selected="false" data-workbench-tab="view">View</button>
+            <button type="button" class="ma-filter" role="tab" id="workbench-tab-view" aria-controls="workbench-view" aria-selected="false" data-workbench-tab="view">Camera</button>
             <button type="button" class="ma-filter" role="tab" id="workbench-tab-pen" aria-controls="workbench-pen" aria-selected="false" data-workbench-tab="pen">Pen</button>
           </div>
         </div>
@@ -96,7 +98,7 @@
         </section>
 
         <section class="workbench-section" id="workbench-view" role="tabpanel" aria-labelledby="workbench-tab-view" data-workbench-panel="view" hidden>
-          <h3 id="view-title">View</h3>
+          <h3 id="view-title">Camera</h3>
           <div class="ma-form-actions">
             <button type="button" class="ma-quiet" data-view="page">Page</button>
           </div>
@@ -106,6 +108,40 @@
             <output id="zoom-now" class="note"></output>
           </div>
           <label><input id="follow" type="checkbox" /> Follow line</label>
+          <p class="note">Press F12 for debug settings.</p>
+        </section>
+
+        <section class="workbench-section" id="workbench-debug" role="tabpanel" aria-label="Debug" data-workbench-panel="debug" hidden>
+          <h3 id="debug-title">Debug</h3>
+          <div class="frame-timing">
+            <div class="frame-timing-head">
+              <span>Frame time · last 30 s</span>
+              <span class="ma-exact" id="debug-frame">–</span>
+            </div>
+            <canvas id="debug-frame-chart" aria-label="Frame time over the last 30 seconds"></canvas>
+            <dl class="ma-facts debug-facts frame-stats">
+              <div><dt>Mean</dt><dd class="ma-exact" id="debug-frame-mean">–</dd></div>
+              <div><dt>p50</dt><dd class="ma-exact" id="debug-frame-p50">–</dd></div>
+              <div><dt>p95</dt><dd class="ma-exact" id="debug-frame-p95">–</dd></div>
+              <div><dt>p99</dt><dd class="ma-exact" id="debug-frame-p99">–</dd></div>
+              <div><dt>p999</dt><dd class="ma-exact" id="debug-frame-p999">–</dd></div>
+              <div><dt>Max</dt><dd class="ma-exact" id="debug-frame-max">–</dd></div>
+            </dl>
+          </div>
+          <dl class="ma-facts debug-facts">
+            <div><dt>Quality</dt><dd class="ma-exact" id="debug-quality">–</dd></div>
+            <div><dt>Grid</dt><dd class="ma-exact" id="debug-grid">–</dd></div>
+            <div><dt>CPU</dt><dd class="ma-exact" id="debug-cpu">–</dd></div>
+            <div><dt>GPU</dt><dd class="ma-exact" id="debug-gpu">–</dd></div>
+            <div><dt>Depth</dt><dd class="ma-exact" id="debug-history-depth">–</dd></div>
+            <div><dt>Cache</dt><dd class="ma-exact" id="debug-history-cache">–</dd></div>
+            <div><dt>GPU hist</dt><dd class="ma-exact" id="debug-history-gpu">–</dd></div>
+            <div><dt>RAM hist</dt><dd class="ma-exact" id="debug-history-ram">–</dd></div>
+            <div><dt>Snapshot</dt><dd class="ma-exact" id="debug-snapshot">–</dd></div>
+            <div><dt>Heap</dt><dd class="ma-exact" id="debug-heap">–</dd></div>
+            <div><dt>Sheet</dt><dd class="ma-exact" id="debug-sheet">–</dd></div>
+            <div><dt>Sim</dt><dd class="ma-exact" id="debug-simulation">–</dd></div>
+          </dl>
           <div class="workbench-field" id="model-view-field">
             <label class="ma-label" for="model-view">Model view</label>
             <select id="model-view" title="Colours the page by what the model holds in each ink cell">
@@ -160,6 +196,7 @@
       <details class="ma-details setting-group" id="quality-settings">
         <summary>Quality</summary>
         <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
+        <div class="control control-choice"><span class="control-name"><label for="undo-buffer">Undo buffer</label></span><select id="undo-buffer"></select></div>
         <p id="quality-report" class="note"></p>
       </details>
       <div class="actions ma-form-actions">

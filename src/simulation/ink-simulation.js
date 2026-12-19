@@ -1031,12 +1031,22 @@ uniform sampler2D u_water;
 uniform sampler2D u_suspended;
 uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
+uniform bool u_exact;
 
 void main() {
-  o_water = texture(u_water, v_uv);
-  o_suspended = texture(u_suspended, v_uv);
-  o_mobile = texture(u_mobile, v_uv);
-  o_fixed = texture(u_fixed, v_uv);
+  if (u_exact) {
+    ivec2 here = ivec2(gl_FragCoord.xy);
+
+    o_water = texelFetch(u_water, here, 0);
+    o_suspended = texelFetch(u_suspended, here, 0);
+    o_mobile = texelFetch(u_mobile, here, 0);
+    o_fixed = texelFetch(u_fixed, here, 0);
+  } else {
+    o_water = texture(u_water, v_uv);
+    o_suspended = texture(u_suspended, v_uv);
+    o_mobile = texture(u_mobile, v_uv);
+    o_fixed = texture(u_fixed, v_uv);
+  }
 }`;
 
 const WET_TOOL_FRAGMENT = `#version 300 es
@@ -1279,13 +1289,13 @@ export class InkSimulation {
   }
 
   /** Takes up to four textures. Those from a sheet of another size, `from`, go in the middle. `grid` is the size of the target. */
-  copyTextures([first, second = first, third = first, fourth = first], target, from = this.page, grid = this) {
+  copyTextures([first, second = first, third = first, fourth = first], target, from = this.page, grid = this, exact = false) {
     const width = (grid.width * from.width) / this.page.width;
     const height = (grid.height * from.height) / this.page.height;
     const viewport = [(grid.width - width) / 2, (grid.height - height) / 2, width, height].map(Math.round);
 
     // Every slot is set, because one left over from an earlier draw can hold the texture that is being written.
-    this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth }, viewport);
+    this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth, u_exact: exact ? 1 : 0 }, viewport);
   }
 
   /** Draws all of a target the size of the grid, or only the tiles within `area` that are wet. */
