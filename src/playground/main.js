@@ -13,7 +13,7 @@ import { SvgScene } from "../renderer/svg/svg-scene.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
-import { canSwapGpuInk, createGpuDemotion, deleteGpuInk, disposeGpuDemotion, estimateGpuSnapshotBytes, putGpuInkBack, putInkBack, stepGpuDemotion, swapGpuInk, takeGpuInk, takeInk } from "../simulation/ink-snapshot.js";
+import { addAllTiles, addTilesForArea, canSwapGpuInk, createGpuDemotion, deleteGpuInk, disposeGpuDemotion, estimateGpuSnapshotBytes, putGpuInkBack, putInkBack, stepGpuDemotion, swapGpuInk, takeGpuInk, takeInk } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS, inkColourOf } from "../simulation/pens.js";
 import { SheetRecording } from "../simulation/sheet-recording.js";
@@ -180,6 +180,8 @@ export class Playground {
       dispose: (state) => this.disposeHistoryState(state),
     });
     this.historyState = null;
+    this.historyPrevious = null;
+    this.historyDirtyTiles = new Set();
     this.historyTimer = null;
     this.historyScheduled = false;
     this.demotion = null;
@@ -212,12 +214,20 @@ export class Playground {
     this.gpuHistoryBudget = overrideBytes > 0
       ? overrideBytes
       : Math.max(vramGb * 1024 * mb * 0.15, estimate * 4.25);
-    this.gpuMaxCount = Math.min(16, Math.max(3, Math.floor(this.gpuHistoryBudget / Math.max(estimate, 1)) - 1));
+    this.gpuMaxCount = 16;
     this.history.maxBytes = Math.max(256 * mb, this.gpuHistoryBudget * 2);
     this.history.limit = 16;
   }
 
   disposeHistoryState(state) {
+    if (state?.gpu && state.ink === this.historyPrevious) {
+      this.historyPrevious = null;
+    }
+
+    if (this.historyState === state) {
+      this.historyState = null;
+    }
+
     if (state?.gpu && this.demotion?.ink === state.ink) {
       clearTimeout(this.demotion.timer);
       const job = this.demotion.job;
@@ -233,6 +243,37 @@ export class Playground {
 
     if (state?.gpu && this.simulation) {
       deleteGpuInk(this.simulation, state.ink);
+    }
+  }
+
+  resetHistoryTiles({ dropCache = true } = {}) {
+    this.historyPrevious = null;
+    this.historyDirtyTiles.clear();
+
+    if (!dropCache) {
+      return;
+    }
+
+    const cached = this.historyState;
+
+    this.historyState = null;
+
+    if (cached?.gpu && this.simulation && this.history &&
+        !this.history.undoEntries.some((entry) => entry.state === cached) &&
+        !this.history.redoEntries.some((entry) => entry.state === cached)) {
+      deleteGpuInk(this.simulation, cached.ink);
+    }
+  }
+
+  markHistoryDirty(area) {
+    if (this.simulation) {
+      addTilesForArea(this.simulation, area, this.historyDirtyTiles);
+    }
+  }
+
+  markAllHistoryDirty() {
+    if (this.simulation) {
+      addAllTiles(this.simulation, this.historyDirtyTiles);
     }
   }
 
@@ -316,14 +357,9 @@ export class Playground {
     // Reading float textures back to CPU is far too slow on some GPUs (it can cost seconds for one
     // snapshot), so keep the newest GPU states within budget and drop the oldest states beyond them.
     const gpuEntries = [...this.history.undoEntries, ...this.history.redoEntries].filter((entry) => entry.state?.gpu);
-    let totalBytes = gpuEntries.reduce((sum, entry) => sum + entry.state.ink.bytes, 0) + (this.historyState?.gpu ? this.historyState.ink.bytes : 0);
 
-    while (gpuEntries.length > 3 && (gpuEntries.length > this.gpuMaxCount || totalBytes > this.gpuHistoryBudget)) {
-      const entry = gpuEntries.shift();
-      const bytes = entry.state?.ink?.bytes ?? 0;
-
-      this.history.remove(entry);
-      totalBytes -= bytes;
+    while (gpuEntries.length > 3 && (gpuEntries.length > this.gpuMaxCount || this.simulation.historyBytes > this.gpuHistoryBudget)) {
+      this.history.remove(gpuEntries.shift());
     }
 
     this.history.trim();
@@ -425,13 +461,22 @@ export class Playground {
     }
 
     try {
+      const ink = takeGpuInk(this.simulation, {
+        previous: this.historyPrevious,
+        dirtyTiles: this.historyDirtyTiles,
+      });
+
+      this.historyPrevious = ink;
+      this.historyDirtyTiles.clear();
       return {
         gpu: true,
-        ink: takeGpuInk(this.simulation),
+        ink,
         drawnLines: structuredClone(this.drawnLines),
         blank: this.blank,
       };
     } catch {
+      this.historyPrevious = null;
+      this.historyDirtyTiles.clear();
       return {
         gpu: false,
         ink: takeInk(this.simulation),
@@ -446,7 +491,20 @@ export class Playground {
     const cached = this.historyState;
 
     this.historyState = null;
-    return cached ?? this.takeHistoryState();
+
+    if (cached?.gpu && cached.ink?.tiled) {
+      this.historyPrevious = cached.ink;
+    }
+
+    const current = this.takeHistoryState();
+
+    if (cached?.gpu && cached.ink !== current?.ink && this.simulation &&
+        !this.history.undoEntries.some((entry) => entry.state === cached) &&
+        !this.history.redoEntries.some((entry) => entry.state === cached)) {
+      deleteGpuInk(this.simulation, cached.ink);
+    }
+
+    return current;
   }
 
   /** Saves the state before a drawing action, so undo can return to it. */
@@ -497,6 +555,8 @@ export class Playground {
 
     // The restored snapshot was popped out of the history, so it is now the cached state of the sheet.
     this.historyState = state;
+    this.historyPrevious = state.ink?.tiled ? state.ink : null;
+    this.historyDirtyTiles.clear();
     this.updateHistoryButtons();
     return true;
   }
@@ -635,11 +695,24 @@ export class Playground {
       return;
     }
 
+    const oldWidth = this.simulation.width;
+    const oldHeight = this.simulation.height;
+    const oldPageWidth = this.simulation.page?.width;
+    const oldPageHeight = this.simulation.page?.height;
+
     this.simulation.setSheet(this.page, this.quality.detail);
     this.simulation.makePaper(this.settings);
     this.redrawAll = true;
     this.resizeCanvas();
     this.updateHistoryBudget();
+
+    if (this.history && (oldWidth !== this.simulation.width || oldHeight !== this.simulation.height ||
+        (oldPageWidth !== undefined && (oldPageWidth !== this.page.width || oldPageHeight !== this.page.height)))) {
+      this.history.clear();
+      this.historyState = null;
+      this.resetHistoryTiles({ dropCache: false });
+      this.updateHistoryButtons();
+    }
   }
 
   resizeCanvas() {
@@ -777,6 +850,7 @@ export class Playground {
     this.playing = true;
     this.freehand = null;
     this.opened = false;
+    this.resetHistoryTiles();
 
     if (fade && !this.svg) {
       this.freshSheet = { elapsed: 0 };
@@ -794,6 +868,7 @@ export class Playground {
     if (this.freshSheet) {
       this.freshSheet = null;
       this.simulation?.clear();
+      this.resetHistoryTiles();
       this.redrawAll = true;
       this.needsDrawing = true;
     }
@@ -1078,6 +1153,7 @@ export class Playground {
 
       if (!sameLook) {
         this.simulation.keepInk(previous, describeInkPhysics(previous), this.lastMedium.delivery(previous));
+        this.markAllHistoryDirty();
         this.redrawAll = true;
       }
 
@@ -1440,6 +1516,14 @@ export class Playground {
     this.keepEarlierInk();
 
     stepFrameInk(this, scaled);
+
+    if (this.changedArea) {
+      this.markHistoryDirty(this.changedArea);
+    }
+
+    if (this.freehand?.down && (this.settings.wetTool === "water" || this.settings.wetTool === "blow")) {
+      this.markAllHistoryDirty();
+    }
   }
 
   moveCamera(seconds) {
@@ -2178,7 +2262,7 @@ function connectWorkbench(playground) {
     const entries = [...undo, ...redo];
     const gpuEntries = entries.filter((entry) => entry.state?.gpu);
     const ramEntries = entries.filter((entry) => entry.state && !entry.state.gpu);
-    const gpuBytes = gpuEntries.reduce((sum, entry) => sum + entry.state.ink.bytes, 0) + (historyState?.gpu ? historyState.ink.bytes : 0);
+    const gpuBytes = simulation?.historyBytes ?? 0;
     const memory = performance.memory;
     const now = performance.now();
     const frame = playground.frameIntervalMilliseconds;

@@ -1032,10 +1032,11 @@ uniform sampler2D u_suspended;
 uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
 uniform bool u_exact;
+uniform vec2 u_offset;
 
 void main() {
   if (u_exact) {
-    ivec2 here = ivec2(gl_FragCoord.xy);
+    ivec2 here = ivec2(gl_FragCoord.xy + u_offset);
 
     o_water = texelFetch(u_water, here, 0);
     o_suspended = texelFetch(u_suspended, here, 0);
@@ -1191,6 +1192,8 @@ export class InkSimulation {
     this.paperStrands = new PaperStrands(gl);
     this.cover = new SheetLayer(gl, [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F]);
     this.hasCover = false;
+    this.hasDents = false;
+    this.historyBytes = 0;
     this.bentSheet = new BentSheet(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
@@ -1295,7 +1298,28 @@ export class InkSimulation {
     const viewport = [(grid.width - width) / 2, (grid.height - height) / 2, width, height].map(Math.round);
 
     // Every slot is set, because one left over from an earlier draw can hold the texture that is being written.
-    this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth, u_exact: exact ? 1 : 0 }, viewport);
+    this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth, u_exact: exact ? 1 : 0, u_offset: [0, 0] }, viewport);
+  }
+
+  /** Copies a same-size part of one target into another, adding an offset to the destination coordinates. */
+  copySubrect([first, second = first, third = first, fourth = first], target, offsetX, offsetY, viewport) {
+    const { gl } = this;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(...viewport);
+    gl.useProgram(this.copyProgram.program);
+    setUniforms(gl, this.copyProgram, {
+      u_water: first,
+      u_suspended: second,
+      u_mobile: third,
+      u_fixed: fourth,
+      u_exact: 1,
+      u_offset: [offsetX, offsetY],
+    });
+    gl.bindVertexArray(this.emptyArray);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
   /** Draws all of a target the size of the grid, or only the tiles within `area` that are wet. */
@@ -1350,6 +1374,7 @@ export class InkSimulation {
 
     this.recording?.clear();
     this.hasCover = false;
+    this.hasDents = false;
     this.bentSheet.flatten(this.page);
     this.cover.release();
     this.finish.clear();
@@ -1646,6 +1671,10 @@ export class InkSimulation {
 
   dentPaper(area, physics, delivery) {
     const { gl } = this;
+
+    if (delivery.impression > 0) {
+      this.hasDents = true;
+    }
 
     gl.enable(gl.BLEND);
     gl.blendEquation(gl.MAX);

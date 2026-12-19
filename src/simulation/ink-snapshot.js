@@ -215,94 +215,119 @@ function readTextures(gl, target, { width, height }, region) {
   return packed;
 }
 
-/** Copies the live dirty layers into GPU targets, with the same formats and metadata. */
-export function takeGpuInk(simulation) {
-  const { gl } = simulation;
-  const layers = {};
-  const regions = {};
-  let bytes = 0;
+const SNAPSHOT_TILE = 128;
+export const SNAPSHOT_TILE_CELLS = SNAPSHOT_TILE;
 
-  const runs = wholeSheetRuns(simulation);
-  const page = simulation.page;
+function tileColumns(simulation) {
+  return Math.max(1, Math.ceil(simulation.width / SNAPSHOT_TILE));
+}
 
-  if (runs.length === 0) {
-    return {
-      width: simulation.width,
-      height: simulation.height,
-      page,
-      clock: simulation.clock,
-      wetAreas: structuredClone(simulation.wetAreas),
-      weakSpots: structuredClone(simulation.weakSpots),
-      inkedPlaces: structuredClone(simulation.inkedPlaces),
-      inkedRuns: [],
-      markedMargin: simulation.markedMargin,
-      hasCover: simulation.hasCover,
-      bentGrid: simulation.bentSheet.isBent ? { width: simulation.bentSheet.width, height: simulation.bentSheet.height } : null,
-      hasKeptFinish: simulation.finish.hasKept,
-      hasKeptDrying: simulation.drying.hasKept,
-      layers: {},
-      regions: {},
-      gpu: true,
-      blank: true,
-      bytes: 0,
-    };
+function tileRows(simulation) {
+  return Math.max(1, Math.ceil(simulation.height / SNAPSHOT_TILE));
+}
+
+/** Adds every snapshot tile touched by a rectangle of ink cells. */
+export function addTilesForArea(simulation, area, out = new Set()) {
+  if (!area) {
+    return out;
   }
 
-  try {
-    for (const { name, targets, grid = simulation, formats = [], options = {} } of listLayers(simulation)) {
-      const target = createTarget(gl, formats.map((format) => createTexture(gl, grid.width, grid.height, format, options)), { check: false });
+  const cols = tileColumns(simulation);
+  const x0 = Math.max(0, Math.floor(area.x));
+  const y0 = Math.max(0, Math.floor(area.y));
+  const x1 = Math.min(simulation.width, Math.ceil(area.x + area.width));
+  const y1 = Math.min(simulation.height, Math.ceil(area.y + area.height));
 
-      layers[name] = { target, width: grid.width, height: grid.height, formats: [...formats], options };
-      regions[name] = activeRegion(simulation, grid);
-      bytes += grid.width * grid.height * formats.reduce((sum, format) => sum + formatBytes(gl, format), 0);
-
-      if (!regions[name]) {
-        continue;
-      }
-
-      const scaleX = grid.width / page.width;
-      const rects = [];
-
-      for (let index = 0; index < runs.length; index += 4) {
-        const left = Math.max(0, Math.floor((runs[index] + page.width / 2) * scaleX));
-        const right = Math.min(grid.width, Math.ceil((runs[index + 1] + page.width / 2) * scaleX));
-        const bottom = Math.max(0, Math.floor((runs[index + 2] + page.height / 2) / page.height * grid.height));
-        const top = Math.min(grid.height, Math.ceil((runs[index + 3] + page.height / 2) / page.height * grid.height));
-
-        if (right > left && top > bottom) {
-          rects.push([left, bottom, right - left, top - bottom]);
-        }
-      }
-
-      if (rects.length === 0) {
-        continue;
-      }
-
-      const copyArea = rects.reduce((sum, [, , width, height]) => sum + width * height, 0);
-      const full = rects.length > 8 || copyArea >= grid.width * grid.height * 0.4;
-
-      gl.enable(gl.SCISSOR_TEST);
-
-      if (full) {
-        gl.scissor(0, 0, grid.width, grid.height);
-        simulation.copyTextures(targets[0].textures, target, page, grid, true);
-      } else {
-        for (const [x, y, width, height] of rects) {
-          gl.scissor(x, y, width, height);
-          simulation.copyTextures(targets[0].textures, target, page, grid, true);
-        }
-      }
-
-      gl.disable(gl.SCISSOR_TEST);
-    }
-  } catch (error) {
-    for (const layer of Object.values(layers)) {
-      deleteTarget(gl, layer.target);
-    }
-
-    throw error;
+  if (x1 <= x0 || y1 <= y0) {
+    return out;
   }
 
+  const firstX = Math.floor(x0 / SNAPSHOT_TILE);
+  const lastX = Math.floor((x1 - 1) / SNAPSHOT_TILE);
+  const firstY = Math.floor(y0 / SNAPSHOT_TILE);
+  const lastY = Math.floor((y1 - 1) / SNAPSHOT_TILE);
+
+  for (let ty = firstY; ty <= lastY; ty += 1) {
+    for (let tx = firstX; tx <= lastX; tx += 1) {
+      out.add(ty * cols + tx);
+    }
+  }
+
+  return out;
+}
+
+export function addAllTiles(simulation, out = new Set()) {
+  const cols = tileColumns(simulation);
+  const rows = tileRows(simulation);
+
+  for (let ty = 0; ty < rows; ty += 1) {
+    for (let tx = 0; tx < cols; tx += 1) {
+      out.add(ty * cols + tx);
+    }
+  }
+
+  return out;
+}
+
+function tilesForRuns(simulation, runs) {
+  const tiles = new Set();
+  const { width, height, page } = simulation;
+
+  for (let index = 0; index < runs.length; index += 4) {
+    const x0 = Math.max(0, Math.floor((runs[index] + page.width / 2) / page.width * width));
+    const x1 = Math.min(width, Math.ceil((runs[index + 1] + page.width / 2) / page.width * width));
+    const y0 = Math.max(0, Math.floor((runs[index + 2] + page.height / 2) / page.height * height));
+    const y1 = Math.min(height, Math.ceil((runs[index + 3] + page.height / 2) / page.height * height));
+
+    if (x1 > x0 && y1 > y0) {
+      addTilesForArea(simulation, { x: x0, y: y0, width: x1 - x0, height: y1 - y0 }, tiles);
+    }
+  }
+
+  return tiles;
+}
+
+function tileRect(simulation, index) {
+  const cols = tileColumns(simulation);
+  const tx = index % cols;
+  const ty = Math.floor(index / cols);
+  const x = tx * SNAPSHOT_TILE;
+  const y = ty * SNAPSHOT_TILE;
+  const width = Math.min(SNAPSHOT_TILE, simulation.width - x);
+  const height = Math.min(SNAPSHOT_TILE, simulation.height - y);
+
+  if (width <= 0 || height <= 0) {
+    return null;
+  }
+
+  return { tx, ty, x, y, width, height };
+}
+
+function retainTile(entry) {
+  entry.refs += 1;
+}
+
+function releaseTile(simulation, entry) {
+  entry.refs -= 1;
+
+  if (entry.refs > 0 || entry.disposed) {
+    return;
+  }
+
+  entry.disposed = true;
+
+  for (const target of Object.values(entry.targets)) {
+    deleteTarget(simulation.gl, target);
+  }
+
+  simulation.historyBytes -= entry.bytes;
+}
+
+function addHistoryBytes(simulation, bytes) {
+  simulation.historyBytes = (simulation.historyBytes ?? 0) + bytes;
+}
+
+function snapshotMeta(simulation, extra) {
   return {
     width: simulation.width,
     height: simulation.height,
@@ -317,22 +342,321 @@ export function takeGpuInk(simulation) {
     bentGrid: simulation.bentSheet.isBent ? { width: simulation.bentSheet.width, height: simulation.bentSheet.height } : null,
     hasKeptFinish: simulation.finish.hasKept,
     hasKeptDrying: simulation.drying.hasKept,
-    layers,
-    regions,
-    gpu: true,
-    bytes,
+    hasDents: simulation.hasDents,
+    ...extra,
   };
 }
 
-export function deleteGpuInk(simulation, ink) {
-  if (!ink?.gpu) return;
+/** Copies the live layers into sparse GPU tiles, sharing unchanged tiles with the previous snapshot. */
+export function takeGpuInk(simulation, { previous = null, dirtyTiles = null } = {}) {
+  const { gl } = simulation;
+  const runs = wholeSheetRuns(simulation);
 
-  for (const layer of Object.values(ink.layers)) {
+  if (runs.length === 0 && !simulation.hasDents) {
+    return snapshotMeta(simulation, {
+      layers: {},
+      regions: {},
+      tiles: new Map(),
+      tiled: true,
+      tileSize: SNAPSHOT_TILE,
+      cols: tileColumns(simulation),
+      rows: tileRows(simulation),
+      gpu: true,
+      blank: true,
+      bytes: 0,
+    });
+  }
+
+  const tileLayers = [];
+  let bent = null;
+
+  for (const layer of listLayers(simulation)) {
+    if (layer.name === "bent") {
+      bent = layer;
+    } else if (layer.name === "dents" && !simulation.hasDents) {
+      continue;
+    } else {
+      tileLayers.push(layer);
+    }
+  }
+
+  const previousValid = previous?.tiled &&
+    !previous.disposed &&
+    previous.width === simulation.width &&
+    previous.height === simulation.height &&
+    previous.page.width === simulation.page.width &&
+    previous.page.height === simulation.page.height &&
+    previous.tileSize === SNAPSHOT_TILE;
+
+  const indices = tilesForRuns(simulation, runs);
+
+  if (previousValid && dirtyTiles) {
+    for (const index of dirtyTiles) {
+      indices.add(index);
+    }
+  }
+
+  const cols = tileColumns(simulation);
+  const tiles = new Map();
+  const layers = {};
+  let bytes = 0;
+
+  try {
+    for (const index of indices) {
+      const rect = tileRect(simulation, index);
+
+      if (!rect) {
+        continue;
+      }
+
+      let entry = null;
+
+      if (previousValid && !(dirtyTiles?.has(index)) && previous.tiles.has(index)) {
+        entry = previous.tiles.get(index);
+        retainTile(entry);
+      } else {
+        entry = { width: rect.width, height: rect.height, targets: {}, bytes: 0, refs: 1, disposed: false };
+
+        for (const { name, targets, formats = [], options = {} } of tileLayers) {
+          const target = createTarget(gl, formats.map((format) => createTexture(gl, rect.width, rect.height, format, options)), { check: false });
+
+          simulation.copySubrect(targets[0].textures, target, rect.x, rect.y, [0, 0, rect.width, rect.height]);
+          entry.targets[name] = target;
+          entry.bytes += rect.width * rect.height * formats.reduce((sum, format) => sum + formatBytes(gl, format), 0);
+        }
+
+        addHistoryBytes(simulation, entry.bytes);
+      }
+
+      tiles.set(index, entry);
+      bytes += entry.bytes;
+    }
+
+    if (bent) {
+      const target = createTarget(gl, bent.formats.map((format) => createTexture(gl, bent.grid.width, bent.grid.height, format, bent.options ?? {})), { check: false });
+
+      simulation.copyTextures(bent.targets[0].textures, target, simulation.page, bent.grid, true);
+
+      const bentBytes = bent.grid.width * bent.grid.height * bent.formats.reduce((sum, format) => sum + formatBytes(gl, format), 0);
+
+      layers.bent = {
+        target,
+        width: bent.grid.width,
+        height: bent.grid.height,
+        formats: [...bent.formats],
+        options: bent.options ?? {},
+        bytes: bentBytes,
+      };
+      addHistoryBytes(simulation, bentBytes);
+    }
+  } catch (error) {
+    for (const entry of tiles.values()) {
+      releaseTile(simulation, entry);
+    }
+
+    for (const layer of Object.values(layers)) {
+      deleteTarget(gl, layer.target);
+      simulation.historyBytes -= layer.bytes ?? 0;
+    }
+
+    throw error;
+  }
+
+  return snapshotMeta(simulation, {
+    layers,
+    regions: {},
+    tiles,
+    tiled: true,
+    tileSize: SNAPSHOT_TILE,
+    cols,
+    rows: tileRows(simulation),
+    gpu: true,
+    bytes,
+  });
+}
+
+export function deleteGpuInk(simulation, ink) {
+  if (!ink?.gpu || ink.disposed) return;
+
+  ink.disposed = true;
+
+  if (ink.tiled) {
+    for (const entry of ink.tiles?.values() ?? []) {
+      releaseTile(simulation, entry);
+    }
+
+    for (const layer of Object.values(ink.layers ?? {})) {
+      if (layer.target) {
+        deleteTarget(simulation.gl, layer.target);
+        simulation.historyBytes -= layer.bytes ?? 0;
+      }
+    }
+
+    return;
+  }
+
+  for (const layer of Object.values(ink.layers ?? {})) {
     deleteTarget(simulation.gl, layer.target);
   }
 }
 
+function clearTargetRect(gl, target, rect) {
+  if (!rect) {
+    return;
+  }
+
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+  gl.enable(gl.SCISSOR_TEST);
+  gl.scissor(rect.x, rect.y, rect.width, rect.height);
+  gl.clearColor(0, 0, 0, 0);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.disable(gl.SCISSOR_TEST);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+}
+
+function putTiledInkBack(simulation, ink) {
+  const { gl } = simulation;
+  const page = simulation.page;
+
+  if (ink.width !== simulation.width || ink.height !== simulation.height || ink.page.width !== page.width || ink.page.height !== page.height) {
+    return false;
+  }
+
+  const oldTiles = tilesForRuns(simulation, wholeSheetRuns(simulation));
+  const allTiles = new Set([...oldTiles, ...ink.tiles.keys()]);
+  let rect = null;
+
+  for (const index of allTiles) {
+    const tile = tileRect(simulation, index);
+
+    if (!tile) continue;
+
+    if (!rect) {
+      rect = { x: tile.x, y: tile.y, width: tile.width, height: tile.height };
+    } else {
+      const right = Math.max(rect.x + rect.width, tile.x + tile.width);
+      const top = Math.max(rect.y + rect.height, tile.y + tile.height);
+
+      rect.x = Math.min(rect.x, tile.x);
+      rect.y = Math.min(rect.y, tile.y);
+      rect.width = right - rect.x;
+      rect.height = top - rect.y;
+    }
+  }
+
+  if (!rect && (simulation.hasDents || simulation.hasCover || simulation.finish.hasKept || simulation.drying.hasKept || ink.hasDents || ink.hasCover || ink.hasKeptFinish || ink.hasKeptDrying)) {
+    rect = { x: 0, y: 0, width: simulation.width, height: simulation.height };
+  }
+
+  if (rect) {
+    for (const target of [simulation.state, simulation.spare, simulation.shape, simulation.spareShape, simulation.dents]) {
+      clearTargetRect(gl, target, rect);
+    }
+  }
+
+  // Cover, finish, and drying layers are optional; swap their targets only when present in the snapshot.
+  if (ink.hasCover) {
+    simulation.cover.makeRoom();
+    if (rect) clearTargetRect(gl, simulation.cover.target, rect);
+  } else {
+    simulation.hasCover = false;
+    simulation.cover.release();
+  }
+
+  if (ink.hasKeptFinish) {
+    if (!simulation.finish.hasKept) {
+      simulation.finish.clear();
+      simulation.finish.hasKept = true;
+      simulation.finish.kept.makeRoom();
+    } else if (rect) {
+      clearTargetRect(gl, simulation.finish.kept.target, rect);
+    }
+
+    simulation.finish.shown.release();
+  } else {
+    simulation.finish.clear();
+  }
+
+  if (ink.hasKeptDrying) {
+    if (!simulation.drying.hasKept) {
+      simulation.drying.clear();
+      simulation.drying.hasKept = true;
+      simulation.drying.kept.makeRoom();
+    } else if (rect) {
+      clearTargetRect(gl, simulation.drying.kept.target, rect);
+    }
+  } else {
+    simulation.drying.clear();
+  }
+
+  simulation.bentSheet.flatten(page);
+
+  if (ink.bentGrid && ink.layers.bent) {
+    simulation.bentSheet.makeRoom();
+    simulation.copyTextures(ink.layers.bent.target.textures, simulation.bentSheet.target, page, simulation.bentSheet, true);
+  }
+
+  simulation.bentSheet.changeAll();
+
+  for (const [index, entry] of ink.tiles) {
+    const tile = tileRect(simulation, index);
+
+    if (!tile) continue;
+
+    const viewport = [tile.x, tile.y, tile.width, tile.height];
+
+    for (const [name, source] of Object.entries(entry.targets)) {
+      const copy = (target) => simulation.copySubrect(source.textures, target, -tile.x, -tile.y, viewport);
+
+      if (name === "state") {
+        copy(simulation.state);
+        copy(simulation.spare);
+      } else if (name === "shape") {
+        copy(simulation.shape);
+        copy(simulation.spareShape);
+      } else if (name === "dents") {
+        copy(simulation.dents);
+      } else if (name === "cover" && ink.hasCover) {
+        copy(simulation.cover.target);
+      } else if (name === "finish" && ink.hasKeptFinish) {
+        copy(simulation.finish.kept.target);
+      } else if (name === "drying" && ink.hasKeptDrying) {
+        copy(simulation.drying.kept.target);
+      }
+    }
+  }
+
+  simulation.hasCover = ink.hasCover;
+  simulation.finish.hasKept = ink.hasKeptFinish;
+  simulation.drying.hasKept = ink.hasKeptDrying;
+  simulation.hasDents = Boolean(ink.hasDents);
+  simulation.clock = ink.clock;
+  simulation.wetAreas = ink.wetAreas;
+  simulation.weakSpots = ink.weakSpots;
+  simulation.inkedPlaces = ink.inkedPlaces;
+  simulation.markedMargin = ink.markedMargin;
+  simulation.wetTiles.fill(1);
+  simulation.recording?.clear();
+  simulation.feltTip.clean();
+  simulation.wetTouch = null;
+  simulation.stampCount = 0;
+  simulation.stroke = null;
+  simulation.lastStamp = { x: 0, y: 0, at: -Infinity };
+  simulation.inkedTiles.clear();
+
+  for (let index = 0; index < ink.inkedRuns.length; index += 4) {
+    const [left, right, bottom, top] = ink.inkedRuns.slice(index, index + 4);
+    simulation.inkedTiles.mark({ left: left + 0.01, right: right - 0.01, bottom: bottom + 0.01, top: top - 0.01 });
+  }
+
+  return true;
+}
+
 export function putGpuInkBack(simulation, ink) {
+  if (ink.tiled) {
+    return putTiledInkBack(simulation, ink);
+  }
+
   const { gl } = simulation;
 
   simulation.clear();
@@ -391,7 +715,7 @@ export function gpuInkToCpu(simulation, ink) {
 
 /** Whether a GPU snapshot can be exchanged with the live sheet without copying its textures. */
 export function canSwapGpuInk(simulation, ink) {
-  if (!ink?.gpu || ink.blank || ink.width !== simulation.width || ink.height !== simulation.height) {
+  if (!ink?.gpu || ink.tiled || ink.blank || ink.width !== simulation.width || ink.height !== simulation.height) {
     return false;
   }
 
