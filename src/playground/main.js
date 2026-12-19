@@ -2463,11 +2463,13 @@ function connectQuality(playground) {
 
     const { quality, simulation, timer, canvas, gpuHistoryBudget, gpuMaxCount } = playground;
     const gpu = timer.gpuMilliseconds === null ? "not available" : `${timer.gpuMilliseconds.toFixed(1)} ms`;
+    const undo = playground.history?.undoEntries.length ?? 0;
+    const redo = playground.history?.redoEntries.length ?? 0;
 
     byId("quality-report").textContent =
       `${quality.label}: ${simulation.width} × ${simulation.height} ink cells, ` +
       `${canvas.width} × ${canvas.height} pixels. GPU time per frame: ${gpu}. ` +
-      `Undo buffer: ${formatBuffer(gpuHistoryBudget)} (up to ${gpuMaxCount} steps).`;
+      `Undo: ${undo} undo / ${redo} redo · buffer ${formatBuffer(gpuHistoryBudget)} (max ${gpuMaxCount}).`;
   }
 
   function refresh() {
