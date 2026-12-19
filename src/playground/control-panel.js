@@ -124,12 +124,12 @@ function createPresets(element, { presets, keys, settings, isShown = () => true,
 }
 
 const PEN_GROUPS = [
-  ["wet", "Wet tools"],
   ["fountain-pen", "Fountain pens"],
   ["rollerball", "Rollerballs"],
   ["gel", "Gel pens"],
   ["highlighter", "Highlighters"],
   ["embossing-tool", "Embossing tool"],
+  ["wet", "Wet tools"],
 ];
 
 /** Pens grouped into collapsible type menus, each holding the same two-column tiles as before. */
