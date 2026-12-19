@@ -1194,6 +1194,7 @@ export class InkSimulation {
     this.hasCover = false;
     this.hasDents = false;
     this.historyBytes = 0;
+    this.changedAreas = [];
     this.bentSheet = new BentSheet(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
@@ -1375,6 +1376,7 @@ export class InkSimulation {
     this.recording?.clear();
     this.hasCover = false;
     this.hasDents = false;
+    this.changedAreas = [];
     this.bentSheet.flatten(this.page);
     this.cover.release();
     this.finish.clear();
@@ -1545,12 +1547,25 @@ export class InkSimulation {
       }
 
       const margin = this.findMargin(ownPhysics);
+      const areaLeft = area.left - margin;
+      const areaRight = area.right + margin;
+      const areaBottom = area.bottom - margin;
+      const areaTop = area.top + margin;
 
       stillWet.push(area);
-      left = Math.min(left, area.left - margin);
-      right = Math.max(right, area.right + margin);
-      bottom = Math.min(bottom, area.bottom - margin);
-      top = Math.max(top, area.top + margin);
+      left = Math.min(left, areaLeft);
+      right = Math.max(right, areaRight);
+      bottom = Math.min(bottom, areaBottom);
+      top = Math.max(top, areaTop);
+
+      const areaX = Math.max(0, Math.floor((areaLeft + this.page.width / 2) / this.cell));
+      const areaY = Math.max(0, Math.floor((areaBottom + this.page.height / 2) / this.cell));
+      const areaEndX = Math.min(this.width, Math.ceil((areaRight + this.page.width / 2) / this.cell));
+      const areaEndY = Math.min(this.height, Math.ceil((areaTop + this.page.height / 2) / this.cell));
+
+      if (areaEndX > areaX && areaEndY > areaY) {
+        this.changedAreas.push({ x: areaX, y: areaY, width: areaEndX - areaX, height: areaEndY - areaY });
+      }
     }
 
     this.wetAreas = stillWet;
@@ -1842,6 +1857,13 @@ export class InkSimulation {
 
     this.inkedTiles.mark({ left: left - 2, right: right + 2, bottom: bottom - 2, top: top + 2 });
     this.markWetTouch(left, right, bottom, top);
+  }
+
+  takeChangedAreas() {
+    const areas = this.changedAreas;
+
+    this.changedAreas = [];
+    return areas;
   }
 
   /** Moves the ink on by `seconds`. Returns the area that changed, or null. */

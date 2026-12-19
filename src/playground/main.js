@@ -13,7 +13,7 @@ import { SvgScene } from "../renderer/svg/svg-scene.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
-import { addAllTiles, addTilesForArea, canSwapGpuInk, createGpuDemotion, deleteGpuInk, disposeGpuDemotion, estimateGpuSnapshotBytes, putGpuInkBack, putInkBack, stepGpuDemotion, swapGpuInk, takeGpuInk, takeInk } from "../simulation/ink-snapshot.js";
+import { addAllTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS, inkColourOf } from "../simulation/pens.js";
 import { SheetRecording } from "../simulation/sheet-recording.js";
@@ -49,6 +49,8 @@ import { WebPage } from "./web-page.js";
 // The sheet takes the shape of the window, and is always big enough for the sketches.
 const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
+/** Strokes closer than this are kept in one undo step. */
+const HISTORY_PAUSE_MS = 150;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
 /** The SVG preview's backing store: two device pixels for each CSS pixel is plenty. */
@@ -175,20 +177,19 @@ export class Playground {
     watchPagePalette(this.settings);
     this.planPerformance();
     this.history = this.svg ? null : new HistoryStack({
-      limit: 16,
-      maxBytes: 256 * 1024 * 1024,
+      limit: 256,
       dispose: (state) => this.disposeHistoryState(state),
     });
     this.historyState = null;
     this.historyPrevious = null;
     this.historyDirtyTiles = new Set();
+    this.lastStrokeEndedAt = -Infinity;
     this.historyTimer = null;
     this.historyScheduled = false;
-    this.demotion = null;
-    this.retiredDemotions = [];
-    this.lastPointerAt = -Infinity;
+    this.historyJob = null;
+    this.historyJobTimer = null;
+    this.historyJobIdle = null;
     this.gpuHistoryBudget = 0;
-    this.gpuMaxCount = 6;
     this.updateHistoryBudget();
     this.onHistoryChange = null;
     this.updateHistoryButtons();
@@ -214,9 +215,7 @@ export class Playground {
     this.gpuHistoryBudget = overrideBytes > 0
       ? overrideBytes
       : Math.max(vramGb * 1024 * mb * 0.15, estimate * 4.25);
-    this.gpuMaxCount = 16;
-    this.history.maxBytes = Math.max(256 * mb, this.gpuHistoryBudget * 2);
-    this.history.limit = 16;
+    this.history.limit = 256;
   }
 
   disposeHistoryState(state) {
@@ -228,25 +227,13 @@ export class Playground {
       this.historyState = null;
     }
 
-    if (state?.gpu && this.demotion?.ink === state.ink) {
-      clearTimeout(this.demotion.timer);
-      const job = this.demotion.job;
-
-      this.demotion = null;
-      this.retireDemotion(job, () => {
-        if (this.simulation) {
-          deleteGpuInk(this.simulation, state.ink);
-        }
-      });
-      return;
-    }
-
     if (state?.gpu && this.simulation) {
       deleteGpuInk(this.simulation, state.ink);
     }
   }
 
   resetHistoryTiles({ dropCache = true } = {}) {
+    this.cancelHistoryJob();
     this.historyPrevious = null;
     this.historyDirtyTiles.clear();
 
@@ -277,164 +264,134 @@ export class Playground {
     }
   }
 
-  retireDemotion(job, done = null) {
-    if (!job) {
-      done?.();
+  clearHistoryJobHandle() {
+    if (this.historyJobTimer !== null) {
+      clearTimeout(this.historyJobTimer);
+      this.historyJobTimer = null;
+    }
+
+    if (this.historyJobIdle !== null) {
+      if (typeof cancelIdleCallback === "function") {
+        cancelIdleCallback(this.historyJobIdle);
+      }
+      this.historyJobIdle = null;
+    }
+  }
+
+  cancelHistoryJob() {
+    if (!this.historyJob) {
+      this.clearHistoryJobHandle();
       return;
     }
 
-    if (!job.pending || !job.fence) {
-      disposeGpuDemotion(job);
-      done?.();
+    const task = this.historyJob;
+
+    this.historyJob = null;
+    this.clearHistoryJobHandle();
+    cancelGpuSnapshot(task.job);
+  }
+
+  adoptHistorySnapshot(task, ink) {
+    const previous = task.previousCache;
+
+    this.historyState = { gpu: true, ink, drawnLines: task.drawnLines, blank: task.blank };
+    this.historyPrevious = ink;
+
+    if (previous?.gpu && previous !== this.historyState && this.simulation &&
+        !this.history.undoEntries.some((entry) => entry.state === previous) &&
+        !this.history.redoEntries.some((entry) => entry.state === previous)) {
+      deleteGpuInk(this.simulation, previous.ink);
+    }
+
+    this.trimHistory();
+  }
+
+  scheduleHistoryJobStep(task) {
+    if (this.historyJob !== task) {
       return;
     }
 
-    const retired = { job, done, timer: 0, started: performance.now() };
+    this.clearHistoryJobHandle();
 
-    this.retiredDemotions.push(retired);
-
-    const wait = () => {
-      if (!this.retiredDemotions.includes(retired)) {
-        return;
-      }
-
-      const { gl } = this.simulation;
-      let ready = false;
-
-      try {
-        ready = gl.getSyncParameter(job.fence, gl.SYNC_STATUS) === gl.SIGNALED;
-      } catch {
-        ready = true;
-      }
-
-      if (!ready && performance.now() - retired.started < 5000) {
-        retired.timer = setTimeout(wait, 16);
-        return;
-      }
-
-      const index = this.retiredDemotions.indexOf(retired);
-
-      if (index >= 0) {
-        this.retiredDemotions.splice(index, 1);
-      }
-
-      try {
-        gl.deleteSync(job.fence);
-      } catch {
-        // The context may already be gone.
-      }
-
-      job.fence = null;
-      job.pending = null;
-      disposeGpuDemotion(job);
-      retired.done?.();
-    };
-
-    retired.timer = setTimeout(wait, 16);
+    this.historyJobTimer = setTimeout(() => {
+      this.historyJobTimer = null;
+      this.runHistoryJobStep(task, null);
+    }, 0);
   }
 
-  cancelDemotion() {
-    if (!this.demotion) {
+  runHistoryJobStep(task, deadline) {
+    if (this.historyJob !== task) {
       return;
     }
 
-    clearTimeout(this.demotion.timer);
-    const job = this.demotion.job;
+    if (this.freehand?.down) {
+      this.scheduleHistoryJobStep(task);
+      return;
+    }
 
-    this.demotion = null;
-    this.retireDemotion(job);
+    const budget = deadline ? Math.max(1, Math.min(4, deadline.timeRemaining())) : 3;
+    let done = false;
+
+    try {
+      done = stepGpuSnapshot(task.job, budget);
+    } catch {
+      this.historyJob = null;
+      this.clearHistoryJobHandle();
+      return;
+    }
+
+    if (!done) {
+      this.scheduleHistoryJobStep(task);
+      return;
+    }
+
+    this.historyJob = null;
+    this.clearHistoryJobHandle();
+    this.adoptHistorySnapshot(task, task.job.ink);
   }
 
-  isActivelyDrawing() {
-    return Boolean(this.freehand?.down) || performance.now() - this.lastPointerAt < 900;
+  flushHistoryJob() {
+    if (!this.historyJob) {
+      return;
+    }
+
+    const task = this.historyJob;
+
+    this.historyJob = null;
+    this.clearHistoryJobHandle();
+
+    let ink;
+
+    try {
+      ink = finishGpuSnapshot(task.job);
+    } catch {
+      return;
+    }
+
+    this.adoptHistorySnapshot(task, ink);
   }
 
-  demoteHistory() {
+  trimHistory() {
     if (!this.history || this.svg) {
       return;
     }
 
-    // Reading float textures back to CPU is far too slow on some GPUs (it can cost seconds for one
-    // snapshot), so keep the newest GPU states within budget and drop the oldest states beyond them.
     const gpuEntries = [...this.history.undoEntries, ...this.history.redoEntries].filter((entry) => entry.state?.gpu);
 
-    while (gpuEntries.length > 3 && (gpuEntries.length > this.gpuMaxCount || this.simulation.historyBytes > this.gpuHistoryBudget)) {
+    while (gpuEntries.length > 3 && this.simulation.historyBytes > this.gpuHistoryBudget) {
       this.history.remove(gpuEntries.shift());
     }
 
     this.history.trim();
   }
 
-  startDemotion(entry) {
-    const ink = entry.state?.ink;
-
-    if (!ink?.gpu) {
-      return;
-    }
-
-    let job;
-
-    try {
-      job = createGpuDemotion(this.simulation, ink);
-    } catch {
-      return;
-    }
-
-    const task = { entry, ink, job, timer: 0 };
-
-    this.demotion = task;
-
-    const step = () => {
-      if (this.demotion !== task) {
-        return;
-      }
-
-      if (this.isActivelyDrawing()) {
-        task.timer = setTimeout(step, 250);
-        return;
-      }
-
-      if (!entry.state || entry.state.ink !== ink || !ink.gpu) {
-        this.demotion = null;
-        return;
-      }
-
-      let done;
-
-      try {
-        done = stepGpuDemotion(job);
-      } catch {
-        done = true;
-        job.failed = true;
-      }
-
-      if (!done) {
-        task.timer = setTimeout(step, 4);
-        return;
-      }
-
-      this.demotion = null;
-
-      if (job.failed) {
-        this.retireDemotion(job);
-        return;
-      }
-
-      disposeGpuDemotion(job);
-      deleteGpuInk(this.simulation, ink);
-      const cpuState = { ...entry.state, gpu: false, ink: { ...ink, gpu: false, bytes: undefined, layers: job.result } };
-
-      this.history.replaceState(entry, cpuState);
-      this.history.trim();
-      this.demoteHistory();
-    };
-
-    step();
-  }
-
-  scheduleHistorySnapshot(delay = 150) {
+  scheduleHistorySnapshot(delay = HISTORY_PAUSE_MS) {
     if (this.svg || !this.simulation) {
       return;
+    }
+
+    if (this.historyJob) {
+      this.flushHistoryJob();
     }
 
     clearTimeout(this.historyTimer);
@@ -443,15 +400,31 @@ export class Playground {
         return;
       }
 
-      const previous = this.historyState;
+      const previousCache = this.historyState;
+      const drawnLines = structuredClone(this.drawnLines);
+      const blank = this.blank;
+      let job;
 
-      this.historyState = this.takeHistoryState();
-
-      if (previous?.gpu && previous !== this.historyState) {
-        deleteGpuInk(this.simulation, previous.ink);
+      try {
+        job = beginGpuSnapshot(this.simulation, {
+          previous: this.historyPrevious,
+          dirtyTiles: this.historyDirtyTiles,
+        });
+      } catch {
+        return;
       }
 
-      this.demoteHistory();
+      this.historyDirtyTiles = new Set();
+
+      if (job.done) {
+        this.adoptHistorySnapshot({ previousCache, drawnLines, blank }, job.ink);
+        return;
+      }
+
+      const task = { job, previousCache, drawnLines, blank };
+
+      this.historyJob = task;
+      this.scheduleHistoryJobStep(task);
     }, delay);
   }
 
@@ -477,17 +450,13 @@ export class Playground {
     } catch {
       this.historyPrevious = null;
       this.historyDirtyTiles.clear();
-      return {
-        gpu: false,
-        ink: takeInk(this.simulation),
-        drawnLines: structuredClone(this.drawnLines),
-        blank: this.blank,
-      };
+      return null;
     }
   }
 
   /** The snapshot just kept for the current sheet, or a fresh one when none is ready yet. */
   takeCurrentHistoryState() {
+    this.flushHistoryJob();
     const cached = this.historyState;
 
     this.historyState = null;
@@ -508,12 +477,13 @@ export class Playground {
   }
 
   /** Saves the state before a drawing action, so undo can return to it. */
-  rememberHistory() {
+  rememberHistory({ coalesce = true } = {}) {
     if (this.svg || !this.simulation || !this.history) {
       return;
     }
 
     clearTimeout(this.historyTimer);
+    this.flushHistoryJob();
     const state = this.historyState;
 
     this.historyState = null;
@@ -521,28 +491,28 @@ export class Playground {
     if (state) {
       this.history.remember("Stroke", state);
       this.updateHistoryButtons();
-    } else {
-      const fresh = this.takeHistoryState();
+      return;
+    }
 
-      if (fresh) {
-        this.history.remember("Stroke", fresh);
-        this.updateHistoryButtons();
-      }
+    if (coalesce && performance.now() - this.lastStrokeEndedAt < HISTORY_PAUSE_MS) {
+      return;
+    }
+
+    const fresh = this.takeHistoryState();
+
+    if (fresh) {
+      this.history.remember("Stroke", fresh);
+      this.updateHistoryButtons();
     }
   }
 
-  restoreHistory(state) {
-    if (!state || this.svg || !this.simulation) {
+  restoreHistory(state, fromInk = null) {
+    if (!state?.gpu || this.svg || !this.simulation) {
       return false;
     }
 
     this.finishFreehandLine();
-
-    if (state.gpu) {
-      putGpuInkBack(this.simulation, state.ink);
-    } else {
-      putInkBack(this.simulation, state.ink);
-    }
+    putGpuInkBack(this.simulation, state.ink, fromInk);
 
     this.drawnLines = structuredClone(state.drawnLines);
     this.blank = state.blank;
@@ -561,55 +531,20 @@ export class Playground {
     return true;
   }
 
-  swapHistoryEntry(entry) {
-    const state = entry.state;
-    const rightNow = { drawnLines: this.drawnLines, blank: this.blank };
-    const restored = { drawnLines: state.drawnLines, blank: state.blank };
-
-    swapGpuInk(this.simulation, state.ink);
-    state.drawnLines = structuredClone(rightNow.drawnLines);
-    state.blank = rightNow.blank;
-    this.drawnLines = structuredClone(restored.drawnLines);
-    this.blank = restored.blank;
-  }
-
-  finishSwapHistory() {
-    this.freehand = null;
-    this.freshSheet = null;
-    this.changedArea = null;
-    this.redrawAll = true;
-    this.needsDrawing = true;
-    clearTimeout(this.historyTimer);
-
-    const cached = this.historyState;
-
-    this.historyState = null;
-    if (cached?.gpu && !this.history.undoEntries.some((entry) => entry.state === cached) && !this.history.redoEntries.some((entry) => entry.state === cached)) {
-      deleteGpuInk(this.simulation, cached.ink);
-    }
-
-    this.updateHistoryButtons();
-    return true;
-  }
-
   undo() {
     if (this.svg || !this.simulation || !this.history?.canUndo) {
       return false;
     }
 
-    this.cancelDemotion();
-    const previous = this.history.undoEntries.at(-1);
+    const current = this.takeCurrentHistoryState();
 
-    if (previous?.state?.gpu && canSwapGpuInk(this.simulation, previous.state.ink)) {
-      this.finishFreehandLine();
-      this.history.swapUndo((entry) => this.swapHistoryEntry(entry));
-      return this.finishSwapHistory();
+    if (!current) {
+      return false;
     }
 
-    const current = this.takeCurrentHistoryState();
     const target = this.history.undo(current);
 
-    return this.restoreHistory(target);
+    return this.restoreHistory(target, current.ink);
   }
 
   redo() {
@@ -617,19 +552,15 @@ export class Playground {
       return false;
     }
 
-    this.cancelDemotion();
-    const next = this.history.redoEntries.at(-1);
+    const current = this.takeCurrentHistoryState();
 
-    if (next?.state?.gpu && canSwapGpuInk(this.simulation, next.state.ink)) {
-      this.finishFreehandLine();
-      this.history.swapRedo((entry) => this.swapHistoryEntry(entry));
-      return this.finishSwapHistory();
+    if (!current) {
+      return false;
     }
 
-    const current = this.takeCurrentHistoryState();
     const target = this.history.redo(current);
 
-    return this.restoreHistory(target);
+    return this.restoreHistory(target, current.ink);
   }
 
   get qualityName() {
@@ -708,8 +639,14 @@ export class Playground {
 
     if (this.history && (oldWidth !== this.simulation.width || oldHeight !== this.simulation.height ||
         (oldPageWidth !== undefined && (oldPageWidth !== this.page.width || oldPageHeight !== this.page.height)))) {
+      this.cancelHistoryJob();
       this.history.clear();
+      const cached = this.historyState;
+
       this.historyState = null;
+      if (cached?.gpu && this.simulation) {
+        deleteGpuInk(this.simulation, cached.ink);
+      }
       this.resetHistoryTiles({ dropCache: false });
       this.updateHistoryButtons();
     }
@@ -875,7 +812,7 @@ export class Playground {
   }
 
   startNewSheet() {
-    this.rememberHistory();
+    this.rememberHistory({ coalesce: false });
     this.blank = this.settings.content === "freehand";
     this.restart({ newVariation: true });
     this.scheduleHistorySnapshot(600);
@@ -1094,7 +1031,7 @@ export class Playground {
 
     if (key === "undoBuffer") {
       this.updateHistoryBudget();
-      this.demoteHistory();
+      this.trimHistory();
     }
 
     if (key === "surface") {
@@ -1431,6 +1368,7 @@ export class Playground {
   /** Takes the line on to where the pointer let go. */
   finishFreehandLine() {
     const pen = this.freehand;
+    const ended = Boolean(pen?.down);
 
     if (pen?.calligraphy) {
       if (pen.down) {
@@ -1438,8 +1376,12 @@ export class Playground {
         pen.down = false;
       }
 
+      if (ended) {
+        this.lastStrokeEndedAt = performance.now();
+      }
+
       this.endFreehandStroke();
-      this.scheduleHistorySnapshot(150);
+      this.scheduleHistorySnapshot();
       return;
     }
 
@@ -1453,8 +1395,12 @@ export class Playground {
       pen.down = false;
     }
 
+    if (ended) {
+      this.lastStrokeEndedAt = performance.now();
+    }
+
     this.endFreehandStroke();
-    this.scheduleHistorySnapshot(150);
+    this.scheduleHistorySnapshot();
   }
 
   /** A pen that stands still keeps the direction it last moved in. */
@@ -1517,12 +1463,8 @@ export class Playground {
 
     stepFrameInk(this, scaled);
 
-    if (this.changedArea) {
-      this.markHistoryDirty(this.changedArea);
-    }
-
-    if (this.freehand?.down && (this.settings.wetTool === "water" || this.settings.wetTool === "blow")) {
-      this.markAllHistoryDirty();
+    for (const area of this.simulation?.takeChangedAreas?.() ?? []) {
+      this.markHistoryDirty(area);
     }
   }
 
@@ -1648,7 +1590,7 @@ export class Playground {
 
     if (!this.historyScheduled && !this.svg && this.history) {
       this.historyScheduled = true;
-      this.scheduleHistorySnapshot(150);
+      this.scheduleHistorySnapshot(0);
     }
 
     return drew;
@@ -1938,7 +1880,6 @@ function connectPointer(playground, transport, viewControls) {
   }
 
   canvas.addEventListener("pointerdown", (event) => {
-    playground.lastPointerAt = performance.now();
     canvas.setPointerCapture(event.pointerId);
     touches.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
@@ -1960,7 +1901,6 @@ function connectPointer(playground, transport, viewControls) {
   });
 
   canvas.addEventListener("pointermove", (event) => {
-    playground.lastPointerAt = performance.now();
     const touch = touches.get(event.pointerId);
 
     if (touches.size === 2 && touch) {
@@ -2028,7 +1968,6 @@ function connectPointer(playground, transport, viewControls) {
   });
 
   function release(event) {
-    playground.lastPointerAt = performance.now();
     touches.delete(event.pointerId);
     panFrom = null;
     playground.finishFreehandLine();
@@ -2261,7 +2200,6 @@ function connectWorkbench(playground) {
     const redo = history?.redoEntries ?? [];
     const entries = [...undo, ...redo];
     const gpuEntries = entries.filter((entry) => entry.state?.gpu);
-    const ramEntries = entries.filter((entry) => entry.state && !entry.state.gpu);
     const gpuBytes = simulation?.historyBytes ?? 0;
     const memory = performance.memory;
     const now = performance.now();
@@ -2278,16 +2216,9 @@ function connectWorkbench(playground) {
     setText("debug-gpu", gpu === null ? "n/a" : `${gpu.toFixed(1)}ms`);
     setText("debug-grid", simulation ? `${simulation.width}×${simulation.height}@${simulation.cell.toFixed(2)}mm` : "–");
     setText("debug-history-depth", history ? `${undo.length}u/${redo.length}r·${history.limit}` : "none");
-    setText("debug-history-cache", historyState
-      ? historyState.gpu
-        ? `GPU ${formatShortBytes(historyState.ink.bytes)}`
-        : `RAM ${formatShortBytes(history?.weigh(historyState) ?? 0)}`
-      : "empty");
+    setText("debug-history-cache", historyState ? `GPU ${formatShortBytes(historyState.ink.bytes)}` : "empty");
     setText("debug-history-gpu", history
       ? `${gpuEntries.length + (historyState?.gpu ? 1 : 0)}·${formatShortBytes(gpuBytes)}/${formatShortBytes(playground.gpuHistoryBudget)}`
-      : "–");
-    setText("debug-history-ram", history
-      ? `${ramEntries.length}·${formatShortBytes(history.bytes)}/${formatShortBytes(history.maxBytes)}`
       : "–");
     setText("debug-snapshot", simulation ? formatShortBytes(estimateGpuSnapshotBytes(simulation)) : "–");
     setText("debug-heap", memory
@@ -2461,7 +2392,7 @@ function connectQuality(playground) {
       return;
     }
 
-    const { quality, simulation, timer, canvas, gpuHistoryBudget, gpuMaxCount } = playground;
+    const { quality, simulation, timer, canvas, gpuHistoryBudget } = playground;
     const gpu = timer.gpuMilliseconds === null ? "not available" : `${timer.gpuMilliseconds.toFixed(1)} ms`;
     const undo = playground.history?.undoEntries.length ?? 0;
     const redo = playground.history?.redoEntries.length ?? 0;
@@ -2469,7 +2400,7 @@ function connectQuality(playground) {
     byId("quality-report").textContent =
       `${quality.label}: ${simulation.width} × ${simulation.height} ink cells, ` +
       `${canvas.width} × ${canvas.height} pixels. GPU time per frame: ${gpu}. ` +
-      `Undo: ${undo} undo / ${redo} redo · buffer ${formatBuffer(gpuHistoryBudget)} (max ${gpuMaxCount}).`;
+      `Undo: ${undo} undo / ${redo} redo · buffer ${formatBuffer(gpuHistoryBudget)}.`;
   }
 
   function refresh() {

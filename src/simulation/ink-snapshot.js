@@ -62,18 +62,6 @@ function wholeSheetRuns(simulation) {
   return simulation.inkedTiles.listRuns({ left: -page.width / 2, right: page.width / 2, bottom: -page.height / 2, top: page.height / 2 }, true);
 }
 
-function unionRegion(first, second) {
-  if (!first) return second;
-  if (!second) return first;
-
-  return {
-    x0: Math.min(first.x0, second.x0),
-    y0: Math.min(first.y0, second.y0),
-    x1: Math.max(first.x1, second.x1),
-    y1: Math.max(first.y1, second.y1),
-  };
-}
-
 /** The cells in each block, from the bottom left. Blocks at the far edges can be smaller. */
 function measureBlock(block, width, height) {
   const across = Math.ceil(width / BLOCK_CELLS);
@@ -215,7 +203,7 @@ function readTextures(gl, target, { width, height }, region) {
   return packed;
 }
 
-const SNAPSHOT_TILE = 128;
+const SNAPSHOT_TILE = 256;
 export const SNAPSHOT_TILE_CELLS = SNAPSHOT_TILE;
 
 function tileColumns(simulation) {
@@ -348,12 +336,11 @@ function snapshotMeta(simulation, extra) {
 }
 
 /** Copies the live layers into sparse GPU tiles, sharing unchanged tiles with the previous snapshot. */
-export function takeGpuInk(simulation, { previous = null, dirtyTiles = null } = {}) {
-  const { gl } = simulation;
+export function beginGpuSnapshot(simulation, { previous = null, dirtyTiles = null } = {}) {
   const runs = wholeSheetRuns(simulation);
 
   if (runs.length === 0 && !simulation.hasDents) {
-    return snapshotMeta(simulation, {
+    const ink = snapshotMeta(simulation, {
       layers: {},
       regions: {},
       tiles: new Map(),
@@ -365,6 +352,8 @@ export function takeGpuInk(simulation, { previous = null, dirtyTiles = null } = 
       blank: true,
       bytes: 0,
     });
+
+    return { simulation, ink, done: true, indices: [], cursor: 0 };
   }
 
   const tileLayers = [];
@@ -398,72 +387,27 @@ export function takeGpuInk(simulation, { previous = null, dirtyTiles = null } = 
 
   const cols = tileColumns(simulation);
   const tiles = new Map();
-  const layers = {};
+  const pending = [];
   let bytes = 0;
 
-  try {
-    for (const index of indices) {
-      const rect = tileRect(simulation, index);
+  for (const index of indices) {
+    if (!tileRect(simulation, index)) {
+      continue;
+    }
 
-      if (!rect) {
-        continue;
-      }
+    if (previousValid && !dirtyTiles?.has(index) && previous.tiles.has(index)) {
+      const entry = previous.tiles.get(index);
 
-      let entry = null;
-
-      if (previousValid && !(dirtyTiles?.has(index)) && previous.tiles.has(index)) {
-        entry = previous.tiles.get(index);
-        retainTile(entry);
-      } else {
-        entry = { width: rect.width, height: rect.height, targets: {}, bytes: 0, refs: 1, disposed: false };
-
-        for (const { name, targets, formats = [], options = {} } of tileLayers) {
-          const target = createTarget(gl, formats.map((format) => createTexture(gl, rect.width, rect.height, format, options)), { check: false });
-
-          simulation.copySubrect(targets[0].textures, target, rect.x, rect.y, [0, 0, rect.width, rect.height]);
-          entry.targets[name] = target;
-          entry.bytes += rect.width * rect.height * formats.reduce((sum, format) => sum + formatBytes(gl, format), 0);
-        }
-
-        addHistoryBytes(simulation, entry.bytes);
-      }
-
+      retainTile(entry);
       tiles.set(index, entry);
       bytes += entry.bytes;
+    } else {
+      pending.push(index);
     }
-
-    if (bent) {
-      const target = createTarget(gl, bent.formats.map((format) => createTexture(gl, bent.grid.width, bent.grid.height, format, bent.options ?? {})), { check: false });
-
-      simulation.copyTextures(bent.targets[0].textures, target, simulation.page, bent.grid, true);
-
-      const bentBytes = bent.grid.width * bent.grid.height * bent.formats.reduce((sum, format) => sum + formatBytes(gl, format), 0);
-
-      layers.bent = {
-        target,
-        width: bent.grid.width,
-        height: bent.grid.height,
-        formats: [...bent.formats],
-        options: bent.options ?? {},
-        bytes: bentBytes,
-      };
-      addHistoryBytes(simulation, bentBytes);
-    }
-  } catch (error) {
-    for (const entry of tiles.values()) {
-      releaseTile(simulation, entry);
-    }
-
-    for (const layer of Object.values(layers)) {
-      deleteTarget(gl, layer.target);
-      simulation.historyBytes -= layer.bytes ?? 0;
-    }
-
-    throw error;
   }
 
-  return snapshotMeta(simulation, {
-    layers,
+  const ink = snapshotMeta(simulation, {
+    layers: {},
     regions: {},
     tiles,
     tiled: true,
@@ -473,6 +417,144 @@ export function takeGpuInk(simulation, { previous = null, dirtyTiles = null } = 
     gpu: true,
     bytes,
   });
+
+  return {
+    simulation,
+    gl: simulation.gl,
+    ink,
+    tileLayers,
+    bent,
+    indices: pending,
+    cursor: 0,
+    bytes,
+    done: pending.length === 0 && !bent,
+    failed: false,
+  };
+}
+
+function captureSnapshotTile(job, index) {
+  const { simulation, gl } = job;
+  const rect = tileRect(simulation, index);
+
+  if (!rect) {
+    return;
+  }
+
+  const entry = { width: rect.width, height: rect.height, targets: {}, bytes: 0, refs: 1, disposed: false };
+
+  for (const { name, targets, formats = [], options = {} } of job.tileLayers) {
+    const target = createTarget(gl, formats.map((format) => createTexture(gl, rect.width, rect.height, format, options)), { check: false });
+
+    entry.targets[name] = target;
+    simulation.copySubrect(targets[0].textures, target, rect.x, rect.y, [0, 0, rect.width, rect.height]);
+    entry.bytes += rect.width * rect.height * formats.reduce((sum, format) => sum + formatBytes(gl, format), 0);
+  }
+
+  addHistoryBytes(simulation, entry.bytes);
+  job.ink.tiles.set(index, entry);
+  job.bytes += entry.bytes;
+  job.ink.bytes = job.bytes;
+}
+
+function finishSnapshotBent(job) {
+  if (!job.bent || job.ink.layers.bent) {
+    return;
+  }
+
+  const { simulation, gl } = job;
+  const bent = job.bent;
+  const target = createTarget(gl, bent.formats.map((format) => createTexture(gl, bent.grid.width, bent.grid.height, format, bent.options ?? {})), { check: false });
+
+  simulation.copyTextures(bent.targets[0].textures, target, simulation.page, bent.grid, true);
+
+  const bentBytes = bent.grid.width * bent.grid.height * bent.formats.reduce((sum, format) => sum + formatBytes(gl, format), 0);
+
+  job.ink.layers.bent = {
+    target,
+    width: bent.grid.width,
+    height: bent.grid.height,
+    formats: [...bent.formats],
+    options: bent.options ?? {},
+    bytes: bentBytes,
+  };
+  addHistoryBytes(simulation, bentBytes);
+}
+
+export function stepGpuSnapshot(job, milliseconds = 2) {
+  if (job.done) {
+    return true;
+  }
+
+  const deadline = performance.now() + milliseconds;
+  let processed = false;
+
+  try {
+    while (job.cursor < job.indices.length && (!processed || performance.now() < deadline)) {
+      captureSnapshotTile(job, job.indices[job.cursor]);
+      job.cursor += 1;
+      processed = true;
+    }
+
+    if (job.cursor < job.indices.length) {
+      return false;
+    }
+
+    finishSnapshotBent(job);
+  } catch (error) {
+    cancelGpuSnapshot(job);
+    throw error;
+  }
+
+  job.done = true;
+  return true;
+}
+
+export function finishGpuSnapshot(job) {
+  if (job.done) {
+    return job.ink;
+  }
+
+  try {
+    while (job.cursor < job.indices.length) {
+      captureSnapshotTile(job, job.indices[job.cursor]);
+      job.cursor += 1;
+    }
+
+    finishSnapshotBent(job);
+  } catch (error) {
+    cancelGpuSnapshot(job);
+    throw error;
+  }
+
+  job.done = true;
+  return job.ink;
+}
+
+export function cancelGpuSnapshot(job) {
+  if (!job || job.done) {
+    return;
+  }
+
+  for (const entry of job.ink.tiles.values()) {
+    releaseTile(job.simulation, entry);
+  }
+
+  job.ink.tiles.clear();
+
+  if (job.ink.layers.bent?.target) {
+    deleteTarget(job.simulation.gl, job.ink.layers.bent.target);
+    job.simulation.historyBytes -= job.ink.layers.bent.bytes ?? 0;
+    job.ink.layers.bent = undefined;
+  }
+
+  job.ink.disposed = true;
+  job.done = true;
+}
+
+export function takeGpuInk(simulation, options = {}) {
+  const job = beginGpuSnapshot(simulation, options);
+
+  return job.done ? job.ink : finishGpuSnapshot(job);
 }
 
 export function deleteGpuInk(simulation, ink) {
@@ -480,23 +562,15 @@ export function deleteGpuInk(simulation, ink) {
 
   ink.disposed = true;
 
-  if (ink.tiled) {
-    for (const entry of ink.tiles?.values() ?? []) {
-      releaseTile(simulation, entry);
-    }
-
-    for (const layer of Object.values(ink.layers ?? {})) {
-      if (layer.target) {
-        deleteTarget(simulation.gl, layer.target);
-        simulation.historyBytes -= layer.bytes ?? 0;
-      }
-    }
-
-    return;
+  for (const entry of ink.tiles?.values() ?? []) {
+    releaseTile(simulation, entry);
   }
 
   for (const layer of Object.values(ink.layers ?? {})) {
-    deleteTarget(simulation.gl, layer.target);
+    if (layer.target) {
+      deleteTarget(simulation.gl, layer.target);
+      simulation.historyBytes -= layer.bytes ?? 0;
+    }
   }
 }
 
@@ -514,7 +588,7 @@ function clearTargetRect(gl, target, rect) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
-function putTiledInkBack(simulation, ink) {
+function putTiledInkBack(simulation, ink, fromInk = null) {
   const { gl } = simulation;
   const page = simulation.page;
 
@@ -522,86 +596,49 @@ function putTiledInkBack(simulation, ink) {
     return false;
   }
 
-  const oldTiles = tilesForRuns(simulation, wholeSheetRuns(simulation));
-  const allTiles = new Set([...oldTiles, ...ink.tiles.keys()]);
-  let rect = null;
+  const structuralSame = Boolean(
+    fromInk?.tiled &&
+    !fromInk.disposed &&
+    fromInk.width === ink.width &&
+    fromInk.height === ink.height &&
+    fromInk.page.width === page.width &&
+    fromInk.page.height === page.height &&
+    fromInk.hasCover === ink.hasCover &&
+    fromInk.hasKeptFinish === ink.hasKeptFinish &&
+    fromInk.hasKeptDrying === ink.hasKeptDrying &&
+    fromInk.hasDents === ink.hasDents,
+  );
 
-  for (const index of allTiles) {
+  const changed = new Set();
+
+  if (structuralSame) {
+    const indices = new Set([...ink.tiles.keys(), ...fromInk.tiles.keys()]);
+
+    for (const index of indices) {
+      if (ink.tiles.get(index) !== fromInk.tiles.get(index)) {
+        changed.add(index);
+      }
+    }
+  } else {
+    const oldTiles = fromInk?.tiled && !fromInk.disposed
+      ? fromInk.tiles.keys()
+      : tilesForRuns(simulation, wholeSheetRuns(simulation));
+
+    for (const index of oldTiles) {
+      changed.add(index);
+    }
+
+    for (const index of ink.tiles.keys()) {
+      changed.add(index);
+    }
+  }
+
+  const copyTile = (index, entry) => {
     const tile = tileRect(simulation, index);
 
-    if (!tile) continue;
-
-    if (!rect) {
-      rect = { x: tile.x, y: tile.y, width: tile.width, height: tile.height };
-    } else {
-      const right = Math.max(rect.x + rect.width, tile.x + tile.width);
-      const top = Math.max(rect.y + rect.height, tile.y + tile.height);
-
-      rect.x = Math.min(rect.x, tile.x);
-      rect.y = Math.min(rect.y, tile.y);
-      rect.width = right - rect.x;
-      rect.height = top - rect.y;
+    if (!tile) {
+      return;
     }
-  }
-
-  if (!rect && (simulation.hasDents || simulation.hasCover || simulation.finish.hasKept || simulation.drying.hasKept || ink.hasDents || ink.hasCover || ink.hasKeptFinish || ink.hasKeptDrying)) {
-    rect = { x: 0, y: 0, width: simulation.width, height: simulation.height };
-  }
-
-  if (rect) {
-    for (const target of [simulation.state, simulation.spare, simulation.shape, simulation.spareShape, simulation.dents]) {
-      clearTargetRect(gl, target, rect);
-    }
-  }
-
-  // Cover, finish, and drying layers are optional; swap their targets only when present in the snapshot.
-  if (ink.hasCover) {
-    simulation.cover.makeRoom();
-    if (rect) clearTargetRect(gl, simulation.cover.target, rect);
-  } else {
-    simulation.hasCover = false;
-    simulation.cover.release();
-  }
-
-  if (ink.hasKeptFinish) {
-    if (!simulation.finish.hasKept) {
-      simulation.finish.clear();
-      simulation.finish.hasKept = true;
-      simulation.finish.kept.makeRoom();
-    } else if (rect) {
-      clearTargetRect(gl, simulation.finish.kept.target, rect);
-    }
-
-    simulation.finish.shown.release();
-  } else {
-    simulation.finish.clear();
-  }
-
-  if (ink.hasKeptDrying) {
-    if (!simulation.drying.hasKept) {
-      simulation.drying.clear();
-      simulation.drying.hasKept = true;
-      simulation.drying.kept.makeRoom();
-    } else if (rect) {
-      clearTargetRect(gl, simulation.drying.kept.target, rect);
-    }
-  } else {
-    simulation.drying.clear();
-  }
-
-  simulation.bentSheet.flatten(page);
-
-  if (ink.bentGrid && ink.layers.bent) {
-    simulation.bentSheet.makeRoom();
-    simulation.copyTextures(ink.layers.bent.target.textures, simulation.bentSheet.target, page, simulation.bentSheet, true);
-  }
-
-  simulation.bentSheet.changeAll();
-
-  for (const [index, entry] of ink.tiles) {
-    const tile = tileRect(simulation, index);
-
-    if (!tile) continue;
 
     const viewport = [tile.x, tile.y, tile.width, tile.height];
 
@@ -624,8 +661,106 @@ function putTiledInkBack(simulation, ink) {
         copy(simulation.drying.kept.target);
       }
     }
+  };
+
+  if (structuralSame) {
+    for (const index of changed) {
+      const tile = tileRect(simulation, index);
+
+      if (!tile) {
+        continue;
+      }
+
+      for (const target of [simulation.state, simulation.spare, simulation.shape, simulation.spareShape, simulation.dents]) {
+        clearTargetRect(gl, target, tile);
+      }
+
+      if (ink.hasCover) clearTargetRect(gl, simulation.cover.target, tile);
+      if (ink.hasKeptFinish) clearTargetRect(gl, simulation.finish.kept.target, tile);
+      if (ink.hasKeptDrying) clearTargetRect(gl, simulation.drying.kept.target, tile);
+    }
+  } else {
+    let rect = null;
+
+    for (const index of changed) {
+      const tile = tileRect(simulation, index);
+
+      if (!tile) continue;
+
+      if (!rect) {
+        rect = { x: tile.x, y: tile.y, width: tile.width, height: tile.height };
+      } else {
+        const right = Math.max(rect.x + rect.width, tile.x + tile.width);
+        const top = Math.max(rect.y + rect.height, tile.y + tile.height);
+
+        rect.x = Math.min(rect.x, tile.x);
+        rect.y = Math.min(rect.y, tile.y);
+        rect.width = right - rect.x;
+        rect.height = top - rect.y;
+      }
+    }
+
+    if (!rect && (simulation.hasDents || simulation.hasCover || simulation.finish.hasKept || simulation.drying.hasKept || ink.hasDents || ink.hasCover || ink.hasKeptFinish || ink.hasKeptDrying)) {
+      rect = { x: 0, y: 0, width: simulation.width, height: simulation.height };
+    }
+
+    if (rect) {
+      for (const target of [simulation.state, simulation.spare, simulation.shape, simulation.spareShape, simulation.dents]) {
+        clearTargetRect(gl, target, rect);
+      }
+    }
+
+    if (ink.hasCover) {
+      simulation.cover.makeRoom();
+      if (rect) clearTargetRect(gl, simulation.cover.target, rect);
+    } else {
+      simulation.hasCover = false;
+      simulation.cover.release();
+    }
+
+    if (ink.hasKeptFinish) {
+      if (!simulation.finish.hasKept) {
+        simulation.finish.clear();
+        simulation.finish.hasKept = true;
+        simulation.finish.kept.makeRoom();
+      } else if (rect) {
+        clearTargetRect(gl, simulation.finish.kept.target, rect);
+      }
+
+      simulation.finish.shown.release();
+    } else {
+      simulation.finish.clear();
+    }
+
+    if (ink.hasKeptDrying) {
+      if (!simulation.drying.hasKept) {
+        simulation.drying.clear();
+        simulation.drying.hasKept = true;
+        simulation.drying.kept.makeRoom();
+      } else if (rect) {
+        clearTargetRect(gl, simulation.drying.kept.target, rect);
+      }
+    } else {
+      simulation.drying.clear();
+    }
   }
 
+  for (const index of changed) {
+    const entry = ink.tiles.get(index);
+
+    if (entry) {
+      copyTile(index, entry);
+    }
+  }
+
+  simulation.bentSheet.flatten(page);
+
+  if (ink.bentGrid && ink.layers.bent) {
+    simulation.bentSheet.makeRoom();
+    simulation.copyTextures(ink.layers.bent.target.textures, simulation.bentSheet.target, page, simulation.bentSheet, true);
+  }
+
+  simulation.bentSheet.changeAll();
   simulation.hasCover = ink.hasCover;
   simulation.finish.hasKept = ink.hasKeptFinish;
   simulation.drying.hasKept = ink.hasKeptDrying;
@@ -652,460 +787,8 @@ function putTiledInkBack(simulation, ink) {
   return true;
 }
 
-export function putGpuInkBack(simulation, ink) {
-  if (ink.tiled) {
-    return putTiledInkBack(simulation, ink);
-  }
-
-  const { gl } = simulation;
-
-  simulation.clear();
-  simulation.hasCover = ink.hasCover;
-  simulation.finish.hasKept = ink.hasKeptFinish;
-  simulation.drying.hasKept = ink.hasKeptDrying;
-
-  if (ink.bentGrid) simulation.bentSheet.makeRoom();
-  if (ink.hasCover) simulation.cover.makeRoom();
-  if (ink.hasKeptFinish) simulation.finish.kept.makeRoom();
-  if (ink.hasKeptDrying) simulation.drying.kept.makeRoom();
-
-  for (const { name, targets, grid } of listLayers(simulation)) {
-    const source = ink.layers[name];
-
-    if (!source) continue;
-
-    const exact = ink.width === simulation.width && ink.height === simulation.height && ink.page.width === simulation.page.width && ink.page.height === simulation.page.height && (!grid || grid.width === source.width && grid.height === source.height);
-
-    for (const target of targets) {
-      simulation.copyTextures(source.target.textures, target, ink.page, grid, exact);
-    }
-  }
-
-  simulation.bentSheet.changeAll();
-  simulation.clock = ink.clock;
-  simulation.wetAreas = ink.wetAreas;
-  simulation.weakSpots = ink.weakSpots;
-  simulation.inkedPlaces = ink.inkedPlaces;
-  simulation.markedMargin = ink.markedMargin;
-  simulation.wetTiles.fill(1);
-
-  for (let index = 0; index < ink.inkedRuns.length; index += 4) {
-    const [left, right, bottom, top] = ink.inkedRuns.slice(index, index + 4);
-    simulation.inkedTiles.mark({ left: left + 0.01, right: right - 0.01, bottom: bottom + 0.01, top: top - 0.01 });
-  }
-}
-
-/** Moves a GPU snapshot into packed CPU data, freeing its GPU targets. */
-export function gpuInkToCpu(simulation, ink) {
-  const layers = {};
-
-  for (const [name, layer] of Object.entries(ink.layers)) {
-    layers[name] = readTextures(simulation.gl, layer.target, layer, ink.regions?.[name] ?? null);
-  }
-
-  deleteGpuInk(simulation, ink);
-
-  return {
-    ...ink,
-    gpu: false,
-    bytes: undefined,
-    layers,
-  };
-}
-
-/** Whether a GPU snapshot can be exchanged with the live sheet without copying its textures. */
-export function canSwapGpuInk(simulation, ink) {
-  if (!ink?.gpu || ink.tiled || ink.blank || ink.width !== simulation.width || ink.height !== simulation.height) {
-    return false;
-  }
-
-  if (ink.page.width !== simulation.page.width || ink.page.height !== simulation.page.height) {
-    return false;
-  }
-
-  if (simulation.bentSheet.isBent || ink.bentGrid) {
-    return false;
-  }
-
-  if (simulation.hasCover !== ink.hasCover || simulation.finish.hasKept !== ink.hasKeptFinish || simulation.drying.hasKept !== ink.hasKeptDrying) {
-    return false;
-  }
-
-  const expected = ["state", "shape", "dents"];
-
-  if (simulation.hasCover) expected.push("cover");
-  if (simulation.finish.hasKept) expected.push("finish");
-  if (simulation.drying.hasKept) expected.push("drying");
-
-  return expected.every((name) => ink.layers[name]?.target?.textures?.length > 0);
-}
-
-/** Exchanges the live targets and metadata with a GPU snapshot, so undo/redo costs no full-page copies. */
-export function swapGpuInk(simulation, ink) {
-  const oldRegion = activeRegion(simulation, simulation);
-  const restoredRegion = ink.regions?.state ?? ink.regions?.shape ?? ink.regions?.dents ?? null;
-  const copyRegion = unionRegion(oldRegion, restoredRegion);
-  const old = {
-    state: simulation.state,
-    spare: simulation.spare,
-    shape: simulation.shape,
-    spareShape: simulation.spareShape,
-    dents: simulation.dents,
-    cover: simulation.hasCover ? simulation.cover.target : null,
-    finish: simulation.finish.hasKept ? simulation.finish.kept.target : null,
-    drying: simulation.drying.hasKept ? simulation.drying.kept.target : null,
-    clock: simulation.clock,
-    wetAreas: simulation.wetAreas,
-    weakSpots: simulation.weakSpots,
-    inkedPlaces: simulation.inkedPlaces,
-    inkedRuns: wholeSheetRuns(simulation),
-    markedMargin: simulation.markedMargin,
-    hasCover: simulation.hasCover,
-    hasKeptFinish: simulation.finish.hasKept,
-    hasKeptDrying: simulation.drying.hasKept,
-  };
-  const restored = {
-    clock: ink.clock,
-    wetAreas: ink.wetAreas,
-    weakSpots: ink.weakSpots,
-    inkedPlaces: ink.inkedPlaces,
-    inkedRuns: ink.inkedRuns,
-    markedMargin: ink.markedMargin,
-    hasCover: ink.hasCover,
-    hasKeptFinish: ink.hasKeptFinish,
-    hasKeptDrying: ink.hasKeptDrying,
-  };
-  const layerNames = ["state", "shape", "dents"];
-
-  if (simulation.hasCover) layerNames.push("cover");
-  if (simulation.finish.hasKept) layerNames.push("finish");
-  if (simulation.drying.hasKept) layerNames.push("drying");
-
-  const oldLayers = {};
-
-  for (const name of layerNames) {
-    oldLayers[name] = ink.layers[name].target;
-  }
-
-  // The primary state and shape targets trade places with the snapshot. Their spare targets stay put and
-  // receive one copy so the next simulation step still starts with matching pairs.
-  simulation.state = oldLayers.state;
-  ink.layers.state.target = old.state;
-  simulation.shape = oldLayers.shape;
-  ink.layers.shape.target = old.shape;
-  simulation.dents = oldLayers.dents;
-  ink.layers.dents.target = old.dents;
-
-  if (simulation.hasCover) {
-    simulation.cover.target = oldLayers.cover;
-    ink.layers.cover.target = old.cover;
-  }
-
-  if (simulation.finish.hasKept) {
-    simulation.finish.kept.target = oldLayers.finish;
-    ink.layers.finish.target = old.finish;
-  }
-
-  if (simulation.drying.hasKept) {
-    simulation.drying.kept.target = oldLayers.drying;
-    ink.layers.drying.target = old.drying;
-  }
-
-  if (copyRegion) {
-    const { gl } = simulation;
-
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(copyRegion.x0, copyRegion.y0, copyRegion.x1 - copyRegion.x0, copyRegion.y1 - copyRegion.y0);
-    simulation.copyTextures(simulation.state.textures, old.spare, ink.page, simulation, true);
-    simulation.copyTextures(simulation.shape.textures, old.spareShape, ink.page, simulation, true);
-    gl.disable(gl.SCISSOR_TEST);
-  }
-
-  simulation.clock = restored.clock;
-  simulation.wetAreas = restored.wetAreas;
-  simulation.weakSpots = restored.weakSpots;
-  simulation.inkedPlaces = restored.inkedPlaces;
-  simulation.markedMargin = restored.markedMargin;
-  simulation.hasCover = restored.hasCover;
-  simulation.finish.hasKept = restored.hasKeptFinish;
-  simulation.drying.hasKept = restored.hasKeptDrying;
-  simulation.inkedTiles.clear();
-
-  for (let index = 0; index < restored.inkedRuns.length; index += 4) {
-    const [left, right, bottom, top] = restored.inkedRuns.slice(index, index + 4);
-    simulation.inkedTiles.mark({ left: left + 0.01, right: right - 0.01, bottom: bottom + 0.01, top: top - 0.01 });
-  }
-
-  simulation.wetTiles.fill(1);
-  simulation.recording?.clear();
-  simulation.feltTip.clean();
-  simulation.wetTouch = null;
-  simulation.stampCount = 0;
-  simulation.stroke = null;
-  simulation.lastStamp = { x: 0, y: 0, at: -Infinity };
-
-  ink.clock = old.clock;
-  ink.wetAreas = old.wetAreas;
-  ink.weakSpots = old.weakSpots;
-  ink.inkedPlaces = old.inkedPlaces;
-  ink.inkedRuns = old.inkedRuns;
-  ink.markedMargin = old.markedMargin;
-  ink.hasCover = old.hasCover;
-  ink.hasKeptFinish = old.hasKeptFinish;
-  ink.hasKeptDrying = old.hasKeptDrying;
-  ink.regions = Object.fromEntries(layerNames.map((name) => [name, oldRegion]));
-}
-
-const DEMOTION_CHUNK_ROWS = 256;
-
-/** Prepares a GPU snapshot for lossless copying into packed CPU blocks, a few block rows at a time. */
-export function createGpuDemotion(simulation, ink) {
-  const { gl } = simulation;
-  const names = Object.keys(ink.layers).filter((name) => ink.layers[name]?.target);
-  const layers = {};
-  let widest = 1;
-  let tallest = 1;
-
-  for (const name of names) {
-    const layer = ink.layers[name];
-    const region = ink.regions?.[name] ?? null;
-
-    if (region) {
-      widest = Math.max(widest, region.x1 - region.x0);
-      tallest = Math.max(tallest, Math.min(DEMOTION_CHUNK_ROWS, region.y1 - region.y0));
-    }
-
-    layers[name] = {
-      source: layer,
-      region,
-      textureIndex: 0,
-      nextY: region?.y0 ?? 0,
-      packed: layer.target.textures.map(() => ({ blocks: [], chunks: [] })),
-    };
-  }
-
-  const capacity = widest * tallest * 4;
-  const packBuffer = gl.createBuffer();
-
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, packBuffer);
-  gl.bufferData(gl.PIXEL_PACK_BUFFER, capacity * 4, gl.STREAM_READ);
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-
-  return {
-    simulation,
-    ink,
-    names,
-    index: 0,
-    layers,
-    result: {},
-    pixels: new Float32Array(capacity),
-    bytes: new Uint8Array(capacity),
-    packBuffer,
-    fence: null,
-    pending: null,
-    chunk: null,
-    done: false,
-    failed: false,
-  };
-}
-
-export function disposeGpuDemotion(job) {
-  if (!job) {
-    return;
-  }
-
-  const { gl } = job.simulation;
-
-  if (job.fence) {
-    gl.deleteSync(job.fence);
-    job.fence = null;
-  }
-
-  if (job.packBuffer) {
-    gl.deleteBuffer(job.packBuffer);
-    job.packBuffer = null;
-  }
-}
-
-function finishDemotionLayer(job, name) {
-  const layer = job.layers[name];
-
-  job.result[name] = layer.packed.map((packed) => ({
-    blocks: Uint32Array.from(packed.blocks),
-    chunks: packed.chunks,
-  }));
-  job.index += 1;
-}
-
-function issueDemotionChunk(job) {
-  const { gl } = job.simulation;
-  const name = job.names[job.index];
-  const layer = job.layers[name];
-  const region = layer.region;
-  const chunkY = layer.nextY;
-  const chunkRows = Math.min(DEMOTION_CHUNK_ROWS, region.y1 - chunkY);
-  const regionWidth = region.x1 - region.x0;
-  const count = regionWidth * chunkRows * 4;
-  const format = layer.source.formats?.[layer.textureIndex];
-  const asBytes = format === gl.RGBA8;
-
-  gl.bindFramebuffer(gl.FRAMEBUFFER, layer.source.target.framebuffer);
-  gl.readBuffer(gl.COLOR_ATTACHMENT0 + layer.textureIndex);
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, job.packBuffer);
-
-  if (asBytes) {
-    gl.readPixels(region.x0, chunkY, regionWidth, chunkRows, gl.RGBA, gl.UNSIGNED_BYTE, 0);
-  } else {
-    gl.readPixels(region.x0, chunkY, regionWidth, chunkRows, gl.RGBA, gl.FLOAT, 0);
-  }
-
-  job.fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  gl.flush();
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-  if (!job.fence) {
-    job.failed = true;
-    return;
-  }
-
-  job.pending = { name, layer, region, chunkY, chunkRows, regionWidth, count, asBytes };
-}
-
-function takeDemotionChunk(job) {
-  const { gl } = job.simulation;
-  const pending = job.pending;
-
-  gl.deleteSync(job.fence);
-  job.fence = null;
-  job.pending = null;
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, job.packBuffer);
-
-  if (pending.asBytes) {
-    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, job.bytes.subarray(0, pending.count));
-  } else {
-    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, job.pixels.subarray(0, pending.count));
-  }
-
-  gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-  job.chunk = { ...pending, row: 0 };
-}
-
-function processDemotionBlockRow(job) {
-  const chunk = job.chunk;
-  const { layer, region, regionWidth, asBytes, chunkRows, chunkY } = chunk;
-  const row = chunk.row;
-  const height = Math.min(BLOCK_CELLS, chunkRows - row);
-  const stripY = chunkY + row;
-  const source = asBytes ? job.bytes : job.pixels;
-  const across = Math.ceil(layer.source.width / BLOCK_CELLS);
-  const packed = layer.packed[layer.textureIndex];
-
-  for (let blockX = region.x0; blockX < region.x1; blockX += BLOCK_CELLS) {
-    const width = Math.min(BLOCK_CELLS, layer.source.width - blockX);
-    let holds = false;
-
-    for (let r = 0; r < height && !holds; r += 1) {
-      const start = ((blockX - region.x0) + (row + r) * regionWidth) * 4;
-
-      for (let index = start; index < start + width * 4; index += 1) {
-        if (source[index] !== 0) {
-          holds = true;
-          break;
-        }
-      }
-    }
-
-    if (!holds) {
-      continue;
-    }
-
-    packed.blocks.push(Math.floor(stripY / BLOCK_CELLS) * across + Math.floor(blockX / BLOCK_CELLS));
-
-    const values = new Float32Array(width * height * 4);
-    let end = 0;
-
-    for (let r = 0; r < height; r += 1) {
-      const start = ((blockX - region.x0) + (row + r) * regionWidth) * 4;
-
-      if (asBytes) {
-        for (let index = 0; index < width * 4; index += 1) {
-          values[end] = source[start + index] / 255;
-          end += 1;
-        }
-      } else {
-        values.set(source.subarray(start, start + width * 4), end);
-        end += width * 4;
-      }
-    }
-
-    packed.chunks.push(values);
-  }
-
-  chunk.row += height;
-
-  if (chunk.row >= chunkRows) {
-    layer.nextY = chunkY + chunkRows;
-    job.chunk = null;
-
-    if (layer.nextY >= region.y1) {
-      layer.textureIndex += 1;
-      layer.nextY = region.y0;
-
-      if (layer.textureIndex >= layer.source.target.textures.length) {
-        finishDemotionLayer(job, chunk.name);
-      }
-    }
-  }
-}
-
-/** Advances a demotion without waiting on the GPU; ready chunks are resumed on the next timer tick. */
-export function stepGpuDemotion(job) {
-  const { gl } = job.simulation;
-
-  if (job.failed) {
-    return true;
-  }
-
-  if (job.pending) {
-    if (!job.fence || gl.getSyncParameter(job.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
-      return false;
-    }
-
-    takeDemotionChunk(job);
-  }
-
-  if (job.chunk) {
-    const deadline = performance.now() + 2;
-
-    do {
-      processDemotionBlockRow(job);
-    } while (job.chunk && performance.now() < deadline);
-
-    return false;
-  }
-
-  while (job.index < job.names.length) {
-    const name = job.names[job.index];
-    const layer = job.layers[name];
-
-    if (!layer.region || layer.textureIndex >= layer.source.target.textures.length) {
-      finishDemotionLayer(job, name);
-      continue;
-    }
-
-    if (layer.nextY >= layer.region.y1) {
-      layer.textureIndex += 1;
-      layer.nextY = layer.region.y0;
-      continue;
-    }
-
-    issueDemotionChunk(job);
-    return job.failed;
-  }
-
-  job.done = true;
-  return true;
+export function putGpuInkBack(simulation, ink, fromInk = null) {
+  return putTiledInkBack(simulation, ink, fromInk);
 }
 
 function makeTexture(gl, { blocks, values, chunks }, sheetWidth, sheetHeight) {
