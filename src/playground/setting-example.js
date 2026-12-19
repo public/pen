@@ -219,7 +219,7 @@ function planMarks(scene, settings, page) {
     const sweeps = layOutHighlights(listWords(paths), settings, SEED);
     const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
 
-    marks.push({ medium: highlighter, performance: performPaths(sweeps, steadyHand, page, SEED + 1), wait: SECONDS_BEFORE_HIGHLIGHTING });
+    marks.push({ medium: highlighter, settings: { ...settings, nibWidth: settings.highlightWidth, inkColor: settings.highlightColor }, performance: performPaths(sweeps, steadyHand, page, SEED + 1), wait: SECONDS_BEFORE_HIGHLIGHTING });
   }
 
   return marks;
@@ -258,9 +258,10 @@ class Sample {
     return !this.drawing && this.dried >= this.longestDrying;
   }
 
-  movePen({ medium, performance }, seconds) {
+  movePen({ medium, performance, settings: markSettings }, seconds) {
     const { x, y, height, pressure, duration } = performance;
-    const { settings, simulation } = this;
+    const { simulation } = this;
+    const settings = markSettings ?? this.settings;
     const end = Math.min(duration, this.time + seconds);
     const last = Math.min(x.length - 1, Math.round(end * SAMPLES_PER_SECOND));
 
@@ -305,7 +306,7 @@ class Sample {
       this.dried += scaled;
     }
 
-    this.simulation.advance(scaled, Math.min(STEPS_PER_FRAME * 4, STEPS_PER_FRAME * Math.max(1, (scaled * 60) / 1.5)), this.physics, mark.medium.delivery(this.settings));
+    this.simulation.advance(scaled, Math.min(STEPS_PER_FRAME * 4, STEPS_PER_FRAME * Math.max(1, (scaled * 60) / 1.5)), this.physics, mark.medium.delivery(mark.settings ?? this.settings));
   }
 
   draw({ canvas, renderer }) {

@@ -12,7 +12,7 @@ function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impressio
   return {
     inkAbsorbance: describeInkAbsorbance(settings),
     dose: USUAL_DOSE,
-    fluorescence: 0,
+    fluorescence: settings.fluorescence ?? 0,
     streaks: 0,
     fullFilm: (0.35 + settings.flow * 0.75) * liquidShare,
     feedRate: (70 + settings.flow * 90) * settings.feedSpeed,

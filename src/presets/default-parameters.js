@@ -3,7 +3,7 @@ export const DEFAULT_PARAMETERS = {
   pen: "fountain-pen",
   nibWidth: 0.6,
   stub: 0,
-  nibAngle: 40,
+  nibAngle: 50,
   flex: 0.5,
   flow: 0.2,
   feedSpeed: 8,
@@ -38,7 +38,7 @@ export const DEFAULT_PARAMETERS = {
   highlightWords: false,
   highlightColor: "#f3f768",
   highlightWidth: 5,
-  fluorescence: 0.8,
+  fluorescence: 0,
   smearing: 0.5,
 
   surface: "paper",

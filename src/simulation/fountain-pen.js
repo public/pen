@@ -18,7 +18,8 @@ export const fountainPen = {
     // Fine lines get as much ink per area as broad ones, though the nib covers each spot for less time.
     const dwell = Math.min(3, Math.max(1, settings.nibWidth / 2 / across));
 
-    return { across, along, dwell, angle: (settings.nibAngle * Math.PI) / 180 };
+    // 0 is an upright edge; -90 and 90 lay it flat, so either side is horizontal.
+    return { across, along, dwell, angle: ((90 - settings.nibAngle) * Math.PI) / 180 };
   },
 
   /** How the ink behaves once it leaves the nib. Rates are per second. */
@@ -26,7 +27,7 @@ export const fountainPen = {
     return {
       inkAbsorbance: describeInkAbsorbance(settings),
       dose: USUAL_DOSE,
-      fluorescence: 0,
+      fluorescence: settings.fluorescence ?? 0,
       streaks: 0,
       // The nib keeps feeding until the film on the paper is as thick as this.
       // With the flow at zero it has run dry and only presses.

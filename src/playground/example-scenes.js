@@ -33,7 +33,7 @@ export const EXAMPLE_SCENES = {
   pen: { ...VERY_CLOSE, across: 7, set: { highlightWidth: 1.2 }, note: "a narrow tip for the highlighter" },
   nibWidth: { draw: "wave", across: 22, lifeSize: true },
   stub: { ...LETTERS, needs: { pen: "fountain-pen", nibWidth: 1.2 }, liquidInk: true },
-  nibAngle: { ...LETTERS, samples: [0, 45, 90], needs: STUB, liquidInk: true },
+  nibAngle: { ...LETTERS, samples: [-90, 0, 90], needs: STUB, liquidInk: true },
   flex: { ...LETTERS, set: { pressureVariation: 1, downstrokes: 1.5 }, needs: { pen: "fountain-pen" }, liquidInk: true },
   flow: { ...LETTERS, liquidInk: true },
   feedSpeed: { ...LETTERS, samples: [0.5, 2, 8], needs: { flow: 0.4 }, liquidInk: true },

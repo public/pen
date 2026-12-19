@@ -1,5 +1,6 @@
 import { pressWith } from "../hand/pen-motion.js";
 import { findFootprint, outlineFootprint } from "../simulation/pen-contact.js";
+import { PointerConditioner, orientationFromPointer } from "../hand/pointer-conditioning.js";
 import { PENS } from "../simulation/pens.js";
 import { GuideLines } from "./guide-lines.js";
 
@@ -21,6 +22,15 @@ function drawMarks(reach) {
   return `M${from},0H${to}M${-from},0H${-to}M0,${from}V${to}M0,${-from}V${-to}`;
 }
 
+/** A needle from the centre along the nib edge so its rotation stays visible even for a round tip. */
+function drawOrientation(angle, reach) {
+  const length = Math.max(reach + MARK_GAP + MARK_LENGTH, MARK_GAP + MARK_LENGTH);
+  const x = Math.cos(angle) * length;
+  const y = -Math.sin(angle) * length;
+
+  return `M0,0L${x.toFixed(2)},${y.toFixed(2)}`;
+}
+
 /** The part of a pen that touches the paper, at its true size. */
 class TipOutline {
   constructor(group) {
@@ -38,7 +48,8 @@ class TipOutline {
     const footprint = findFootprint(medium, settings, pressure, turn);
     const marked = findReach(medium.footprint(settings, USUAL_PRESSURE), pixels) < MARKED_BELOW;
     const points = outlineFootprint(footprint).map(({ x, y }) => `${(x * pixels).toFixed(2)},${(-y * pixels).toFixed(2)}`);
-    const shape = `M${points.join("L")}Z${marked ? drawMarks(findReach(footprint, pixels)) : ""}`;
+    const reach = findReach(footprint, pixels);
+    const shape = `M${points.join("L")}Z${marked ? drawMarks(reach) : ""}${drawOrientation(footprint.angle, reach)}`;
 
     this.group.removeAttribute("display");
     this.group.setAttribute("transform", `translate(${place.x} ${place.y})`);
@@ -61,6 +72,8 @@ export class TipOutlines {
     this.played = new TipOutline(element.querySelector(".played"));
     this.guides = new GuideLines(element.querySelector(".guides"));
     this.pointer = null;
+    this.hover = null;
+    this.watchSettings = null;
 
     for (const type of ["pointerenter", "pointerdown", "pointermove"]) {
       canvas.addEventListener(type, (event) => this.follow(event));
@@ -68,24 +81,56 @@ export class TipOutlines {
 
     canvas.addEventListener("pointerleave", () => {
       this.pointer = null;
+      this.hover = null;
     });
   }
 
   /** A finger hides what is under it, so it gets no outline. */
-  follow({ pointerType, clientX, clientY }) {
-    this.pointer = pointerType === "touch" ? null : { clientX, clientY };
+  follow(event) {
+    if (event.pointerType === "touch") {
+      this.pointer = null;
+      this.hover = null;
+      return;
+    }
+
+    this.pointer = { clientX: event.clientX, clientY: event.clientY };
+
+    const settings = this.watchSettings ?? {};
+
+    if (!this.hover || this.hover.pointerType !== (event.pointerType || "mouse")) {
+      this.hover = new PointerConditioner(settings, event.pointerType || "mouse");
+      const pressure = event.pointerType === "pen" ? Math.max(0.05, event.pressure || 0.05) : null;
+      const previewPoint = { x: event.clientX, y: -event.clientY };
+      this.hover.start(previewPoint, {
+        pressure,
+        orientation: orientationFromPointer(event),
+        time: Number.isFinite(event.timeStamp) ? event.timeStamp / 1000 : performance.now() / 1000,
+      });
+      return;
+    }
+
+    this.hover.follow({ x: event.clientX, y: -event.clientY }, {
+      pressure: event.pointerType === "pen" ? Math.max(0.05, event.pressure || 0.05) : null,
+      orientation: orientationFromPointer(event),
+      time: Number.isFinite(event.timeStamp) ? event.timeStamp / 1000 : performance.now() / 1000,
+    });
   }
 
   update(playground) {
     const bounds = this.canvas.getBoundingClientRect();
     const pixels = (bounds.width * playground.shownView.zoom) / playground.page.width;
 
+    if (this.watchSettings !== playground.settings) {
+      this.watchSettings = playground.settings;
+      this.hover = null;
+    }
+
     this.showOwn(playground, bounds, pixels);
     this.showPlayed(playground, bounds, pixels);
     this.guides.update(playground, bounds, pixels);
   }
 
-  showOwn({ settings, freehand }, bounds, pixels) {
+  showOwn({ settings, freehand, shownView, page, tip, medium: activeMedium, toolSettings, penTurn }, bounds, pixels) {
     const { canvas, own, pointer } = this;
 
     canvas.parentElement.classList.toggle("showing-own-tip", pointer !== null);
@@ -95,10 +140,16 @@ export class TipOutlines {
       return;
     }
 
-    const medium = PENS[settings.pen];
-    const pressure = freehand?.down ? freehand.pressure : pressWith(settings, 0);
+    const drawing = Boolean(freehand?.down);
+    const medium = drawing ? (activeMedium ?? PENS[settings.pen]) : PENS[settings.pen];
+    const look = drawing ? (toolSettings ?? settings) : settings;
+    const place = drawing && tip
+      ? { x: bounds.width / 2 + (tip.x - shownView.x) * pixels, y: bounds.height / 2 - (tip.y - shownView.y) * pixels }
+      : { x: pointer.clientX - bounds.left, y: pointer.clientY - bounds.top };
+    const pressure = drawing ? freehand.pressure : pressWith(settings, 0);
+    const turn = drawing ? (freehand.calligraphy ? freehand.calligraphy.turn : penTurn ?? freehand.penTurn ?? 0) : this.hover?.refreshTurn() ?? 0;
 
-    own.show({ x: pointer.clientX - bounds.left, y: pointer.clientY - bounds.top }, { medium, settings, pressure }, pixels);
+    own.show(place, { medium, settings: look, pressure, turn }, pixels);
   }
 
   showPlayed({ shownView, tip, isPlayingPen, medium, toolSettings, penPressure, penTurn }, bounds, pixels) {

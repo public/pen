@@ -13,13 +13,14 @@ const SEEPAGE = 2.5;
 const FASTEST_LIFTING = 50;
 const RELEASING = 5;
 
-/** A felt chisel tip: the same width whatever the pressure, with a thin, even layer of fluorescent ink. */
+/** A felt chisel-tip pen with fluorescent ink: a broad band, the same width whatever the pressure. */
 export const highlighter = {
   id: "highlighter",
   label: "Highlighter",
+  band: true,
 
   footprint(settings) {
-    const across = settings.highlightWidth / 2;
+    const across = settings.nibWidth / 2;
 
     return { across, along: across * 0.22, dwell: 1, angle: TIP_ANGLE };
   },

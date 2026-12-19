@@ -15,11 +15,12 @@ import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.j
 import { InkSimulation } from "../simulation/ink-simulation.js";
 import { putInkBack, takeInk } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
-import { PENS } from "../simulation/pens.js";
+import { PENS, inkColourOf } from "../simulation/pens.js";
 import { SheetRecording } from "../simulation/sheet-recording.js";
+import { PointerConditioner, PressureSmoother, orientationFromPointer } from "../hand/pointer-conditioning.js";
 import { CalligraphyPen } from "./calligraphy-pen.js";
 import { createControlPanel } from "./control-panel.js";
-import { openDialog } from "./dialogs.js";
+import { applyPagePalette, watchPagePalette } from "./page-background.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { nextView } from "./follow-camera.js";
 import { keepPen } from "./kept-pen.js";
@@ -81,6 +82,11 @@ export class Playground {
     this.gl = gl;
     this.canvas = canvas;
     this.svg = mode === "svg";
+    if (settings.wetTool === "smudge") {
+      settings.pen = "smudge";
+      settings.wetTool = "none";
+    }
+
     this.settings = settings;
     this.toolSettings = this.settings;
     /** What the pen in use keeps from before a preset was chosen, or null if it follows the settings. */
@@ -160,6 +166,7 @@ export class Playground {
 
     this.applyQuality();
     this.applySurface();
+    watchPagePalette(this.settings);
     this.planPerformance();
   }
 
@@ -268,6 +275,7 @@ export class Playground {
 
   applySurface() {
     this.webPage.show(this.overWebPage);
+    applyPagePalette(this.settings);
 
     if (this.overWebPage) {
       this.webPage.follow(this.shownView, this.page);
@@ -574,6 +582,10 @@ export class Playground {
 
     this.settings[key] = value;
 
+    if (key === "paperColor") {
+      applyPagePalette(this.settings);
+    }
+
     if (PAPER_KEYS.has(key)) {
       this.simulation?.makePaper(this.settings);
       this.redrawAll = true;
@@ -746,6 +758,11 @@ export class Playground {
     this.toolSettings = this.describeTool(tool);
     this.medium = highlighting ? highlighter : PENS[this.toolSettings.pen];
 
+    if (highlighting) {
+      this.toolSettings.nibWidth = this.settings.highlightWidth;
+      this.toolSettings.inkColor = this.settings.highlightColor;
+    }
+
     const step = 1 / SAMPLES_PER_SECOND;
     const first = this.readPerformance(this.time);
     let previous = first;
@@ -814,6 +831,7 @@ export class Playground {
   moveFreehandPen(seconds) {
     const { motion, down } = this.freehand;
     const start = { x: motion.x, y: motion.y };
+    const wetTool = this.settings.wetTool === "water" || this.settings.wetTool === "blow";
     let travelled = 0;
 
     motion.move(seconds, (from, span) => {
@@ -821,10 +839,18 @@ export class Playground {
       travelled += Math.hypot(motion.x - from.x, motion.y - from.y);
     });
 
+    if (wetTool && down && !this.svg) {
+      if (this.settings.wetTool === "blow") {
+        this.applyBlowStroke(start, { x: motion.x, y: motion.y }, seconds);
+      } else {
+        this.applyWaterStroke(start, { x: motion.x, y: motion.y }, seconds);
+      }
+    }
+
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
     this.penPressure = down ? this.freehand.pressure : 0;
     this.penHeight = down ? 0 : null;
-    this.penTurn = 0;
+    this.penTurn = this.freehand.penTurn ?? 0;
     this.turnPen(motion.x - start.x, motion.y - start.y);
     this.tip = { x: motion.x, y: motion.y };
   }
@@ -835,17 +861,69 @@ export class Playground {
 
     pen.bearing = bearDown(pen.bearing, velocityY, span);
 
-    // A mouse or finger cannot say how hard it presses, so the hand is made up.
-    const targetPressure = pen.stylusPressure ?? pressWith(this.settings, pen.bearing * this.settings.downstrokes);
+    // A mouse or finger cannot say how hard it presses, so the hand is made up, then shaped like any other pressure.
+    const rawPressure = pen.stylusPressure ?? pressWith(this.settings, pen.bearing * this.settings.downstrokes);
+    const targetPressure = pen.stylusPressure ?? pen.conditioner.shape(rawPressure);
 
-    pen.pressure += (targetPressure - pen.pressure) * Math.min(1, span * 45);
+    pen.pressure = pen.smoother.step(targetPressure, span);
 
     if (!pen.down) {
       return;
     }
 
-    this.putPenDown(from.x, from.y, x, y, span, pen.pressure);
+    if (this.settings.wetTool === "water" || this.settings.wetTool === "blow") {
+      return;
+    }
+
+    this.putPenDown(from.x, from.y, x, y, span, pen.pressure, pen.penTurn ?? 0);
     this.rememberPoint(0.35);
+  }
+
+  applyWaterStroke(from, to, seconds) {
+    const { settings, simulation, freehand } = this;
+
+    if (!simulation || !freehand) {
+      return;
+    }
+
+    const pressure = freehand.pressure ?? 1;
+
+    simulation.applyWetStroke({
+      mode: settings.wetTool,
+      from,
+      to,
+      seconds,
+      radius: settings.wetRadius,
+      amount: settings.wetStrength * (0.35 + 0.65 * pressure),
+      absorbency: settings.absorbency * settings.soaking,
+    });
+    this.needsDrawing = true;
+  }
+
+  applyBlowStroke(from, to, seconds) {
+    const { settings, simulation, freehand } = this;
+
+    if (!simulation || !freehand) {
+      return;
+    }
+
+    let end = to;
+    const distance = Math.hypot(to.x - from.x, to.y - from.y);
+
+    if (distance < 1e-3) {
+      const direction = this.penDirection ?? { x: 1, y: 0 };
+      end = { x: from.x + direction.x * 0.5, y: from.y + direction.y * 0.5 };
+    }
+
+    const pressure = freehand.pressure ?? 1;
+
+    simulation.setBlow({
+      from,
+      to: end,
+      radius: settings.wetRadius,
+      strength: settings.wetStrength * (0.35 + 0.65 * pressure),
+    });
+    this.needsDrawing = true;
   }
 
   /** Keeps where the pen is for replaying the line, if it is this many mm from the last place kept. */
@@ -898,7 +976,7 @@ export class Playground {
     const { medium, toolSettings, penPressure: pressure, penTurn } = this;
     const { width, depth } = describeLine(findFootprint(medium, toolSettings, pressure, penTurn), medium.delivery(toolSettings), { ...this.penDirection, speed: this.penSpeed, pressure });
 
-    return { width, ink: depth * FILM_UNIT_MM * 1000, colour: medium === highlighter ? toolSettings.highlightColor : toolSettings.inkColor };
+    return { width, ink: depth * FILM_UNIT_MM * 1000, colour: inkColourOf(medium, toolSettings) };
   }
 
   /** Moves everything on by real `seconds`; the speed setting stretches or squeezes it. */
@@ -1073,11 +1151,23 @@ function connectTransport(playground, onPenChange) {
   const replayButton = byId("replay");
   const textInput = byId("text");
   const sketchSelect = byId("sketch");
+  const exampleHandLink = byId("example-hand-link");
   const contentButtons = document.querySelectorAll("[data-content]");
   const speedChoices = byId("speed");
   const speedButtons = speedChoices.querySelectorAll("[data-speed]");
   const loopInput = byId("loop");
   const calligraphyInput = byId("calligraphy");
+  const calligraphyLabel = byId("calligraphy-label");
+  const highlightWordsInput = byId("highlightWords");
+  const highlightWordsLabel = byId("highlight-words-label");
+  const highlightColorInput = byId("highlightColor");
+  const highlightColorLabel = byId("highlight-color-label");
+  const calligraphyHelp = createSettingHelp(
+    "Calligraphy",
+    "When on, your own lines are smoothed, drawn a little behind the pointer, swelled on downstrokes and turned with a broad nib. In Write mode the letters are shaped the same way. Its fine controls are under Hand settings, in Calligraphy.",
+  );
+
+  calligraphyLabel.after(calligraphyHelp);
 
   for (const { label, examples } of EXAMPLE_GROUPS) {
     const group = document.createElement("optgroup");
@@ -1096,10 +1186,16 @@ function connectTransport(playground, onPenChange) {
     sketchSelect.value = findExample(settings.sketch).id;
     loopInput.checked = settings.loop;
     calligraphyInput.checked = settings.calligraphy;
+    highlightWordsInput.checked = settings.highlightWords;
+    highlightColorInput.value = settings.highlightColor;
     textInput.hidden = settings.content !== "text";
     sketchSelect.hidden = settings.content !== "sketch";
+    exampleHandLink.hidden = settings.content !== "sketch";
     byId("freehand-hint").hidden = settings.content !== "freehand";
-    byId("calligraphy-label").hidden = settings.content === "sketch";
+    calligraphyLabel.hidden = settings.content === "sketch";
+    calligraphyHelp.hidden = settings.content === "sketch";
+    highlightWordsLabel.hidden = settings.content !== "text";
+    highlightColorLabel.hidden = settings.content !== "text" || !settings.highlightWords;
     replayButton.hidden = settings.content !== "freehand";
     replayButton.disabled = playground.drawnLines.length === 0;
 
@@ -1139,6 +1235,19 @@ function connectTransport(playground, onPenChange) {
     playground.change("sketch", sketchSelect.value);
     startWithItsPen();
   });
+
+  exampleHandLink.addEventListener("click", (event) => {
+    event.preventDefault();
+    const group = document.querySelector("#example-hand-settings");
+
+    if (!group) {
+      return;
+    }
+
+    group.open = true;
+    group.scrollIntoView({ block: "center", behavior: playground.reducedMotion ? "auto" : "smooth" });
+    group.querySelector("summary")?.focus({ preventScroll: true });
+  });
   for (const button of speedButtons) {
     button.addEventListener("click", () => {
       playground.change("speed", Number(button.dataset.speed));
@@ -1148,6 +1257,11 @@ function connectTransport(playground, onPenChange) {
 
   loopInput.addEventListener("change", () => playground.change("loop", loopInput.checked));
   calligraphyInput.addEventListener("change", () => playground.change("calligraphy", calligraphyInput.checked));
+  highlightWordsInput.addEventListener("change", () => {
+    playground.change("highlightWords", highlightWordsInput.checked);
+    refresh();
+  });
+  highlightColorInput.addEventListener("input", () => playground.change("highlightColor", highlightColorInput.value));
 
   for (const button of contentButtons) {
     button.addEventListener("click", () => {
@@ -1165,11 +1279,13 @@ function connectTransport(playground, onPenChange) {
 function connectView(playground, panelRefresh) {
   const { settings } = playground;
   const zoom = byId("zoom");
+  const zoomNow = byId("zoom-now");
   const follow = byId("follow");
 
   function refresh() {
     zoom.value = Math.log2(settings.zoom);
     zoom.style.setProperty("--filled", `${(zoom.value / zoom.max) * 100}%`);
+    zoomNow.textContent = `${settings.zoom.toFixed(2)}×`;
     follow.checked = settings.follow;
   }
 
@@ -1238,6 +1354,14 @@ function connectPointer(playground, transport, viewControls) {
     return event.pointerType === "pen" ? Math.max(0.05, event.pressure) : null;
   }
 
+  function eventTime(event) {
+    return Number.isFinite(event.timeStamp) ? event.timeStamp / 1000 : performance.now() / 1000;
+  }
+
+  function readOrientation(event) {
+    return orientationFromPointer(event);
+  }
+
   function beginLine(event) {
     const point = pagePoint(event);
 
@@ -1257,22 +1381,35 @@ function connectPointer(playground, transport, viewControls) {
     playground.toolSettings = settings;
 
     const kept = { points: [], tool: null };
+    const conditioner = new PointerConditioner(settings, event.pointerType || "mouse");
+    const started = conditioner.start(point, {
+      pressure: readPressure(event),
+      orientation: readOrientation(event),
+      time: eventTime(event),
+    });
 
     playground.drawnLines.push(kept);
     playground.beginFreehandStroke();
+    playground.tip = point;
+    playground.penTurn = started.turn ?? 0;
 
-    if (settings.calligraphy) {
+    if (settings.calligraphy && settings.wetTool === "none" && settings.pen !== "smudge") {
       const calligraphy = playground.freehand?.calligraphy ?? new CalligraphyPen();
 
-      calligraphy.begin(point, readPressure(event), settings, kept);
-      playground.freehand = { calligraphy, pressure: pressWith(settings, 0), down: true };
+      calligraphy.begin(point, started.pressure, settings, kept);
+      playground.freehand = { calligraphy, conditioner, pressure: pressWith(settings, 0), down: true };
     } else {
+      const pressure = started.pressure ?? 0.1;
+
       playground.writeWaitingLines();
       playground.freehand = {
         motion: new SpringyPen(point),
-        pressure: 0.1,
+        pressure,
         bearing: 0,
-        stylusPressure: readPressure(event),
+        stylusPressure: started.pressure,
+        conditioner,
+        smoother: new PressureSmoother(settings.pressureSmoothing, pressure),
+        penTurn: started.turn ?? 0,
         down: true,
       };
     }
@@ -1334,18 +1471,25 @@ function connectPointer(playground, transport, viewControls) {
     }
 
     if (playground.freehand) {
-      const { calligraphy, motion } = playground.freehand;
+      const { calligraphy, motion, conditioner } = playground.freehand;
       const moves = event.getCoalescedEvents?.() ?? [];
 
       for (const move of moves.length > 0 ? moves : [event]) {
+        const point = pagePoint(move);
+        const sampled = conditioner.follow(point, {
+          pressure: readPressure(move),
+          orientation: readOrientation(move),
+          time: eventTime(move),
+        });
+
         if (calligraphy) {
-          calligraphy.follow(pagePoint(move), readPressure(move));
+          calligraphy.follow(point, sampled.pressure);
         } else {
-          motion.follow(pagePoint(move));
+          motion.follow(point);
+          playground.freehand.stylusPressure = sampled.pressure;
+          playground.freehand.penTurn = sampled.turn;
         }
       }
-
-      playground.freehand.stylusPressure = readPressure(event);
     }
   });
 
@@ -1381,6 +1525,103 @@ function connectPointer(playground, transport, viewControls) {
     },
     { passive: false },
   );
+}
+
+
+/** Tabs on the bottom island open one section of the workbench above it, without trapping or dimming the page. */
+function connectWorkbench() {
+  const workbench = byId("workbench");
+  const minimise = byId("workbench-close");
+  const transport = document.querySelector(".transport");
+  const tabs = [...document.querySelectorAll("[data-workbench-tab]")];
+  const panels = [...workbench.querySelectorAll("[data-workbench-panel]")];
+  let active = null;
+
+  function measureTransport() {
+    document.documentElement.style.setProperty("--pen-transport-height", `${Math.ceil(transport.getBoundingClientRect().height)}px`);
+  }
+
+  function refresh() {
+    for (const tab of tabs) {
+      const picked = tab.dataset.workbenchTab === active;
+      tab.setAttribute("aria-selected", String(picked));
+      tab.setAttribute("aria-pressed", String(picked));
+    }
+
+    for (const panel of panels) {
+      panel.hidden = panel.dataset.workbenchPanel !== active;
+    }
+  }
+
+  function show(name) {
+    active = name;
+    refresh();
+
+    if (name) {
+      measureTransport();
+      if (!workbench.open) {
+        workbench.show();
+      }
+    } else if (workbench.open) {
+      workbench.close();
+    }
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", () => show(active === tab.dataset.workbenchTab ? null : tab.dataset.workbenchTab));
+    tab.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+        return;
+      }
+
+      event.preventDefault();
+      const index = tabs.indexOf(tab);
+      const next = event.key === "Home"
+        ? tabs[0]
+        : event.key === "End"
+          ? tabs[tabs.length - 1]
+          : tabs[(index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length];
+
+      next.focus();
+      show(next.dataset.workbenchTab);
+    });
+  }
+
+  function minimisePanel() {
+    if (!active) {
+      return;
+    }
+
+    const tab = tabs.find((entry) => entry.dataset.workbenchTab === active);
+
+    show(null);
+    tab?.focus();
+  }
+
+  minimise.addEventListener("click", minimisePanel);
+
+  workbench.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && active) {
+      event.preventDefault();
+      minimisePanel();
+    }
+  });
+
+  workbench.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    show(null);
+  });
+
+  workbench.addEventListener("close", () => {
+    active = null;
+    refresh();
+  });
+
+  new ResizeObserver(measureTransport).observe(transport);
+  measureTransport();
+  refresh();
+
+  return { show, close: () => show(null) };
 }
 
 function connectQuality(playground) {
@@ -1433,12 +1674,20 @@ function connectCopying(button, describe) {
 
 function connectActions(playground, link, refreshAll) {
   connectCopying(byId("copy-link"), () => link.address);
-  connectCopying(byId("copy-settings"), () => JSON.stringify(playground.settings, null, 2));
 
   byId("reset").addEventListener("click", () => {
     playground.useSettings(DEFAULT_SETTINGS);
     refreshAll();
   });
+}
+
+/** Writes a readout only when its text changed, so live numbers do not reflow every frame. */
+function setText(id, text) {
+  const element = byId(id);
+
+  if (element.textContent !== text) {
+    element.textContent = text;
+  }
 }
 
 function start() {
@@ -1474,7 +1723,10 @@ function start() {
 
   const panel = createControlPanel({
     pensElement: byId("pen-presets"),
+    penSettingsElement: byId("pen-settings"),
     papersElement: byId("paper-presets"),
+    paperSettingsElement: byId("paper-settings"),
+    handSettingsElement: byId("hand-settings"),
     groupsElement: byId("groups"),
     settings,
     onChange(key, value) {
@@ -1536,7 +1788,7 @@ function start() {
   });
 
   connectActions(playground, link, refreshAll);
-  byId("more").addEventListener("click", () => openDialog(byId("workbench")));
+  connectWorkbench();
   connectSaving(playground, byId("save"), byId("save-panel"));
   // Both renderers keep drawings in this browser, so both can open them again.
   connectSavedDrawings(playground, { openButton: byId("open"), panel: byId("saved-drawings"), onOpen: refreshAll });
@@ -1584,11 +1836,11 @@ function start() {
       graphAt = now;
     }
 
-    byId("width-now").textContent = line ? `${line.width.toFixed(2)} mm` : "–";
-    byId("ink-now").textContent = line ? `${Math.round(line.ink)} µm` : "–";
-    byId("height-now").textContent = penHeight === null ? "–" : `${penHeight.toFixed(1)} mm`;
-    byId("speed-now").textContent = `${Math.round(playground.penSpeed)} mm/s`;
-    byId("pressure-now").textContent = `${Math.round(playground.penPressure * 100)}%`;
+    setText("width-now", line ? `${line.width.toFixed(2)} mm` : "–");
+    setText("ink-now", line ? `${Math.round(line.ink)} µm` : "–");
+    setText("height-now", penHeight === null ? "–" : `${penHeight.toFixed(1)} mm`);
+    setText("speed-now", `${Math.round(playground.penSpeed)} mm/s`);
+    setText("pressure-now", `${Math.round(playground.penPressure * 100)}%`);
 
     if (now - reportedAt > 500) {
       quality.report();

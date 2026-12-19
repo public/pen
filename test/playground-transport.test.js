@@ -34,11 +34,11 @@ const transport = between('<section class="transport"', "</section>");
 const workbench = between('<dialog id="workbench" class="ma-sheet"', "</dialog>");
 
 test("the paper carries only the few controls drawing needs", () => {
-  for (const id of ["play", "save", "more", "text", "sketch", "replay", "freehand-hint"]) {
+  for (const id of ["play", "save", "restart", "workbench-tab-playback", "workbench-tab-view", "workbench-tab-pen", "text", "sketch", "replay", "freehand-hint", "calligraphy", "calligraphy-label"]) {
     assert.match(transport, new RegExp(`id="${id}"`), `the transport keeps ${id}`);
   }
 
-  for (const id of ["restart", "open", "speed", "loop", "copy-link", "calligraphy", "zoom", "follow", "model-view", "motion-graph", "line-graph"]) {
+  for (const id of ["open", "speed", "loop", "copy-link", "zoom", "follow", "model-view", "motion-graph", "line-graph"]) {
     assert.doesNotMatch(transport, new RegExp(`id="${id}"`), `${id} is not on the paper's edge`);
   }
 
@@ -73,11 +73,11 @@ test("what to draw and how fast are ma filter chips, pressed and unpressed", () 
 });
 
 test("everything else is in the Playback and view sheet, not loose in a bar", () => {
-  for (const id of ["restart", "open", "speed", "loop", "copy-link", "calligraphy", "zoom", "follow", "model-view", "motion-graph", "line-graph"]) {
+  for (const id of ["open", "speed", "loop", "copy-link", "zoom", "follow", "model-view", "motion-graph", "line-graph"]) {
     assert.match(workbench, new RegExp(`id="${id}"`), `the sheet holds ${id}`);
   }
 
-  for (const id of ["restart", "open", "copy-link"]) {
+  for (const id of ["open", "copy-link"]) {
     assert.match(button(workbench.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`))[0]), /class="ma-quiet"/, `${id} is a quiet action`);
   }
 });
@@ -101,8 +101,14 @@ test("an action and a choice read apart: the choices are one group on their own 
   const actions = between('<div class="transport-row transport-actions">', "</div>");
   const choices = between('<div class="ma-filters transport-choices"', "</div>");
 
-  for (const id of ["play", "save", "more"]) {
+  for (const id of ["play", "save", "restart"]) {
     assert.match(actions, new RegExp(`id="${id}"`), `the ${id} action is in the actions row`);
+  }
+
+  assert.match(actions, /role="tablist" aria-label="More controls"/, "the more controls are tabs in the actions row");
+
+  for (const name of ["playback", "view", "pen"]) {
+    assert.match(actions, new RegExp(`data-workbench-tab="${name}"`), `the ${name} tab is in the actions row`);
   }
 
   assert.doesNotMatch(actions, /data-content/, "no choice sits among the actions");

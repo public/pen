@@ -1,8 +1,8 @@
 import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
 
 /**
- * A pen pulled along behind the pointer by a spring, which takes the shake out of a line. The numbers are the example settings of Google's
- * ink-stroke-modeler (Apache 2.0). The spring is a little underdamped, which keeps fast letters taller than a critically damped one does.
+ * A pen pulled along behind the pointer by a spring, which takes the shake out of a line. The spring is a little underdamped,
+ * which keeps fast letters taller than a critically damped one does.
  */
 const PULL = 32400 / 11;
 const DRAG = 72;

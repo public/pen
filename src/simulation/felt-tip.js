@@ -41,7 +41,7 @@ float wetInkFreeToMove(vec3 hues, vec3 own, float carried) {
   float amount = dot(hues, vec3(1.0));
   vec3 difference = hues / max(amount, 1e-6) - own / max(dot(own, vec3(1.0)), 1e-6);
 
-  return smoothstep(0.15, 0.5, dot(abs(difference), vec3(1.0))) * clamp(1.0 - carried / max(amount, 1e-6), 0.0, 1.0);
+  return smoothstep(0.08, 0.65, dot(abs(difference), vec3(1.0))) * clamp(1.0 - carried / max(amount, 1e-6), 0.0, 1.0);
 }
 
 // All the dye that a strip of the tip holds.
@@ -71,9 +71,11 @@ vec2 keptInTip(float seconds, float releasing) {
 const CARRY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-out vec4 o_carried;
+layout(location = 0) out vec4 o_carried;
+layout(location = 1) out vec4 o_average;
 
 uniform sampler2D u_carried;
+uniform sampler2D u_average;
 uniform sampler2D u_contact;
 uniform sampler2D u_water;
 uniform sampler2D u_suspended;
@@ -116,6 +118,23 @@ void main() {
 
   // Dye per area of the tip.
   gained *= reach / u_tipSize.y / float(SAMPLES);
+
+  // Keep a smoothed pickup colour with a 50 ms time constant so crossing a new ink does not snap the tip colour.
+  vec4 previous = texelFetch(u_average, ivec2(gl_FragCoord.xy), 0);
+  float gainedAmount = dot(gained.rgb, vec3(1.0));
+  vec3 average = previous.rgb;
+
+  if (gainedAmount > 1e-5) {
+    vec3 picked = gained.rgb / max(gainedAmount, 1e-6);
+    float alpha = dot(previous.rgb, vec3(1.0)) > 1e-5 ? 1.0 - exp(-u_seconds / 0.05) : 1.0;
+
+    average = mix(previous.rgb, picked, alpha);
+    average /= max(dot(average, vec3(1.0)), 1e-6);
+    gained.rgb = average * gainedAmount;
+  }
+
+  o_average = vec4(average, previous.a > 0.5 || gainedAmount > 1e-5 ? 1.0 : 0.0);
+
   bool clinging = gl_FragCoord.y < 1.0;
   vec2 kept = keptInTip(u_seconds, u_releasing);
   o_carried = texelFetch(u_carried, ivec2(gl_FragCoord.xy), 0) * (clinging ? kept.x : kept.y);
@@ -134,7 +153,10 @@ export class FeltTip {
   createStrips() {
     const { gl } = this;
 
-    return createTarget(gl, [createTexture(gl, STRIPS, 2, gl.RGBA16F, { filter: gl.LINEAR })]);
+    return createTarget(gl, [
+      createTexture(gl, STRIPS, 2, gl.RGBA16F, { filter: gl.LINEAR }),
+      createTexture(gl, STRIPS, 2, gl.RGBA16F, { filter: gl.LINEAR }),
+    ]);
   }
 
   clean() {
@@ -165,6 +187,7 @@ export class FeltTip {
     gl.useProgram(program.program);
     setUniforms(gl, program, {
       u_carried: this.carried.textures[0],
+      u_average: this.carried.textures[1],
       u_contact: contact,
       u_water: water,
       u_suspended: suspended,

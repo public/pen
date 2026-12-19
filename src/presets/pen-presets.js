@@ -6,6 +6,9 @@ export const HIGHLIGHTER_HAND = { pace: 0.6, pressureVariation: 0, letterSize: 1
  * along with the light and the view.
  */
 export const PEN_PRESETS = [
+  { name: "Water brush", values: { wetTool: "water" } },
+  { name: "Smudge", values: { pen: "smudge" } },
+  { name: "Blow", values: { wetTool: "blow" } },
   { name: "Royal blue", values: {} },
   {
     name: "Teal, red sheen",
@@ -24,7 +27,7 @@ export const PEN_PRESETS = [
   {
     name: "Broad stub, burgundy",
     values: {
-      inkColor: "#7c1233", strength: 0.75, thickColor: "#7c748f", sheen: 0.15, sheenColor: "#a88a2c", edgeDarkening: 0.2, nibWidth: 1.6, stub: 1, nibAngle: 38, flex: 0.1, flow: 0.25,
+      inkColor: "#7c1233", strength: 0.75, thickColor: "#7c748f", sheen: 0.15, sheenColor: "#a88a2c", edgeDarkening: 0.2, nibWidth: 1.6, stub: 1, nibAngle: 52, flex: 0.1, flow: 0.25,
       slant: 4, pace: 0.75, letterSize: 8,
     },
   },
@@ -59,11 +62,11 @@ function describeGel(inkColor) {
 
 /** Its ink is about as thin as that of a rollerball. */
 function describeHighlighter(highlightColor) {
-  return { ...describeRollerball("#17171c"), ...HIGHLIGHTER_HAND, pen: "highlighter", soaking: 1, dryingTime: 3.5, highlightColor };
+  return { ...describeRollerball("#17171c"), ...HIGHLIGHTER_HAND, pen: "highlighter", nibWidth: 5, highlightWidth: 5, inkColor: highlightColor, highlightColor, fluorescence: 0.8, soaking: 1, dryingTime: 3.5 };
 }
 
 export const PEN_PRESET_KEYS = [
   "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
   "recedingAngle", "edgeDarkening", "dyeSplit", "soaking", "spreading", "sheen", "sheenColor", "shimmer", "highlightWords", "highlightColor", "highlightWidth", "fluorescence", "smearing",
-  "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize",
+  "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize", "wetTool",
 ];

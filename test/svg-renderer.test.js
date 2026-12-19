@@ -116,7 +116,7 @@ test("the nib's width, and its change with pressure, come from the same footprin
 });
 
 test("a highlighter is a band as wide as its tip, in its own colour", () => {
-  const highlighterSettings = settings({ highlightWidth: 5, highlightColor: "#f3f768" });
+  const highlighterSettings = settings({ nibWidth: 5, inkColor: "#f3f768" });
   const performance = performanceOf([[[0, 0, .5], [5, 0, .9], [10, 0, .3]]]);
   performance.highlightFrom = 0;
   const [stroke] = planPenStrokes(performance, highlighterSettings);

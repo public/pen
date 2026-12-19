@@ -520,6 +520,9 @@ uniform float u_skipping;
 
 uniform float u_dyeDiffusion;
 uniform float u_fixing;
+uniform vec4 u_windStroke;
+uniform float u_windRadius;
+uniform float u_windStrength;
 
 // Water leaves the paper this much more slowly than the film.
 const float PAPER_DRYING = 0.8;
@@ -561,6 +564,20 @@ vec4 looseDye(vec4 fixedDye, float dosesPerDye) {
   }
 
   return fixedDye * min(1.0, 4.0 * fixedDye.a / doses) * sameInk(fixedDye.rgb / doses);
+}
+
+vec2 windAt(vec2 p) {
+  vec2 ab = u_windStroke.zw - u_windStroke.xy;
+  float lengthAB = length(ab);
+
+  if (lengthAB < 1e-5 || u_windStrength <= 0.0) {
+    return vec2(0.0);
+  }
+
+  vec2 dir = ab / lengthAB;
+  float t = clamp(dot(p - u_windStroke.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  float fall = 1.0 - smoothstep(0.0, u_windRadius, length(p - (u_windStroke.xy + ab * t)));
+  return dir * u_windStrength * fall * 180.0;
 }
 
 void main() {
@@ -630,6 +647,9 @@ void main() {
 
     float thick = max(film, otherFilm);
     float thin = min(film, otherFilm);
+    vec2 offset = vec2(offsets[i]);
+    vec2 pageCentre = (gl_FragCoord.xy / vec2(limit + 1) - 0.5) * u_page;
+    float wind = dot(windAt(pageCentre + offset * 0.5 * u_cell), offset);
 
     if (thick > WET) {
       vec4 otherSuspended = texelFetch(u_suspended, there, 0);
@@ -640,6 +660,8 @@ void main() {
       float ease = easeOfRunning(shapes.r, otherShapes.r, here, there);
       float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, otherShapes, paper, otherPaper, ink, otherInk, ease);
       flow += sinkingFlow(film, otherFilm, coverage, otherCoverage, here, there);
+      float windTransport = min(0.14, abs(wind) * u_dt / max(u_cell, 1e-5));
+      flow -= sign(wind) * windTransport * (wind >= 0.0 ? film : otherFilm);
 
       filmChange += flow;
 
@@ -670,6 +692,13 @@ void main() {
       }
 
       dryNeighbours += otherFilm < film ? 1.0 - min(coverage, otherCoverage) : 0.0;
+    }
+
+    if (u_windStrength > 0.0 && abs(wind) > 0.0) {
+      vec4 otherFixed = texelFetch(u_fixed, there, 0);
+      float dust = min(0.025, abs(wind) * u_dt / max(u_cell, 1e-5) * 0.06);
+
+      fixedDyeChange -= sign(wind) * dust * (wind >= 0.0 ? fixedDye : otherFixed);
     }
 
     float damper = max(saturation, otherSaturation);
@@ -707,15 +736,10 @@ void main() {
     // Easing off starves the line more than bearing down floods it.
     float bearing = pressure * 2.0 - 1.0;
     float opened = max(0.15, 1.0 + u_pressureFlow * (bearing > 0.0 ? 0.5 * bearing : bearing));
-    // Only the liquid part fills the film. Counting it exactly makes one long touch and two short ones leave the same ink,
-    // or each frame would start with a dark spot where the ball touches the same place again.
-    float taken = max(0.0, u_fullFilm * opened * reached - film) / u_liquidShare * (1.0 - exp(-contact.x * u_feedRate));
-
     vec2 fromTip = (gl_FragCoord.xy / vec2(limit + 1) - 0.5) * u_page - u_tip.xy;
     vec2 onTip = vec2(dot(fromTip, u_tip.zw), dot(fromTip, vec2(-u_tip.w, u_tip.z))) / u_tipSize;
     // A hand rests on one end of the tip, and liquid gathers there in a rounded pool.
     float pooling = mix(1.0, 1.8 * smoothstep(1.0, 0.35, length(vec2((onTip.x + 0.25) / 0.75, 0.9 * onTip.y))), u_resting);
-    taken += u_seepage * contact.x * reached * pooling;
     // Real ink stays wet for many seconds, so a nib crossing an earlier line only tops it up. Ours dries sooner, and would get a second full dose of dye.
     // Dye whose water has gone counts as ink still there. Ink this stroke has just laid down still has its water, so it does not.
     // Another ink goes on in full, as it would over a line written long ago.
@@ -724,6 +748,13 @@ void main() {
     float withoutWater = dosesBound + max(0.0, dosesAfloat - film * u_inkDoses);
     float alreadyInked = clamp(withoutWater / max(u_fullFilm * u_inkDoses, 1e-4), 0.0, 1.0);
     alreadyInked *= sameInk((soakedDye + fixedDye.rgb + filmDye) / max(dosesBound + dosesAfloat, 1e-6));
+    // Plain water on the paper should not stop the nib laying ink down; a film already carrying ink still limits how much more it takes.
+    float wanted = u_fullFilm * opened * reached;
+    float inkHere = total(filmDye) + total(soakedDye) + total(fixedDye.rgb);
+    float plainWater = 1.0 - smoothstep(0.0005, 0.01, inkHere);
+    float needed = max(max(0.0, wanted - film), wanted * (1.0 - alreadyInked) * plainWater);
+    float taken = needed / u_liquidShare * (1.0 - exp(-contact.x * u_feedRate));
+    taken += u_seepage * contact.x * reached * pooling;
     float laid = taken * mix(1.0, u_layering, alreadyInked);
     vec3 dye = laid * u_inkHues;
     coverage = max(coverage, reached);
@@ -1008,6 +1039,104 @@ void main() {
   o_fixed = texture(u_fixed, v_uv);
 }`;
 
+const WET_TOOL_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out vec4 o_water;
+layout(location = 1) out vec4 o_suspended;
+layout(location = 2) out vec4 o_mobile;
+layout(location = 3) out vec4 o_fixed;
+
+uniform sampler2D u_water;
+uniform sampler2D u_suspended;
+uniform sampler2D u_mobile;
+uniform sampler2D u_fixed;
+uniform sampler2D u_paper;
+uniform vec2 u_page;
+uniform vec4 u_waterStroke;
+uniform float u_radius;
+uniform float u_amount;
+uniform float u_dt;
+uniform float u_absorbency;
+uniform int u_wetMode;
+
+vec4 sampleCells(sampler2D textureAt, vec2 at) {
+  ivec2 limit = textureSize(textureAt, 0) - 1;
+  ivec2 base = ivec2(floor(at));
+  vec2 f = clamp(at - vec2(base), 0.0, 1.0);
+  vec4 a = texelFetch(textureAt, clamp(base, ivec2(0), limit), 0);
+  vec4 b = texelFetch(textureAt, clamp(base + ivec2(1, 0), ivec2(0), limit), 0);
+  vec4 c = texelFetch(textureAt, clamp(base + ivec2(0, 1), ivec2(0), limit), 0);
+  vec4 d = texelFetch(textureAt, clamp(base + ivec2(1, 1), ivec2(0), limit), 0);
+  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec4 water = texelFetch(u_water, here, 0);
+  vec4 suspended = texelFetch(u_suspended, here, 0);
+  vec4 mobile = texelFetch(u_mobile, here, 0);
+  vec4 fixedDye = texelFetch(u_fixed, here, 0);
+
+  vec2 size = vec2(textureSize(u_water, 0));
+  vec2 p = (gl_FragCoord.xy / size - 0.5) * u_page;
+  vec2 ab = u_waterStroke.zw - u_waterStroke.xy;
+  float t = clamp(dot(p - u_waterStroke.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
+  float fall = 1.0 - smoothstep(0.0, u_radius, length(p - (u_waterStroke.xy + ab * t)));
+
+  if (fall <= 0.0 || u_amount <= 0.0) {
+    o_water = water;
+    o_suspended = suspended;
+    o_mobile = mobile;
+    o_fixed = fixedDye;
+    return;
+  }
+
+  if (u_wetMode == 0) {
+    float rate = u_amount * fall * u_dt * 5.0;
+    float absorbed = 0.45 + 1.6 * clamp(u_absorbency, 0.0, 1.0);
+
+    float film = min(1.5, water.x + rate * 0.75);
+    float saturation = min(1.0, water.y + rate * absorbed * 0.9);
+    float rewet = clamp(rate * (0.5 + 0.8 * clamp(u_absorbency, 0.0, 1.0)), 0.0, 0.65);
+
+    vec3 moved = fixedDye.rgb * rewet;
+    vec3 soaked = mobile.rgb + moved;
+    fixedDye.rgb -= moved;
+    fixedDye.a *= 1.0 - rewet;
+
+    float coverage = water.w;
+    if (rate > 0.0) {
+      coverage = max(coverage, clamp(fall * min(1.0, u_amount * 0.8 + rate * 3.0), 0.0, 1.0));
+      mobile.a = max(mobile.a, clamp(rewet * 1.4, 0.05, 0.5));
+    }
+
+    o_water = vec4(film, saturation, water.z, coverage);
+    o_suspended = suspended;
+    o_mobile = vec4(soaked, mobile.a);
+    o_fixed = fixedDye;
+    return;
+  }
+
+  // Smudge and blow carry the wet film and its dye along the drag direction.
+  float reach = u_wetMode == 2 ? 1.35 : 0.85;
+  vec2 delta = ab * fall * clamp(u_amount * reach, 0.0, 1.0);
+  float span = length(delta);
+  float longest = u_radius * 0.8;
+
+  if (span > longest) {
+    delta *= longest / span;
+  }
+
+  vec2 source = (p - delta) / u_page + 0.5;
+  vec2 at = source * size - 0.5;
+
+  o_water = sampleCells(u_water, at);
+  o_suspended = sampleCells(u_suspended, at);
+  o_mobile = sampleCells(u_mobile, at);
+  o_fixed = u_wetMode == 2 ? sampleCells(u_fixed, at) : fixedDye;
+}`;
+
 function createStateTarget(gl, width, height, format) {
   const textures = [];
 
@@ -1040,6 +1169,7 @@ export class InkSimulation {
     this.stepProgram = createProgram(gl, GRID_VERTEX, STEP_FRAGMENT);
     this.opticsProgram = createProgram(gl, GRID_VERTEX, OPTICS_FRAGMENT);
     this.copyProgram = createProgram(gl, GRID_VERTEX, COPY_FRAGMENT);
+    this.waterProgram = createProgram(gl, GRID_VERTEX, WET_TOOL_FRAGMENT);
     this.feltTip = new FeltTip(gl);
     this.finish = new InkFinish(gl);
     this.drying = new InkDrying(gl);
@@ -1072,6 +1202,7 @@ export class InkSimulation {
     /** Set to a SheetRecording to keep what happens to the sheet. */
     this.recording = null;
     this.wetAreas = [];
+    this.wetTouch = null;
     /** What decides how fast ink runs, as of the last step. */
     this.flowing = null;
     this.clock = 0;
@@ -1218,6 +1349,7 @@ export class InkSimulation {
     this.inkedTiles.clear();
     this.markedMargin = 0;
     this.wetAreas = [];
+    this.wetTouch = null;
     this.stampCount = 0;
     this.weakSpots = [];
     this.inkedPlaces = [];
@@ -1573,8 +1705,111 @@ export class InkSimulation {
     this.bentSheet.press(touches, bending);
   }
 
+  /** Applies a wet-tool stroke: water brush, smudge, or blow. */
+  applyWetStroke({ mode = "water", from, to, seconds, radius, amount, absorbency = 0.2 }) {
+    if (!this.page || !(seconds > 0) || !(radius > 0) || !(amount > 0)) {
+      return null;
+    }
+
+    const [water, suspended, mobile, fixed] = this.state.textures;
+    const page = [this.page.width, this.page.height];
+    const code = mode === "smudge" ? 1 : mode === "blow" ? 2 : 0;
+
+    this.drawGrid(this.waterProgram, this.spare, null, {
+      u_water: water,
+      u_suspended: suspended,
+      u_mobile: mobile,
+      u_fixed: fixed,
+      u_paper: this.paperTarget.textures[0],
+      u_page: page,
+      u_waterStroke: [from.x, from.y, to.x, to.y],
+      u_radius: radius,
+      u_amount: amount,
+      u_dt: Math.min(0.05, seconds),
+      u_absorbency: absorbency,
+      u_wetMode: code,
+    });
+    [this.state, this.spare] = [this.spare, this.state];
+
+    const travel = Math.hypot(to.x - from.x, to.y - from.y) * (code === 2 ? 1.5 : 0.9);
+    const left = Math.min(from.x, to.x) - radius - travel;
+    const right = Math.max(from.x, to.x) + radius + travel;
+    const bottom = Math.min(from.y, to.y) - radius - travel;
+    const top = Math.max(from.y, to.y) + radius + travel;
+    const current = this.wetAreas[this.wetAreas.length - 1];
+
+    if (current && this.clock - current.startedAt < 1) {
+      current.left = Math.min(current.left, left);
+      current.right = Math.max(current.right, right);
+      current.bottom = Math.min(current.bottom, bottom);
+      current.top = Math.max(current.top, top);
+      current.touchedAt = this.clock;
+    } else {
+      this.wetAreas.push({ left, right, bottom, top, startedAt: this.clock, touchedAt: this.clock });
+    }
+
+    this.inkedTiles.mark({ left: left - 2, right: right + 2, bottom: bottom - 2, top: top + 2 });
+    this.markWetTouch(left, right, bottom, top);
+    this.markedMargin = 0;
+    return { left, right, bottom, top };
+  }
+
+  applyWaterStroke(options) {
+    return this.applyWetStroke({ ...options, mode: "water" });
+  }
+
+  /** Marks the cells around a wet-tool stroke so the wet-tile search looks there. */
+  markWetTouch(left, right, bottom, top) {
+    const { page, cell } = this;
+    const box = {
+      left: Math.max(0, Math.floor((left + page.width / 2) / cell)),
+      right: Math.min(this.width - 1, Math.ceil((right + page.width / 2) / cell)),
+      bottom: Math.max(0, Math.floor((bottom + page.height / 2) / cell)),
+      top: Math.min(this.height - 1, Math.ceil((top + page.height / 2) / cell)),
+    };
+
+    if (!this.wetTouch) {
+      this.wetTouch = box;
+    } else {
+      this.wetTouch.left = Math.min(this.wetTouch.left, box.left);
+      this.wetTouch.right = Math.max(this.wetTouch.right, box.right);
+      this.wetTouch.bottom = Math.min(this.wetTouch.bottom, box.bottom);
+      this.wetTouch.top = Math.max(this.wetTouch.top, box.top);
+    }
+  }
+
+  /** Sets the wind field for the next advance, in mm from the middle of the sheet. */
+  setBlow({ from, to, radius, strength }) {
+    if (strength <= 0 || !this.page) {
+      return;
+    }
+
+    this.blow = { stroke: [from.x, from.y, to.x, to.y], radius, strength };
+    const left = Math.min(from.x, to.x) - radius;
+    const right = Math.max(from.x, to.x) + radius;
+    const bottom = Math.min(from.y, to.y) - radius;
+    const top = Math.max(from.y, to.y) + radius;
+    const current = this.wetAreas[this.wetAreas.length - 1];
+
+    if (current && this.clock - current.startedAt < 1) {
+      current.left = Math.min(current.left, left);
+      current.right = Math.max(current.right, right);
+      current.bottom = Math.min(current.bottom, bottom);
+      current.top = Math.max(current.top, top);
+      current.touchedAt = this.clock;
+    } else {
+      this.wetAreas.push({ left, right, bottom, top, startedAt: this.clock, touchedAt: this.clock });
+    }
+
+    this.inkedTiles.mark({ left: left - 2, right: right + 2, bottom: bottom - 2, top: top + 2 });
+    this.markWetTouch(left, right, bottom, top);
+  }
+
   /** Moves the ink on by `seconds`. Returns the area that changed, or null. */
   advance(seconds, steps, physics, delivery) {
+    const blow = this.blow ?? { stroke: [0, 0, 0, 0], radius: 1, strength: 0 };
+
+    this.blow = null;
     this.clock += seconds;
     this.bendSheet(delivery);
     this.bentSheet.settle(this);
@@ -1595,7 +1830,9 @@ export class InkSimulation {
 
     this.markInkedTiles(physics);
 
-    const touched = depositing ? this.findTouched() : null;
+    const touched = depositing ? this.findTouched() : this.wetTouch;
+
+    this.wetTouch = null;
 
     if (depositing) {
       this.drawStamps(area, physics, delivery);
@@ -1699,6 +1936,9 @@ export class InkSimulation {
         u_absorption: physics.absorption,
         u_dyeDiffusion: physics.dyeDiffusion,
         u_fixing: physics.fixing,
+        u_windStroke: blow.stroke,
+        u_windRadius: blow.radius,
+        u_windStrength: blow.strength,
       });
 
       [this.state, this.spare] = [this.spare, this.state];

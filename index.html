@@ -40,6 +40,7 @@
       <div id="model-card" hidden>
         <div data-legend></div>
         <label class="ma-label">Strength <input type="range" min="10" max="100" step="1" /></label>
+        <output id="model-strength-now" class="note"></output>
         <p class="note" data-hint>Point at the page for its numbers.</p>
         <dl class="ma-facts"></dl>
       </div>
@@ -51,51 +52,35 @@
         <div class="transport-row transport-actions">
           <button type="button" id="play">Pause</button>
           <button type="button" id="save" class="ma-quiet">Save</button>
-          <button type="button" id="more" class="ma-quiet" aria-haspopup="dialog" aria-controls="workbench">More</button>
+          <button type="button" id="restart" class="ma-quiet">New sheet</button>
+          <div class="ma-filters transport-tabs" role="tablist" aria-label="More controls">
+            <button type="button" class="ma-filter" role="tab" id="workbench-tab-playback" aria-controls="workbench-playback" aria-selected="false" data-workbench-tab="playback">Playback</button>
+            <button type="button" class="ma-filter" role="tab" id="workbench-tab-view" aria-controls="workbench-view" aria-selected="false" data-workbench-tab="view">View</button>
+            <button type="button" class="ma-filter" role="tab" id="workbench-tab-pen" aria-controls="workbench-pen" aria-selected="false" data-workbench-tab="pen">Pen</button>
+          </div>
         </div>
         <div class="ma-filters transport-choices" role="group" aria-label="What to draw">
           <button type="button" class="ma-filter" data-content="text" aria-pressed="false">Write</button>
           <button type="button" class="ma-filter" data-content="sketch" aria-pressed="false">Examples</button>
           <button type="button" class="ma-filter" data-content="freehand" aria-pressed="false">Yours</button>
+          <label id="calligraphy-label" title="Smooths the lines, presses a flexible nib on the way down, and turns a broad one. When you draw, the ink follows a little behind. Its settings are in the panel, under Calligraphy"><input id="calligraphy" type="checkbox" /> Calligraphy</label>
+          <label id="highlight-words-label" title="After the writing is done, sweeps a highlighter over a few words of the text"><input id="highlightWords" type="checkbox" /> Go over words</label>
+          <label id="highlight-color-label" title="The ink colour of the automatic highlighter sweep">Colour <input id="highlightColor" type="color" aria-label="Highlight sweep colour" /></label>
         </div>
         <div class="content">
           <input id="text" type="text" aria-label="Text to write" maxlength="400" autocomplete="off" />
           <select id="sketch" aria-label="Example to draw"></select>
+          <a id="example-hand-link" class="ma-link" href="#example-hand-settings" title="Change hand settings" aria-label="Change hand settings" hidden><span aria-hidden="true">⚙︎</span></a>
           <button type="button" id="replay" class="ma-quiet" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
           <p id="freehand-hint" class="note" hidden>Draw on the page.</p>
         </div>
       </section>
-    </main>
-
-    <aside class="panel ma-grid" aria-label="Settings">
-      <h1 class="playground-title">Pen playground</h1>
-      <p>Draw on the paper with a mouse, finger or stylus, or type something for the hand to write. <a href="https://github.com/public/pen" target="_blank" rel="noopener">How it works</a></p>
-      <h2 id="pens-title">Pen</h2>
-      <div id="pen-presets" class="presets" role="group" aria-labelledby="pens-title"></div>
-      <h2 id="papers-title">Paper</h2>
-      <div id="paper-presets" class="presets" role="group" aria-labelledby="papers-title"></div>
-      <div id="groups"></div>
-      <details class="ma-details setting-group">
-        <summary>Quality</summary>
-        <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
-        <p id="quality-report" class="note"></p>
-      </details>
-      <div class="actions ma-form-actions">
-        <button type="button" id="copy-settings" class="ma-quiet">Copy settings</button>
-        <button type="button" id="reset" class="ma-quiet">Reset</button>
-      </div>
-      <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
-    </aside>
-
-    <dialog id="workbench" class="ma-sheet" data-ma-free aria-labelledby="workbench-title">
-      <header>
-        <h2 id="workbench-title">Playback and view</h2>
-      </header>
+    <dialog id="workbench" class="ma-sheet" data-ma-free aria-label="More controls">
+      <button type="button" id="workbench-close" class="workbench-close" aria-label="Minimise panel" title="Minimise">⌄</button>
       <div class="ma-sheet-body workbench-body" data-ma-free>
-        <section class="workbench-section" aria-labelledby="playback-title">
+        <section class="workbench-section" id="workbench-playback" role="tabpanel" aria-labelledby="workbench-tab-playback" data-workbench-panel="playback" hidden>
           <h3 id="playback-title">Playback</h3>
           <div class="ma-form-actions">
-            <button type="button" id="restart" class="ma-quiet">New sheet</button>
             <button type="button" id="open" class="ma-quiet">Open</button>
             <button type="button" id="copy-link" class="ma-quiet" title="A link that opens the playground with this writing or example, pen and paper">Copy link</button>
           </div>
@@ -108,15 +93,18 @@
             <button type="button" class="ma-filter" data-speed="8" aria-pressed="false">8×</button>
           </div>
           <label><input id="loop" type="checkbox" /> Repeat</label>
-          <label id="calligraphy-label" title="Smooths the lines, presses a flexible nib on the way down, and turns a broad one. When you draw, the ink follows a little behind. Its settings are in the panel, under Calligraphy"><input id="calligraphy" type="checkbox" /> Calligraphy</label>
         </section>
 
-        <section class="workbench-section" aria-labelledby="view-title">
+        <section class="workbench-section" id="workbench-view" role="tabpanel" aria-labelledby="workbench-tab-view" data-workbench-panel="view" hidden>
           <h3 id="view-title">View</h3>
           <div class="ma-form-actions">
             <button type="button" class="ma-quiet" data-view="page">Page</button>
           </div>
-          <label class="ma-label">Zoom <input id="zoom" type="range" min="0" max="4" step="0.01" /></label>
+          <div class="workbench-field">
+            <label class="ma-label" for="zoom">Zoom</label>
+            <input id="zoom" type="range" min="0" max="4" step="0.01" />
+            <output id="zoom-now" class="note"></output>
+          </div>
           <label><input id="follow" type="checkbox" /> Follow line</label>
           <div class="workbench-field" id="model-view-field">
             <label class="ma-label" for="model-view">Model view</label>
@@ -126,7 +114,7 @@
           </div>
         </section>
 
-        <section class="workbench-section" aria-labelledby="pen-title">
+        <section class="workbench-section" id="workbench-pen" role="tabpanel" aria-labelledby="workbench-tab-pen" data-workbench-panel="pen" hidden>
           <h3 id="pen-title">What the pen is doing</h3>
           <div class="graph">
             <div class="trace" title="Filled: speed. Line: pressure.">
@@ -147,10 +135,39 @@
           </div>
         </section>
       </div>
-      <footer>
-        <form method="dialog"><button type="submit" class="ma-quiet">Close</button></form>
-      </footer>
     </dialog>
+    </main>
+
+    <aside class="panel ma-grid" aria-label="Settings">
+      <h1 class="playground-title">Pen playground</h1>
+      <p>Draw on the paper with a mouse, finger or stylus, or type something for the hand to write. <a href="https://github.com/public/pen" target="_blank" rel="noopener">How it works</a></p>
+      <h2 id="pens-title">Pen presets</h2>
+      <div id="pen-presets" class="presets" role="group" aria-labelledby="pens-title"></div>
+      <div class="panel-heading">
+        <h2 id="pen-settings-title">Pen settings</h2>
+      </div>
+      <div id="pen-settings"></div>
+      <h2 id="papers-title">Paper presets</h2>
+      <div id="paper-presets" class="presets" role="group" aria-labelledby="papers-title"></div>
+      <div class="panel-heading">
+        <h2 id="paper-settings-title">Paper settings</h2>
+      </div>
+      <div id="paper-settings"></div>
+      <h2 id="hand-settings-title">Hand settings</h2>
+      <div id="hand-settings"></div>
+      <h2 id="other-settings-title">Other</h2>
+      <div id="groups"></div>
+      <details class="ma-details setting-group" id="quality-settings">
+        <summary>Quality</summary>
+        <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
+        <p id="quality-report" class="note"></p>
+      </details>
+      <div class="actions ma-form-actions">
+        <button type="button" id="reset" class="ma-quiet">Reset</button>
+      </div>
+      <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
+    </aside>
+
 
     <dialog id="save-panel" class="ma-sheet" data-ma-free aria-labelledby="save-title">
       <header>

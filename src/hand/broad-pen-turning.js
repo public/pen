@@ -49,6 +49,7 @@ function look(points, along, index, reach, first, last) {
  * The end of an unfinished line is not known yet.
  */
 export function turnLikeScribe(points, along, corners, { nibAngle }, { lookahead, fromStart, finished }) {
+  const edgeAngle = 90 - nibAngle;
   const lastIndex = points.length - 1;
   const bounds = [...new Set([0, ...corners, lastIndex])].sort((a, b) => a - b);
   const turns = new Array(points.length).fill(0);
@@ -73,7 +74,7 @@ export function turnLikeScribe(points, along, corners, { nibAngle }, { lookahead
       const toEnd = last === lastIndex && finished ? 1 - ease((along[last] - along[index]) / fade) : 0;
       const isLevel = rate(slope, LEVEL);
       // Level edges for the ends of stems, and nearly upright ones for the ends of arms.
-      const ending = isLevel * ARM_END - (1 - isLevel) * nibAngle;
+      const ending = isLevel * ARM_END - (1 - isLevel) * edgeAngle;
       const atEnd = Math.max(toStart * (1 - isLevel), toEnd);
 
       turns[index] = straightness * (turned + (ending - turned) * atEnd);

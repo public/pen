@@ -13,6 +13,20 @@ export const DEFAULT_SETTINGS = {
   ownPen: {},
   speed: 1,
   loop: true,
+  // Wet tools for the Yours/freehand mode. Water adds water and rewets dye; it adds no pigment.
+  wetTool: "none",
+  wetRadius: 5,
+  wetStrength: 1,
+  // How pointer pressure and stylus orientation are shaped while drawing by hand.
+  pressureGain: 1,
+  pressureSoftness: 0,
+  pressureInvert: false,
+  pressureMin: 0,
+  pressureMax: 1,
+  pressureSmoothing: 0.05,
+  speedPressure: 0,
+  strokeTurn: 0,
+  orientationSmoothing: 0.7,
   // Tidies the lines you draw yourself, and presses for you.
   calligraphy: false,
   calligraphySmoothing: 4,
@@ -39,6 +53,17 @@ export function loadSettings() {
       if (typeof saved[key] === typeof DEFAULT_SETTINGS[key]) {
         settings[key] = saved[key];
       }
+    }
+
+    // Older smudge settings stored it as a separate tool; it is now a pen preset.
+    if (settings.wetTool === "smudge") {
+      settings.pen = "smudge";
+      settings.wetTool = "none";
+    }
+
+    // Older highlighter settings kept their own colour and a dark placeholder as the pen ink.
+    if (saved.pen === "highlighter" && typeof saved.highlightColor === "string" && settings.inkColor === "#17171c") {
+      settings.inkColor = saved.highlightColor;
     }
 
     // Drawings used to share these with handwriting, so keep any you had changed.

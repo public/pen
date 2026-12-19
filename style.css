@@ -69,18 +69,22 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 /* The light: a disc seen from above, the dot where the light is. */
 .light {
   position: absolute; z-index: 1; top: var(--ma-r3); right: var(--ma-r3);
-  display: grid; justify-items: center; gap: calc(var(--ma-h) / 2); padding: var(--ma-h);
+  display: grid; justify-items: center; gap: var(--ma-r1); padding: var(--ma-r1);
   background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
-  font: var(--ma-weight-medium) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2);
+  font: var(--ma-weight-medium) var(--ma-size-micro) / var(--ma-h) var(--ma-sans); color: var(--ma-fg);
 }
 #light-pad {
-  position: relative; inline-size: calc(var(--ma-h) * 7); block-size: calc(var(--ma-h) * 7); border-radius: 50%;
-  background: radial-gradient(circle, var(--ma-bg) 0 22%, var(--ma-raised) 23% 60%, var(--ma-rule) 61%);
+  position: relative; inline-size: calc(var(--ma-h) * 4); block-size: calc(var(--ma-h) * 4); border-radius: 50%;
+  background: radial-gradient(circle,
+    var(--ma-bg) 0 30%,
+    color-mix(in srgb, var(--ma-raised) 45%, var(--ma-fg) 55%) 31% 66%,
+    color-mix(in srgb, var(--ma-rule) 30%, var(--ma-fg) 70%) 67%);
+  box-shadow: var(--pen-edge-inset);
   cursor: grab; touch-action: none;
 }
 #light-pad i {
   position: absolute; inline-size: var(--ma-h); block-size: var(--ma-h); margin: calc(var(--ma-h) / -2);
-  border: var(--ma-r1) solid var(--ma-bg); border-radius: 50%; background: var(--ma-fg);
+  border: 0; border-radius: 50%; background: var(--ma-fg); box-shadow: var(--pen-edge);
 }
 
 /* What the model holds in the cell under the pointer, over the paper. */
@@ -109,10 +113,12 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 /* The scale: a small ruler on the paper, so the ruling has a size. Its width is set as the zoom changes. */
 #scale-ruler {
   position: absolute; z-index: 1; inset: var(--ma-r3) auto auto var(--ma-r3);
-  display: flex; flex-direction: column; align-items: center; padding: 0 var(--ma-r1);
-  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r1); color: var(--ma-fg);
+  display: flex; flex-direction: column; align-items: center; padding: 0;
+  color: #1d1b36;
   font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono);
+  pointer-events: none;
 }
+#scale-ruler.on-dark { color: #f5f0e3; }
 #scale-ruler i {
   block-size: var(--ma-h); border: solid currentColor; border-width: 0 1px 2px;
   background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px calc(100% / var(--parts, 5))) bottom / 100% 100% no-repeat border-box;
@@ -128,11 +134,31 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
   background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
 }
 .transport-row, .content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-h) var(--ma-r2); }
+.transport-tabs { margin-inline-start: auto; }
 #play { flex: none; }
 /* A choice is not an action: the chips are one group on their own line, ruled off from the buttons. */
 .transport-choices { padding-block-start: var(--ma-h); box-shadow: var(--pen-rule-above); }
 .transport .ma-filter { height: calc(var(--ma-h) * var(--ma-control)); padding-inline: var(--ma-r2); }
 .content > input, .content > select { flex: 1 1 var(--pen-content); min-inline-size: 0; }
+#highlight-color-label {
+  display: inline-flex; align-items: center; gap: var(--ma-r1);
+  min-block-size: calc(var(--ma-h) * var(--ma-control));
+  font: var(--ma-weight) var(--ma-size-control) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg); white-space: nowrap;
+}
+#highlight-color-label input[type="color"] {
+  inline-size: var(--ma-chip); block-size: var(--ma-chip); padding: 0; border: 0; border-radius: var(--ma-r1);
+  background: none; box-shadow: var(--pen-edge-inset); cursor: pointer; appearance: none;
+}
+#highlight-color-label input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+#highlight-color-label input[type="color"]::-webkit-color-swatch { border: 0; border-radius: var(--ma-r1); }
+#highlight-color-label input[type="color"]::-moz-color-swatch { border: 0; border-radius: var(--ma-r1); }
+#example-hand-link {
+  flex: none; display: inline-grid; place-items: center;
+  inline-size: var(--ma-chip); block-size: var(--ma-chip); padding: 0;
+  color: var(--ma-fg-2); text-decoration: none;
+}
+#example-hand-link:hover, #example-hand-link:focus-visible { color: var(--ma-fg); }
+#example-hand-link span { font: var(--ma-weight) var(--ma-size-control) / 1 var(--ma-sans); }
 
 /* The panel: a headline, the pens and papers, the settings, and the way back to the defaults. The
    headline is sized for the panel's 15 baselines, not ma's page display step, which is wider than the
@@ -153,38 +179,111 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
   flex: none; inline-size: var(--ma-r3); block-size: calc(var(--ma-chip) - var(--ma-r1));
   border: var(--ma-r1) solid transparent; border-radius: 50% 50% 50% 50% / 64% 64% 36% 36%;
 }
-#paper-presets i { box-shadow: var(--pen-edge-inset); border-radius: var(--ma-r1); }
-.setting-group { display: grid; gap: var(--ma-h); padding-block: var(--ma-h); box-shadow: var(--pen-rule-above); }
+#pen-presets, #paper-presets { grid-template-columns: 1fr; gap: 0; }
+#paper-presets > .presets { gap: var(--ma-r2); }
+.preset-group > summary {
+  display: flex; align-items: center; gap: var(--ma-h); padding-block: var(--ma-r1);
+  cursor: pointer; list-style: none; color: var(--ma-fg-2);
+  font: var(--ma-weight-strong) var(--ma-size-small) / var(--ma-lh) var(--ma-sans);
+}
+.preset-group > summary::-webkit-details-marker { display: none; }
+.preset-group > summary::before,
+details.ma-details > summary::before {
+  content: ""; flex: none; inline-size: var(--ma-r2); block-size: var(--ma-r2);
+  border: 0; background: currentColor;
+  clip-path: polygon(50% 68%, 12% 30%, 24% 18%, 50% 44%, 76% 18%, 88% 30%);
+  rotate: 0deg; transform: none; transform-origin: center;
+  transition: transform var(--ma-productive) var(--ma-glide);
+}
+.preset-group[open] > summary { color: var(--ma-fg); }
+.preset-group[open] > summary::before,
+details.ma-details[open] > summary::before { rotate: 0deg; transform: rotate(180deg); }
+.preset-group + .preset-group { box-shadow: var(--pen-rule-above); }
+.preset-group > .presets { gap: var(--ma-r1); padding-block-end: var(--ma-r1); }
+#pen-presets .preset, #paper-presets .preset {
+  display: grid; grid-template-columns: 1fr; align-content: start; justify-items: stretch;
+  gap: 0; block-size: auto; padding: calc(var(--ma-r1) / 2); text-align: start; white-space: normal;
+  background: transparent; box-shadow: none; border-radius: var(--ma-r1);
+}
+#pen-presets .preset:hover:not([aria-pressed="true"]), #paper-presets .preset:hover:not([aria-pressed="true"]) { background: transparent; }
+#pen-presets .preset[aria-pressed="true"], #paper-presets .preset[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--ma-raised) 82%, var(--ma-fg) 18%); color: var(--ma-fg);
+}
+#pen-presets .preset i, #paper-presets .preset i {
+  display: block; inline-size: 100%; block-size: calc(var(--ma-lh) * 1.35);
+  border: 0; border-radius: var(--ma-r1); box-shadow: none;
+  background-position: center; background-repeat: no-repeat; background-size: contain;
+}
+#paper-presets .preset i { background-size: cover; }
+#pen-presets .preset-name, #paper-presets .preset-name { flex: initial; font: var(--ma-weight-medium) var(--ma-size-micro) / calc(var(--ma-h) * 1.25) var(--ma-sans); opacity: 0.85; }
+#pen-presets .preset[aria-pressed="true"] .preset-name, #paper-presets .preset[aria-pressed="true"] .preset-name {
+  font-weight: var(--ma-weight-strong); opacity: 1; color: var(--ma-fg);
+}
+.custom-preset-tile { position: relative; display: grid; }
+.custom-preset-tile .preset { inline-size: 100%; }
+.preset-remove {
+  position: absolute; z-index: 1; inset: var(--ma-r1) var(--ma-r1) auto auto;
+  display: grid; place-items: center; inline-size: var(--ma-chip); block-size: var(--ma-chip);
+  width: var(--ma-chip); height: var(--ma-chip); padding: 0; border: 0; border-radius: 50%;
+  background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge); cursor: pointer;
+  font: var(--ma-weight-strong) var(--ma-size-small) / 1 var(--ma-sans);
+}
+.preset-remove:hover { background: var(--ma-raised); }
+.panel-heading {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: var(--ma-h) var(--ma-r2); margin-block-start: var(--ma-h);
+}
+.panel-heading h2 { margin-block: 0; }
+.panel-save {
+  height: calc(var(--ma-h) * 2); padding: 0 var(--ma-r2); border-radius: var(--ma-r1);
+  font: var(--ma-weight-medium) var(--ma-size-small) / 1 var(--ma-sans);
+}
+.preset-save-form {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-r1);
+  margin-block-end: var(--ma-h);
+}
+.preset-save-form[hidden] { display: none; }
+.preset-save-form input {
+  flex: 1 1 auto; min-inline-size: 0; height: calc(var(--ma-h) * 2); padding: 0 var(--ma-r2);
+  font: var(--ma-weight) var(--ma-size-small) / 1 var(--ma-mono); border-radius: var(--ma-r1);
+}
+.preset-save-form button {
+  flex: none; height: calc(var(--ma-h) * 2); padding: 0 var(--ma-r2);
+  font: var(--ma-weight-medium) var(--ma-size-small) / 1 var(--ma-sans); border-radius: var(--ma-r1);
+}
+.custom-preset-note { flex: 1 0 100%; margin: 0; }
+.setting-group { display: grid; gap: var(--ma-r1); padding-block: var(--ma-r1); box-shadow: var(--pen-rule-above); }
 .control {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-  column-gap: var(--ma-r2); row-gap: var(--ma-h); min-block-size: calc(var(--ma-h) * var(--ma-control));
-  font: var(--ma-weight) var(--ma-size-control) / var(--ma-lh) var(--ma-sans);
+  column-gap: var(--ma-r2); row-gap: var(--ma-r1); min-block-size: 0;
+  font: var(--ma-weight) var(--ma-size-control) / calc(var(--ma-h) * 1.4) var(--ma-sans);
 }
 .control-name { display: flex; align-items: center; gap: var(--ma-r1); min-inline-size: 0; }
 .control output {
-  color: var(--ma-fg-2); font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono);
+  color: var(--ma-fg-2); font: var(--ma-weight) var(--ma-size-small) / calc(var(--ma-h) * 1.4) var(--ma-mono);
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
+.control select { height: calc(var(--ma-h) * 2); }
 .control-range input[type="range"] { grid-column: 1 / -1; min-inline-size: 0; }
-input[type="range"] { block-size: calc(var(--ma-h) * 2); }
+input[type="range"] { block-size: calc(var(--ma-h) * 1.6); margin-block-end: var(--ma-r1); }
 .control-color input[type="color"] {
-  inline-size: var(--ma-r5); block-size: calc(var(--ma-h) * 2); padding: 0;
+  inline-size: var(--ma-r5); block-size: calc(var(--ma-h) * 1.6); padding: 0;
   box-shadow: var(--pen-edge-inset); border-radius: var(--ma-r1); background: none; cursor: pointer;
 }
 #quality-report { font-family: var(--ma-mono); }
 .actions { padding-block-start: var(--ma-h); box-shadow: var(--pen-rule-above); }
 .note { font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2); }
 
-/* A (?) that explains a setting: a chip-sized squircle, with a target half a baseline around it. */
+/* A restrained ? beside a setting name: plain text, not a control, with a larger invisible target. */
 .help {
   position: relative; flex: none; display: inline-grid; place-items: center;
-  inline-size: var(--ma-chip); block-size: var(--ma-chip); padding: 0;
-  background: transparent; color: var(--ma-fg-2); box-shadow: var(--pen-edge-inset);
-  border-radius: var(--ma-r1); corner-shape: squircle;
-  font: var(--ma-weight-strong) var(--ma-size-micro) / 1 var(--ma-sans); cursor: help;
+  inline-size: auto; block-size: auto; width: auto; height: auto; min-inline-size: 0; min-block-size: 0;
+  padding: 0; border: 0; background: none; color: var(--ma-fg-2); box-shadow: none;
+  font: var(--ma-weight-strong) var(--ma-size-micro) / 1 var(--ma-sans); cursor: help; opacity: 0.7;
 }
+.help[hidden] { display: none; }
 .help::after { content: ""; position: absolute; inset: calc(var(--ma-h) * -1); }
-.help:hover, .help:focus-visible { color: var(--ma-fg); background: var(--ma-raised); }
+.help:hover, .help:focus-visible { color: var(--ma-fg); background: none; opacity: 1; }
 .help-text {
   position: fixed; inset: auto; margin: 0;
   max-inline-size: min(calc(var(--ma-lh) * 10), calc(100vw - var(--ma-r3)));
@@ -192,29 +291,63 @@ input[type="range"] { block-size: calc(var(--ma-h) * 2); }
   background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge);
   font: var(--ma-weight) var(--ma-size-label) / var(--ma-lh) var(--ma-sans); pointer-events: none;
 }
-.help-text:has(.example) { inline-size: calc(var(--ma-lh) * 13); }
+.help-text:has(.example) { inline-size: min(calc(var(--ma-lh) * 15), calc(100vw - var(--ma-r3))); max-inline-size: none; }
 .example { display: grid; gap: var(--ma-h); margin-block-start: var(--ma-h); }
 .example-row {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ma-r2); align-items: center;
-  font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2);
+  font: var(--ma-weight) var(--ma-size-small) / var(--ma-h) var(--ma-sans); color: var(--ma-fg-2);
 }
 /* Data: a drawn sample of the setting's effect, at its own canvas proportions. */
 .example-row canvas {
-  inline-size: calc(var(--ma-lh) * 9); block-size: auto; aspect-ratio: 232 / 68;
+  inline-size: calc(var(--ma-lh) * 7.5); block-size: auto; aspect-ratio: 232 / 68;
   border-radius: var(--ma-r1); background: var(--ma-raised);
 }
 .example-row b { margin-inline-end: var(--ma-r1); font: var(--ma-weight-strong) var(--ma-size-micro) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg); }
 .example-now { color: var(--ma-fg); }
 .example p { margin: 0; }
 
-/* The sheet that holds playback and view: one column, its sections ruled apart like the panel. */
+/* More controls: tabs on the island open a non-modal panel above it, so the sheet stays usable. */
+#workbench {
+  position: absolute; z-index: 3;
+  inset: auto auto calc(var(--ma-r3) + var(--pen-transport-height, calc(var(--ma-lh) * 7)) + var(--ma-h)) var(--ma-r3);
+  width: min(calc(100% - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 26));
+  max-width: none; height: auto; max-height: none;
+  margin: 0; padding: 0; border: 0; translate: 0 0; transition: none;
+  background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge);
+  border-radius: var(--ma-r2); corner-shape: squircle;
+}
+#workbench:not([open]) { display: none; }
+#workbench[open] { display: block; translate: 0 0; transition: none; }
+#workbench::before, #workbench::backdrop { display: none; }
+#workbench .ma-sheet-body { padding: var(--ma-h) var(--ma-r3); overflow: visible; }
+.workbench-close {
+  position: absolute; z-index: 1; inset: var(--ma-r1) var(--ma-r1) auto auto;
+  display: grid; place-items: center; inline-size: var(--ma-chip); block-size: var(--ma-chip);
+  width: var(--ma-chip); height: var(--ma-chip); padding: 0; border: 0; border-radius: var(--ma-r1);
+  background: transparent; color: var(--ma-fg-2); cursor: pointer;
+  font: var(--ma-weight-strong) var(--ma-size-body) / 1 var(--ma-sans);
+}
+.workbench-close:hover, .workbench-close:focus-visible { background: var(--ma-raised); color: var(--ma-fg); }
+#workbench [data-workbench-panel][hidden] { display: none; }
+html:has(#workbench[open]) { overflow: visible; }
+
+/* The panel sections: one column, its sections ruled apart like the panel. */
 .workbench-body { display: grid; align-content: start; gap: var(--ma-lh); }
 .workbench-section { display: grid; gap: var(--ma-h); }
 .workbench-section > h3 { color: var(--ma-fg-2); }
 .workbench-field { display: grid; gap: var(--ma-h); }
 #zoom, #model-view { inline-size: 100%; }
 
-/* The Save sheet: its fields stack, because a sheet is one column; its actions sit by what they act on. */
+/* Save and Saved drawings are centred modal dialogs, not side drawers. */
+#save-panel, #saved-drawings {
+  inset: 0; margin: auto;
+  width: min(calc(100% - var(--ma-r4) - var(--ma-r4)), calc(var(--ma-lh) * 18));
+  max-width: none; height: auto; max-height: var(--ma-sheet-max-height);
+  border-radius: var(--ma-r3); translate: 0 0; transition: none; overflow: hidden;
+}
+#save-panel::before, #saved-drawings::before { display: none; }
+
+/* The Save dialog: its fields stack, because it is one column; its actions sit by what they act on. */
 .save-body { display: grid; align-content: start; gap: var(--ma-h); }
 .save-body fieldset { display: grid; gap: var(--ma-h); margin: 0; padding: 0; border: 0; }
 .save-body legend { padding: 0; font: var(--ma-weight-strong) var(--ma-size-label) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2); }
@@ -235,12 +368,13 @@ input[type="range"] { block-size: calc(var(--ma-h) * 2); }
 }
 
 /* The graphs: what the pen is doing, pulled straight. */
-.graph { display: flex; flex-wrap: wrap; gap: var(--ma-h) var(--ma-r2); }
-.trace {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ma-r2); align-items: center;
-  flex: 1 1 var(--pen-trace); min-inline-size: 0;
+.graph { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--ma-lh) * 10), 1fr)); gap: var(--ma-h) var(--ma-r3); }
+.trace { display: grid; grid-template-columns: 1fr; gap: var(--ma-h); align-items: start; min-inline-size: 0; }
+.trace canvas {
+  display: block; inline-size: 100%; block-size: calc(var(--ma-h) * 5);
+  border-radius: var(--ma-r1); background: var(--ma-raised); box-shadow: var(--pen-edge-inset);
 }
-.trace canvas { inline-size: 100%; block-size: calc(var(--ma-h) * 4); box-shadow: var(--pen-rule-below); }
+.trace dl { grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--ma-r2); }
 .trace dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* No room for the numbers under the light. */
@@ -258,14 +392,18 @@ input[type="range"] { block-size: calc(var(--ma-h) * 2); }
   .transport { inset: auto var(--ma-r2) var(--ma-r2) var(--ma-r2); inline-size: auto; }
   /* On a phone the bar's words keep their room without the buttons and chips growing wider than the
      screen, so the same few controls stay on two lines beside the field instead of stacking. */
-  .transport #play, .transport #save, .transport #more { padding-inline: var(--ma-r2); }
+  .transport #play, .transport #save, .transport #restart { padding-inline: var(--ma-r2); }
   .transport .ma-filter { padding-inline: var(--ma-r1); }
   #scale-ruler { inset: var(--ma-h) auto auto var(--ma-r2); }
+  #workbench {
+    inset: auto var(--ma-r2) calc(var(--ma-r2) + var(--pen-transport-height, calc(var(--ma-lh) * 7)) + var(--ma-h)) var(--ma-r2);
+    width: auto;
+  }
   #model-card {
     top: calc(var(--ma-h) * 9); right: auto; left: var(--ma-r2);
     inline-size: calc(var(--ma-lh) * 8); padding: var(--ma-h) var(--ma-r2);
   }
   #model-card :is(dl, .note, label) { display: none; }
   .light { top: var(--ma-h); right: var(--ma-r2); }
-  #light-pad { inline-size: calc(var(--ma-h) * 5); block-size: calc(var(--ma-h) * 5); }
+  #light-pad { inline-size: calc(var(--ma-h) * 4); block-size: calc(var(--ma-h) * 4); }
 }

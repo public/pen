@@ -1,6 +1,6 @@
 import { SAMPLES_PER_SECOND } from "../../hand/pen-motion.js";
 import { describeLine, findFootprint } from "../../simulation/pen-contact.js";
-import { PENS } from "../../simulation/pens.js";
+import { PENS, inkColourOf, isBandPen, widthKeyOf } from "../../simulation/pens.js";
 import { highlighter } from "../../simulation/highlighter.js";
 import { rgbOf, toLin } from "./lite-svg.js";
 
@@ -80,8 +80,8 @@ export function toolAt(tools, time) {
 /** The pen that lays the ink at a time: the highlighter once the highlight sweep has begun, else the tool's pen. */
 export function mediumAt(performance, settings, time) {
   const tool = toolAt(performance.tools ?? [], time);
-  const toolSettings = { ...settings, ...tool };
   const highlighting = time >= (performance.highlightFrom ?? Infinity);
+  const toolSettings = { ...settings, ...tool, ...(highlighting ? { nibWidth: settings.highlightWidth, inkColor: settings.highlightColor } : {}) };
 
   return { toolSettings, medium: highlighting ? highlighter : PENS[toolSettings.pen] };
 }
@@ -94,9 +94,9 @@ export function findPenWidth(medium, settings, pressure, direction, turn = 0) {
   return width;
 }
 
-/** The highlighter's band is its tip's width, whatever the pressure. */
+/** A band pen keeps its tip width whatever the pressure; other pens use their footprint. */
 function findWidth(medium, settings, pressure, direction, turn) {
-  return medium === highlighter ? settings.highlightWidth : findPenWidth(medium, settings, pressure, direction, turn);
+  return isBandPen(medium) ? settings[widthKeyOf(medium)] : findPenWidth(medium, settings, pressure, direction, turn);
 }
 
 /** The part of a style that makes one stroke: change pen, ink or nib, and the next stroke is drawn separately. */
@@ -108,11 +108,11 @@ function findStyle(performance, settings, time) {
     return null;
   }
 
-  const kind = medium === highlighter ? "band" : "stroke";
-  const ink = kind === "band" ? toolSettings.highlightColor : toolSettings.inkColor;
+  const kind = isBandPen(medium) ? "band" : "stroke";
+  const ink = inkColourOf(medium, toolSettings);
 
   return {
-    key: [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings.highlightWidth].join("|"),
+    key: [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings[widthKeyOf(medium)]].join("|"),
     kind,
     ink,
     medium,
@@ -254,9 +254,9 @@ export function createPenRecorder() {
     const length = Math.hypot(dx, dy);
     const direction = length > 1e-9 ? { x: dx / length, y: dy / length } : { x: 1, y: 0 };
     const pressure = Math.max(0, Math.min(1, penPressure));
-    const kind = medium === highlighter ? "band" : "stroke";
-    const ink = kind === "band" ? toolSettings.highlightColor : toolSettings.inkColor;
-    const key = [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings.highlightWidth].join("|");
+    const kind = isBandPen(medium) ? "band" : "stroke";
+    const ink = inkColourOf(medium, toolSettings);
+    const key = [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings[widthKeyOf(medium)]].join("|");
     const width = findWidth(medium, toolSettings, pressure, direction, turn);
     const speed = length / seconds;
     const apart = open ? Math.hypot(open.points.at(-1).x - from.x, open.points.at(-1).y - from.y) : Infinity;

@@ -3,7 +3,7 @@ import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
 import { findFootprint, outlineFootprint } from "../simulation/pen-contact.js";
 import { highlighter } from "../simulation/highlighter.js";
-import { PENS } from "../simulation/pens.js";
+import { PENS, inkColourOf, isBandPen } from "../simulation/pens.js";
 
 /** The XML namespace of the drawing data, beside SVG's own. */
 export const PEN_NAMESPACE = "https://github.com/public/pen/ns/1";
@@ -106,13 +106,16 @@ function toolAt(performance, settings, time) {
   const highlighting = performance.highlightFrom !== undefined && time >= performance.highlightFrom;
   const medium = highlighting ? highlighter : (PENS[toolSettings.pen] ?? PENS[DEFAULT_PARAMETERS.pen]);
 
+  if (highlighting) {
+    toolSettings.nibWidth = settings.highlightWidth;
+    toolSettings.inkColor = settings.highlightColor;
+  }
+
   return { medium, toolSettings };
 }
 
 function inkOf(medium, toolSettings) {
-  return medium.id === "highlighter"
-    ? (toolSettings.highlightColor ?? DEFAULT_PARAMETERS.highlightColor)
-    : (toolSettings.inkColor ?? DEFAULT_PARAMETERS.inkColor);
+  return inkColourOf(medium, toolSettings) ?? DEFAULT_PARAMETERS.inkColor;
 }
 
 function groupIdOf(medium, ink) {
@@ -673,8 +676,7 @@ export function exportPenSvg({ strokes, page, paper }) {
   parts.push(`<g transform="translate(${mm(width / 2)} ${mm(height / 2)}) scale(1 -1)">`);
 
   for (const group of groups) {
-    const highlighting = group.medium.id === "highlighter";
-    const className = highlighting ? "ink-highlighter" : "ink-pen";
+    const className = isBandPen(group.medium) ? "ink-highlighter" : "ink-pen";
 
     parts.push(`<g id="${group.id}" class="${className}" fill="${escapeXml(group.ink)}">`);
 

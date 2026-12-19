@@ -18,6 +18,9 @@ const DRY_PEN = { values: { flow: 0, inkColor: "#d9d4c6", nibWidth: 0.5, flex: 0
 
 const CONTROLS = [
   ...CONTROL_GROUPS.flatMap(({ controls }) => controls),
+  { key: "wetTool", type: "choice", options: [["none", "Pen"], ["water", "Water brush"], ["blow", "Blow"]] },
+  { key: "highlightWords", type: "toggle" },
+  { key: "highlightColor", type: "color" },
   { key: "speed", type: "speed" },
   { key: "loop", type: "toggle" },
   { key: "calligraphy", type: "toggle" },

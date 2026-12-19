@@ -13,21 +13,24 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Nib",
+    pen: true,
     controls: [
       { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A highlighter has its own colour and width, under Highlighter. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
       { key: "nibWidth", label: "Width", min: 0.15, max: 3, step: 0.05, unit: "mm", hint: "How wide a line the pen draws at medium pressure. A highlighter uses its own tip width" },
       { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Fountain pen only. Flattens a round nib into a broad edge, so lines are wide in one direction and thin in the other" },
-      { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°", hint: "Fountain pen only. Which way a flattened nib is turned, and so which strokes come out thin. Needs some stub" },
+      { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°", hint: "Fountain pen only. 0° stands the edge upright; -90° and 90° lay it flat, and angles between turn it. Needs some stub" },
       { key: "flex", label: "Flex", min: 0, max: 1.5, step: 0.01, hint: "Fountain pen only. How far the tines spread under pressure, so pressing harder draws a wider line" },
       { key: "flow", label: "Ink flow", min: 0, max: 1, step: 0.01, hint: "At zero the pen is dry and only dents the paper" },
       { key: "feedSpeed", label: "Feed speed", min: 0.5, max: 10, step: 0.1, hint: "A slow feed leaves pale ink where the pen is fast and dark ink where it slows" },
       { key: "pressureFlow", label: "Ink from pressure", min: 0, max: 1.5, step: 0.01, hint: "How much more ink flows when the pen is pressed" },
       { key: "impression", label: "Dent depth", min: 0, max: 3, step: 0.05, unit: "×", hint: "Fountain pen and embossing tool only. How deeply the point presses into the paper. Low light shows it best" },
+      { key: "smearing", label: "Felt smear", min: 0, max: 1, step: 0.01, hint: "How easily a wet felt tip lifts dried ink and carries it along. Highlighter only" },
       { key: "skipping", label: "Skipping", min: 0, max: 1, step: 0.01, hint: "Misses hollows in rough paper when light or fast" },
     ],
   },
   {
     title: "Ink",
+    pen: true,
     controls: [
       { key: "inkColor", label: "Colour", type: "color", hint: "The colour a normal line dries to. Thin ink is paler and pooled ink is darker. A highlighter uses its own colour" },
       { key: "strength", label: "Strength", min: 0.2, max: 2.5, step: 0.01, hint: "How much dye is in the ink. Low is watery and pale, high is dark and hides its shading" },
@@ -41,20 +44,12 @@ export const CONTROL_GROUPS = [
       { key: "sheen", label: "Sheen", min: 0, max: 1, step: 0.01, hint: "A metallic shine where a lot of ink has dried on the surface. Raise the ink flow to see more of it" },
       { key: "sheenColor", label: "Sheen colour", type: "color", hint: "The colour of that metallic shine. Needs some sheen" },
       { key: "shimmer", label: "Shimmer", min: 0, max: 1, step: 0.01, hint: "Tiny gold flakes in the ink that glint as the light moves. Zoom in to see them best" },
-    ],
-  },
-  {
-    title: "Highlighter",
-    controls: [
-      { key: "highlightWords", label: "Go over words", type: "toggle", hint: "Goes over some words of a text with a highlighter once the writing is done. To use the highlighter yourself, choose it as the pen" },
-      { key: "highlightColor", label: "Colour", type: "color", hint: "The colour of the highlighter ink" },
-      { key: "highlightWidth", label: "Tip width", min: 1, max: 10, step: 0.1, unit: "mm", hint: "How wide a stripe the highlighter draws. Switching to a web page lowers it to 3 mm if it is wider" },
-      { key: "fluorescence", label: "Fluorescence", min: 0, max: 1, step: 0.01, hint: "Turns absorbed blue and ultraviolet light into a glow" },
-      { key: "smearing", label: "Smearing", min: 0, max: 1, step: 0.01, hint: "How easily the wet tip lifts dried fountain pen and rollerball ink" },
+      { key: "fluorescence", label: "Fluorescence", min: 0, max: 1, step: 0.01, hint: "Turns absorbed light into a glow, bright enough to shine on dark paper. Highlighter inks use it" },
     ],
   },
   {
     title: "Paper",
+    paper: true,
     controls: [
       { key: "surface", label: "Draw on", type: "choice", options: [["paper", "Paper"], ["web", "A web page"]], hint: "Paper, or a web page with the ink drawn over its text. A web page keeps its own colour" },
       { key: "paperColor", label: "Colour", type: "color", hint: "The colour of the sheet. Has no effect on a web page" },
@@ -87,7 +82,31 @@ export const CONTROL_GROUPS = [
     ],
   },
   {
+    title: "Pointer",
+    hand: true,
+    controls: [
+      { key: "pressureGain", label: "Pressure gain", min: 0, max: 2, step: 0.01, hint: "Scales the pressure reaching the pen. 1 leaves it unchanged" },
+      { key: "pressureSoftness", label: "Pressure softness", min: -0.9, max: 0.9, step: 0.01, hint: "Above 0 lifts light pressure; below 0 makes light pressure count for more" },
+      { key: "pressureMin", label: "Pressure minimum", min: 0, max: 0.9, step: 0.01, hint: "Keeps light pressure from falling all the way to zero, with a smooth knee" },
+      { key: "pressureMax", label: "Pressure maximum", min: 0.05, max: 1, step: 0.01, hint: "Caps the pressure reaching the pen" },
+      { key: "pressureInvert", label: "Invert pressure", type: "toggle", hint: "Pressing harder gives less pressure; useful with some stylus drivers" },
+      { key: "pressureSmoothing", label: "Pressure smoothing", min: 0, max: 0.2, step: 0.005, unit: "s", hint: "How slowly pressure follows changes. 0 responds at once" },
+      { key: "speedPressure", label: "Speed changes pressure", min: -1, max: 1, step: 0.05, hint: "Above 0 quick strokes press harder; below 0 make them lighter" },
+      { key: "strokeTurn", label: "Turn with stroke", min: 0, max: 1, step: 0.01, hint: "Rotates stub and felt tips to follow the direction of movement. The edge angle then behaves as an offset from the stroke direction" },
+      { key: "orientationSmoothing", label: "Tilt smoothing", min: 0, max: 0.99, step: 0.01, hint: "Smooths stylus twist and tilt orientation, keeping the shortest turn" },
+    ],
+  },
+  {
     title: "Hand",
+    hand: true,
+    controls: [
+      { key: "pressure", label: "Pressure", min: 0.1, max: 0.95, step: 0.01, hint: "How hard the pen presses. More leaves deeper grooves and more ink, and a wider line if the nib flexes" },
+      { key: "pressureVariation", label: "Pressure changes", min: 0, max: 1, step: 0.01, hint: "How much the pressure rises and falls while drawing. At 0 it stays even" },
+      { key: "downstrokes", label: "Press on downstrokes", min: 0, max: 1.5, step: 0.01, hint: "Presses lighter at the tops of letters and heavier at the bottoms. Some hands do this, others press evenly. Needs some pressure changes" },
+    ],
+  },
+  {
+    title: "Text",
     controls: [
       { key: "letters", label: "Letters", type: "choice", options: [["own", "Built in"], ["sam", "Learned 1"], ["6djta", "Learned 2"], ["26h2y", "Learned 3"], ["p8m7r", "Learned 4"], ["v9xbz", "Learned 5"], ["j323n", "Learned 6"]], hint: "Built-in letters are put together one by one. Learned hands copy how real people write whole words, with built-in accents and symbols" },
       { key: "pace", label: "Pace", min: 0.3, max: 3, step: 0.01, unit: "×", hint: "How fast the hand moves. Faster strokes leave less ink if the feed is slow" },
@@ -96,9 +115,6 @@ export const CONTROL_GROUPS = [
       { key: "variation", label: "Variation", min: 0, max: 2.5, step: 0.01, hint: "How much letters differ in size, tilt, position and timing. At 0 the writing is as even as a font" },
       { key: "looseness", label: "Looseness", min: 0, max: 1.5, step: 0.01, hint: "Follows a curve exactly at zero. Higher aims at it by eye, so bends flatten and circles do not quite close" },
       { key: "tremor", label: "Tremor", min: 0, max: 0.3, step: 0.005, unit: "mm", hint: "A small shake in the hand. High looks nervous or cold" },
-      { key: "pressure", label: "Pressure", min: 0.1, max: 0.95, step: 0.01, hint: "How hard the pen presses. More leaves deeper grooves and more ink, and a wider line if the nib flexes" },
-      { key: "pressureVariation", label: "Pressure changes", min: 0, max: 1, step: 0.01, hint: "How much the pressure rises and falls while drawing. At 0 it stays even" },
-      { key: "downstrokes", label: "Press on downstrokes", min: 0, max: 1.5, step: 0.01, hint: "Presses lighter at the tops of letters and heavier at the bottoms. Some hands do this, others press evenly. Needs some pressure changes" },
       { key: "hesitation", label: "Hesitation", min: 0, max: 3, step: 0.01, hint: "How long the pen rests as it lands and lifts, and between words. Resting leaves small pools of ink" },
       { key: "slant", label: "Slant", min: -20, max: 35, step: 1, unit: "°", hint: "How far letters lean. Above 0 leans right, below 0 leans left" },
       { key: "letterSize", label: "Letter size", min: 1.5, max: 14, step: 0.1, unit: "mm", hint: "The height of small letters such as x. Long text is shrunk to fit the sheet" },
@@ -108,6 +124,7 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Hand, in examples",
+    id: "example-hand-settings",
     controls: [
       { key: "drawingLooseness", label: "Looseness", min: 0, max: 1.5, step: 0.01, hint: "Follows a curve exactly at zero. Higher aims at it by eye, so bends flatten and circles do not quite close" },
       { key: "drawingFluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Higher keeps a steadier speed" },
@@ -118,11 +135,19 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Calligraphy",
+    hand: true,
     controls: [
       { key: "calligraphySmoothing", label: "Smoothing", min: 0, max: 10, step: 0.5, unit: "%", hint: "Needs Calligraphy on, under Write or Yours. How far the ink may move from the line to make a smoother one, as a share of its size" },
       { key: "calligraphySwell", label: "Swell", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and a flexible nib. Presses on the way down and lets go before a turn. At 0 the pressure stays even" },
       { key: "calligraphyTurning", label: "Turn the pen", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and some stub. Holds a broad nib steeper on diagonals and turns it to finish the ends. At 0 the angle never changes" },
       { key: "calligraphyTrailing", label: "Stay behind", min: 0.2, max: 2, step: 0.05, unit: "×", hint: "Your own lines only, with Calligraphy on. How far the ink follows behind the mouse, as a share of the size of what you draw. Further behind is smoother" },
+    ],
+  },
+  {
+    title: "Wet tools",
+    controls: [
+      { key: "wetRadius", label: "Radius", min: 1, max: 20, step: 0.5, unit: "mm", hint: "How wide the wet tool reaches" },
+      { key: "wetStrength", label: "Strength", min: 0.1, max: 2, step: 0.05, hint: "How strongly water is added, wet ink is smudged, or air is blown" },
     ],
   },
   {
@@ -143,7 +168,8 @@ export const CONTROL_GROUPS = [
 /** A setting's value as shown to people. */
 export function formatValue(control, value) {
   const decimals = control.step >= 1 ? 0 : control.step >= 0.1 ? 1 : control.step >= 0.01 ? 2 : 3;
-  const number = value.toFixed(decimals);
+  const numeric = Number(value);
+  const number = (Number.isFinite(numeric) ? numeric : 0).toFixed(decimals);
 
   return control.unit ? `${number}${control.unit === "°" || control.unit === "×" ? "" : " "}${control.unit}` : number;
 }

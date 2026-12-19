@@ -77,6 +77,7 @@ export function connectModelReadout({ select, card, canvas, overlay, onChange })
   const list = card.querySelector("dl");
   const hint = card.querySelector("[data-hint]");
   const strength = card.querySelector("input");
+  const strengthValue = card.querySelector("#model-strength-now");
   let pointer = null;
   let askedAt = 0;
 
@@ -176,6 +177,7 @@ export function connectModelReadout({ select, card, canvas, overlay, onChange })
 
   function showStrength() {
     strength.style.setProperty("--filled", `${strength.value}%`);
+    strengthValue.textContent = `${strength.value}%`;
   }
 
   strength.value = overlay.strength * 100;
