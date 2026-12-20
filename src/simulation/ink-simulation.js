@@ -1361,6 +1361,53 @@ export class InkSimulation {
     gl.disable(gl.SCISSOR_TEST);
   }
 
+  /** Bounding box in cells around all tiles that hold ink, with a margin for filtering. */
+  inkedBounds(margin = 8) {
+    const { columns, rows, inked } = this.inkedTiles;
+    let minColumn = columns, maxColumn = -1, minRow = rows, maxRow = -1;
+
+    for (let row = 0; row < rows; row += 1) {
+      const start = row * columns;
+      for (let column = 0; column < columns; column += 1) {
+        if (inked[start + column]) {
+          if (column < minColumn) minColumn = column;
+          if (column > maxColumn) maxColumn = column;
+          if (row < minRow) minRow = row;
+          if (row > maxRow) maxRow = row;
+        }
+      }
+    }
+
+    if (maxColumn < 0) return null;
+
+    const tile = 2;
+    const left = minColumn * tile - this.page.width / 2;
+    const right = (maxColumn + 1) * tile - this.page.width / 2;
+    const bottom = minRow * tile - this.page.height / 2;
+    const top = (maxRow + 1) * tile - this.page.height / 2;
+    const x = Math.max(0, Math.floor((left + this.page.width / 2) / this.cell) - margin);
+    const y = Math.max(0, Math.floor((bottom + this.page.height / 2) / this.cell) - margin);
+    const endX = Math.min(this.width, Math.ceil((right + this.page.width / 2) / this.cell) + margin);
+    const endY = Math.min(this.height, Math.ceil((top + this.page.height / 2) / this.cell) + margin);
+
+    return endX > x && endY > y ? { x, y, width: endX - x, height: endY - y } : null;
+  }
+
+  /** Draws a full-screen pass clipped to a cell rectangle, including dry tiles inside it. */
+  drawGridRect(program, target, area, uniforms) {
+    const { gl } = this;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, this.width, this.height);
+    gl.useProgram(program.program);
+    setUniforms(gl, program, { ...uniforms, ...this.wetTiles.describe(), u_skipDry: false });
+    gl.bindVertexArray(this.emptyArray);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(area.x, area.y, area.width, area.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
   makePaper(settings) {
     const { gl } = this;
 
@@ -2043,14 +2090,21 @@ export class InkSimulation {
     const [water, suspended, mobile, fixed] = this.state.textures;
     const showsCover = this.opticsTarget.textures.length === 4;
     let changed = area;
+    let rectDraw = false;
 
     if (showsCover !== this.hasCover) {
       deleteTarget(gl, this.opticsTarget);
       this.opticsTarget = this.createOpticsTarget();
       changed = null;
+    } else if (gl.isWebGpu && area === null) {
+      const bounds = this.inkedBounds();
+      if (bounds) {
+        changed = bounds;
+        rectDraw = true;
+      }
     }
 
-    this.drawGrid(this.opticsProgram, this.opticsTarget, changed, {
+    const opticsUniforms = {
       u_water: water,
       u_suspended: suspended,
       u_mobile: mobile,
@@ -2062,7 +2116,13 @@ export class InkSimulation {
       u_hasCover: this.hasCover,
       u_cell: this.cell,
       ...this.finish.describeThickInk(settings),
-    });
+    };
+
+    if (rectDraw) {
+      this.drawGridRect(this.opticsProgram, this.opticsTarget, changed, opticsUniforms);
+    } else {
+      this.drawGrid(this.opticsProgram, this.opticsTarget, changed, opticsUniforms);
+    }
 
     const batched = Boolean(gl.beginBatch);
     if (batched) gl.beginBatch();

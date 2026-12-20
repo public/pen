@@ -177,3 +177,12 @@ current WebGL timer-query extension; fall back to the existing frame-spacing log
   pipeline lookup is cached by program pair/format; compute params use a reusable scratch buffer.
 - GTX 1060 frame CPU dropped to ~0.9 ms across low–ultra; startup now has one ~120 ms task instead of several
   hundred-millisecond layout/graph tasks (no slow WebGPU calls).
+
+## Update: scoped full-sheet optics updates
+
+- On WebGPU, full optics redraws (`area === null`, e.g. look/quality changes and startup with ink) now clip to the
+  bounding box of inked tiles plus an 8-cell filter margin instead of processing the whole sheet. Dirty optics/mip
+  updates still run per changed area.
+- Verified the scissored full redraw produces an identical scene-picture hash to a full-sheet redraw.
+- GTX 1060 ultra forced full redraw dropped from ~6.8 ms to ~2.7 ms GPU (optics ~4.6 → ~1.7 ms, mipmaps ~1.9 →
+  ~0.75 ms).
