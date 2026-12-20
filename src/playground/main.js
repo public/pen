@@ -673,6 +673,7 @@ export class Playground {
     this.page = page;
     this.applyQuality();
     this.restart({ fade: false });
+    if (this.gl?.isWebGpu && this.renderer) this.draw();
   }
 
   /** Keeps the view on the sheet. */
@@ -984,6 +985,10 @@ export class Playground {
     }
 
     saveSettings(this.settings);
+
+    if (this.gl?.isWebGpu && this.renderer) {
+      this.draw();
+    }
   }
 
   /** Gives a calligraphy piece the nib it needs, and gives you your own back afterwards. */
@@ -1120,6 +1125,10 @@ export class Playground {
 
     this.needsDrawing = true;
     saveSettings(this.settings);
+
+    if (key === "quality" && this.gl?.isWebGpu && this.renderer && this.performance) {
+      this.draw();
+    }
   }
 
   /** Swaps every setting at once and starts on a clean sheet. */
@@ -1662,6 +1671,8 @@ export class Playground {
 
     if (!this.svg && drew && this.settings.quality === "auto" && this.automaticQuality.update(this.timer, seconds)) {
       this.applyQuality();
+      // Resizing a WebGPU canvas clears it until the next draw; draw in the same frame so it never flashes.
+      if (this.renderer) this.draw();
     }
 
     if (!this.historyScheduled && !this.svg && this.history) {
@@ -2715,6 +2726,9 @@ async function start() {
 
     requestAnimationFrame(tick);
   }
+
+  // Put the first sheet on the canvas before the browser paints an empty WebGPU canvas.
+  if (playground.simulation) playground.draw();
 
   requestAnimationFrame(tick);
 

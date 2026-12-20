@@ -1747,6 +1747,6 @@ export async function createWebGpuContext(canvas) {
   const context = canvas.getContext("webgpu");
   if (!context) return null;
   const format = navigator.gpu.getPreferredCanvasFormat();
-  context.configure({ device, format, alphaMode: "opaque" });
+  context.configure({ device, format, alphaMode: "premultiplied" });
   return new WebGpuContext(device, adapter, canvas, context, format);
 }
