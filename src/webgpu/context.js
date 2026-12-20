@@ -1882,6 +1882,24 @@ export class WebGpuContext {
     return result;
   }
 
+  /** Clears each attachment of a target to its own colour. */
+  clearTargetColors(target, colors) {
+    const attachments = this.getAttachments(target.framebuffer);
+    const encoder = this.ensureEncoder();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: attachments.map((attachment, index) => {
+        const color = colors[index] ?? [0, 0, 0, 0];
+        return {
+          view: attachment.view,
+          loadOp: "clear",
+          storeOp: "store",
+          clearValue: { r: color[0], g: color[1], b: color[2], a: color[3] },
+        };
+      }),
+    });
+    pass.end();
+  }
+
   clear(mask) {
     if (!(mask & this.COLOR_BUFFER_BIT)) return;
     const attachments = this.getAttachments();

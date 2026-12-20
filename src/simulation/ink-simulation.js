@@ -1302,7 +1302,14 @@ export class InkSimulation {
       formats.push(gl.RGBA16F);
     }
 
-    return createTarget(gl, formats.map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
+    const target = createTarget(gl, formats.map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
+
+    if (gl.isWebGpu) {
+      // Blank cells have white transmission and zero surface/extent/cover; WebGPU textures start at zero.
+      gl.clearTargetColors(target, formats.map((_, index) => index === 0 ? [1, 1, 1, 0] : [0, 0, 0, 0]));
+    }
+
+    return target;
   }
 
   /** Takes up to four textures. Those from a sheet of another size, `from`, go in the middle. `grid` is the size of the target. */
