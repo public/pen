@@ -84,3 +84,23 @@ test("without a GPU timer automatic quality climbs one level at a time from low"
   assert.equal(climb(), true);
   assert.equal(automatic.level, "high");
 });
+
+test("slow frame pacing still steps quality down when the GPU timer looks fast", () => {
+  const automatic = new AutomaticQuality();
+  const clock = timer({ gpu: 1, frame: 16.7 });
+  feed(automatic, clock, 1.2);
+  feed(automatic, clock, 1.2, 0.1, 0.9);
+  assert.equal(automatic.level, "ultra");
+
+  clock.gpuMilliseconds = 1;
+  clock.frameMilliseconds = 50;
+  assert.equal(feed(automatic, clock, 1.2), false, "one short bad stretch is not enough");
+  assert.equal(feed(automatic, clock, 1.2), true, "sustained slow frames step down");
+  assert.equal(automatic.level, "high");
+
+  automatic.ceiling = 3;
+  clock.gpuMilliseconds = 1;
+  clock.frameMilliseconds = 21;
+  assert.equal(feed(automatic, clock, 5), false, "no climbing while frames lack headroom");
+  assert.equal(automatic.level, "high");
+});

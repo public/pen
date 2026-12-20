@@ -170,7 +170,7 @@ export class AutomaticQuality {
       if (this.phase === "probe-low") {
         this.lowGpu = gpu;
 
-        if (gpu > GPU_STRUGGLING) {
+        if (gpu > GPU_STRUGGLING || timer.frameMilliseconds > 24) {
           this.ceiling = 0;
           this.phase = "watch";
           this.elapsed = 0;
@@ -185,7 +185,7 @@ export class AutomaticQuality {
 
       // Both low and medium have been sampled. Fit cost = a + b * work to separate fixed overhead from
       // scaling, then jump straight to the highest level predicted to fit inside the target.
-      if (gpu > GPU_STRUGGLING) {
+      if (gpu > GPU_STRUGGLING || timer.frameMilliseconds > 24) {
         this.ceiling = LEVELS.indexOf("low");
         return this.changeTo("low", timer);
       }
@@ -232,8 +232,8 @@ export class AutomaticQuality {
       return false;
     }
 
-    const struggling = gpu !== null ? gpu > GPU_STRUGGLING : timer.frameMilliseconds > 24;
-    const spare = gpu !== null && gpu < GPU_SPARE;
+    const struggling = (gpu !== null && gpu > GPU_STRUGGLING) || timer.frameMilliseconds > 24;
+    const spare = gpu !== null && gpu < GPU_SPARE && timer.frameMilliseconds <= 20;
 
     if (struggling) {
       this.badSeconds += seconds;
