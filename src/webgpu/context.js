@@ -1,0 +1,1378 @@
+/**
+ * A small WebGL2-shaped facade over WebGPU.
+ *
+ * The simulation and renderer are written against the handful of WebGL calls in this file. Keeping that
+ * surface lets the existing GLSL-backed algorithms run unchanged while shaders are translated to WGSL ahead
+ * of time (see shaders.js). Draw calls become WebGPU render passes; the simulation's multi-target passes and
+ * blend modes map directly.
+ */
+import { SHADERS, SHADER_HASHES } from "./shaders.js";
+
+const ALL_USAGE = typeof GPUTextureUsage === "undefined" ? 0 :
+  GPUTextureUsage.TEXTURE_BINDING |
+  GPUTextureUsage.RENDER_ATTACHMENT |
+  GPUTextureUsage.COPY_SRC |
+  GPUTextureUsage.COPY_DST;
+
+const FORMATS = {
+  RGBA32F: "rgba32float",
+  RGBA16F: "rgba16float",
+  RG32F: "rg32float",
+  RG16F: "rg16float",
+  R32F: "r32float",
+  R16F: "r16float",
+  RGBA8: "rgba8unorm",
+  R8: "rgba8unorm",
+};
+
+const FLOAT_FORMATS = new Set(["rgba32float", "rgba16float", "rg32float", "rg16float", "r32float", "r16float"]);
+
+function hashProgram(vertexSource, fragmentSource) {
+  let hash = 2166136261;
+
+  for (const text of [String(vertexSource), "\u0000", String(fragmentSource)]) {
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+
+  return (hash >>> 0).toString(16);
+}
+
+function alignTo(value, alignment) {
+  return Math.ceil(value / alignment) * alignment;
+}
+
+function float32ToFloat16(value) {
+  const f = new Float32Array(1);
+  const u = new Uint32Array(f.buffer);
+  f[0] = value;
+  const x = u[0];
+  const sign = (x >>> 16) & 0x8000;
+  let exponent = ((x >>> 23) & 0xff) - 127 + 15;
+  let mantissa = x & 0x7fffff;
+
+  if (((x >>> 23) & 0xff) === 255) {
+    return sign | 0x7c00 | (mantissa ? 0x200 : 0);
+  }
+
+  if (exponent <= 0) {
+    if (exponent < -10) return sign;
+    mantissa = (mantissa | 0x800000) >> (1 - exponent);
+    return sign | ((mantissa + 0x1000) >> 13);
+  }
+
+  if (exponent >= 31) return sign | 0x7c00;
+  return sign | (exponent << 10) | ((mantissa + 0x1000) >> 13);
+}
+
+function convertFloat32ToHalf(pixels) {
+  const out = new Uint16Array(pixels.length);
+
+  for (let index = 0; index < pixels.length; index += 1) {
+    out[index] = float32ToFloat16(pixels[index]);
+  }
+
+  return out;
+}
+
+const FS_VERTEX = `
+struct VOut {
+  @builtin(position) position: vec4<f32>,
+  @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) index: u32) -> VOut {
+  let corner = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+  var out: VOut;
+  out.uv = corner;
+  out.position = vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
+  return out;
+}
+`;
+
+const MIP_FRAGMENT = `
+@group(0) @binding(0) var<uniform> _unused: vec4<f32>;
+`;
+
+const MIP_WGSL = `
+@group(0) @binding(0) var source: texture_2d<f32>;
+
+struct VOut {
+  @builtin(position) position: vec4<f32>,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) index: u32) -> VOut {
+  let corner = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+  var out: VOut;
+  out.position = vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
+  return out;
+}
+
+@fragment
+fn fs(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+  let sourceSize = vec2<i32>(textureDimensions(source));
+  let cell = vec2<i32>(position.xy) * 2;
+  let a = textureLoad(source, min(cell, sourceSize - vec2<i32>(1)), 0);
+  let b = textureLoad(source, min(cell + vec2<i32>(1, 0), sourceSize - vec2<i32>(1)), 0);
+  let c = textureLoad(source, min(cell + vec2<i32>(0, 1), sourceSize - vec2<i32>(1)), 0);
+  let d = textureLoad(source, min(cell + vec2<i32>(1, 1), sourceSize - vec2<i32>(1)), 0);
+  return (a + b + c + d) * 0.25;
+}
+`;
+
+const BLIT_WGSL = `
+@group(0) @binding(0) var source: texture_2d<f32>;
+
+struct VOut {
+  @builtin(position) position: vec4<f32>,
+};
+
+@vertex
+fn vs(@builtin(vertex_index) index: u32) -> VOut {
+  let corner = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+  var out: VOut;
+  out.position = vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
+  return out;
+}
+
+@fragment
+fn fs(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
+  return textureLoad(source, vec2<i32>(position.xy), 0);
+}
+`;
+
+function clearWGSL(targets) {
+  const fields = Array.from({ length: targets }, (_, index) => `@location(${index}) c${index}: vec4<f32>`).join(", ");
+
+  if (targets === 1) {
+    return `
+@group(0) @binding(0) var<uniform> color: vec4<f32>;
+struct VOut { @builtin(position) position: vec4<f32> };
+@vertex fn vs(@builtin(vertex_index) index: u32) -> VOut {
+  let corner = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+  var out: VOut;
+  out.position = vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
+  return out;
+}
+@fragment fn fs() -> @location(0) vec4<f32> { return color; }
+`;
+  }
+
+  return `
+@group(0) @binding(0) var<uniform> color: vec4<f32>;
+struct Out { ${fields} };
+struct VOut { @builtin(position) position: vec4<f32> };
+@vertex fn vs(@builtin(vertex_index) index: u32) -> VOut {
+  let corner = vec2<f32>(f32((index << 1u) & 2u), f32(index & 2u));
+  var out: VOut;
+  out.position = vec4<f32>(corner * 2.0 - 1.0, 0.0, 1.0);
+  return out;
+}
+@fragment fn fs() -> Out {
+  return Out(${Array.from({ length: targets }, () => "color").join(", ")});
+}
+`;
+}
+
+function parseBindings(code, group) {
+  const byName = new Map();
+  const byBinding = new Map();
+  const re = new RegExp(`@group\\(${group}\\)\\s*@binding\\((\\d+)\\)\\s*var(?:<(\\w+)>)?\\s+(\\w+)\\s*:\\s*([^;]+);`, "g");
+  let match;
+
+  while ((match = re.exec(code)) !== null) {
+    const binding = Number(match[1]);
+    const address = match[2] ?? "";
+    const name = match[3];
+    const type = match[4].trim();
+    let kind = "uniform";
+
+    if (type.startsWith("texture_2d")) kind = "texture2d";
+    else if (type.startsWith("texture_cube")) kind = "texturecube";
+    else if (type === "sampler") kind = "sampler";
+    else if (type === "sampler_comparison") kind = "sampler";
+    else if (address !== "uniform") kind = "other";
+
+    const entry = { binding, name, type, kind };
+    byBinding.set(binding, entry);
+    byName.set(name, entry);
+  }
+
+  return { byBinding, byName };
+}
+
+export class WebGpuContext {
+  constructor(device, adapter, canvas, context, format) {
+    this.device = device;
+    this.adapter = adapter;
+    this.canvas = canvas;
+    this.context = context;
+    this.format = format;
+    this.isWebGpu = true;
+    this.lost = false;
+
+    this.nextId = 1;
+    this.textures = new WeakMap();
+    this.buffers = new Map();
+    this.pipelines = new Map();
+    this.layouts = new Map();
+    this.bindGroups = new Map();
+    this.shaderModules = new Map();
+    this.samplers = new Map();
+    this.framebuffers = new Map();
+    this.programs = new WeakMap();
+    this.emptyLayouts = new Map();
+    this.emptyBindGroups = new Map();
+    this.helpers = null;
+
+    this.currentProgram = null;
+    this.currentDrawFramebuffer = null;
+    this.currentReadFramebuffer = null;
+    this.currentVAO = this.createVertexArray();
+    this.currentArrayBuffer = null;
+    this.bound2D = null;
+    this.boundCube = null;
+    this.enabled = new Set();
+    this.viewportRect = null;
+    this.scissorRect = null;
+    this.clearColorValue = [0, 0, 0, 0];
+    this.blend = {
+      srcRGB: this.ONE,
+      dstRGB: this.ZERO,
+      srcAlpha: this.ONE,
+      dstAlpha: this.ZERO,
+      eqRGB: this.FUNC_ADD,
+      eqAlpha: this.FUNC_ADD,
+    };
+    this.colorWriteMask = 15;
+    this.timestampSupported = Boolean(device.features?.has?.("timestamp-query"));
+    this.timestampSlots = [];
+    this.activeTimestamp = null;
+    this.latestGpuMilliseconds = null;
+
+    this.installConstants();
+  }
+
+  createTimestampSlot() {
+    const querySet = this.device.createQuerySet({ type: "timestamp", count: 2 });
+    const resolveBuffer = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC });
+    const readBuffer = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    return { querySet, resolveBuffer, readBuffer, pending: false, begun: false };
+  }
+
+  beginFrameTimestamp() {
+    if (!this.timestampSupported) return;
+    let slot = this.timestampSlots.find((candidate) => !candidate.pending);
+    if (!slot) {
+      if (this.timestampSlots.length >= 6) return;
+      slot = this.createTimestampSlot();
+      this.timestampSlots.push(slot);
+    }
+    slot.pending = true;
+    slot.begun = true;
+    this.activeTimestamp = slot;
+    const encoder = this.device.createCommandEncoder();
+    encoder.writeTimestamp(slot.querySet, 0);
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  endFrameTimestamp() {
+    const slot = this.activeTimestamp;
+    this.activeTimestamp = null;
+    if (!slot || !slot.begun) return;
+    slot.begun = false;
+    const encoder = this.device.createCommandEncoder();
+    encoder.writeTimestamp(slot.querySet, 1);
+    encoder.resolveQuerySet(slot.querySet, 0, 2, slot.resolveBuffer, 0);
+    encoder.copyBufferToBuffer(slot.resolveBuffer, 0, slot.readBuffer, 0, 16);
+    this.device.queue.submit([encoder.finish()]);
+    slot.readBuffer.mapAsync(GPUMapMode.READ).then(() => {
+      const data = new BigUint64Array(slot.readBuffer.getMappedRange().slice(0));
+      slot.readBuffer.unmap();
+      const milliseconds = Number(data[1] - data[0]) / 1e6;
+      if (Number.isFinite(milliseconds) && milliseconds >= 0 && milliseconds < 500) {
+        this.latestGpuMilliseconds = milliseconds;
+      }
+      slot.pending = false;
+    }).catch(() => {
+      slot.pending = false;
+    });
+  }
+
+  pollGpuMilliseconds() {
+    const value = this.latestGpuMilliseconds;
+    this.latestGpuMilliseconds = null;
+    return value;
+  }
+
+  installConstants() {
+    const c = this;
+    // WebGL enum values; only identity matters to callers.
+    const constants = {
+      TEXTURE_2D: 0x0de1,
+      TEXTURE_CUBE_MAP: 0x8513,
+      TEXTURE_CUBE_MAP_POSITIVE_X: 0x8515,
+      TEXTURE0: 0x84c0,
+      TEXTURE_MIN_FILTER: 0x2801,
+      TEXTURE_MAG_FILTER: 0x2800,
+      TEXTURE_WRAP_S: 0x2802,
+      TEXTURE_WRAP_T: 0x2803,
+      NEAREST: 0x2600,
+      LINEAR: 0x2601,
+      LINEAR_MIPMAP_LINEAR: 0x2703,
+      CLAMP_TO_EDGE: 0x812f,
+      REPEAT: 0x2901,
+      FRAMEBUFFER: 0x8d40,
+      READ_FRAMEBUFFER: 0x8ca8,
+      DRAW_FRAMEBUFFER: 0x8ca9,
+      FRAMEBUFFER_COMPLETE: 0x8cd5,
+      COLOR_ATTACHMENT0: 0x8ce0,
+      COLOR_BUFFER_BIT: 0x4000,
+      BLEND: 0x0be2,
+      SCISSOR_TEST: 0x0c11,
+      ZERO: 0,
+      ONE: 1,
+      ONE_MINUS_SRC_ALPHA: 0x0303,
+      ONE_MINUS_DST_ALPHA: 0x0305,
+      FUNC_ADD: 0x8006,
+      MAX: 0x8008,
+      TRIANGLES: 0x0004,
+      TRIANGLE_STRIP: 0x0005,
+      ARRAY_BUFFER: 0x8892,
+      ELEMENT_ARRAY_BUFFER: 0x8893,
+      PIXEL_PACK_BUFFER: 0x88eb,
+      STREAM_DRAW: 0x88e0,
+      DYNAMIC_DRAW: 0x88e8,
+      STREAM_READ: 0x88e1,
+      FLOAT: 0x1406,
+      UNSIGNED_BYTE: 0x1401,
+      RGBA: 0x1908,
+      RED: 0x1903,
+      RGBA32F: 0x8814,
+      RGBA16F: 0x881a,
+      RG32F: 0x8230,
+      RG16F: 0x822f,
+      R32F: 0x822e,
+      R16F: 0x822d,
+      RGBA8: 0x8058,
+      R8: 0x8229,
+      VERTEX_SHADER: 0x8b31,
+      FRAGMENT_SHADER: 0x8b30,
+      COMPILE_STATUS: 0x8b81,
+      LINK_STATUS: 0x8b82,
+      ACTIVE_UNIFORMS: 0x8b86,
+      SAMPLER_2D: 0x8b5e,
+      SAMPLER_CUBE: 0x8b60,
+      INT: 0x1404,
+      BOOL: 0x8b56,
+      FLOAT_VEC2: 0x8b50,
+      FLOAT_VEC3: 0x8b51,
+      FLOAT_VEC4: 0x8b52,
+      IMPLEMENTATION_COLOR_READ_TYPE: 0x8b9a,
+      SYNC_GPU_COMMANDS_COMPLETE: 0x9117,
+      SYNC_STATUS: 0x9114,
+      SIGNALED: 0x9119,
+      TIMEOUT_EXPIRED: 0x9247,
+    };
+
+    Object.assign(c, constants);
+  }
+
+  get drawingBufferWidth() {
+    return this.canvas.width;
+  }
+
+  get drawingBufferHeight() {
+    return this.canvas.height;
+  }
+
+  get isContextLost() {
+    return () => this.lost;
+  }
+
+  createGpuTexture() {
+    return {
+      id: this.nextId++,
+      raw: null,
+      width: 0,
+      height: 0,
+      format: null,
+      glFormat: null,
+      filter: this.NEAREST,
+      wrapS: this.CLAMP_TO_EDGE,
+      wrapT: this.CLAMP_TO_EDGE,
+      minFilter: this.NEAREST,
+      magFilter: this.NEAREST,
+      mipmaps: false,
+      levels: 1,
+      isCube: false,
+      views: new Map(),
+      destroyed: false,
+    };
+  }
+
+  getMeta(texture) {
+    const meta = this.textures.get(texture);
+    if (!meta) throw new Error("Unknown WebGPU texture");
+    return meta;
+  }
+
+  createTexture() {
+    const texture = this.createGpuTexture();
+    this.textures.set(texture, texture);
+    return texture;
+  }
+
+  getDummyTexture(cube = false) {
+    this.dummyTextures ??= {};
+    const key = cube ? "cube" : "2d";
+    if (!this.dummyTextures[key]) {
+      const texture = this.createGpuTexture();
+      const levels = 1;
+      texture.width = 1;
+      texture.height = 1;
+      texture.format = "rgba32float";
+      texture.levels = levels;
+      texture.mipmaps = false;
+      texture.isCube = cube;
+      texture.raw = this.device.createTexture({
+        size: cube ? [1, 1, 6] : [1, 1, 1],
+        format: "rgba32float",
+        mipLevelCount: levels,
+        usage: ALL_USAGE,
+      });
+      this.textures.set(texture, texture);
+      this.dummyTextures[key] = texture;
+    }
+    return this.dummyTextures[key];
+  }
+
+  textureValue(values, entry) {
+    const value = values?.[entry.name];
+    if (value) return value;
+    return this.getDummyTexture(entry.kind === "texturecube");
+  }
+
+  deleteTexture(texture) {
+    const meta = this.textures.get(texture);
+    if (!meta) return;
+    meta.destroyed = true;
+    meta.raw?.destroy();
+    meta.raw = null;
+    this.textures.delete(texture);
+  }
+
+  bindTexture(target, texture) {
+    if (target === this.TEXTURE_CUBE_MAP) this.boundCube = texture;
+    else this.bound2D = texture;
+  }
+
+  resolveFormat(value) {
+    switch (value) {
+      case this.RGBA32F: return "rgba32float";
+      case this.RGBA16F: return "rgba16float";
+      case this.RG32F: return "rg32float";
+      case this.RG16F: return "rg16float";
+      case this.R32F: return "r32float";
+      case this.R16F: return "r16float";
+      case this.RGBA8: return "rgba8unorm";
+      case this.R8: return "rgba8unorm";
+      default:
+        if (typeof value === "string" && /^(rgba|rg|r)[0-9]+(float|unorm)$/.test(value)) return value;
+        throw new Error(`Unsupported texture format ${value}`);
+    }
+  }
+
+  texStorage2D(target, levels, internalFormat, width, height) {
+    const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
+    const format = this.resolveFormat(internalFormat);
+    const isCube = target === this.TEXTURE_CUBE_MAP;
+
+    meta.destroyed = false;
+    meta.raw?.destroy();
+    meta.width = width;
+    meta.height = height;
+    meta.format = format;
+    meta.glFormat = internalFormat;
+    meta.levels = Math.max(1, levels | 0);
+    meta.mipmaps = meta.levels > 1;
+    meta.isCube = isCube;
+    meta.views.clear();
+    meta.raw = this.device.createTexture({
+      size: isCube ? [width, height, 6] : [width, height, 1],
+      format,
+      mipLevelCount: meta.levels,
+      usage: ALL_USAGE,
+    });
+  }
+
+  texParameteri(target, pname, param) {
+    const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
+
+    if (pname === this.TEXTURE_MIN_FILTER) {
+      meta.minFilter = param;
+      if (param === this.LINEAR || param === this.LINEAR_MIPMAP_LINEAR) meta.filter = this.LINEAR;
+      else meta.filter = this.NEAREST;
+    } else if (pname === this.TEXTURE_MAG_FILTER) {
+      meta.magFilter = param;
+      if (param === this.LINEAR) meta.filter = this.LINEAR;
+    } else if (pname === this.TEXTURE_WRAP_S) {
+      meta.wrapS = param;
+    } else if (pname === this.TEXTURE_WRAP_T) {
+      meta.wrapT = param;
+    }
+  }
+
+  texSubImage2D(target, level, x, y, width, height, format, type, pixels) {
+    const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
+
+    if (!meta.raw) throw new Error("texSubImage2D before texStorage2D");
+
+    if (typeof OffscreenCanvas !== "undefined" && pixels instanceof OffscreenCanvas ||
+        typeof HTMLCanvasElement !== "undefined" && pixels instanceof HTMLCanvasElement ||
+        typeof ImageBitmap !== "undefined" && pixels instanceof ImageBitmap) {
+      this.device.queue.copyExternalImageToTexture(
+        { source: pixels },
+        { texture: meta.raw, mipLevel: level, origin: [x, y, 0], aspect: "all" },
+        [width, height],
+      );
+      return;
+    }
+
+    if (pixels instanceof Float32Array) {
+      if (meta.format === "rgba16float") {
+        const half = convertFloat32ToHalf(pixels);
+        this.device.queue.writeTexture(
+          { texture: meta.raw, mipLevel: level, origin: [x, y, 0] },
+          half,
+          { offset: 0, bytesPerRow: width * 8, rowsPerImage: height },
+          [width, height, 1],
+        );
+        return;
+      }
+
+      this.device.queue.writeTexture(
+        { texture: meta.raw, mipLevel: level, origin: [x, y, 0] },
+        pixels,
+        { offset: 0, bytesPerRow: width * 16, rowsPerImage: height },
+        [width, height, 1],
+      );
+      return;
+    }
+
+    const bytes = pixels?.buffer ? new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength) : new Uint8Array(pixels ?? []);
+    const bytesPerPixel = meta.format === "rgba8unorm" ? 4 : 4;
+    this.device.queue.writeTexture(
+      { texture: meta.raw, mipLevel: level, origin: [x, y, 0] },
+      bytes,
+      { offset: 0, bytesPerRow: width * bytesPerPixel, rowsPerImage: height },
+      [width, height, 1],
+    );
+  }
+
+  getSampleView(texture) {
+    const meta = this.getMeta(texture);
+    const key = meta.isCube ? "cube" : "2d";
+    if (!meta.views.has(key)) {
+      meta.views.set(key, meta.raw.createView({ dimension: meta.isCube ? "cube" : "2d", baseMipLevel: 0, mipLevelCount: meta.levels }));
+    }
+    return meta.views.get(key);
+  }
+
+  getRenderView(textureOrFramebuffer, level = 0, face = 0) {
+    const meta = this.textures.get(textureOrFramebuffer) ?? textureOrFramebuffer;
+    const key = `${level}:${face}:${meta.isCube ? "face" : "2d"}`;
+    if (!meta.views.has(key)) {
+      const view = meta.isCube
+        ? meta.raw.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: face, arrayLayerCount: 1 })
+        : meta.raw.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1 });
+      meta.views.set(key, view);
+    }
+    return meta.views.get(key);
+  }
+
+  getSampler(meta) {
+    const filtering = meta.filter === this.LINEAR;
+    const mipLinear = meta.mipmaps && filtering;
+    const key = `${filtering ? "linear" : "nearest"}:${mipLinear ? "mip" : "nomip"}:${meta.wrapS}:${meta.wrapT}`;
+
+    if (!this.samplers.has(key)) {
+      this.samplers.set(key, this.device.createSampler({
+        magFilter: filtering ? "linear" : "nearest",
+        minFilter: filtering ? "linear" : "nearest",
+        mipmapFilter: mipLinear ? "linear" : "nearest",
+        addressModeU: meta.wrapS === this.REPEAT ? "repeat" : "clamp-to-edge",
+        addressModeV: meta.wrapT === this.REPEAT ? "repeat" : "clamp-to-edge",
+      }));
+    }
+
+    return this.samplers.get(key);
+  }
+
+  createFramebuffer() {
+    const framebuffer = { id: this.nextId++, attachments: new Map() };
+    this.framebuffers.set(framebuffer, framebuffer);
+    return framebuffer;
+  }
+
+  deleteFramebuffer(framebuffer) {
+    this.framebuffers.delete(framebuffer);
+  }
+
+  bindFramebuffer(target, framebuffer) {
+    if (target === this.FRAMEBUFFER) {
+      this.currentDrawFramebuffer = framebuffer;
+      this.currentReadFramebuffer = framebuffer;
+    } else if (target === this.READ_FRAMEBUFFER) {
+      this.currentReadFramebuffer = framebuffer;
+    } else if (target === this.DRAW_FRAMEBUFFER) {
+      this.currentDrawFramebuffer = framebuffer;
+    }
+  }
+
+  framebufferTexture2D(target, attachment, textarget, texture, level) {
+    const framebuffer = this.currentDrawFramebuffer ?? this.currentReadFramebuffer;
+    if (!framebuffer) throw new Error("framebufferTexture2D with no framebuffer");
+    let face = 0;
+    if (textarget >= this.TEXTURE_CUBE_MAP_POSITIVE_X && textarget < this.TEXTURE_CUBE_MAP_POSITIVE_X + 6) {
+      face = textarget - this.TEXTURE_CUBE_MAP_POSITIVE_X;
+    }
+    framebuffer.attachments.set(attachment, { texture, level, face });
+  }
+
+  drawBuffers() {}
+
+  checkFramebufferStatus() {
+    return this.FRAMEBUFFER_COMPLETE;
+  }
+
+  createVertexArray() {
+    return { id: this.nextId++, attribs: new Map(), enabled: new Set() };
+  }
+
+  bindVertexArray(array) {
+    this.currentVAO = array ?? { id: 0, attribs: new Map(), enabled: new Set() };
+  }
+
+  createBuffer() {
+    return { id: this.nextId++, raw: null, size: 0, usage: 0, usageFlags: 0 };
+  }
+
+  bindBuffer(target, buffer) {
+    if (target === this.ARRAY_BUFFER) this.currentArrayBuffer = buffer;
+  }
+
+  ensureBuffer(buffer, byteLength, usage) {
+    const size = Math.max(4, alignTo(byteLength, 4));
+    if (!buffer.raw || buffer.size < size) {
+      buffer.raw?.destroy();
+      buffer.size = size;
+      buffer.usageFlags = usage;
+      buffer.raw = this.device.createBuffer({ size, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC });
+    }
+    return buffer.raw;
+  }
+
+  bufferData(target, data, usage) {
+    const buffer = this.currentArrayBuffer;
+    if (!buffer) return;
+    const bytes = typeof data === "number" ? data : data.byteLength;
+    this.ensureBuffer(buffer, bytes, usage);
+    if (typeof data !== "number") {
+      this.device.queue.writeBuffer(buffer.raw, 0, data.buffer, data.byteOffset, data.byteLength);
+    }
+  }
+
+  bufferSubData(target, dstByteOffset, data, srcOffset = 0, length = undefined) {
+    const buffer = this.currentArrayBuffer;
+    if (!buffer?.raw) return;
+    const bytesPerElement = data.BYTES_PER_ELEMENT ?? 1;
+    const byteOffset = data.byteOffset + srcOffset * bytesPerElement;
+    const byteLength = (length === undefined ? data.length - srcOffset : length) * bytesPerElement;
+    this.device.queue.writeBuffer(buffer.raw, dstByteOffset, data.buffer, byteOffset, byteLength);
+  }
+
+  enableVertexAttribArray(index) {
+    this.currentVAO.enabled.add(index);
+  }
+
+  vertexAttribPointer(index, size, type, normalized, stride, offset) {
+    this.currentVAO.attribs.set(index, {
+      buffer: this.currentArrayBuffer,
+      size,
+      type,
+      normalized: Boolean(normalized),
+      stride: stride || 0,
+      offset: offset || 0,
+      divisor: this.currentVAO.attribs.get(index)?.divisor ?? 0,
+    });
+  }
+
+  vertexAttribDivisor(index, divisor) {
+    const attrib = this.currentVAO.attribs.get(index);
+    if (attrib) attrib.divisor = divisor;
+  }
+
+  viewport(x, y, width, height) {
+    this.viewportRect = [x, y, width, height];
+  }
+
+  scissor(x, y, width, height) {
+    this.scissorRect = [x, y, width, height];
+  }
+
+  enable(cap) {
+    this.enabled.add(cap);
+  }
+
+  disable(cap) {
+    this.enabled.delete(cap);
+  }
+
+  blendFunc(src, dst) {
+    this.blend.srcRGB = src;
+    this.blend.dstRGB = dst;
+    this.blend.srcAlpha = src;
+    this.blend.dstAlpha = dst;
+  }
+
+  blendEquation(equation) {
+    this.blend.eqRGB = equation;
+    this.blend.eqAlpha = equation;
+  }
+
+  blendEquationSeparate(rgb, alpha) {
+    this.blend.eqRGB = rgb;
+    this.blend.eqAlpha = alpha;
+  }
+
+  colorMask(r, g, b, a) {
+    this.colorWriteMask = (r ? 1 : 0) | (g ? 2 : 0) | (b ? 4 : 0) | (a ? 8 : 0);
+  }
+
+  clearColor(r, g, b, a) {
+    this.clearColorValue = [r, g, b, a];
+  }
+
+  activeTexture() {}
+
+  useProgram(program) {
+    this.currentProgram = program;
+  }
+
+  setUniforms(program, values) {
+    if (!program) return;
+    program.pendingUniforms = { ...(program.pendingUniforms ?? {}), ...values };
+  }
+
+  createGpuProgram(vertexSource, fragmentSource) {
+    const hash = hashProgram(vertexSource, fragmentSource);
+    const label = SHADER_HASHES[hash];
+
+    if (!label || !SHADERS[label]) {
+      throw new Error(`WebGPU shader pair was not translated (hash ${hash})`);
+    }
+
+    const spec = SHADERS[label];
+    const program = {
+      label,
+      spec,
+      vertexBindings: parseBindings(spec.vertex.code, 1),
+      fragmentBindings: parseBindings(spec.fragment.code, 0),
+      vertexModule: null,
+      fragmentModule: null,
+      vertexUniformBuffer: null,
+      fragmentUniformBuffer: null,
+      pipelineKeys: new Map(),
+      pendingUniforms: null,
+    };
+
+    this.programs.set(program, program);
+    return program;
+  }
+
+  ensureModules(program) {
+    if (!program.vertexModule) {
+      program.vertexModule = this.device.createShaderModule({ label: `${program.label}.vs`, code: program.spec.vertex.code });
+      program.fragmentModule = this.device.createShaderModule({ label: `${program.label}.fs`, code: program.spec.fragment.code });
+    }
+  }
+
+  makeUniformBuffer(program, stage, size) {
+    const key = stage === "vertex" ? "vertexUniformBuffer" : "fragmentUniformBuffer";
+    const aligned = Math.max(16, alignTo(size, 16));
+    if (!program[key] || program[key].size < aligned) {
+      program[key]?.destroy();
+      program[key] = {
+        size: aligned,
+        raw: this.device.createBuffer({ size: aligned, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }),
+      };
+    }
+    return program[key];
+  }
+
+  packUniforms(meta, values) {
+    const buffer = new ArrayBuffer(Math.max(4, meta ? alignTo(meta.size, 4) : 4));
+    const view = new DataView(buffer);
+    if (!meta) return new Uint8Array(buffer);
+
+    const writeScalar = (type, offset, value) => {
+      if (type === "f32") {
+        view.setFloat32(offset, Number(value ?? 0), true);
+      } else if (type === "i32") {
+        view.setInt32(offset, typeof value === "boolean" ? (value ? 1 : 0) : Number(value ?? 0) | 0, true);
+      } else if (type === "u32") {
+        const number = typeof value === "boolean" ? (value ? 1 : 0) : Number(value ?? 0);
+        view.setUint32(offset, number >>> 0, true);
+      }
+    };
+
+    for (const field of meta.fields) {
+      const value = values?.[field.name];
+      if (field.type === "f32" || field.type === "i32" || field.type === "u32") {
+        writeScalar(field.type, field.offset, value);
+      } else if (field.type === "vec2f" || field.type === "vec3f" || field.type === "vec4f") {
+        const count = Number(field.type[3]);
+        const array = value ?? [];
+        for (let index = 0; index < count; index += 1) {
+          view.setFloat32(field.offset + index * 4, Number(array[index] ?? 0), true);
+        }
+      } else if (field.type === "array") {
+        const array = value ?? [];
+        for (let index = 0; index < field.count; index += 1) {
+          const item = array[index];
+          if (Array.isArray(item)) {
+            for (let component = 0; component < 4; component += 1) {
+              view.setFloat32(field.offset + index * field.stride + component * 4, Number(item[component] ?? 0), true);
+            }
+          } else {
+            writeScalar(field.elemKind, field.offset + index * field.stride, item);
+          }
+        }
+      }
+    }
+
+    return new Uint8Array(buffer);
+  }
+
+  bindingSignature(bindings, values, stageVisibility) {
+    const parts = [];
+    for (const entry of bindings.byBinding.values()) {
+      if (entry.kind === "uniform") {
+        parts.push(`${entry.binding}:u`);
+      } else if (entry.kind === "texture2d" || entry.kind === "texturecube") {
+        const value = this.textureValue(values, entry);
+        const meta = this.getMeta(value);
+        const samplerEntry = [...bindings.byBinding.values()].find((b) => b.kind === "sampler" && b.name === `${entry.name}_sampler`);
+        if (!samplerEntry) throw new Error(`Missing sampler for ${entry.name}`);
+        const filtering = meta.filter === this.LINEAR;
+        const sampleType = filtering ? "float" : "unfilterable-float";
+        const samplerType = filtering ? "filtering" : "non-filtering";
+        const dimension = meta.isCube ? "cube" : "2d";
+        parts.push(`${entry.binding}:t:${sampleType}:${dimension}`, `${samplerEntry.binding}:s:${samplerType}`);
+      }
+    }
+    return `${stageVisibility}:${parts.join(",")}`;
+  }
+
+  getBindGroupLayout(program, stage, bindings, values) {
+    const visibility = stage === "vertex" ? GPUShaderStage.VERTEX : GPUShaderStage.FRAGMENT;
+    const signature = this.bindingSignature(bindings, values, stage);
+    const layoutKey = `${program.label}:${stage}:${signature}`;
+    if (this.layouts.has(layoutKey)) return this.layouts.get(layoutKey);
+
+    const entries = [];
+    for (const entry of [...bindings.byBinding.values()].sort((a, b) => a.binding - b.binding)) {
+      if (entry.kind === "uniform") {
+        const meta = stage === "vertex" ? program.spec.vertex.uniform : program.spec.fragment.uniform;
+        entries.push({
+          binding: entry.binding,
+          visibility,
+          buffer: { type: "uniform", ...(meta ? { minBindingSize: Math.max(4, alignTo(meta.size, 4)) } : {}) },
+        });
+      } else if (entry.kind === "texture2d" || entry.kind === "texturecube") {
+        const value = this.textureValue(values, entry);
+        const meta = this.getMeta(value);
+        const filtering = meta.filter === this.LINEAR;
+        entries.push({
+          binding: entry.binding,
+          visibility,
+          texture: {
+            sampleType: filtering ? "float" : "unfilterable-float",
+            viewDimension: meta.isCube ? "cube" : "2d",
+          },
+        });
+      } else if (entry.kind === "sampler") {
+        const textureName = entry.name.replace(/_sampler$/, "");
+        const textureEntry = [...bindings.byBinding.values()].find((b) => b.name === textureName);
+        const meta = this.getMeta(this.textureValue(values, textureEntry));
+        entries.push({
+          binding: entry.binding,
+          visibility,
+          sampler: { type: meta.filter === this.LINEAR ? "filtering" : "non-filtering" },
+        });
+      }
+    }
+
+    const layout = this.device.createBindGroupLayout({ label: layoutKey, entries });
+    this.layouts.set(layoutKey, layout);
+    return layout;
+  }
+
+  getEmptyLayout(group) {
+    if (!this.emptyLayouts.has(group)) {
+      const layout = this.device.createBindGroupLayout({ entries: [] });
+      this.emptyLayouts.set(group, layout);
+      this.emptyBindGroups.set(group, this.device.createBindGroup({ layout, entries: [] }));
+    }
+    return this.emptyLayouts.get(group);
+  }
+
+  getEmptyBindGroup(group) {
+    this.getEmptyLayout(group);
+    return this.emptyBindGroups.get(group);
+  }
+
+  blendFactor(factor) {
+    switch (factor) {
+      case this.ZERO: return "zero";
+      case this.ONE: return "one";
+      case this.ONE_MINUS_SRC_ALPHA: return "one-minus-src-alpha";
+      case this.ONE_MINUS_DST_ALPHA: return "one-minus-dst-alpha";
+      default: throw new Error(`Unsupported WebGL blend factor ${factor}`);
+    }
+  }
+
+  blendOperation(operation) {
+    switch (operation) {
+      case this.FUNC_ADD: return "add";
+      case this.MAX: return "max";
+      default: throw new Error(`Unsupported WebGL blend equation ${operation}`);
+    }
+  }
+
+  getBlendState() {
+    if (!this.enabled.has(this.BLEND)) return undefined;
+    return {
+      color: {
+        srcFactor: this.blendFactor(this.blend.srcRGB),
+        dstFactor: this.blendFactor(this.blend.dstRGB),
+        operation: this.blendOperation(this.blend.eqRGB),
+      },
+      alpha: {
+        srcFactor: this.blendFactor(this.blend.srcAlpha),
+        dstFactor: this.blendFactor(this.blend.dstAlpha),
+        operation: this.blendOperation(this.blend.eqAlpha),
+      },
+    };
+  }
+
+  collectVertexBuffers(vao) {
+    const groups = new Map();
+    for (const [location, attrib] of [...vao.attribs.entries()].sort((a, b) => a[0] - b[0])) {
+      if (!vao.enabled.has(location) || !attrib.buffer?.raw) continue;
+      if (!groups.has(attrib.buffer)) groups.set(attrib.buffer, []);
+      const format = attrib.size === 1 ? "float32" : `float32x${attrib.size}`;
+      groups.get(attrib.buffer).push({
+        shaderLocation: location,
+        offset: attrib.offset,
+        format,
+      });
+    }
+
+    const buffers = [];
+    let slot = 0;
+    for (const [buffer, attributes] of groups) {
+      const first = [...vao.attribs.values()].find((a) => a.buffer === buffer);
+      buffers.push({ slot: slot++, buffer, attributes, stride: first?.stride || undefined });
+    }
+    return buffers;
+  }
+
+  getPipeline(program, attachments, topology) {
+    this.ensureModules(program);
+    const values = program.pendingUniforms ?? {};
+    const fragmentLayout = program.fragmentBindings.byBinding.size > 0
+      ? this.getBindGroupLayout(program, "fragment", program.fragmentBindings, values)
+      : this.getEmptyLayout(0);
+    const vertexLayout = program.vertexBindings.byBinding.size > 0
+      ? this.getBindGroupLayout(program, "vertex", program.vertexBindings, values)
+      : this.getEmptyLayout(1);
+    const layoutSignature = `${fragmentLayout === this.emptyLayouts.get(0) ? "empty" : "full"}/${vertexLayout === this.emptyLayouts.get(1) ? "empty" : "full"}`;
+    const vertexBuffers = this.collectVertexBuffers(this.currentVAO);
+    const vertexSignature = vertexBuffers.map((b) => `${b.slot}:${b.stride ?? "auto"}:${b.attributes.map((a) => `${a.shaderLocation}/${a.format}/${a.offset}`).join("|")}`).join(",");
+    const blendState = this.getBlendState();
+    const blendSignature = blendState ? `${blendState.color.srcFactor},${blendState.color.dstFactor},${blendState.color.operation},${blendState.alpha.srcFactor},${blendState.alpha.dstFactor},${blendState.alpha.operation}` : "none";
+    const formats = attachments.map((a) => a.format).join(",");
+    const key = [
+      program.label,
+      formats,
+      topology,
+      this.colorWriteMask,
+      blendSignature,
+      vertexSignature,
+      [...program.fragmentBindings.byBinding.keys()].map((b) => b).join("."),
+      [...program.vertexBindings.byBinding.keys()].map((b) => b).join("."),
+      // The layout signature also encodes which texture bindings are filtering.
+      this.bindingSignature(program.fragmentBindings, values, GPUShaderStage.FRAGMENT),
+      this.bindingSignature(program.vertexBindings, values, GPUShaderStage.VERTEX),
+    ].join("~");
+
+    if (program.pipelineKeys.has(key)) return { ...program.pipelineKeys.get(key), vertexBuffers, fragmentLayout, vertexLayout };
+
+    const blend = blendState;
+    const targets = attachments.map((attachment) => ({
+      format: attachment.format,
+      ...(blend && FLOAT_FORMATS.has(attachment.format) ? { blend } : FLOAT_FORMATS.has(attachment.format) ? {} : blend ? { blend } : {}),
+      writeMask: this.colorWriteMask,
+    }));
+
+    const primitive = {
+      topology,
+      cullMode: "none",
+      frontFace: "ccw",
+      ...(topology === "triangle-strip" ? { stripIndexFormat: "uint32" } : {}),
+    };
+
+    const pipeline = this.device.createRenderPipeline({
+      label: key,
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [fragmentLayout, vertexLayout] }),
+      vertex: {
+        module: program.vertexModule,
+        entryPoint: "main",
+        buffers: vertexBuffers.map((b) => ({
+          arrayStride: b.stride ?? b.attributes.reduce((max, a) => {
+            const bytes = Number(a.format.replace("float32x", "").replace("float32", "1")) * 4;
+            return Math.max(max, a.offset + bytes);
+          }, 0),
+          stepMode: [...this.currentVAO.attribs.values()].find((a) => a.buffer === b.buffer)?.divisor ? "instance" : "vertex",
+          attributes: b.attributes,
+        })),
+      },
+      fragment: {
+        module: program.fragmentModule,
+        entryPoint: "main",
+        targets,
+      },
+      primitive,
+    });
+
+    const built = { pipeline, fragmentLayout, vertexLayout };
+    program.pipelineKeys.set(key, built);
+    return { ...built, vertexBuffers, fragmentLayout, vertexLayout };
+  }
+
+  createBindGroup(program, stage, bindings, layout, values) {
+    const entries = [];
+    for (const entry of [...bindings.byBinding.values()].sort((a, b) => a.binding - b.binding)) {
+      if (entry.kind === "uniform") {
+        const meta = stage === "vertex" ? program.spec.vertex.uniform : program.spec.fragment.uniform;
+        if (!meta) throw new Error(`No uniform metadata for ${program.label}.${stage}`);
+        const packed = this.packUniforms(meta, values);
+        const buffer = this.makeUniformBuffer(program, stage, packed.byteLength);
+        this.device.queue.writeBuffer(buffer.raw, 0, packed);
+        entries.push({ binding: entry.binding, resource: { buffer: buffer.raw } });
+      } else if (entry.kind === "texture2d" || entry.kind === "texturecube") {
+        const texture = this.textureValue(values, entry);
+        entries.push({ binding: entry.binding, resource: this.getSampleView(texture) });
+      } else if (entry.kind === "sampler") {
+        const textureName = entry.name.replace(/_sampler$/, "");
+        const textureEntry = [...bindings.byBinding.values()].find((b) => b.name === textureName);
+        const texture = this.textureValue(values, textureEntry);
+        const meta = this.getMeta(texture);
+        entries.push({ binding: entry.binding, resource: this.getSampler(meta) });
+      }
+    }
+    return this.device.createBindGroup({ layout, entries });
+  }
+
+  getAttachments(framebuffer = this.currentDrawFramebuffer) {
+    if (!framebuffer) {
+      const texture = this.context.getCurrentTexture();
+      return [{ view: texture.createView(), format: this.format, canvas: true }];
+    }
+    const attachments = [...framebuffer.attachments.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([attachment, { texture, level, face }]) => {
+        const meta = this.getMeta(texture);
+        return {
+          allocation: attachment,
+          view: this.getRenderView(texture, level, face),
+          format: meta.format,
+          width: meta.width >> level,
+          height: meta.height >> level,
+        };
+      });
+    if (attachments.length === 0) throw new Error("Drawing with an empty framebuffer");
+    return attachments;
+  }
+
+  drawArrays(mode, first, count) {
+    this.drawArraysInstanced(mode, first, count, 1);
+  }
+
+  drawArraysInstanced(mode, first, count, instanceCount) {
+    const program = this.currentProgram;
+    if (!program) throw new Error("No program bound");
+    if (!count || !instanceCount) return;
+
+    const attachments = this.getAttachments();
+    const topology = mode === this.TRIANGLE_STRIP ? "triangle-strip" : "triangle-list";
+    const built = this.getPipeline(program, attachments, topology);
+    const values = program.pendingUniforms ?? {};
+
+    const encoder = this.device.createCommandEncoder();
+    const colorAttachments = attachments.map((attachment) => ({
+      view: attachment.view,
+      loadOp: attachment.canvas ? "clear" : "load",
+      storeOp: "store",
+      ...(attachment.canvas ? { clearValue: { r: 0, g: 0, b: 0, a: 1 } } : {}),
+    }));
+    const pass = encoder.beginRenderPass({ colorAttachments });
+
+    const viewport = this.viewportRect ?? [0, 0, attachments[0].width, attachments[0].height];
+    pass.setViewport(viewport[0], viewport[1], viewport[2], viewport[3], 0, 1);
+    if (this.enabled.has(this.SCISSOR_TEST) && this.scissorRect) {
+      pass.setScissorRect(this.scissorRect[0], this.scissorRect[1], Math.max(1, this.scissorRect[2]), Math.max(1, this.scissorRect[3]));
+    }
+
+    pass.setPipeline(built.pipeline);
+    const fragmentGroup = program.fragmentBindings.byBinding.size > 0
+      ? this.createBindGroup(program, "fragment", program.fragmentBindings, built.fragmentLayout, values)
+      : this.getEmptyBindGroup(0);
+    const vertexGroup = program.vertexBindings.byBinding.size > 0
+      ? this.createBindGroup(program, "vertex", program.vertexBindings, built.vertexLayout, values)
+      : this.getEmptyBindGroup(1);
+    pass.setBindGroup(0, fragmentGroup);
+    pass.setBindGroup(1, vertexGroup);
+
+    for (const buffer of built.vertexBuffers) {
+      pass.setVertexBuffer(buffer.slot, buffer.buffer.raw);
+    }
+
+    pass.draw(count, instanceCount, first, 0);
+    pass.end();
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  getClearPipeline(formats) {
+    const key = `clear:${formats.join(",")}`;
+    if (this.helpers?.clear.has(key)) return this.helpers.clear.get(key);
+    if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
+    const module = this.device.createShaderModule({ code: clearWGSL(formats.length) });
+    const layout = this.device.createBindGroupLayout({
+      entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform", minBindingSize: 16 } }],
+    });
+    const pipeline = this.device.createRenderPipeline({
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+      vertex: { module, entryPoint: "vs" },
+      fragment: { module, entryPoint: "fs", targets: formats.map((format) => ({ format })) },
+      primitive: { topology: "triangle-list" },
+    });
+    const result = { pipeline, layout };
+    this.helpers.clear.set(key, result);
+    return result;
+  }
+
+  clear(mask) {
+    if (!(mask & this.COLOR_BUFFER_BIT)) return;
+    const attachments = this.getAttachments();
+    const encoder = this.device.createCommandEncoder();
+    if (!this.enabled.has(this.SCISSOR_TEST)) {
+      const pass = encoder.beginRenderPass({
+        colorAttachments: attachments.map((attachment) => ({
+          view: attachment.view,
+          loadOp: "clear",
+          storeOp: "store",
+          clearValue: {
+            r: this.clearColorValue[0],
+            g: this.clearColorValue[1],
+            b: this.clearColorValue[2],
+            a: this.clearColorValue[3],
+          },
+        })),
+      });
+      pass.end();
+      this.device.queue.submit([encoder.finish()]);
+      return;
+    }
+
+    const formats = attachments.map((attachment) => attachment.format);
+    const { pipeline, layout } = this.getClearPipeline(formats);
+    const color = new Float32Array(this.clearColorValue);
+    const buffer = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.device.queue.writeBuffer(buffer, 0, color);
+    const bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer } }] });
+    const pass = encoder.beginRenderPass({
+      colorAttachments: attachments.map((attachment) => ({ view: attachment.view, loadOp: "load", storeOp: "store" })),
+    });
+    if (this.scissorRect) pass.setScissorRect(this.scissorRect[0], this.scissorRect[1], Math.max(1, this.scissorRect[2]), Math.max(1, this.scissorRect[3]));
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.draw(3, 1, 0, 0);
+    pass.end();
+    this.device.queue.submit([encoder.finish()]);
+    buffer.destroy();
+  }
+
+  generateMipmap(target) {
+    const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
+    if (!meta.raw || meta.levels <= 1) return;
+
+    const key = `mip:${meta.format}`;
+    if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
+    if (!this.helpers.mip.has(key)) {
+      const module = this.device.createShaderModule({ code: MIP_WGSL });
+      const layout = this.device.createBindGroupLayout({
+        entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d" } }],
+      });
+      const pipeline = this.device.createRenderPipeline({
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+        vertex: { module, entryPoint: "vs" },
+        fragment: { module, entryPoint: "fs", targets: [{ format: meta.format }] },
+        primitive: { topology: "triangle-list" },
+      });
+      this.helpers.mip.set(key, { pipeline, layout });
+    }
+
+    const { pipeline, layout } = this.helpers.mip.get(key);
+    const encoder = this.device.createCommandEncoder();
+    const faces = meta.isCube ? 6 : 1;
+
+    for (let level = 1; level < meta.levels; level += 1) {
+      for (let face = 0; face < faces; face += 1) {
+        const sourceView = this.getMipSourceView(meta, level - 1, face);
+        const targetView = this.getMipTargetView(meta, level, face);
+        const bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: sourceView }] });
+        const pass = encoder.beginRenderPass({
+          colorAttachments: [{ view: targetView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+        });
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bindGroup);
+        pass.draw(3, 1, 0, 0);
+        pass.end();
+      }
+    }
+
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  getMipSourceView(meta, level, face) {
+    const key = `mipsrc:${level}:${face}`;
+    if (!meta.views.has(key)) {
+      const view = meta.isCube
+        ? meta.raw.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: face, arrayLayerCount: 1 })
+        : meta.raw.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1 });
+      meta.views.set(key, view);
+    }
+    return meta.views.get(key);
+  }
+
+  getMipTargetView(meta, level, face) {
+    const key = `miptgt:${level}:${face}`;
+    if (!meta.views.has(key)) {
+      const view = meta.isCube
+        ? meta.raw.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1, baseArrayLayer: face, arrayLayerCount: 1 })
+        : meta.raw.createView({ dimension: "2d", baseMipLevel: level, mipLevelCount: 1 });
+      meta.views.set(key, view);
+    }
+    return meta.views.get(key);
+  }
+
+  blitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1) {
+    const srcFb = this.currentReadFramebuffer;
+    const dstFb = this.currentDrawFramebuffer;
+    if (!srcFb) throw new Error("blitFramebuffer with no read framebuffer");
+    const srcAttachment = [...srcFb.attachments.entries()].sort((a, b) => a[0] - b[0])[0]?.[1];
+    if (!srcAttachment) throw new Error("blitFramebuffer with no source attachment");
+    const sourceMeta = this.getMeta(srcAttachment.texture);
+    const sourceView = this.getRenderView(srcAttachment.texture, srcAttachment.level, srcAttachment.face);
+    const destinationView = dstFb
+      ? this.getAttachments(dstFb)[0].view
+      : this.context.getCurrentTexture().createView();
+    const destinationFormat = dstFb ? this.getAttachments(dstFb)[0].format : this.format;
+
+    if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
+    const key = `blit:${sourceMeta.format}:${destinationFormat}`;
+    if (!this.helpers.blit.has(key)) {
+      const module = this.device.createShaderModule({ code: BLIT_WGSL });
+      const layout = this.device.createBindGroupLayout({
+        entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: sourceMeta.format === "rgba32float" ? "unfilterable-float" : "float", viewDimension: "2d" } }],
+      });
+      const pipeline = this.device.createRenderPipeline({
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+        vertex: { module, entryPoint: "vs" },
+        fragment: { module, entryPoint: "fs", targets: [{ format: destinationFormat }] },
+        primitive: { topology: "triangle-list" },
+      });
+      this.helpers.blit.set(key, { pipeline, layout });
+    }
+
+    const { pipeline, layout } = this.helpers.blit.get(key);
+    const bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: sourceView }] });
+    const encoder = this.device.createCommandEncoder();
+    const pass = encoder.beginRenderPass({
+      colorAttachments: [{ view: destinationView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
+    });
+    pass.setPipeline(pipeline);
+    pass.setBindGroup(0, bindGroup);
+    pass.draw(3, 1, 0, 0);
+    pass.end();
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  getExtension(name) {
+    if (name === "EXT_color_buffer_float" || name === "EXT_color_buffer_half_float") return {};
+    return null;
+  }
+
+  getParameter() {
+    return "WebGPU";
+  }
+
+  flush() {}
+}
+
+export async function createWebGpuContext(canvas) {
+  if (typeof navigator === "undefined" || !navigator.gpu) return null;
+
+  const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
+  if (!adapter) return null;
+
+  // RGBA32F x4 needs 64 bytes per sample; the default is 32.
+  const colorBytes = Math.min(adapter.limits.maxColorAttachmentBytesPerSample ?? 32, 128);
+  const limits = {
+    maxColorAttachmentBytesPerSample: colorBytes,
+  };
+  if ((adapter.limits.maxTextureDimension2D ?? 8192) > 8192) {
+    limits.maxTextureDimension2D = Math.min(adapter.limits.maxTextureDimension2D, 16384);
+  }
+  if ((adapter.limits.maxSampledTexturesPerShaderStage ?? 16) > 16) {
+    limits.maxSampledTexturesPerShaderStage = Math.min(adapter.limits.maxSampledTexturesPerShaderStage, 32);
+  }
+  if ((adapter.limits.maxSamplersPerShaderStage ?? 16) > 16) {
+    limits.maxSamplersPerShaderStage = Math.min(adapter.limits.maxSamplersPerShaderStage, 32);
+  }
+
+  const requiredFeatures = [];
+  if (adapter.features.has("float32-filterable")) requiredFeatures.push("float32-filterable");
+  if (adapter.features.has("timestamp-query")) requiredFeatures.push("timestamp-query");
+
+  let device;
+  try {
+    device = await adapter.requestDevice({ requiredLimits: limits, requiredFeatures });
+  } catch (error) {
+    console.warn("WebGPU device request with preferred limits failed", error);
+    device = await adapter.requestDevice({ requiredLimits: { maxColorAttachmentBytesPerSample: colorBytes } });
+  }
+
+  const context = canvas.getContext("webgpu");
+  if (!context) return null;
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  context.configure({ device, format, alphaMode: "opaque" });
+  return new WebGpuContext(device, adapter, canvas, context, format);
+}

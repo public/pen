@@ -22,7 +22,10 @@ const GPU_SAMPLE_WAIT = 2;
 export class FrameTimer {
   constructor(gl) {
     this.gl = gl;
-    this.extension = gl.getExtension("EXT_disjoint_timer_query_webgl2");
+    this.webGpu = Boolean(gl?.isWebGpu);
+    this.extension = this.webGpu
+      ? (gl.timestampSupported ? {} : undefined)
+      : gl.getExtension("EXT_disjoint_timer_query_webgl2");
     this.pending = [];
     this.active = null;
     this.gpuMilliseconds = null;
@@ -30,6 +33,11 @@ export class FrameTimer {
   }
 
   begin() {
+    if (this.webGpu) {
+      this.gl.beginFrameTimestamp();
+      return;
+    }
+
     if (this.extension && this.pending.length < 4) {
       this.active = this.gl.createQuery();
       this.gl.beginQuery(this.extension.TIME_ELAPSED_EXT, this.active);
@@ -37,6 +45,17 @@ export class FrameTimer {
   }
 
   end() {
+    if (this.webGpu) {
+      this.gl.endFrameTimestamp();
+      const milliseconds = this.gl.pollGpuMilliseconds();
+
+      if (milliseconds !== null) {
+        this.gpuMilliseconds = this.gpuMilliseconds === null ? milliseconds : this.gpuMilliseconds * 0.92 + milliseconds * 0.08;
+      }
+
+      return;
+    }
+
     if (this.active) {
       this.gl.endQuery(this.extension.TIME_ELAPSED_EXT);
       this.pending.push(this.active);

@@ -45,6 +45,7 @@ import { updateOlderView } from "./views.js";
 import { SpringyPen } from "./springy-pen.js";
 import { TipOutlines } from "./tip-outline.js";
 import { WebPage } from "./web-page.js";
+import { createWebGpuContext } from "../webgpu/context.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
 const SMALLEST_PAGE = { width: 132, height: 95 };
@@ -117,7 +118,7 @@ export class Playground {
         this.redrawAll = true;
         this.needsDrawing = true;
       });
-      this.overlay = new ModelOverlay(gl);
+      this.overlay = gl?.isWebGpu ? null : new ModelOverlay(gl);
       this.timer = new FrameTimer(gl);
       this.svgScene = null;
     }
@@ -914,7 +915,8 @@ export class Playground {
       // drawing kept without ink can still be opened.
       performance,
       recording: simulation?.recording.complete ? simulation.recording.take() : null,
-      ink: !withInk || !simulation ? null : takeInk(simulation),
+      // WebGPU snapshots are asynchronous, so saved drawings replay their recorded strokes for now.
+      ink: !withInk || !simulation || simulation.gl?.isWebGpu ? null : takeInk(simulation),
     });
   }
 
@@ -1632,7 +1634,7 @@ export class Playground {
       this.renderer.draw(this.simulation, scene, "everything", changed);
     }
 
-    this.overlay.draw(this.simulation, this.renderer, scene);
+    this.overlay?.draw(this.simulation, this.renderer, scene);
     this.needsDrawing = false;
   }
 
@@ -2283,7 +2285,7 @@ function connectWorkbench(playground) {
     const summary = summarize(series.values);
     const ms = (value) => (value === null || value === undefined ? "–" : `${value.toFixed(1)}ms`);
 
-    setText("debug-quality", `${playground.svg ? "SVG" : "WebGL2"} · ${playground.quality.label}${playground.settings.quality === "auto" ? " auto" : ""}`);
+    setText("debug-quality", `${playground.svg ? "SVG" : playground.gl?.isWebGpu ? "WebGPU" : "WebGL2"} · ${playground.quality.label}${playground.settings.quality === "auto" ? " auto" : ""}`);
     setText("debug-frame", `${(1000 / Math.max(frame, 0.1)).toFixed(0)}fps ${frame.toFixed(1)}ms`);
     setText("debug-cpu", `${cpu.toFixed(1)}ms`);
     setText("debug-gpu", gpu === null ? "n/a" : `${gpu.toFixed(1)}ms`);
@@ -2518,13 +2520,26 @@ function setText(id, text) {
   }
 }
 
-function start() {
+async function start() {
   const webglCanvas = byId("scene");
   const svgCanvas = byId("svg-scene");
   const settings = chooseSettings(loadSettings(), location.hash);
   let gl = null;
+  let mode = null;
 
-  if (settings.renderer !== "svg") {
+  if (settings.renderer !== "svg" && settings.renderer !== "webgl") {
+    try {
+      gl = await createWebGpuContext(webglCanvas);
+      if (gl) {
+        mode = "webgpu";
+      }
+    } catch (error) {
+      console.warn("WebGPU could not start; trying WebGL2.", error);
+      gl = null;
+    }
+  }
+
+  if (!mode && settings.renderer !== "svg") {
     try {
       gl = webglCanvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
     } catch {
@@ -2532,8 +2547,11 @@ function start() {
     }
   }
 
-  const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
-  const mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), software });
+  if (!mode) {
+    const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
+    mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), software });
+  }
+
   const canvas = mode === "svg" ? svgCanvas : webglCanvas;
 
   webglCanvas.hidden = mode === "svg";
@@ -2543,9 +2561,13 @@ function start() {
     webglCanvas.addEventListener("webglcontextlost", () => {
       showProblem("The graphics card reset. Reload the page, and pick a lower quality if it happens again.");
     });
+  } else if (mode === "webgpu") {
+    gl.device.lost.then((info) => {
+      showProblem(`The graphics device was lost (${info.reason}). Reload the page, and pick a lower quality if it happens again.`);
+    });
   }
 
-  const playground = new Playground(mode === "webgl" ? gl : null, canvas, settings, mode);
+  const playground = new Playground(mode === "svg" ? null : gl, canvas, settings, mode);
   const transport = connectTransport(playground, () => panel.refresh());
   const quality = connectQuality(playground);
 
@@ -2712,10 +2734,8 @@ function start() {
 }
 
 if (typeof document !== "undefined") {
-  try {
-    start();
-  } catch (error) {
+  start().catch((error) => {
     showProblem(error.message);
     throw error;
-  }
+  });
 }

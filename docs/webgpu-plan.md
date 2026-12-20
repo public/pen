@@ -4,6 +4,19 @@ Goal: keep the existing WebGL2 and SVG backends as the stable paths, and add a W
 per-frame GPU work and CPU submission overhead, then spends the saved headroom on finer sheets and more
 simulation steps (especially `ultra` / `finest`, high-DPI screens, and mobile GPUs).
 
+## Status
+
+- Working WebGPU baseline is in `src/webgpu/` with automatic WebGL2 fallback. The GLSL shaders were translated
+ahead of time via glslang -> SPIR-V -> Naga into `src/webgpu/shaders.js`; `src/webgpu/context.js` provides a
+WebGL2-shaped command facade over WebGPU render passes and textures.
+- All simulation passes, paper/strand generation, reflected-room cubemap, scene lighting, multi-target passes,
+blending, mipmap generation, quality changes, history snapshots and undo/redo run through WebGPU.
+- Verified in Chrome 159 with Vulkan WebGPU on the GTX 1060 dev machine: sketch and all pen/paper/light presets
+run at 60 fps with no validation errors, and automatic quality climbs from low to ultra. Offscreen scene output
+was checked against WebGL by readback (headless Chrome does not composite WebGPU canvases to screenshots).
+- Still to do: compute-shader tiled solver + fused shape/step, WebGPU timestamps in adaptive quality, async
+snapshot/save readbacks and WebGPU FinerSheet, model-overlay debug view, and benchmarks on the 7900 XTX/M5/Pixel 8.
+
 ## 1. Baseline first
 
 Before porting, add per-pass GPU timing to the WebGL path and record the same fixed drawing on the target

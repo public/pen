@@ -29,7 +29,7 @@ export const LAID_RELIEF_MM = 0.063;
 
 const A6_WIDTH_MM = 148;
 
-const PAPER_FRAGMENT = `#version 300 es
+export const PAPER_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 o_paper;
@@ -109,7 +109,7 @@ void main() {
   o_paper = vec4(height, permeability, resistance, clumps);
 }`;
 
-const STAMP_VERTEX = `#version 300 es
+export const STAMP_VERTEX = `#version 300 es
 layout(location = 0) in vec4 a_placement;
 layout(location = 1) in vec3 a_contact;
 uniform vec2 u_page;
@@ -130,7 +130,7 @@ void main() {
   gl_Position = vec4(position / (u_page * 0.5), 0.0, 1.0);
 }`;
 
-const STAMP_FRAGMENT = `#version 300 es
+export const STAMP_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_offset;
 in vec2 v_point;
@@ -206,7 +206,7 @@ float wettedShare(vec4 water, float inked) {
  * Ink that was itself drawn in does not count, or a small loop would close bit by bit from its ends.
  * Nor does dry ink, or a pen would run all over old highlighter. Needs WETTED_SHARE, u_cell, u_dents, u_water and u_mobile.
  */
-const DRAWN_IN = `
+export const DRAWN_IN = `
 // Matched to the gaps left between strokes in scans of real ink on cream paper.
 const float FILL_REACH_MM = 0.29;
 const float FILLS_FROM = 0.6;
@@ -245,7 +245,7 @@ float drawnIn(ivec2 here) {
  * The last channel is -1 at a weak spot, where the pen landed or pressed lightest, and reaches 1 where the film has let go.
  * A weak spot lets go once it is thin enough. The edge then slows as it deepens the ink ahead of it, and waits while that ink is steep enough to hold on.
  */
-const SHAPE_FRAGMENT = `#version 300 es
+export const SHAPE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_shape;
@@ -478,7 +478,7 @@ float soakedFlow(float saturation, float otherSaturation, vec4 paper, vec4 other
   return min(0.2, 0.5 * (ink.spread + otherInk.spread) * (u_dt / (u_cell * u_cell)) * channel) * (otherSaturation - saturation) * open;
 }`;
 
-const STEP_FRAGMENT = `#version 300 es
+export const STEP_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_water;
@@ -766,8 +766,8 @@ void main() {
       float carried = carriedBy(u_carried, onTip.x);
       vec3 shares = liftedShares(suspended.rgb, mobile.rgb, fixedDye, dosesPerDye, u_inkHues, carried, contact.x * u_lifting, onTip.x);
       vec2 letGo = 1.0 - keptInTip(contact.x * pooling, u_releasing);
-      vec4 left = texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25)) * letGo.x;
-      left += texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.75)) * letGo.y;
+      vec4 left = textureLod(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25), 0.0) * letGo.x;
+      left += textureLod(u_carried, vec2(0.5 * onTip.x + 0.5, 0.75), 0.0) * letGo.y;
 
       if (u_scrubbing == 0.0) {
         // A bare tip moves the liquid along with its dye. Felt is always wet.
@@ -833,7 +833,7 @@ void main() {
   o_fixed = fixedDye;
 }`;
 
-const OPTICS_FRAGMENT = `#version 300 es
+export const OPTICS_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_transmission;
@@ -943,7 +943,7 @@ void main() {
 }`;
 
 // Fibres crush under the nib and stay crushed, whether or not any ink comes out. Kept apart from the ink, because only the nib changes them.
-const DENT_FRAGMENT = `#version 300 es
+export const DENT_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 out vec4 o_dent;
@@ -982,7 +982,7 @@ void main() {
 // Pigment that hides what is under it: its colour, then its opacity with the doses and glowing doses that were here when it went on, then the hues that were here.
 // Ink that comes later is the difference, and tints it.
 // Each is mixed in by the share of the cell the pen touched, which is the alpha.
-const COVER_FRAGMENT = `#version 300 es
+export const COVER_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_color;
@@ -1019,7 +1019,7 @@ void main() {
   o_below = vec4(hues, 1.0) * touched;
 }`;
 
-const COPY_FRAGMENT = `#version 300 es
+export const COPY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 in vec2 v_uv;
@@ -1050,7 +1050,7 @@ void main() {
   }
 }`;
 
-const WET_TOOL_FRAGMENT = `#version 300 es
+export const WET_TOOL_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_water;

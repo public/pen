@@ -298,7 +298,7 @@ test("the playground has a renderer setting next to the others, defaulting to au
   const control = CONTROL_GROUPS.flatMap((group) => group.controls).find(({ key }) => key === "renderer");
   const values = control.options.map(([value]) => value);
 
-  assert.deepEqual(values, ["auto", "webgl", "svg"]);
+  assert.deepEqual(values, ["auto", "webgpu", "webgl", "svg"]);
   assert.ok(values.includes(DEFAULT_SETTINGS.renderer));
 });
 

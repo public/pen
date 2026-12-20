@@ -26,7 +26,7 @@ const OFFICE_GRAIN_MM = 0.12;
 const OFFICE_TOOTH = 0.5;
 
 /** Pulp fibres: flat ribbons with a gentle bend, at places and angles picked from their number. */
-const FIBRE_VERTEX = `#version 300 es
+export const FIBRE_VERTEX = `#version 300 es
 uniform float u_length;
 uniform float u_width;
 uniform float u_alignment;
@@ -64,7 +64,7 @@ void main() {
  * Red adds up the fibres here. Green keeps the highest, as each lies at its own level in the sheet.
  * Blue is how well ink runs along the top fibre, and alpha its square, so that averaged copies give its spread.
  */
-const FIBRE_FRAGMENT = `#version 300 es
+export const FIBRE_FRAGMENT = `#version 300 es
 precision highp float;
 in float v_across;
 flat in float v_level;
@@ -91,7 +91,7 @@ float fibreUptake(vec2 corner, float width) {
 }`;
 
 /** Splits the pile of fibres into bands of sizes and adds them up again with the height measured for each. */
-const HEIGHT_FRAGMENT = `#version 300 es
+export const HEIGHT_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 o_height;
@@ -134,7 +134,7 @@ void main() {
 }`;
 
 /** Height in mm, slope both ways, and slope squared. Averaged copies of the last tell how bumpy a pixel is inside. */
-const SLOPE_FRAGMENT = `#version 300 es
+export const SLOPE_FRAGMENT = `#version 300 es
 precision highp float;
 out vec4 o_surface;
 uniform sampler2D u_height;

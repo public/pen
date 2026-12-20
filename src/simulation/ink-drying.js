@@ -86,7 +86,7 @@ HoldingInk holdingInkAt(ivec2 cell) {
 }`;
 
 // Wet ink can still run on, so bare paper close to it keeps the values too.
-const KEEP_FRAGMENT = `#version 300 es
+export const KEEP_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_flow;
