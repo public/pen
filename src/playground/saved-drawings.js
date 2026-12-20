@@ -1,5 +1,6 @@
 /** Drawings kept in this browser, so that they survive a reload. */
 import { openDialog } from "./dialogs.js";
+import { drawingFromPenSvg } from "./svg-import.js";
 
 const DATABASE = "pen-playground";
 const DRAWINGS = "drawings";
@@ -144,6 +145,8 @@ function createCard({ id, savedAt, preview }, { onOpen, onDelete }) {
 export function connectSavedDrawings(playground, { openButton, panel, onOpen }) {
   const list = panel.querySelector("ul");
   const note = panel.querySelector("p");
+  const openFileButton = panel.querySelector("#open-svg");
+  const openFileInput = panel.querySelector("#open-svg-file");
 
   async function refresh() {
     const drawings = await useDrawings("readonly", (stored) => stored.getAll());
@@ -177,5 +180,25 @@ export function connectSavedDrawings(playground, { openButton, panel, onOpen }) 
     note.textContent = "";
     openDialog(panel);
     attempt(refresh);
+  });
+
+  openFileButton?.addEventListener("click", () => {
+    openFileInput?.click();
+  });
+
+  openFileInput?.addEventListener("change", async () => {
+    const file = openFileInput.files?.[0];
+    openFileInput.value = "";
+
+    if (!file) {
+      return;
+    }
+
+    await attempt(async () => {
+      note.textContent = "Opening…";
+      await playground.openDrawing(drawingFromPenSvg(await file.text(), playground.settings));
+      panel.close();
+      onOpen();
+    });
   });
 }

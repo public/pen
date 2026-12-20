@@ -1,0 +1,233 @@
+import { readPenSvg } from "../export/pen-svg.js";
+import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
+import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
+import { loadCustomPapers } from "./custom-papers.js";
+import { DEFAULT_SETTINGS } from "./settings.js";
+
+const TRACE_RATE = 125;
+const END_PAUSE = 0.25;
+
+function toolFromValues(values, traceInk) {
+  const tool = {};
+
+  for (const [key, value] of Object.entries(values ?? {})) {
+    if (key !== "id" && key !== "medium" && key !== "ink") {
+      tool[key] = value;
+    }
+  }
+
+  if (typeof values?.medium === "string" && values.medium !== "") {
+    // The medium is the pen that actually laid the ink; for an automatic highlighter sweep the tool's `pen`
+    // setting still names the writing pen underneath.
+    tool.pen = values.medium;
+  } else if (typeof tool.pen !== "string" || tool.pen === "") {
+    tool.pen = DEFAULT_SETTINGS.pen;
+  }
+
+  if (typeof tool.inkColor !== "string" || tool.inkColor === "") {
+    tool.inkColor = traceInk || values?.ink || DEFAULT_SETTINGS.inkColor;
+  }
+
+  return tool;
+}
+
+function paperSettings(paper) {
+  const customPapers = typeof window === "undefined" ? [] : loadCustomPapers();
+  const presets = [...PAPER_PRESETS, ...customPapers];
+  const preset = presets.find((entry) => entry.name === paper?.preset);
+  const values = {};
+
+  for (const key of PAPER_PRESET_KEYS) {
+    const exported = paper?.values?.[key];
+
+    values[key] = exported !== undefined && typeof exported === typeof DEFAULT_SETTINGS[key]
+      ? exported
+      : preset?.values?.[key] ?? DEFAULT_SETTINGS[key];
+  }
+
+  if (typeof paper?.colour === "string" && paper.colour.trim() !== "") {
+    values.paperColor = paper.colour;
+  }
+
+  return { values, preset };
+}
+
+function sampleTrace(samples, position) {
+  const count = samples.x.length;
+  const lower = Math.min(count - 1, Math.max(0, Math.floor(position)));
+  const upper = Math.min(count - 1, lower + 1);
+  const share = Math.min(1, Math.max(0, position - lower));
+
+  return {
+    x: samples.x[lower] + (samples.x[upper] - samples.x[lower]) * share,
+    y: samples.y[lower] + (samples.y[upper] - samples.y[lower]) * share,
+    pressure: samples.pressure[lower] + (samples.pressure[upper] - samples.pressure[lower]) * share,
+    turn: samples.turn[lower] + (samples.turn[upper] - samples.turn[lower]) * share,
+  };
+}
+
+/**
+ * Rebuilds a drawing the playground can open from an SVG exported by this playground. The exported file holds
+ * the pen traces and tool settings but no ink, so the drawing is a performance for the simulation to run again
+ * (the SVG renderer can show it directly).
+ */
+export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
+  const text = String(svgText ?? "");
+
+  if (!text.includes("<pen:drawing")) {
+    throw new Error("That file is not a pen SVG exported from this playground.");
+  }
+
+  const parsed = readPenSvg(text);
+  const page = { width: parsed.width, height: parsed.height };
+
+  if (!(page.width > 0) || !(page.height > 0)) {
+    throw new Error("The SVG drawing has no page size.");
+  }
+
+  const toolsById = new Map();
+  const traces = [];
+  const toolOrder = new Map();
+
+  for (const values of parsed.tools) {
+    if (typeof values.id === "string" && values.id !== "") {
+      toolsById.set(values.id, toolFromValues(values, ""));
+    }
+  }
+
+  for (const trace of parsed.strokes) {
+    const samples = trace.samples;
+
+    if (!samples.x.length) {
+      continue;
+    }
+
+    const rate = trace.rate > 0 ? trace.rate : parsed.rate > 0 ? parsed.rate : TRACE_RATE;
+    const start = Number.isFinite(trace.start) && trace.start > 0 ? trace.start : 0;
+
+    let tool = toolsById.get(trace.tool);
+
+    if (!tool) {
+      tool = toolFromValues({}, trace.ink);
+      toolsById.set(trace.tool || `trace-${traces.length}`, tool);
+    } else if (!tool.inkColor && trace.ink) {
+      tool.inkColor = trace.ink;
+    }
+
+    traces.push({ start, rate, samples, tool, end: start + (samples.x.length - 1) / rate });
+  }
+
+  traces.sort((a, b) => a.start - b.start);
+
+  // Remember each tool the first time it appears while walking the traces in time order.
+  for (const trace of traces) {
+    if (!toolOrder.has(trace.tool)) {
+      toolOrder.set(trace.tool, { from: trace.start, tool: trace.tool });
+    }
+  }
+
+  const tools = [...toolOrder.values()].sort((a, b) => a.from - b.from);
+  const lastEnd = traces.length > 0 ? Math.max(...traces.map((trace) => trace.end)) : 0;
+  const duration = Math.max(END_PAUSE, lastEnd + END_PAUSE);
+  const count = Math.max(2, Math.ceil(duration * SAMPLES_PER_SECOND) + 1);
+  const restX = page.width * 0.4;
+  const restY = -page.height * 0.36;
+  const x = new Float32Array(count);
+  const y = new Float32Array(count);
+  const height = new Float32Array(count);
+  const pressure = new Float32Array(count);
+  const turn = new Float32Array(count);
+
+  x.fill(restX);
+  y.fill(restY);
+  height.fill(12);
+
+  for (const trace of traces) {
+    const sampleCount = trace.samples.x.length;
+    const end = trace.end;
+    const first = Math.max(0, Math.floor(trace.start * SAMPLES_PER_SECOND) - 1);
+    const last = Math.min(count - 1, Math.ceil(end * SAMPLES_PER_SECOND) + 1);
+
+    for (let index = first; index <= last; index += 1) {
+      const time = index / SAMPLES_PER_SECOND;
+      const position = (time - trace.start) * trace.rate;
+
+      if (position < -0.001 || position > sampleCount - 1 + 0.001) {
+        continue;
+      }
+
+      const sample = sampleTrace(trace.samples, Math.min(sampleCount - 1, Math.max(0, position)));
+
+      x[index] = sample.x;
+      y[index] = sample.y;
+      height[index] = 0;
+      pressure[index] = sample.pressure;
+      turn[index] = sample.turn;
+    }
+
+    // A single-sample dot still needs two touching samples to stamp when replayed.
+    if (sampleCount === 1) {
+      const index = Math.min(count - 1, Math.max(0, Math.round(trace.start * SAMPLES_PER_SECOND)));
+      const next = Math.min(count - 1, index + 1);
+
+      x[index] = trace.samples.x[0];
+      y[index] = trace.samples.y[0];
+      height[index] = 0;
+      pressure[index] = trace.samples.pressure[0];
+      turn[index] = trace.samples.turn[0];
+
+      if (height[next] !== 0) {
+        x[next] = trace.samples.x[0];
+        y[next] = trace.samples.y[0];
+        height[next] = 0;
+        pressure[next] = trace.samples.pressure[0];
+        turn[next] = trace.samples.turn[0];
+      }
+    }
+  }
+
+  const performance = {
+    x,
+    y,
+    height,
+    pressure,
+    turn,
+    tools,
+    duration: count / SAMPLES_PER_SECOND,
+    highlightFrom: count / SAMPLES_PER_SECOND,
+  };
+
+  const { values: paperValues } = paperSettings(parsed.paper);
+  const lastTool = traces.length > 0 ? traces.at(-1).tool : null;
+  const settings = {
+    ...DEFAULT_SETTINGS,
+    ...baseSettings,
+    ...paperValues,
+    ...(lastTool ?? {}),
+    content: "freehand",
+    highlightWords: false,
+    calligraphy: false,
+    loop: false,
+  };
+  const drawnLines = traces.map((trace) => ({
+    points: trace.samples.x.map((sampleX, index) => ({ x: sampleX, y: trace.samples.y[index] })),
+    tool: trace.tool,
+  }));
+
+  return {
+    settings,
+    seed: 1,
+    time: performance.duration,
+    view: { x: 0, y: 0 },
+    tip: { x: restX, y: restY },
+    drawnLines,
+    tool: null,
+    lastTool,
+    highlightedLast: false,
+    recording: null,
+    ink: null,
+    page,
+    performance,
+    usePerformance: true,
+  };
+}

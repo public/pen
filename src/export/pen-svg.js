@@ -87,7 +87,13 @@ export function describePaper(settings) {
     }
   }
 
-  return { preset: nearest.name, colour: settings.paperColor ?? DEFAULT_PARAMETERS.paperColor };
+  const values = {};
+
+  for (const key of PAPER_PRESET_KEYS) {
+    values[key] = settings[key] ?? DEFAULT_PARAMETERS[key];
+  }
+
+  return { preset: nearest.name, colour: settings.paperColor ?? DEFAULT_PARAMETERS.paperColor, values };
 }
 
 /** The pen and its settings at this moment of the performance. */
@@ -657,7 +663,21 @@ export function exportPenSvg({ strokes, page, paper }) {
   );
   parts.push(`<style>\n${revealStyles(prepared)}\n</style>`);
   parts.push(`<metadata><pen:drawing version="${SVG_VERSION}" width="${mm(width)}" height="${mm(height)}" rate="${TRACE_SAMPLE_RATE}">`);
-  parts.push(`<pen:paper preset="${escapeXml(paper.preset)}" colour="${escapeXml(paper.colour)}"/>`);
+  const paperAttributes = [];
+
+  if (paper.values) {
+    for (const key of PAPER_PRESET_KEYS) {
+      const value = paper.values[key];
+
+      if (value !== undefined) {
+        paperAttributes.push(`${key}="${escapeXml(typeof value === "number" ? precise(value) : value)}"`);
+      }
+    }
+  }
+
+  parts.push(
+    `<pen:paper preset="${escapeXml(paper.preset)}" colour="${escapeXml(paper.colour)}"${paperAttributes.length > 0 ? ` ${paperAttributes.join(" ")}` : ""}/>`,
+  );
 
   for (const group of groups) {
     parts.push(`<pen:tool id="${group.id}" ${toolAttributes(group.toolSettings, group.medium, group.ink)}/>`);
@@ -712,9 +732,21 @@ function attributes(text) {
  */
 export function readPenSvg(svgText) {
   const paperMatch = svgText.match(/<pen:paper\b([^>]*)\/>/);
-  const paper = paperMatch
-    ? { preset: attributes(paperMatch[1]).preset ?? "", colour: attributes(paperMatch[1]).colour ?? "" }
-    : null;
+  let paper = null;
+
+  if (paperMatch) {
+    const found = attributes(paperMatch[1]);
+    const values = {};
+
+    for (const key of PAPER_PRESET_KEYS) {
+      if (found[key] !== undefined && found[key] !== "") {
+        const numeric = Number(found[key]);
+        values[key] = typeof DEFAULT_PARAMETERS[key] === "number" && Number.isFinite(numeric) ? numeric : found[key];
+      }
+    }
+
+    paper = { preset: found.preset ?? "", colour: found.colour ?? "", values };
+  }
   const tools = [...svgText.matchAll(/<pen:tool\b([^>]*)\/>/g)].map(([, text]) => {
     const found = attributes(text);
     const values = {};

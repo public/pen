@@ -110,3 +110,53 @@ test("a performance is played only up to the moment a drawing was kept at", asyn
 
   assert.ok(advanced <= 5 / SAMPLES_PER_SECOND + 1e-9);
 });
+
+test("an imported performance is stamped in batches and settled without replaying every frame", async () => {
+  const performance = fakePerformance({ tools: [{ from: 0, tool: { pen: "fountain-pen" } }] });
+  let stamps = 0;
+  let keeps = 0;
+  const calls = [];
+  const simulation = {
+    clock: 0,
+    stampCount: 0,
+    wetAreas: [],
+    recording: { complete: false },
+    clear() {
+      this.clock = 0;
+      this.stampCount = 0;
+      this.wetAreas = [];
+    },
+    makePaper() {},
+    addStamp() {
+      this.stampCount += 1;
+      stamps += 1;
+    },
+    keepInk() {
+      keeps += 1;
+    },
+    advance(seconds, steps, physics) {
+      calls.push({ seconds, steps, stamps: this.stampCount });
+      this.clock += seconds;
+      const hadStamps = this.stampCount > 0;
+
+      this.stampCount = 0;
+
+      if (hadStamps) {
+        this.wetAreas = [{ touchedAt: this.clock - 0.01, physics: { dryingSeconds: physics.dryingSeconds } }];
+      } else {
+        this.wetAreas = this.wetAreas.filter((area) => this.clock - area.touchedAt <= area.physics.dryingSeconds);
+      }
+
+      return {};
+    },
+  };
+
+  await replayPerformance(simulation, performance, DEFAULT_PARAMETERS, QUALITY_LEVELS.high, Infinity, { fast: true });
+
+  assert.ok(stamps > 0, "the pen's strokes were stamped");
+  assert.equal(keeps, 0, "no slow full-sheet keep pass runs while loading");
+  assert.ok(calls.length <= 8, "the sheet is advanced in a handful of batches, not once per frame");
+  assert.ok(calls.reduce((total, call) => total + call.steps, 0) <= 16, "only a few simulation steps are needed");
+  assert.equal(simulation.wetAreas.length, 0, "the sheet is left dry so frames stay cheap");
+  assert.equal(simulation.recording.complete, true);
+});

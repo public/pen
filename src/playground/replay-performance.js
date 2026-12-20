@@ -15,6 +15,10 @@ import { countSteps } from "../simulation/sheet-recording.js";
 const STEP_SECONDS = 1 / 60;
 /** How many steps to run before letting the page and the graphics card catch up. */
 const STEPS_AT_ONCE = 12;
+/** An imported SVG has only the pen traces, so its strokes are stamped first and only its staying-wet pass is run. */
+const FAST_SETTLE_SECONDS = 1 / 60;
+const FAST_MOST_STAMPS = 6144;
+const FAST_STEPS = 2;
 
 /** The tool the performance holds at a time: the last one that has started. */
 function toolAt(tools, time) {
@@ -36,15 +40,28 @@ function toolAt(tools, time) {
  * of them when it is not finite). The simulation records the strokes as it goes, so the drawing can be saved
  * again with its ink.
  */
-export async function replayPerformance(simulation, performance, settings, quality, until = Infinity) {
+export async function replayPerformance(simulation, performance, settings, quality, until = Infinity, { fast = false } = {}) {
   const { x, y, height, pressure, turn } = performance;
   const end = Number.isFinite(until) ? Math.min(x.length - 1, Math.ceil(until * SAMPLES_PER_SECOND)) : x.length - 1;
   let held = null;
   let chunkStart = 0;
   let chunks = 0;
+  let fastSettles = 0;
+  let longestDrying = 0;
 
   simulation.clear();
   simulation.makePaper(settings);
+
+  function settleFast(seconds = FAST_SETTLE_SECONDS, steps = FAST_STEPS) {
+    if (!held) {
+      return;
+    }
+
+    const physics = describeInkPhysics(held.toolSettings);
+
+    longestDrying = Math.max(longestDrying, physics.dryingSeconds);
+    simulation.advance(seconds, steps, physics, held.medium.delivery(held.toolSettings));
+  }
 
   for (let index = 0; index < end; index += 1) {
     const time = index / SAMPLES_PER_SECOND;
@@ -56,8 +73,14 @@ export async function replayPerformance(simulation, performance, settings, quali
     }
 
     // As while drawing: the ink already on the sheet stops following the pen that has been put down.
-    if (held && (held.tool !== tool || held.medium !== medium) && simulation.stampCount > 0) {
-      simulation.keepInk(held.toolSettings, describeInkPhysics(held.toolSettings), held.medium.delivery(held.toolSettings));
+    if (held && (held.tool !== tool || held.medium !== medium)) {
+      if (fast) {
+        if (simulation.stampCount > 0) {
+          settleFast();
+        }
+      } else if (simulation.stampCount > 0) {
+        simulation.keepInk(held.toolSettings, describeInkPhysics(held.toolSettings), held.medium.delivery(held.toolSettings));
+      }
     }
 
     if (height[index] === 0 && height[index + 1] === 0) {
@@ -69,6 +92,19 @@ export async function replayPerformance(simulation, performance, settings, quali
     }
 
     held = { tool, toolSettings, medium };
+
+    if (fast) {
+      if (simulation.stampCount >= FAST_MOST_STAMPS) {
+        settleFast();
+        fastSettles += 1;
+
+        if (fastSettles % STEPS_AT_ONCE === 0) {
+          await new Promise((resolve) => setTimeout(resolve));
+        }
+      }
+
+      continue;
+    }
 
     const reached = (index + 1) / SAMPLES_PER_SECOND;
 
@@ -82,6 +118,35 @@ export async function replayPerformance(simulation, performance, settings, quali
       if (chunks % STEPS_AT_ONCE === 0) {
         // Let the page breathe and the card finish what it has queued.
         await new Promise((resolve) => setTimeout(resolve));
+      }
+    }
+  }
+
+  if (fast) {
+    if (simulation.stampCount > 0) {
+      settleFast();
+    }
+
+    // The pen traces are stamped at once; dry the sheet before the page takes over so the whole page does not
+    // keep simulating a wet sheet on every frame while it is only being looked at.
+    if (held && longestDrying > 0) {
+      // One drying pass with a large time step settles the sheet, stopping just short of the point where
+      // findWetArea would drop the area without running the drying shader. A tiny step after it lets the wet
+      // areas expire so the page's own frames have nothing left to simulate.
+      let remaining = Infinity;
+
+      for (const area of simulation.wetAreas ?? []) {
+        const own = area.physics?.dryingSeconds ?? longestDrying;
+        const left = own - (simulation.clock - area.touchedAt);
+
+        if (left > 0) {
+          remaining = Math.min(remaining, left);
+        }
+      }
+
+      if (Number.isFinite(remaining)) {
+        settleFast(Math.max(0.001, remaining - 0.001), FAST_STEPS);
+        settleFast(0.05, FAST_STEPS);
       }
     }
   }

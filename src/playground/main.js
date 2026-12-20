@@ -853,7 +853,7 @@ export class Playground {
 
   /** Puts a saved drawing back on the sheet, with whichever renderer the page uses. */
   async openDrawing(drawing) {
-    const { settings: savedSettings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink, page: savedPage, performance } = updateOlderDrawing(drawing);
+    const { settings: savedSettings, quality: savedQuality, seed, time, view, tip, drawnLines, tool, lastTool, highlightedLast, recording, ink, page: savedPage, performance, usePerformance: useSavedPerformance } = updateOlderDrawing(drawing);
     const settings = updateOlderView(savedSettings);
     // Ink saved on a finer grid would lose its detail on this one.
     const finer = Boolean(ink) && QUALITY_LEVELS[savedQuality]?.detail > this.quality.detail;
@@ -889,14 +889,15 @@ export class Playground {
     // The saved performance is the drawing itself, which is what the SVG renderer has to draw. The pointer's
     // own lines were not in the plan when it was kept, so a drawing of them is planned again from them; the
     // simulation plans from the settings as it always has, and puts its ink back instead.
-    if (this.svg && performance && this.settings.content !== "freehand") {
+    if (performance && ((this.svg && this.settings.content !== "freehand") || useSavedPerformance)) {
       this.usePerformance(performance);
     } else {
       this.planPerformance();
     }
 
     // Text is laid out to fit the sheet, so on another size the pen would carry on in the wrong place.
-    this.time = samePage ? time : Infinity;
+    // A performance rebuilt from an exported file is already laid out on its own page, so it keeps its time.
+    this.time = samePage || useSavedPerformance ? time : Infinity;
 
     this.applyQuality();
     this.redrawAll = true;
@@ -910,7 +911,7 @@ export class Playground {
       this.simulation.recording.resume(recording);
     } else {
       // Kept by the SVG renderer, which has no ink: run the pen over the sheet again to make it.
-      await replayPerformance(this.simulation, this.performance, this.settings, this.quality, this.time);
+      await replayPerformance(this.simulation, this.performance, this.settings, this.quality, this.time, { fast: useSavedPerformance });
     }
 
     saveSettings(this.settings);
