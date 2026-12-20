@@ -8,6 +8,7 @@
  */
 import { SHADERS, SHADER_HASHES } from "./shaders.js";
 import { hashProgram } from "./hash.js";
+import { usableWebGpuAdapter } from "../playground/renderer-choice.js";
 import { buildFusedCompute, buildSplitShapeCompute, buildSplitStepCompute } from "./fused-compute.js";
 
 const ALL_USAGE = typeof GPUTextureUsage === "undefined" ? 0 :
@@ -2222,6 +2223,10 @@ export async function createWebGpuContext(canvas) {
 
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) return null;
+  if (!usableWebGpuAdapter(adapter)) {
+    console.warn("WebGPU only offered a software adapter; keeping WebGL2.");
+    return null;
+  }
 
   // RGBA32F x4 needs 64 bytes per sample; the default is 32.
   const colorBytes = Math.min(adapter.limits.maxColorAttachmentBytesPerSample ?? 32, 128);

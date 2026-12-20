@@ -14,10 +14,22 @@ export function isSoftwareRenderer(name) {
   return SOFTWARE.test(String(name ?? ""));
 }
 
-/** The backend to use: "webgl" or "svg". */
-export function chooseRenderer(choice, { webgl2, software = false }) {
+/** Whether a WebGPU adapter is real hardware rather than the browser's software fallback. */
+export function usableWebGpuAdapter(adapter) {
+  if (!adapter) return false;
+  const info = adapter.info ?? {};
+  return !(info.isFallbackAdapter ?? adapter.isFallbackAdapter ?? false);
+}
+
+/** The backend to use: "webgpu", "webgl" or "svg". Automatic keeps WebGL2/SVG; WebGPU is opt-in. */
+export function chooseRenderer(choice, { webgl2, webgpu = false, software = false }) {
   if (choice === "svg") {
     return "svg";
+  }
+
+  if (choice === "webgpu") {
+    if (webgpu) return "webgpu";
+    return webgl2 && !software ? "webgl" : "svg";
   }
 
   if (!webgl2) {

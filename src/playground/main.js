@@ -2553,44 +2553,87 @@ function setText(id, text) {
 }
 
 async function start() {
-  const webglCanvas = byId("scene");
+  let sceneCanvas = byId("scene");
   const svgCanvas = byId("svg-scene");
   const settings = chooseSettings(loadSettings(), location.hash);
   let gl = null;
   let mode = null;
 
-  if (settings.renderer !== "svg" && settings.renderer !== "webgl") {
+  const openWebGl2 = () => {
     try {
-      gl = await createWebGpuContext(webglCanvas);
-      if (gl) {
-        mode = "webgpu";
-      }
-    } catch (error) {
-      console.warn("WebGPU could not start; trying WebGL2.", error);
-      gl = null;
-    }
-  }
-
-  if (!mode && settings.renderer !== "svg") {
-    try {
-      gl = webglCanvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+      return sceneCanvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
     } catch {
+      return null;
+    }
+  };
+  const freshSceneCanvas = () => {
+    // A canvas that has handed out a WebGPU context can never give a WebGL2 one.
+    const fresh = sceneCanvas.cloneNode(false);
+    sceneCanvas.replaceWith(fresh);
+    sceneCanvas = fresh;
+  };
+
+  if (settings.renderer === "webgpu") {
+    try {
+      gl = await createWebGpuContext(sceneCanvas);
+      if (gl) mode = "webgpu";
+    } catch (error) {
+      console.warn("WebGPU could not start; trying WebGL2 on a fresh canvas.", error);
       gl = null;
     }
+    if (!mode) {
+      gl?.device?.destroy?.();
+      gl = null;
+      freshSceneCanvas();
+      gl = openWebGl2();
+    }
+  } else if (settings.renderer !== "svg") {
+    gl = openWebGl2();
   }
 
   if (!mode) {
     const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
-    mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), software });
+    mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), webgpu: false, software });
+    if (mode === "svg") gl = null;
   }
 
-  const canvas = mode === "svg" ? svgCanvas : webglCanvas;
+  let canvas = mode === "svg" ? svgCanvas : sceneCanvas;
+  const showCanvas = () => {
+    sceneCanvas.hidden = mode === "svg";
+    svgCanvas.hidden = mode !== "svg";
+  };
+  showCanvas();
 
-  webglCanvas.hidden = mode === "svg";
-  svgCanvas.hidden = mode !== "svg";
+  const buildPlayground = async () => {
+    const built = new Playground(mode === "svg" ? null : gl, canvas, settings, mode);
+    // Put the first sheet on the canvas before the browser paints an empty canvas.
+    if (built.simulation) built.draw();
+    return built;
+  };
+
+  let playground;
+  if (mode === "webgpu") {
+    try {
+      playground = await buildPlayground();
+    } catch (error) {
+      console.warn("WebGPU could not start drawing; falling back to WebGL2.", error);
+      gl?.device?.destroy?.();
+      gl = null;
+      freshSceneCanvas();
+      gl = openWebGl2();
+      const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
+      mode = chooseRenderer("webgpu", { webgl2: Boolean(gl), webgpu: false, software });
+      if (mode === "svg") gl = null;
+      canvas = mode === "svg" ? svgCanvas : sceneCanvas;
+      showCanvas();
+      playground = await buildPlayground();
+    }
+  } else {
+    playground = await buildPlayground();
+  }
 
   if (mode === "webgl") {
-    webglCanvas.addEventListener("webglcontextlost", () => {
+    sceneCanvas.addEventListener("webglcontextlost", () => {
       showProblem("The graphics card reset. Reload the page, and pick a lower quality if it happens again.");
     });
   } else if (mode === "webgpu") {
@@ -2599,7 +2642,6 @@ async function start() {
     });
   }
 
-  const playground = new Playground(mode === "svg" ? null : gl, canvas, settings, mode);
   const transport = connectTransport(playground, () => panel.refresh());
   const quality = connectQuality(playground);
 
@@ -2745,9 +2787,6 @@ async function start() {
 
     requestAnimationFrame(tick);
   }
-
-  // Put the first sheet on the canvas before the browser paints an empty WebGPU canvas.
-  if (playground.simulation) playground.draw();
 
   requestAnimationFrame(tick);
 
