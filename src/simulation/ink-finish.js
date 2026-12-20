@@ -173,7 +173,11 @@ export class InkFinish {
     try {
       for (const texture of this.shown.textures) {
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.generateMipmap(gl.TEXTURE_2D);
+        if (gl.isWebGpu && shownArea) {
+          gl.generateMipmap(gl.TEXTURE_2D, shownArea);
+        } else {
+          gl.generateMipmap(gl.TEXTURE_2D);
+        }
       }
     } finally {
       if (batched) gl.endBatch();

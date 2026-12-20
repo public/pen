@@ -158,3 +158,13 @@ current WebGL timer-query extension; fall back to the existing frame-spacing log
 - Ported the model-overlay measure and colour shaders to WGSL, enabled `ModelOverlay` on WebGPU, cached
   WebGPU programs, and made canvas-drawn overlays composite over the scene. The Model view picker is populated
   and the diagnostic overlays render (numeric cell readout still pending async WebGPU readback).
+
+## Update: dirty mipmap updates and CPU descriptor caching
+
+- `generateMipmap` now supports dirty-rectangle updates for WebGPU 2D textures: only the mip texels affected by
+  the changed ink area are recomputed (with load-existing passes and scissor rects) instead of rebuilding the
+  whole mip chain each frame. Initial generation/full changes still rebuild all levels. Verified the dirty mip
+  levels are bit-identical to a full regeneration.
+- Uniform packing now reuses scratch buffers, binding plans (sorted entries and texture/sampler pairings) are
+  cached, and fused/split compute pipeline lookup avoids rebuilding binding maps/signatures every dispatch.
+- On the GTX 1060, ultra sketch GPU time dropped from ~4.6 ms to ~3.3 ms; high from ~2.8 ms to ~1.9 ms.

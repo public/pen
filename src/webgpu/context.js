@@ -270,6 +270,9 @@ export class WebGpuContext {
     this.splitComputeReady = storageTextures >= 4;
     this.layoutKeys = new WeakMap();
     this.programCache = new Map();
+    this.bindingPlans = new WeakMap();
+    this.packScratch = new Map();
+    this.stepBindingCache = new WeakMap();
     this.computePipelines = new Map();
     this.splitPipelines = new Map();
     this.computeShaders = new Map();
@@ -508,6 +511,7 @@ export class WebGpuContext {
       isCube: false,
       views: new Map(),
       mipGroups: new Map(),
+      mipsInitialized: false,
       destroyed: false,
     };
   }
@@ -614,6 +618,7 @@ export class WebGpuContext {
     meta.isCube = isCube;
     meta.views.clear();
     meta.mipGroups.clear();
+    meta.mipsInitialized = false;
     meta.raw = this.device.createTexture({
       size: isCube ? [width, height, 6] : [width, height, 1],
       format,
@@ -660,6 +665,7 @@ export class WebGpuContext {
     const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
 
     if (!meta.raw) throw new Error("texSubImage2D before texStorage2D");
+    if (level === 0) meta.mipsInitialized = false;
 
     if (typeof OffscreenCanvas !== "undefined" && pixels instanceof OffscreenCanvas ||
         typeof HTMLCanvasElement !== "undefined" && pixels instanceof HTMLCanvasElement ||
@@ -964,10 +970,21 @@ export class WebGpuContext {
     return program[key];
   }
 
+  getPackScratch(bytes) {
+    let entry = this.packScratch.get(bytes);
+    if (!entry) {
+      const buffer = new ArrayBuffer(bytes);
+      entry = { buffer, view: new DataView(buffer), bytes: new Uint8Array(buffer) };
+      this.packScratch.set(bytes, entry);
+    }
+    return entry;
+  }
+
   packUniforms(meta, values) {
-    const buffer = new ArrayBuffer(Math.max(4, meta ? alignTo(meta.size, 4) : 4));
-    const view = new DataView(buffer);
-    if (!meta) return new Uint8Array(buffer);
+    const bytes = Math.max(4, meta ? alignTo(meta.size, 4) : 4);
+    const scratch = this.getPackScratch(bytes);
+    const view = scratch.view;
+    if (!meta) return scratch.bytes;
 
     const writeScalar = (type, offset, value) => {
       if (type === "f32") {
@@ -1005,18 +1022,39 @@ export class WebGpuContext {
       }
     }
 
-    return new Uint8Array(buffer);
+    return scratch.bytes;
+  }
+
+  getBindingPlan(bindings) {
+    let plan = this.bindingPlans.get(bindings);
+    if (!plan) {
+      const sorted = [...bindings.byBinding.values()].sort((a, b) => a.binding - b.binding);
+      const samplerTextures = new Map();
+      const samplersByTexture = new Map();
+      for (const entry of sorted) {
+        if (entry.kind === "sampler") {
+          const textureName = entry.name.replace(/_sampler$/, "");
+          const texture = sorted.find((candidate) => candidate.kind !== "sampler" && candidate.kind !== "uniform" && candidate.name === textureName);
+          samplerTextures.set(entry.binding, texture);
+          if (texture) samplersByTexture.set(texture.binding, entry);
+        }
+      }
+      plan = { sorted, samplerTextures, samplersByTexture };
+      this.bindingPlans.set(bindings, plan);
+    }
+    return plan;
   }
 
   bindingSignature(bindings, values, stageVisibility) {
+    const plan = this.getBindingPlan(bindings);
     const parts = [];
-    for (const entry of bindings.byBinding.values()) {
+    for (const entry of plan.sorted) {
       if (entry.kind === "uniform") {
         parts.push(`${entry.binding}:u`);
       } else if (entry.kind === "texture2d" || entry.kind === "texturecube") {
         const value = this.textureValue(values, entry);
         const meta = this.getMeta(value);
-        const samplerEntry = [...bindings.byBinding.values()].find((b) => b.kind === "sampler" && b.name === `${entry.name}_sampler`);
+        const samplerEntry = plan.samplersByTexture.get(entry.binding);
         if (!samplerEntry) throw new Error(`Missing sampler for ${entry.name}`);
         const filtering = meta.filter === this.LINEAR;
         const sampleType = filtering ? "float" : "unfilterable-float";
@@ -1033,8 +1071,9 @@ export class WebGpuContext {
     const layoutKey = `${program.label}:${stage}:${visibility}:${signature}`;
     if (this.layouts.has(layoutKey)) return this.layouts.get(layoutKey);
 
+    const plan = this.getBindingPlan(bindings);
     const entries = [];
-    for (const entry of [...bindings.byBinding.values()].sort((a, b) => a.binding - b.binding)) {
+    for (const entry of plan.sorted) {
       if (entry.kind === "uniform") {
         const meta = stage === "vertex" ? program.spec.vertex.uniform : program.spec.fragment.uniform;
         entries.push({
@@ -1055,8 +1094,7 @@ export class WebGpuContext {
           },
         });
       } else if (entry.kind === "sampler") {
-        const textureName = entry.name.replace(/_sampler$/, "");
-        const textureEntry = [...bindings.byBinding.values()].find((b) => b.name === textureName);
+        const textureEntry = plan.samplerTextures.get(entry.binding);
         const meta = this.getMeta(this.textureValue(values, textureEntry));
         entries.push({
           binding: entry.binding,
@@ -1220,7 +1258,8 @@ export class WebGpuContext {
   }
 
   createBindGroup(program, stage, bindings, layout, values) {
-    const sorted = [...bindings.byBinding.values()].sort((a, b) => a.binding - b.binding);
+    const plan = this.getBindingPlan(bindings);
+    const sorted = plan.sorted;
     let uniformSlot = null;
     for (const entry of sorted) {
       if (entry.kind !== "uniform") continue;
@@ -1237,8 +1276,7 @@ export class WebGpuContext {
         const texture = this.textureValue(values, entry);
         key += `:${entry.binding}=t${texture.id}`;
       } else if (entry.kind === "sampler") {
-        const textureName = entry.name.replace(/_sampler$/, "");
-        const textureEntry = sorted.find((b) => b.name === textureName);
+        const textureEntry = plan.samplerTextures.get(entry.binding);
         const texture = this.textureValue(values, textureEntry);
         key += `:${entry.binding}=s${this.samplerCacheKey(this.getMeta(texture))}`;
       }
@@ -1258,8 +1296,7 @@ export class WebGpuContext {
           const texture = this.textureValue(values, entry);
           entries.push({ binding: entry.binding, resource: this.getSampleView(texture) });
         } else if (entry.kind === "sampler") {
-          const textureName = entry.name.replace(/_sampler$/, "");
-          const textureEntry = sorted.find((b) => b.name === textureName);
+          const textureEntry = plan.samplerTextures.get(entry.binding);
           const texture = this.textureValue(values, textureEntry);
           entries.push({ binding: entry.binding, resource: this.getSampler(this.getMeta(texture)) });
         }
@@ -1390,8 +1427,7 @@ export class WebGpuContext {
 
   getSplitPipeline(program, values, format, kind) {
     const bindings = program.fragmentBindings;
-    const signature = this.bindingSignature(bindings, values, GPUShaderStage.COMPUTE);
-    const key = `${program.label}:${kind}:${format}:${signature}`;
+    const key = `${program.label}:${kind}:${format}`;
     if (this.splitPipelines.has(key)) return this.splitPipelines.get(key);
 
     const shaderKey = `${kind}:${format}`;
@@ -1529,10 +1565,13 @@ export class WebGpuContext {
   }
 
   getFusedPipeline(shapeProgram, shapeValues, stepProgram, stepValues, format) {
-    const stepBindings = this.computeStepBindings(stepProgram, this.fusedShapeExcluded ?? (this.fusedShapeExcluded = buildFusedCompute(shapeProgram.spec, stepProgram.spec, format).stepExcluded));
-    const shapeSignature = this.bindingSignature(shapeProgram.fragmentBindings, shapeValues, GPUShaderStage.COMPUTE);
-    const stepSignature = this.bindingSignature(stepBindings, stepValues, GPUShaderStage.COMPUTE);
-    const key = `${shapeProgram.label}:${stepProgram.label}:${format}:${shapeSignature}:${stepSignature}`;
+    const excluded = this.fusedShapeExcluded ?? (this.fusedShapeExcluded = buildFusedCompute(shapeProgram.spec, stepProgram.spec, format).stepExcluded);
+    let stepBindings = this.stepBindingCache.get(stepProgram);
+    if (!stepBindings) {
+      stepBindings = this.computeStepBindings(stepProgram, excluded);
+      this.stepBindingCache.set(stepProgram, stepBindings);
+    }
+    const key = `${shapeProgram.label}:${stepProgram.label}:${format}`;
     if (this.computePipelines.has(key)) return this.computePipelines.get(key);
 
     let shaderInfo = this.computeShaders.get(format);
@@ -1876,11 +1915,24 @@ export class WebGpuContext {
     pass.end();
   }
 
-  generateMipmap(target) {
+  generateMipmap(target, dirty = null) {
     const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
     if (!meta.raw || meta.levels <= 1) return;
-    const key = `mip:${meta.format}`;
     if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
+
+    const full = meta.isCube || !meta.mipsInitialized || !dirty;
+    let rect = null;
+    if (!full) {
+      const x = Math.max(0, Math.floor(dirty.x));
+      const y = Math.max(0, Math.floor(dirty.y));
+      const right = Math.min(meta.width, Math.ceil(dirty.x + dirty.width));
+      const bottom = Math.min(meta.height, Math.ceil(dirty.y + dirty.height));
+      if (right <= x || bottom <= y) return;
+      rect = { x, y, width: right - x, height: bottom - y };
+      if (x === 0 && y === 0 && right === meta.width && bottom === meta.height) rect = null;
+    }
+
+    const key = `mip:${meta.format}`;
     if (!this.mipLayout) {
       this.mipLayout = this.device.createBindGroupLayout({
         entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d" } }],
@@ -1900,8 +1952,18 @@ export class WebGpuContext {
     const { pipeline, layout } = this.helpers.mip.get(key);
     const encoder = this.ensureEncoder();
     const faces = meta.isCube ? 6 : 1;
+    let levelRect = rect;
 
     for (let level = 1; level < meta.levels; level += 1) {
+      if (levelRect) {
+        const width = Math.max(1, meta.width >> level);
+        const height = Math.max(1, meta.height >> level);
+        const x0 = Math.floor(levelRect.x / 2);
+        const y0 = Math.floor(levelRect.y / 2);
+        const x1 = Math.min(width, Math.ceil((levelRect.x + levelRect.width) / 2));
+        const y1 = Math.min(height, Math.ceil((levelRect.y + levelRect.height) / 2));
+        levelRect = x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+      }
       for (let face = 0; face < faces; face += 1) {
         const groupKey = `${level}:${face}`;
         let bindGroup = meta.mipGroups.get(groupKey);
@@ -1912,8 +1974,14 @@ export class WebGpuContext {
         }
         const targetView = this.getMipTargetView(meta, level, face);
         const pass = encoder.beginRenderPass({
-          colorAttachments: [{ view: targetView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
+          colorAttachments: [{
+            view: targetView,
+            loadOp: levelRect ? "load" : "clear",
+            storeOp: "store",
+            ...(levelRect ? {} : { clearValue: { r: 0, g: 0, b: 0, a: 0 } }),
+          }],
         });
+        if (levelRect) pass.setScissorRect(levelRect.x, levelRect.y, levelRect.width, levelRect.height);
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, bindGroup);
         pass.draw(3, 1, 0, 0);
@@ -1921,6 +1989,7 @@ export class WebGpuContext {
       }
     }
 
+    meta.mipsInitialized = true;
   }
 
   getMipSourceView(meta, level, face) {

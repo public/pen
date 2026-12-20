@@ -2069,7 +2069,11 @@ export class InkSimulation {
     try {
       for (const texture of this.opticsTarget.textures) {
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.generateMipmap(gl.TEXTURE_2D);
+        if (gl.isWebGpu && changed) {
+          gl.generateMipmap(gl.TEXTURE_2D, changed);
+        } else {
+          gl.generateMipmap(gl.TEXTURE_2D);
+        }
       }
     } finally {
       if (batched) gl.endBatch();
