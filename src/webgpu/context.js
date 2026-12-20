@@ -9,6 +9,7 @@
 import { SHADERS, SHADER_HASHES } from "./shaders.js";
 import { hashProgram } from "./hash.js";
 import { usableWebGpuAdapter } from "../playground/renderer-choice.js";
+import { createPipelineChecked, installUncapturedErrorHandler, shaderCompilationErrors } from "./errors.js";
 import { buildFusedCompute, buildSplitShapeCompute, buildSplitStepCompute } from "./fused-compute.js";
 
 const ALL_USAGE = typeof GPUTextureUsage === "undefined" ? 0 :
@@ -202,7 +203,7 @@ function parseBindings(code, group) {
 }
 
 export class WebGpuContext {
-  constructor(device, adapter, canvas, context, format) {
+  constructor(device, adapter, canvas, context, format, options = {}) {
     this.device = device;
     this.adapter = adapter;
     this.canvas = canvas;
@@ -210,6 +211,13 @@ export class WebGpuContext {
     this.format = format;
     this.isWebGpu = true;
     this.lost = false;
+    this.onProblem = options.onProblem ?? null;
+    this.warn = options.warn ?? console.warn;
+    this.problemReported = false;
+    this.reportedShaderErrors = new Set();
+    this.failedComputePipelines = new Set();
+    this.splitPipelinePromises = new Set();
+    this.fusedPipelinePromises = new Set();
 
     this.nextId = 1;
     this.textures = new WeakMap();
@@ -291,7 +299,65 @@ export class WebGpuContext {
     this.activeTimestamp = null;
     this.latestGpuMilliseconds = null;
 
+    this.detachErrorHandler = installUncapturedErrorHandler(device, {
+      warn: (message, error) => this.warn(message, error),
+      showProblem: (message) => this.reportProblem(message),
+    });
     this.installConstants();
+  }
+
+  reportProblem(message) {
+    if (this.problemReported) return;
+    this.problemReported = true;
+    this.onProblem?.(message);
+  }
+
+  reportPipelineError(label, error) {
+    this.warn(`WebGPU pipeline ${label} failed.`, error);
+    this.reportProblem("A WebGPU shader or pipeline failed. Reload the page, or choose WebGL2 if it keeps happening.");
+  }
+
+  createShaderModuleTracked(descriptor) {
+    let module;
+    try {
+      module = this.device.createShaderModule(descriptor);
+    } catch (error) {
+      this.reportPipelineError(descriptor.label ?? "shader", error);
+      throw error;
+    }
+    const label = descriptor.label ?? "shader";
+    if (typeof module?.getCompilationInfo === "function") {
+      shaderCompilationErrors(module, label).then((errors) => {
+        if (errors.length === 0) return;
+        const key = `${label}:${errors.join("\n")}`;
+        if (this.reportedShaderErrors.has(key)) return;
+        this.reportedShaderErrors.add(key);
+        for (const message of errors) this.warn(`WebGPU shader compile error: ${message}`);
+        this.reportProblem("A WebGPU shader failed to compile. Reload the page, or choose WebGL2 if it keeps happening.");
+      });
+    }
+    return module;
+  }
+
+  createRenderPipelineTracked(descriptor, label = descriptor.label ?? "render") {
+    const track = typeof this.device.pushErrorScope === "function" && typeof this.device.popErrorScope === "function";
+    if (track) this.device.pushErrorScope("validation");
+    let pipeline;
+    try {
+      pipeline = this.device.createRenderPipeline(descriptor);
+    } catch (error) {
+      if (track) {
+        try { this.device.popErrorScope()?.catch?.(() => {}); } catch {}
+      }
+      this.reportPipelineError(label, error);
+      throw error;
+    }
+    if (track) {
+      this.device.popErrorScope().then((error) => {
+        if (error) this.reportPipelineError(label, error);
+      }).catch(() => {});
+    }
+    return pipeline;
   }
 
   createTimestampSlot() {
@@ -945,8 +1011,8 @@ export class WebGpuContext {
 
   ensureModules(program) {
     if (!program.vertexModule) {
-      program.vertexModule = this.device.createShaderModule({ label: `${program.label}.vs`, code: program.spec.vertex.code });
-      program.fragmentModule = this.device.createShaderModule({ label: `${program.label}.fs`, code: program.spec.fragment.code });
+      program.vertexModule = this.createShaderModuleTracked({ label: `${program.label}.vs`, code: program.spec.vertex.code });
+      program.fragmentModule = this.createShaderModuleTracked({ label: `${program.label}.fs`, code: program.spec.fragment.code });
     }
   }
 
@@ -1218,7 +1284,7 @@ export class WebGpuContext {
       ...(topology === "triangle-strip" ? { stripIndexFormat: "uint32" } : {}),
     };
 
-    const pipeline = this.device.createRenderPipeline({
+    const pipeline = this.createRenderPipelineTracked({
       label: key,
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [fragmentLayout, vertexLayout] }),
       vertex: {
@@ -1239,7 +1305,7 @@ export class WebGpuContext {
         targets,
       },
       primitive,
-    });
+    }, key);
 
     const built = { pipeline, fragmentLayout, vertexLayout };
     program.pipelineKeys.set(key, built);
@@ -1422,6 +1488,7 @@ export class WebGpuContext {
     const bindings = program.fragmentBindings;
     const key = `${program.label}:${kind}:${format}`;
     if (this.splitPipelines.has(key)) return this.splitPipelines.get(key);
+    if (this.failedComputePipelines.has(key) || this.splitPipelinePromises.has(key)) return null;
 
     const shaderKey = `${kind}:${format}`;
     let info = this.splitShaders.get(shaderKey);
@@ -1429,19 +1496,27 @@ export class WebGpuContext {
       const code = kind === "shape"
         ? buildSplitShapeCompute(program.spec, format).code
         : buildSplitStepCompute(program.spec, format).code;
-      info = { module: this.device.createShaderModule({ label: `split-${kind}:${format}`, code }) };
+      info = { module: this.createShaderModuleTracked({ label: `split-${kind}:${format}`, code }) };
       this.splitShaders.set(shaderKey, info);
     }
     const group0Layout = this.getBindGroupLayout(program, "fragment", bindings, values, GPUShaderStage.COMPUTE);
     const group1Layout = this.getSplitLayout(kind, format);
-    const pipeline = this.device.createComputePipeline({
+    const descriptor = {
       label: key,
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout] }),
       compute: { module: info.module, entryPoint: "main" },
+    };
+    this.splitPipelinePromises.add(key);
+    createPipelineChecked(this.device, descriptor, "compute").then((pipeline) => {
+      this.splitPipelinePromises.delete(key);
+      this.splitPipelines.set(key, { pipeline, group0Layout, group1Layout });
+    }).catch((error) => {
+      this.splitPipelinePromises.delete(key);
+      this.failedComputePipelines.add(key);
+      this.splitComputeReady = false;
+      this.warn(`WebGPU split ${kind} compute pipeline failed; using render passes instead.`, error);
     });
-    const result = { pipeline, group0Layout, group1Layout };
-    this.splitPipelines.set(key, result);
-    return result;
+    return null;
   }
 
   canSplitShape(mode, count, instanceCount, values) {
@@ -1498,6 +1573,7 @@ export class WebGpuContext {
       if (!params) return false;
       const format = this.getMeta(targets[0]).format;
       const built = this.getSplitPipeline(program, values, format, "shape");
+      if (!built) return false;
       const group0 = this.createBindGroup(program, "fragment", program.fragmentBindings, built.group0Layout, values);
       const group1 = this.device.createBindGroup({
         layout: built.group1Layout,
@@ -1529,6 +1605,7 @@ export class WebGpuContext {
       if (!params) return false;
       const format = this.getMeta(targets[0]).format;
       const built = this.getSplitPipeline(program, values, format, "step");
+      if (!built) return false;
       const group0 = this.createBindGroup(program, "fragment", program.fragmentBindings, built.group0Layout, values);
       const group1 = this.device.createBindGroup({
         layout: built.group1Layout,
@@ -1571,11 +1648,12 @@ export class WebGpuContext {
       if (stepResults?.has(format)) return stepResults.get(format);
     }
     if (this.computePipelines.has(key)) return this.computePipelines.get(key);
+    if (this.failedComputePipelines.has(key) || this.fusedPipelinePromises.has(key)) return null;
 
     let shaderInfo = this.computeShaders.get(format);
     if (!shaderInfo) {
       const built = buildFusedCompute(shapeProgram.spec, stepProgram.spec, format);
-      const module = this.device.createShaderModule({ label: `fused-shape-step:${format}`, code: built.code });
+      const module = this.createShaderModuleTracked({ label: `fused-shape-step:${format}`, code: built.code });
       shaderInfo = { module, built };
       this.computeShaders.set(format, shaderInfo);
     }
@@ -1583,19 +1661,28 @@ export class WebGpuContext {
     const shapeLayout = this.getBindGroupLayout(shapeProgram, "fragment", shapeProgram.fragmentBindings, shapeValues, GPUShaderStage.COMPUTE);
     const stepLayout = this.getBindGroupLayout(stepProgram, "fragment", stepBindings, stepValues, GPUShaderStage.COMPUTE);
     const computeLayout = this.getFusedComputeLayout(format);
-    const pipeline = this.device.createComputePipeline({
+    const descriptor = {
       label: key,
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [shapeLayout, stepLayout, computeLayout] }),
       compute: { module: shaderInfo.module, entryPoint: "main" },
+    };
+    this.fusedPipelinePromises.add(key);
+    createPipelineChecked(this.device, descriptor, "compute").then((pipeline) => {
+      this.fusedPipelinePromises.delete(key);
+      const result = { pipeline, shapeLayout, stepLayout, computeLayout, stepBindings, excluded: shaderInfo.built.stepExcluded };
+      this.computePipelines.set(key, result);
+      let shapeMap = this.fusedPipelineResults.get(shapeProgram);
+      if (!shapeMap) { shapeMap = new Map(); this.fusedPipelineResults.set(shapeProgram, shapeMap); }
+      let stepMap = shapeMap.get(stepProgram);
+      if (!stepMap) { stepMap = new Map(); shapeMap.set(stepProgram, stepMap); }
+      stepMap.set(format, result);
+    }).catch((error) => {
+      this.fusedPipelinePromises.delete(key);
+      this.failedComputePipelines.add(key);
+      this.computeReady = false;
+      this.warn("WebGPU fused compute pipeline failed; using render passes instead.", error);
     });
-    const result = { pipeline, shapeLayout, stepLayout, computeLayout, stepBindings, excluded: shaderInfo.built.stepExcluded };
-    this.computePipelines.set(key, result);
-    let shapeMap = this.fusedPipelineResults.get(shapeProgram);
-    if (!shapeMap) { shapeMap = new Map(); this.fusedPipelineResults.set(shapeProgram, shapeMap); }
-    let stepMap = shapeMap.get(stepProgram);
-    if (!stepMap) { stepMap = new Map(); shapeMap.set(stepProgram, stepMap); }
-    stepMap.set(format, result);
-    return result;
+    return null;
   }
 
   dispatchFusedCompute(pending, stepProgram, stepValues, stepTargets, stepScissor, instanceCount) {
@@ -1611,6 +1698,7 @@ export class WebGpuContext {
       if (!first || !bounds || across <= 0 || up <= 0) return false;
 
       const fused = this.getFusedPipeline(shapeProgram, shapeValues, stepProgram, stepValues, format);
+      if (!fused) return false;
       const shapeGroup = this.createBindGroup(shapeProgram, "fragment", shapeProgram.fragmentBindings, fused.shapeLayout, shapeValues);
       const stepGroup = this.createBindGroup(stepProgram, "fragment", fused.stepBindings, fused.stepLayout, stepValues);
 
@@ -1856,16 +1944,17 @@ export class WebGpuContext {
     const key = `clear:${formats.join(",")}`;
     if (this.helpers?.clear.has(key)) return this.helpers.clear.get(key);
     if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
-    const module = this.device.createShaderModule({ code: clearWGSL(formats.length) });
+    const module = this.createShaderModuleTracked({ label: `clear:${formats.join(",")}`, code: clearWGSL(formats.length) });
     const layout = this.device.createBindGroupLayout({
       entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: { type: "uniform", minBindingSize: 16 } }],
     });
-    const pipeline = this.device.createRenderPipeline({
+    const pipeline = this.createRenderPipelineTracked({
+      label: key,
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
       vertex: { module, entryPoint: "vs" },
       fragment: { module, entryPoint: "fs", targets: formats.map((format) => ({ format })) },
       primitive: { topology: "triangle-list" },
-    });
+    }, key);
     const result = { pipeline, layout, key };
     this.helpers.clear.set(key, result);
     return result;
@@ -1961,13 +2050,14 @@ export class WebGpuContext {
       });
     }
     if (!this.helpers.mip.has(key)) {
-      const module = this.device.createShaderModule({ code: MIP_WGSL });
-      const pipeline = this.device.createRenderPipeline({
+      const module = this.createShaderModuleTracked({ label: key, code: MIP_WGSL });
+      const pipeline = this.createRenderPipelineTracked({
+        label: key,
         layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.mipLayout] }),
         vertex: { module, entryPoint: "vs" },
         fragment: { module, entryPoint: "fs", targets: [{ format: meta.format }] },
         primitive: { topology: "triangle-list" },
-      });
+      }, key);
       this.helpers.mip.set(key, { pipeline, layout: this.mipLayout });
     }
 
@@ -2053,16 +2143,17 @@ export class WebGpuContext {
     if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
     const key = `blit:${sourceMeta.format}:${destinationFormat}`;
     if (!this.helpers.blit.has(key)) {
-      const module = this.device.createShaderModule({ code: BLIT_WGSL });
+      const module = this.createShaderModuleTracked({ label: key, code: BLIT_WGSL });
       const layout = this.device.createBindGroupLayout({
         entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: sourceMeta.format === "rgba32float" ? "unfilterable-float" : "float", viewDimension: "2d" } }],
       });
-      const pipeline = this.device.createRenderPipeline({
+      const pipeline = this.createRenderPipelineTracked({
+        label: key,
         layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
         vertex: { module, entryPoint: "vs" },
         fragment: { module, entryPoint: "fs", targets: [{ format: destinationFormat }] },
         primitive: { topology: "triangle-list" },
-      });
+      }, key);
       this.helpers.blit.set(key, { pipeline, layout });
     }
 
@@ -2215,7 +2306,7 @@ export async function readTextures(gl, requests) {
   }
 }
 
-export async function createWebGpuContext(canvas) {
+export async function createWebGpuContext(canvas, options = {}) {
   if (typeof navigator === "undefined" || !navigator.gpu) {
     console.warn("WebGPU is unavailable here. It requires a secure context (https:// or http://localhost).");
     return null;
@@ -2267,5 +2358,5 @@ export async function createWebGpuContext(canvas) {
   if (!context) return null;
   const format = navigator.gpu.getPreferredCanvasFormat();
   context.configure({ device, format, alphaMode: "premultiplied" });
-  return new WebGpuContext(device, adapter, canvas, context, format);
+  return new WebGpuContext(device, adapter, canvas, context, format, options);
 }

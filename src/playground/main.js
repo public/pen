@@ -2575,7 +2575,7 @@ async function start() {
 
   if (settings.renderer === "webgpu") {
     try {
-      gl = await createWebGpuContext(sceneCanvas);
+      gl = await createWebGpuContext(sceneCanvas, { onProblem: (message) => showProblem(message) });
       if (gl) mode = "webgpu";
     } catch (error) {
       console.warn("WebGPU could not start; trying WebGL2 on a fresh canvas.", error);
