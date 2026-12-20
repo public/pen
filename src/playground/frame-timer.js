@@ -47,8 +47,10 @@ export class FrameTimer {
 /** Picks a quality level from measured speed, waiting between changes so it settles. */
 export class AutomaticQuality {
   constructor() {
-    this.level = "high";
-    this.ceiling = LEVELS.length - 1;
+    // Start at a level that keeps first load and graphics memory modest. Higher levels stay a manual choice;
+    // automatic only steps down if the current one cannot hold its frame rate.
+    this.level = "medium";
+    this.ceiling = LEVELS.indexOf("medium");
     this.steadySeconds = 0;
   }
 

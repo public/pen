@@ -295,6 +295,32 @@ function retainTile(entry) {
   entry.refs += 1;
 }
 
+/** Hands GL objects to the idle trash instead of deleting them in the middle of a stroke or snapshot push. */
+function retireTarget(simulation, target) {
+  if (!target) {
+    return;
+  }
+
+  (simulation.gpuTrash ??= []).push(target);
+}
+
+/** Deletes queued GL targets for a little while; call from the page's idle time. */
+export function drainGpuTrash(simulation, milliseconds = 1) {
+  const trash = simulation?.gpuTrash;
+
+  if (!trash?.length) {
+    return false;
+  }
+
+  const deadline = performance.now() + milliseconds;
+
+  do {
+    deleteTarget(simulation.gl, trash.pop());
+  } while (trash.length > 0 && performance.now() < deadline);
+
+  return trash.length > 0;
+}
+
 function releaseTile(simulation, entry) {
   entry.refs -= 1;
 
@@ -305,7 +331,7 @@ function releaseTile(simulation, entry) {
   entry.disposed = true;
 
   for (const target of Object.values(entry.targets)) {
-    deleteTarget(simulation.gl, target);
+    retireTarget(simulation, target);
   }
 
   simulation.historyBytes -= entry.bytes;
@@ -542,7 +568,7 @@ export function cancelGpuSnapshot(job) {
   job.ink.tiles.clear();
 
   if (job.ink.layers.bent?.target) {
-    deleteTarget(job.simulation.gl, job.ink.layers.bent.target);
+    retireTarget(job.simulation, job.ink.layers.bent.target);
     job.simulation.historyBytes -= job.ink.layers.bent.bytes ?? 0;
     job.ink.layers.bent = undefined;
   }
@@ -568,7 +594,7 @@ export function deleteGpuInk(simulation, ink) {
 
   for (const layer of Object.values(ink.layers ?? {})) {
     if (layer.target) {
-      deleteTarget(simulation.gl, layer.target);
+      retireTarget(simulation, layer.target);
       simulation.historyBytes -= layer.bytes ?? 0;
     }
   }

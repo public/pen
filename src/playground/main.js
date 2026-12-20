@@ -13,7 +13,7 @@ import { SvgScene } from "../renderer/svg/svg-scene.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
-import { addAllTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk } from "../simulation/ink-snapshot.js";
+import { addAllTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, drainGpuTrash, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS, inkColourOf } from "../simulation/pens.js";
 import { SheetRecording } from "../simulation/sheet-recording.js";
@@ -189,6 +189,7 @@ export class Playground {
     this.historyJob = null;
     this.historyJobTimer = null;
     this.historyJobIdle = null;
+    this.historyJobCancel = null;
     this.gpuHistoryBudget = 0;
     this.updateHistoryBudget();
     this.onHistoryChange = null;
@@ -276,6 +277,11 @@ export class Playground {
       }
       this.historyJobIdle = null;
     }
+
+    if (this.historyJobCancel !== null) {
+      this.historyJobCancel();
+      this.historyJobCancel = null;
+    }
   }
 
   cancelHistoryJob() {
@@ -289,6 +295,14 @@ export class Playground {
     this.historyJob = null;
     this.clearHistoryJobHandle();
     cancelGpuSnapshot(task.job);
+
+    // The tiles that snapshot was going to copy are still changed relative to the previous cached
+    // snapshot, so whoever cancels it (a new stroke, a newer snapshot) must capture them next time.
+    if (task.dirtyTiles) {
+      for (const tile of task.dirtyTiles) {
+        this.historyDirtyTiles.add(tile);
+      }
+    }
   }
 
   adoptHistorySnapshot(task, ink) {
@@ -313,10 +327,36 @@ export class Playground {
 
     this.clearHistoryJobHandle();
 
-    this.historyJobTimer = setTimeout(() => {
-      this.historyJobTimer = null;
+    const run = () => {
+      this.historyJobCancel = null;
       this.runHistoryJobStep(task, null);
-    }, 0);
+    };
+
+    // Timers are clamped to 4 ms once nested, which stretches a sliced snapshot into a long pause. A
+    // message task yields to the frame without that clamp, so tiles finish within the 150 ms stroke pause.
+    if (typeof MessageChannel === "function") {
+      const channel = new MessageChannel();
+      let cancelled = false;
+
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        channel.port2.close();
+
+        if (!cancelled) {
+          run();
+        }
+      };
+      channel.port2.postMessage(null);
+      this.historyJobCancel = () => {
+        cancelled = true;
+        channel.port1.close();
+        channel.port2.close();
+      };
+    } else {
+      const timer = setTimeout(run, 0);
+
+      this.historyJobCancel = () => clearTimeout(timer);
+    }
   }
 
   runHistoryJobStep(task, deadline) {
@@ -390,8 +430,10 @@ export class Playground {
       return;
     }
 
+    // An unfinished snapshot is of a state the new one is about to replace (the sheet has changed since);
+    // drop it instead of finishing its copies synchronously here, which would stall the stroke for tens of ms.
     if (this.historyJob) {
-      this.flushHistoryJob();
+      this.cancelHistoryJob();
     }
 
     clearTimeout(this.historyTimer);
@@ -403,12 +445,13 @@ export class Playground {
       const previousCache = this.historyState;
       const drawnLines = structuredClone(this.drawnLines);
       const blank = this.blank;
+      const dirtyTiles = this.historyDirtyTiles;
       let job;
 
       try {
         job = beginGpuSnapshot(this.simulation, {
           previous: this.historyPrevious,
-          dirtyTiles: this.historyDirtyTiles,
+          dirtyTiles,
         });
       } catch {
         return;
@@ -421,7 +464,7 @@ export class Playground {
         return;
       }
 
-      const task = { job, previousCache, drawnLines, blank };
+      const task = { job, previousCache, drawnLines, blank, dirtyTiles };
 
       this.historyJob = task;
       this.scheduleHistoryJobStep(task);
@@ -483,14 +526,38 @@ export class Playground {
     }
 
     clearTimeout(this.historyTimer);
-    this.flushHistoryJob();
+
     const state = this.historyState;
 
     this.historyState = null;
 
     if (state) {
+      // A snapshot still running belongs to the state after this one; it cannot keep reading the live
+      // sheet while the new stroke changes it, so drop it and let this cached state stand.
+      if (this.historyJob) {
+        this.cancelHistoryJob();
+      }
+
       this.history.remember("Stroke", state);
       this.updateHistoryButtons();
+      return;
+    }
+
+    if (this.historyJob) {
+      // The previous stroke's snapshot has not finished yet. Do not finish its tile copies synchronously
+      // (that is the 50 ms stall on stroke start): merge this stroke into the earlier undo step instead,
+      // and let one fresh snapshot at its end cover both.
+      this.cancelHistoryJob();
+
+      if (!coalesce) {
+        const fresh = this.takeHistoryState();
+
+        if (fresh) {
+          this.history.remember("Stroke", fresh);
+          this.updateHistoryButtons();
+        }
+      }
+
       return;
     }
 
@@ -1377,12 +1444,13 @@ export class Playground {
         pen.down = false;
       }
 
+      this.endFreehandStroke();
+
       if (ended) {
         this.lastStrokeEndedAt = performance.now();
+        this.scheduleHistorySnapshot();
       }
 
-      this.endFreehandStroke();
-      this.scheduleHistorySnapshot();
       return;
     }
 
@@ -1396,12 +1464,12 @@ export class Playground {
       pen.down = false;
     }
 
+    this.endFreehandStroke();
+
     if (ended) {
       this.lastStrokeEndedAt = performance.now();
+      this.scheduleHistorySnapshot();
     }
-
-    this.endFreehandStroke();
-    this.scheduleHistorySnapshot();
   }
 
   /** A pen that stands still keeps the direction it last moved in. */
@@ -1592,6 +1660,10 @@ export class Playground {
     if (!this.historyScheduled && !this.svg && this.history) {
       this.historyScheduled = true;
       this.scheduleHistorySnapshot(0);
+    }
+
+    if (!this.svg && this.simulation?.gpuTrash?.length) {
+      drainGpuTrash(this.simulation, 1);
     }
 
     return drew;
@@ -2559,12 +2631,13 @@ function start() {
 
   const ruler = new ScaleRuler(byId("scale-ruler"));
   const tipOutlines = new TipOutlines(byId("tip-outlines"), canvas);
-  let previous = performance.now();
+  let previous = null;
   let reportedAt = 0;
   let graphAt = 0;
 
   function tick(now) {
-    const elapsed = now - previous;
+    // The first frame timestamp can predate the end of the long synchronous startup; never start time backwards.
+    const elapsed = previous === null ? 0 : Math.max(0, now - previous);
     previous = now;
 
     try {
