@@ -514,6 +514,10 @@ export function stepGpuSnapshot(job, milliseconds = 2) {
   const deadline = performance.now() + milliseconds;
   let processed = false;
 
+  const gl = job.simulation.gl;
+  const batched = Boolean(gl?.isWebGpu && gl.beginBatch);
+  if (batched) gl.beginBatch();
+
   try {
     while (job.cursor < job.indices.length && (!processed || performance.now() < deadline)) {
       captureSnapshotTile(job, job.indices[job.cursor]);
@@ -529,6 +533,8 @@ export function stepGpuSnapshot(job, milliseconds = 2) {
   } catch (error) {
     cancelGpuSnapshot(job);
     throw error;
+  } finally {
+    if (batched) gl.endBatch();
   }
 
   job.done = true;
@@ -540,6 +546,10 @@ export function finishGpuSnapshot(job) {
     return job.ink;
   }
 
+  const gl = job.simulation.gl;
+  const batched = Boolean(gl?.isWebGpu && gl.beginBatch);
+  if (batched) gl.beginBatch();
+
   try {
     while (job.cursor < job.indices.length) {
       captureSnapshotTile(job, job.indices[job.cursor]);
@@ -550,6 +560,8 @@ export function finishGpuSnapshot(job) {
   } catch (error) {
     cancelGpuSnapshot(job);
     throw error;
+  } finally {
+    if (batched) gl.endBatch();
   }
 
   job.done = true;
@@ -635,6 +647,11 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
     fromInk.hasDents === ink.hasDents,
   );
 
+  const restoreGl = simulation.gl;
+  const restoreBatch = Boolean(restoreGl?.isWebGpu && restoreGl.beginBatch);
+  if (restoreBatch) restoreGl.beginBatch();
+
+  try {
   const changed = new Set();
 
   if (structuralSame) {
@@ -811,6 +828,9 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
   }
 
   return true;
+  } finally {
+    if (restoreBatch) restoreGl.endBatch();
+  }
 }
 
 export function putGpuInkBack(simulation, ink, fromInk = null) {

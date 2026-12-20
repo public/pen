@@ -1319,6 +1319,10 @@ export class InkSimulation {
   copySubrect([first, second = first, third = first, fourth = first], target, offsetX, offsetY, viewport) {
     const { gl } = this;
 
+    if (gl.isWebGpu && gl.copySubrectTextures([first, second, third, fourth], target, offsetX, offsetY, viewport)) {
+      return;
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(...viewport);
     gl.useProgram(this.copyProgram.program);

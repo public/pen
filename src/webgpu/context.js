@@ -249,6 +249,8 @@ export class WebGpuContext {
       eqAlpha: this.FUNC_ADD,
     };
     this.colorWriteMask = 15;
+    this.batchEncoder = null;
+    this.copyBatchDepth = 0;
     this.timestampSupported = Boolean(device.features?.has?.("timestamp-query"));
     this.timestampSlots = [];
     this.activeTimestamp = null;
@@ -264,6 +266,15 @@ export class WebGpuContext {
     return { querySet, resolveBuffer, readBuffer, pending: false, begun: false };
   }
 
+  newEncoder() {
+    const encoder = this.device.createCommandEncoder();
+    if (this.pendingTimestampSlot) {
+      encoder.writeTimestamp(this.pendingTimestampSlot.querySet, 0);
+      this.pendingTimestampSlot = null;
+    }
+    return encoder;
+  }
+
   beginFrameTimestamp() {
     if (!this.timestampSupported) return;
     let slot = this.timestampSlots.find((candidate) => !candidate.pending);
@@ -275,9 +286,7 @@ export class WebGpuContext {
     slot.pending = true;
     slot.begun = true;
     this.activeTimestamp = slot;
-    const encoder = this.device.createCommandEncoder();
-    encoder.writeTimestamp(slot.querySet, 0);
-    this.device.queue.submit([encoder.finish()]);
+    this.pendingTimestampSlot = slot;
   }
 
   endFrameTimestamp() {
@@ -285,7 +294,7 @@ export class WebGpuContext {
     this.activeTimestamp = null;
     if (!slot || !slot.begun) return;
     slot.begun = false;
-    const encoder = this.device.createCommandEncoder();
+    const encoder = this.newEncoder();
     encoder.writeTimestamp(slot.querySet, 1);
     encoder.resolveQuerySet(slot.querySet, 0, 2, slot.resolveBuffer, 0);
     encoder.copyBufferToBuffer(slot.resolveBuffer, 0, slot.readBuffer, 0, 16);
@@ -528,6 +537,7 @@ export class WebGpuContext {
   }
 
   texSubImage2D(target, level, x, y, width, height, format, type, pixels) {
+    if (this.copyBatchDepth === 0) this.flushBatch();
     const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
 
     if (!meta.raw) throw new Error("texSubImage2D before texStorage2D");
@@ -1111,11 +1121,74 @@ export class WebGpuContext {
     return attachments;
   }
 
+  beginBatch() {
+    if (!this.isWebGpu) return;
+    this.copyBatchDepth += 1;
+  }
+
+  endBatch() {
+    if (!this.isWebGpu) return;
+    this.copyBatchDepth = Math.max(0, this.copyBatchDepth - 1);
+    if (this.copyBatchDepth === 0) this.flushBatch();
+  }
+
+  flushBatch() {
+    if (!this.batchEncoder) return;
+    const encoder = this.batchEncoder;
+    this.batchEncoder = null;
+    this.device.queue.submit([encoder.finish()]);
+  }
+
+  flushCopyBatch() {
+    this.flushBatch();
+  }
+
+  /** Copies a same-format sub-rectangle between GPU textures without a shader pass. Returns false if it cannot. */
+  copySubrectTextures(sources, target, offsetX, offsetY, viewport) {
+    if (!target?.textures) return false;
+    const dx = Math.round(viewport[0]);
+    const dy = Math.round(viewport[1]);
+    const width = Math.round(viewport[2]);
+    const height = Math.round(viewport[3]);
+    if (width <= 0 || height <= 0) return true;
+    const sx = dx + Math.round(offsetX);
+    const sy = dy + Math.round(offsetY);
+    const sourceArray = Array.isArray(sources) ? sources : [sources];
+    let encoder = this.batchEncoder;
+
+    for (let index = 0; index < target.textures.length; index += 1) {
+      const destination = target.textures[index];
+      const source = sourceArray[index] ?? sourceArray[0];
+      const srcMeta = this.getMeta(source);
+      const dstMeta = this.getMeta(destination);
+      if (srcMeta.format !== dstMeta.format || srcMeta.isCube || dstMeta.isCube || !srcMeta.raw || !dstMeta.raw) {
+        return false;
+      }
+      if (sx < 0 || sy < 0 || dx < 0 || dy < 0 || sx + width > srcMeta.width || sy + height > srcMeta.height || dx + width > dstMeta.width || dy + height > dstMeta.height) {
+        return false;
+      }
+      if (!encoder) encoder = this.newEncoder();
+      encoder.copyTextureToTexture(
+        { texture: srcMeta.raw, origin: [sx, sy, 0], mipLevel: 0 },
+        { texture: dstMeta.raw, origin: [dx, dy, 0], mipLevel: 0 },
+        [width, height, 1],
+      );
+    }
+
+    if (this.copyBatchDepth > 0) {
+      this.batchEncoder = encoder;
+    } else if (encoder) {
+      this.device.queue.submit([encoder.finish()]);
+    }
+    return true;
+  }
+
   drawArrays(mode, first, count) {
     this.drawArraysInstanced(mode, first, count, 1);
   }
 
   drawArraysInstanced(mode, first, count, instanceCount) {
+    this.flushBatch();
     const program = this.currentProgram;
     if (!program) throw new Error("No program bound");
     if (!count || !instanceCount) return;
@@ -1125,7 +1198,7 @@ export class WebGpuContext {
     const built = this.getPipeline(program, attachments, topology);
     const values = program.pendingUniforms ?? {};
 
-    const encoder = this.device.createCommandEncoder();
+    const encoder = this.newEncoder();
     const colorAttachments = attachments.map((attachment) => ({
       view: attachment.view,
       loadOp: attachment.canvas ? "clear" : "load",
@@ -1173,15 +1246,21 @@ export class WebGpuContext {
       fragment: { module, entryPoint: "fs", targets: formats.map((format) => ({ format })) },
       primitive: { topology: "triangle-list" },
     });
-    const result = { pipeline, layout };
+    const result = { pipeline, layout, key };
     this.helpers.clear.set(key, result);
     return result;
   }
 
   clear(mask) {
     if (!(mask & this.COLOR_BUFFER_BIT)) return;
+    if (this.copyBatchDepth === 0) this.flushBatch();
     const attachments = this.getAttachments();
-    const encoder = this.device.createCommandEncoder();
+    const batched = this.copyBatchDepth > 0;
+    const encoder = batched ? (this.batchEncoder ??= this.newEncoder()) : this.newEncoder();
+    const submit = () => {
+      if (!batched) this.device.queue.submit([encoder.finish()]);
+    };
+
     if (!this.enabled.has(this.SCISSOR_TEST)) {
       const pass = encoder.beginRenderPass({
         colorAttachments: attachments.map((attachment) => ({
@@ -1197,16 +1276,37 @@ export class WebGpuContext {
         })),
       });
       pass.end();
-      this.device.queue.submit([encoder.finish()]);
+      submit();
       return;
     }
 
     const formats = attachments.map((attachment) => attachment.format);
-    const { pipeline, layout } = this.getClearPipeline(formats);
-    const color = new Float32Array(this.clearColorValue);
-    const buffer = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    this.device.queue.writeBuffer(buffer, 0, color);
-    const bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer } }] });
+    const { pipeline, layout, key } = this.getClearPipeline(formats);
+    let bindGroup;
+
+    if (batched) {
+      const colorKey = `${key}:${this.clearColorValue.join(",")}`;
+      this.batchClearGroups ??= new Map();
+      bindGroup = this.batchClearGroups.get(colorKey);
+      if (!bindGroup) {
+        const buffer = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+        this.device.queue.writeBuffer(buffer, 0, new Float32Array(this.clearColorValue));
+        bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer } }] });
+        this.batchClearGroups.set(colorKey, bindGroup);
+      }
+    } else {
+      if (!this.clearBuffer) {
+        this.clearBuffer = this.device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      }
+      this.device.queue.writeBuffer(this.clearBuffer, 0, new Float32Array(this.clearColorValue));
+      this.clearBindGroups ??= new Map();
+      bindGroup = this.clearBindGroups.get(key);
+      if (!bindGroup) {
+        bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: this.clearBuffer } }] });
+        this.clearBindGroups.set(key, bindGroup);
+      }
+    }
+
     const pass = encoder.beginRenderPass({
       colorAttachments: attachments.map((attachment) => ({ view: attachment.view, loadOp: "load", storeOp: "store" })),
     });
@@ -1215,11 +1315,11 @@ export class WebGpuContext {
     pass.setBindGroup(0, bindGroup);
     pass.draw(3, 1, 0, 0);
     pass.end();
-    this.device.queue.submit([encoder.finish()]);
-    buffer.destroy();
+    submit();
   }
 
   generateMipmap(target) {
+    this.flushBatch();
     const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
     if (!meta.raw || meta.levels <= 1) return;
 
@@ -1240,7 +1340,7 @@ export class WebGpuContext {
     }
 
     const { pipeline, layout } = this.helpers.mip.get(key);
-    const encoder = this.device.createCommandEncoder();
+    const encoder = this.newEncoder();
     const faces = meta.isCube ? 6 : 1;
 
     for (let level = 1; level < meta.levels; level += 1) {
@@ -1284,6 +1384,7 @@ export class WebGpuContext {
   }
 
   blitFramebuffer(srcX0, srcY0, srcX1, srcY1, dstX0, dstY0, dstX1, dstY1) {
+    this.flushBatch();
     const srcFb = this.currentReadFramebuffer;
     const dstFb = this.currentDrawFramebuffer;
     if (!srcFb) throw new Error("blitFramebuffer with no read framebuffer");
@@ -1314,7 +1415,7 @@ export class WebGpuContext {
 
     const { pipeline, layout } = this.helpers.blit.get(key);
     const bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: sourceView }] });
-    const encoder = this.device.createCommandEncoder();
+    const encoder = this.newEncoder();
     const pass = encoder.beginRenderPass({
       colorAttachments: [{ view: destinationView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
     });

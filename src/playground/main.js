@@ -370,7 +370,7 @@ export class Playground {
       return;
     }
 
-    const budget = deadline ? Math.max(1, Math.min(4, deadline.timeRemaining())) : 3;
+    const budget = deadline ? Math.max(1, Math.min(4, deadline.timeRemaining())) : this.simulation?.gl?.isWebGpu ? 1.5 : 3;
     let done = false;
 
     try {
@@ -1641,7 +1641,10 @@ export class Playground {
   frame(seconds) {
     this.resizeCanvas();
     this.moveCamera(seconds);
-    this.timer?.begin();
+    const measuring = this.timer && (this.playing || this.needsDrawing);
+    if (measuring) {
+      this.timer.begin();
+    }
 
     if (this.playing) {
       this.advance(seconds);
@@ -1653,7 +1656,9 @@ export class Playground {
       this.draw();
     }
 
-    this.timer?.end();
+    if (measuring) {
+      this.timer.end();
+    }
 
     if (!this.svg && drew && this.settings.quality === "auto" && this.automaticQuality.update(this.timer, seconds)) {
       this.applyQuality();
