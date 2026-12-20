@@ -104,7 +104,7 @@ export function createTexture(gl, width, height, internalFormat, { filter = gl.N
   return texture;
 }
 
-export function createTarget(gl, textures, { check = true } = {}) {
+export function createTarget(gl, textures, { check = false } = {}) {
   const framebuffer = gl.createFramebuffer();
   const attachments = [];
 
@@ -130,6 +130,38 @@ export function createTarget(gl, textures, { check = true } = {}) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
   return { framebuffer, textures };
+}
+
+/**
+ * Tests a format combination with 1x1 textures, once, instead of calling checkFramebufferStatus on every large
+ * target. On some drivers checking a full target forces it to be allocated and cleared synchronously, which
+ * turned every grid resize into a second-long stall.
+ */
+export function checkTargetSupport(gl, formats) {
+  const textures = formats.map((format) => createTexture(gl, 1, 1, format));
+  const framebuffer = gl.createFramebuffer();
+  let status = gl.FRAMEBUFFER_COMPLETE;
+
+  try {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+
+    for (let index = 0; index < textures.length; index += 1) {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + index, gl.TEXTURE_2D, textures[index], 0);
+    }
+
+    gl.drawBuffers(textures.map((_, index) => gl.COLOR_ATTACHMENT0 + index));
+    status = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  } finally {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(framebuffer);
+    for (const texture of textures) {
+      gl.deleteTexture(texture);
+    }
+  }
+
+  if (status !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) {
+    throw new Error(`This GPU cannot draw to the ink textures (status ${status})`);
+  }
 }
 
 export function deleteTarget(gl, target) {

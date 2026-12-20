@@ -1,4 +1,22 @@
+import { QUALITY_LEVELS } from "../presets/quality-levels.js";
+
 const LEVELS = ["low", "medium", "high", "ultra"];
+
+/** Relative cost of one frame at each quality, from the cell count and simulation steps. */
+const BASE_WORK = QUALITY_LEVELS.low.detail ** 2 * QUALITY_LEVELS.low.steps;
+const WORK = LEVELS.map((level) => (QUALITY_LEVELS[level].detail ** 2 * QUALITY_LEVELS[level].steps) / BASE_WORK);
+/** GPU milliseconds a frame may use and still leave room for drawing at 60 fps. */
+const GPU_TARGET = 10;
+const GPU_STRUGGLING = 13;
+const GPU_SPARE = 4;
+/** A probe settles briefly after a quality change, then measures one short window. */
+const PROBE_WARMUP = 0.35;
+const PROBE_SAMPLE = 0.65;
+const WATCH_WARMUP = 0.35;
+const STRUGGLE_SECONDS = 1.5;
+const SPARE_SECONDS = 4;
+/** How long to wait for the GPU timer's first answer after a quality change. */
+const GPU_SAMPLE_WAIT = 2;
 
 /** Measures GPU time per frame where the browser allows it, and frame spacing everywhere. */
 export class FrameTimer {
@@ -44,41 +62,196 @@ export class FrameTimer {
   }
 }
 
-/** Picks a quality level from measured speed, waiting between changes so it settles. */
+/**
+ * Picks a quality level from measured speed. It starts at the lowest level so first load stays light, samples
+ * low and medium briefly, then fits their cost and jumps to the level its GPU can afford. After that it watches
+ * frame times, stepping down if the level struggles and up again only if it has plenty of spare time for a
+ * good while. Where the browser has no GPU timer, it climbs one level at a time instead.
+ */
 export class AutomaticQuality {
   constructor() {
-    // Start at a level that keeps first load and graphics memory modest. Higher levels stay a manual choice;
-    // automatic only steps down if the current one cannot hold its frame rate.
-    this.level = "medium";
-    this.ceiling = LEVELS.indexOf("medium");
-    this.steadySeconds = 0;
+    this.level = "low";
+    this.ceiling = LEVELS.length - 1;
+    this.phase = "probe-low";
+    this.warmup = PROBE_WARMUP;
+    this.elapsed = 0;
+    this.waitSeconds = 0;
+    this.lowGpu = null;
+    this.gpuAvailable = true;
+    this.badSeconds = 0;
+    this.goodSeconds = 0;
+    this.spareSeconds = 0;
+  }
+
+  changeTo(level, timer, phase = "watch") {
+    this.level = level;
+    this.phase = phase;
+    this.warmup = phase === "watch" ? WATCH_WARMUP : PROBE_WARMUP;
+    this.elapsed = 0;
+    this.waitSeconds = 0;
+    this.badSeconds = 0;
+    this.goodSeconds = 0;
+    this.spareSeconds = 0;
+    timer.gpuMilliseconds = null;
+    return true;
   }
 
   update(timer, seconds) {
-    this.steadySeconds += seconds;
-
-    if (this.steadySeconds < 2) {
+    if (this.warmup > 0) {
+      this.warmup = Math.max(0, this.warmup - seconds);
       return false;
     }
 
-    const index = LEVELS.indexOf(this.level);
-    const struggling = timer.gpuMilliseconds === null ? timer.frameMilliseconds > 24 : timer.gpuMilliseconds > 13;
-    const spare = timer.gpuMilliseconds !== null && timer.gpuMilliseconds < 5;
+    const hasTimer = timer.extension !== undefined && timer.extension !== null;
+    const gpu = this.gpuAvailable ? timer.gpuMilliseconds : null;
 
-    if (struggling && index > 0) {
-      // Never climb back to a level that has already proved too slow.
-      this.ceiling = index - 1;
-      this.level = LEVELS[index - 1];
-      this.steadySeconds = 0;
-      timer.gpuMilliseconds = null;
-      return true;
+    if (this.phase === "probe-low" || this.phase === "probe-medium") {
+      if (!hasTimer) {
+        this.gpuAvailable = false;
+      }
+
+      if (!this.gpuAvailable) {
+        this.elapsed += seconds;
+
+        if (this.elapsed >= PROBE_SAMPLE) {
+          // No GPU timer: fall back to watching frame spacing and climbing one level at a time.
+          this.phase = "watch";
+          this.elapsed = 0;
+          this.badSeconds = 0;
+          this.goodSeconds = 0;
+          this.spareSeconds = 0;
+        }
+
+        return false;
+      }
+
+      if (gpu === null) {
+        // The query for a new quality takes a frame or two to arrive; wait without judging the transition frame.
+        this.waitSeconds += seconds;
+
+        if (this.waitSeconds >= GPU_SAMPLE_WAIT) {
+          this.gpuAvailable = false;
+          this.phase = "watch";
+          this.elapsed = 0;
+          this.badSeconds = 0;
+          this.goodSeconds = 0;
+          this.spareSeconds = 0;
+        }
+
+        return false;
+      }
+
+      this.waitSeconds = 0;
+      this.elapsed += seconds;
+
+      if (this.elapsed < PROBE_SAMPLE) {
+        return false;
+      }
+
+      if (this.phase === "probe-low") {
+        this.lowGpu = gpu;
+
+        if (gpu > GPU_STRUGGLING) {
+          this.ceiling = 0;
+          this.phase = "watch";
+          this.elapsed = 0;
+          this.badSeconds = 0;
+          this.goodSeconds = 0;
+          this.spareSeconds = 0;
+          return false;
+        }
+
+        return this.changeTo("medium", timer, "probe-medium");
+      }
+
+      // Both low and medium have been sampled. Fit cost = a + b * work to separate fixed overhead from
+      // scaling, then jump straight to the highest level predicted to fit inside the target.
+      if (gpu > GPU_STRUGGLING) {
+        this.ceiling = LEVELS.indexOf("low");
+        return this.changeTo("low", timer);
+      }
+
+      const lowWork = WORK[0];
+      const mediumWork = WORK[1];
+      let slope = (gpu - this.lowGpu) / (mediumWork - lowWork);
+
+      if (slope < 0) {
+        slope = 0;
+      }
+
+      const fixed = this.lowGpu - slope * lowWork;
+      let ideal = 0;
+
+      for (let index = 1; index < LEVELS.length; index += 1) {
+        if (fixed + slope * WORK[index] <= GPU_TARGET) {
+          ideal = index;
+        }
+      }
+
+      const current = LEVELS.indexOf("medium");
+
+      if (ideal < current) {
+        this.ceiling = Math.min(current - 1, ideal);
+      }
+
+      if (ideal !== current) {
+        return this.changeTo(LEVELS[ideal], timer);
+      }
+
+      this.phase = "watch";
+      this.elapsed = 0;
+      this.badSeconds = 0;
+      this.goodSeconds = 0;
+      this.spareSeconds = 0;
+      return false;
     }
 
-    if (spare && index < this.ceiling) {
-      this.level = LEVELS[index + 1];
-      this.steadySeconds = 0;
-      timer.gpuMilliseconds = null;
-      return true;
+    // Watching the chosen level.
+    const index = LEVELS.indexOf(this.level);
+
+    if (this.gpuAvailable && hasTimer && gpu === null) {
+      return false;
+    }
+
+    const struggling = gpu !== null ? gpu > GPU_STRUGGLING : timer.frameMilliseconds > 24;
+    const spare = gpu !== null && gpu < GPU_SPARE;
+
+    if (struggling) {
+      this.badSeconds += seconds;
+      this.goodSeconds = 0;
+      this.spareSeconds = 0;
+
+      if (this.badSeconds >= STRUGGLE_SECONDS && index > 0) {
+        this.ceiling = index - 1;
+        return this.changeTo(LEVELS[index - 1], timer);
+      }
+
+      return false;
+    }
+
+    this.badSeconds = 0;
+
+    if (spare) {
+      this.goodSeconds = 0;
+      this.spareSeconds += seconds;
+
+      if (this.spareSeconds >= SPARE_SECONDS && index < this.ceiling) {
+        return this.changeTo(LEVELS[index + 1], timer);
+      }
+
+      return false;
+    }
+
+    this.spareSeconds = 0;
+
+    if (gpu === null) {
+      // Without a GPU timer, frame spacing near the display's refresh only says "not struggling"; try the
+      // next level after a short steady window and let the following frames decide whether it holds.
+      this.goodSeconds += seconds;
+
+      if (this.goodSeconds >= STRUGGLE_SECONDS && index < this.ceiling) {
+        return this.changeTo(LEVELS[index + 1], timer);
+      }
     }
 
     return false;

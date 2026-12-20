@@ -1,6 +1,6 @@
 import { BentSheet } from "./bent-sheet.js";
 import { FELT, FeltTip } from "./felt-tip.js";
-import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
+import { checkTargetSupport, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { DRYING_INK, FLOWING_INK, HOLDING_INK, InkDrying } from "./ink-drying.js";
 import { THICK_INK, InkFinish } from "./ink-finish.js";
 import { FLUORESCENCE, INK_MIXING, describeHue } from "./ink-mixing.js";
@@ -1173,6 +1173,19 @@ export class InkSimulation {
     this.page = null;
     this.stateFormat = gl.getExtension("EXT_color_buffer_float") ? gl.RGBA32F : gl.RGBA16F;
     gl.getExtension("EXT_color_buffer_half_float");
+
+    // Check each format once on tiny textures; checking the real grids makes drivers allocate them synchronously.
+    for (const formats of [
+      [this.stateFormat, this.stateFormat, this.stateFormat, this.stateFormat],
+      [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F, gl.RGBA16F],
+      [gl.RGBA16F, gl.RGBA16F, gl.RGBA8],
+      [gl.RGBA8],
+      [gl.RG16F],
+      [gl.R16F],
+      [gl.R8],
+    ]) {
+      checkTargetSupport(gl, formats);
+    }
 
     this.paperProgram = createProgram(gl, GRID_VERTEX, PAPER_FRAGMENT);
     this.stampProgram = createProgram(gl, STAMP_VERTEX, STAMP_FRAGMENT);
