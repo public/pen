@@ -5,7 +5,10 @@
   "license": "MIT",
   "author": "Alex Stapleton",
   "type": "module",
-  "repository": { "type": "git", "url": "https://github.com/public/pen.git" },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/public/pen.git"
+  },
   "exports": {
     "./svg": "./src/renderer/svg/lite.js",
     "./svg/*": "./src/renderer/svg/*",
@@ -17,6 +20,22 @@
     "./random.js": "./src/random.js",
     "./rooms/*": "./rooms/*"
   },
-  "files": ["src", "rooms", "assets", "vendor", "index.html", "style.css", "LICENSE", "README.md"],
-  "scripts": { "test": "node --test" }
+  "files": [
+    "src",
+    "rooms",
+    "assets",
+    "vendor",
+    "index.html",
+    "style.css",
+    "LICENSE",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test",
+    "translate-shaders": "node tools/translate-shaders.mjs"
+  },
+  "devDependencies": {
+    "@webgpu/glslang": "0.0.15",
+    "naga-wasm": "31.1.0"
+  }
 }

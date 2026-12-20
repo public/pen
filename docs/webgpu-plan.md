@@ -4,6 +4,27 @@ Goal: keep the existing WebGL2 and SVG backends as the stable paths, and add a W
 per-frame GPU work and CPU submission overhead, then spends the saved headroom on finer sheets and more
 simulation steps (especially `ultra` / `finest`, high-DPI screens, and mobile GPUs).
 
+## Translating shaders
+
+The WebGPU backend reuses the simulation and renderer GLSL through a generated file,
+`src/webgpu/shaders.js`. Do not edit it by hand. Every GLSL program the app builds is listed in
+`src/webgpu/program-sources.js`; the translator runs glslang (WASM) to SPIR-V and Naga (WASM) to WGSL,
+and writes `SHADERS` and `SHADER_HASHES` in a stable order.
+
+Install the dev dependencies once (Node 20+):
+
+    npm install
+
+After changing any GLSL string or shader builder, run:
+
+    npm run translate-shaders
+
+That needs `@webgpu/glslang` 0.0.15 and `naga-wasm` 31.1.0, installed by `npm install` from
+`devDependencies`; no system glslang or naga executable is needed. Commit the regenerated
+`src/webgpu/shaders.js` in the same commit as the GLSL change. `test/webgpu-shaders.test.js` fails
+with the missing program label if a translation is stale. Add any new shader pair to
+`src/webgpu/program-sources.js` so both the translator and the test see it.
+
 ## Status
 
 - Working WebGPU baseline is in `src/webgpu/` with automatic WebGL2 fallback. The GLSL shaders were translated

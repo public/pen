@@ -7,6 +7,7 @@
  * blend modes map directly.
  */
 import { SHADERS, SHADER_HASHES } from "./shaders.js";
+import { hashProgram } from "./hash.js";
 import { buildFusedCompute, buildSplitShapeCompute, buildSplitStepCompute } from "./fused-compute.js";
 
 const ALL_USAGE = typeof GPUTextureUsage === "undefined" ? 0 :
@@ -27,19 +28,6 @@ const FORMATS = {
 };
 
 const FLOAT_FORMATS = new Set(["rgba32float", "rgba16float", "rg32float", "rg16float", "r32float", "r16float"]);
-
-function hashProgram(vertexSource, fragmentSource) {
-  let hash = 2166136261;
-
-  for (const text of [String(vertexSource), "\u0000", String(fragmentSource)]) {
-    for (let index = 0; index < text.length; index += 1) {
-      hash ^= text.charCodeAt(index);
-      hash = Math.imul(hash, 16777619);
-    }
-  }
-
-  return (hash >>> 0).toString(16);
-}
 
 function alignTo(value, alignment) {
   return Math.ceil(value / alignment) * alignment;
