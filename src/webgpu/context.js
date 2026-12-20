@@ -175,7 +175,7 @@ struct VOut { @builtin(position) position: vec4<f32> };
 `;
 }
 
-function parseBindings(code, group) {
+export function parseBindings(code, group) {
   const byName = new Map();
   const byBinding = new Map();
   const re = new RegExp(`@group\\(${group}\\)\\s*@binding\\((\\d+)\\)\\s*var(?:<(\\w+)>)?\\s+(\\w+)\\s*:\\s*([^;]+);`, "g");
@@ -200,6 +200,132 @@ function parseBindings(code, group) {
   }
 
   return { byBinding, byName };
+}
+
+/** Parses the WebGL texSubImage2D overloads this facade accepts and returns the resolved call description. */
+export function parseTexSubImageArgs(args) {
+  const [target, level, x, y] = args;
+
+  if (args.length === 6 || args.length === 7) {
+    const format = args[4];
+    const type = args.length === 7 ? args[5] : undefined;
+    const pixels = args.length === 7 ? args[6] : args[5];
+    const width = pixels?.width;
+    const height = pixels?.height;
+    if (!width || !height) throw new Error("texSubImage2D source has no size");
+    return { target, level, x, y, width, height, format, type, pixels, srcOffset: 0 };
+  }
+
+  if (args.length === 9 || args.length === 10) {
+    const [, , , , width, height, format, type, pixels, srcOffset = 0] = args;
+    return { target, level, x, y, width, height, format, type, pixels, srcOffset: Number(srcOffset) || 0 };
+  }
+
+  throw new Error(`Unsupported texSubImage2D argument count ${args.length}`);
+}
+
+/** Works out whether a mipmap pass is full and which rectangle each mip level from a dirty rectangle needs. */
+export function mipmapDirtyPlan(width, height, levels, dirty, initialized = true, isCube = false) {
+  if (isCube || !initialized || !dirty) {
+    return { full: true, rect: null, levelRects: [] };
+  }
+
+  const x = Math.max(0, Math.floor(dirty.x));
+  const y = Math.max(0, Math.floor(dirty.y));
+  const right = Math.min(width, Math.ceil(dirty.x + dirty.width));
+  const bottom = Math.min(height, Math.ceil(dirty.y + dirty.height));
+  if (right <= x || bottom <= y) return null;
+
+  const rect = { x, y, width: right - x, height: bottom - y };
+  if (x === 0 && y === 0 && right === width && bottom === height) {
+    return { full: true, rect: null, levelRects: [] };
+  }
+
+  const levelRects = [];
+  let previous = rect;
+
+  for (let level = 1; level < levels; level += 1) {
+    const levelWidth = Math.max(1, width >> level);
+    const levelHeight = Math.max(1, height >> level);
+    const x0 = Math.floor(previous.x / 2);
+    const y0 = Math.floor(previous.y / 2);
+    const x1 = Math.min(levelWidth, Math.ceil((previous.x + previous.width) / 2));
+    const y1 = Math.min(levelHeight, Math.ceil((previous.y + previous.height) / 2));
+    if (x1 <= x0 || y1 <= y0) break;
+    previous = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+    levelRects.push({ level, ...previous });
+  }
+
+  return { full: false, rect, levelRects };
+}
+
+export function packUniformsInto(meta, values, scratch) {
+  const bytes = Math.max(4, meta ? Math.ceil(meta.size / 4) * 4 : 4);
+  const view = scratch.view;
+  if (!meta) return scratch.bytes;
+
+  const writeScalar = (type, offset, value) => {
+    if (type === "f32") {
+      view.setFloat32(offset, Number(value ?? 0), true);
+    } else if (type === "i32") {
+      view.setInt32(offset, typeof value === "boolean" ? (value ? 1 : 0) : Number(value ?? 0) | 0, true);
+    } else if (type === "u32" || type === "bool") {
+      const number = typeof value === "boolean" ? (value ? 1 : 0) : Number(value ?? 0);
+      view.setUint32(offset, number >>> 0, true);
+    } else {
+      throw new Error(`Unsupported uniform scalar type ${type}`);
+    }
+  };
+
+  for (const field of meta.fields) {
+    const value = values?.[field.name];
+    if (field.type === "f32" || field.type === "i32" || field.type === "u32" || field.type === "bool") {
+      writeScalar(field.type, field.offset, value);
+    } else if (field.type === "vec2f" || field.type === "vec3f" || field.type === "vec4f") {
+      const count = Number(field.type[3]);
+      const array = value ?? [];
+      for (let index = 0; index < count; index += 1) {
+        view.setFloat32(field.offset + index * 4, Number(array[index] ?? 0), true);
+      }
+    } else if (field.type === "mat" || field.type === "matrix") {
+      const columns = field.columns ?? 4;
+      const rows = field.rows ?? columns;
+      const stride = field.stride ?? 16;
+      const array = value ?? [];
+      for (let column = 0; column < columns; column += 1) {
+        for (let row = 0; row < rows; row += 1) {
+          const item = array[column];
+          const number = Array.isArray(item) || ArrayBuffer.isView(item) ? item[row] : array[column * rows + row];
+          view.setFloat32(field.offset + column * stride + row * 4, Number(number ?? 0), true);
+        }
+      }
+    } else if (field.type === "array") {
+      const array = value ?? [];
+      const vector = field.elemKind === "vec2f" ? 2 : field.elemKind === "vec3f" ? 3 : field.elemKind === "vec4f" ? 4 : 0;
+      for (let index = 0; index < field.count; index += 1) {
+        const base = field.offset + index * field.stride;
+        if (vector > 0) {
+          const item = array[index];
+          if (item && (typeof item === "object" || Array.isArray(item))) {
+            for (let component = 0; component < vector; component += 1) {
+              view.setFloat32(base + component * 4, Number(item[component] ?? 0), true);
+            }
+          } else {
+            // Flat arrays (as WebGL uniform4fv takes them) are accepted too.
+            for (let component = 0; component < vector; component += 1) {
+              view.setFloat32(base + component * 4, Number(array[index * vector + component] ?? 0), true);
+            }
+          }
+        } else {
+          writeScalar(field.elemKind, base, array[index]);
+        }
+      }
+    } else {
+      throw new Error(`Unsupported uniform field type ${field.type}`);
+    }
+  }
+
+  return scratch.bytes;
 }
 
 export class WebGpuContext {
@@ -709,23 +835,8 @@ export class WebGpuContext {
     }
   }
 
-  texSubImage2D(target, level, x, y, widthOrFormat, heightOrType, formatOrPixels, typeOrVoid, pixelsOrVoid) {
-    // WebGL has two forms: 9 arguments with an explicit size, and 7 arguments taking the source's size.
-    let width, height, format, type, pixels;
-    if (arguments.length === 7) {
-      format = widthOrFormat;
-      type = heightOrType;
-      pixels = formatOrPixels;
-      width = pixels?.width;
-      height = pixels?.height;
-      if (!width || !height) throw new Error("texSubImage2D source has no size");
-    } else {
-      width = widthOrFormat;
-      height = heightOrType;
-      format = formatOrPixels;
-      type = typeOrVoid;
-      pixels = pixelsOrVoid;
-    }
+  texSubImage2D(...args) {
+    const { target, level, x, y, width, height, format, type, pixels, srcOffset } = parseTexSubImageArgs(args);
     if (this.copyBatchDepth === 0) this.flushBatch();
     const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
 
@@ -744,8 +855,9 @@ export class WebGpuContext {
     }
 
     if (pixels instanceof Float32Array) {
+      const data = srcOffset ? pixels.subarray(srcOffset) : pixels;
       if (meta.format === "rgba16float") {
-        const half = convertFloat32ToHalf(pixels);
+        const half = convertFloat32ToHalf(data);
         this.device.queue.writeTexture(
           { texture: meta.raw, mipLevel: level, origin: [x, y, 0] },
           half,
@@ -757,14 +869,17 @@ export class WebGpuContext {
 
       this.device.queue.writeTexture(
         { texture: meta.raw, mipLevel: level, origin: [x, y, 0] },
-        pixels,
+        data,
         { offset: 0, bytesPerRow: width * 16, rowsPerImage: height },
         [width, height, 1],
       );
       return;
     }
 
-    const bytes = pixels?.buffer ? new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength) : new Uint8Array(pixels ?? []);
+    const elementBytes = pixels?.BYTES_PER_ELEMENT ?? 1;
+    const bytes = pixels?.buffer
+      ? new Uint8Array(pixels.buffer, pixels.byteOffset + srcOffset * elementBytes, pixels.byteLength - srcOffset * elementBytes)
+      : new Uint8Array(pixels ?? []);
     const bytesPerPixel = meta.format === "rgba8unorm" ? 4 : 4;
     this.device.queue.writeTexture(
       { texture: meta.raw, mipLevel: level, origin: [x, y, 0] },
@@ -1047,57 +1162,9 @@ export class WebGpuContext {
   }
 
   packUniforms(meta, values) {
-    const bytes = Math.max(4, meta ? alignTo(meta.size, 4) : 4);
+    const bytes = Math.max(4, meta ? Math.ceil(meta.size / 4) * 4 : 4);
     const scratch = this.getPackScratch(bytes);
-    const view = scratch.view;
-    if (!meta) return scratch.bytes;
-
-    const writeScalar = (type, offset, value) => {
-      if (type === "f32") {
-        view.setFloat32(offset, Number(value ?? 0), true);
-      } else if (type === "i32") {
-        view.setInt32(offset, typeof value === "boolean" ? (value ? 1 : 0) : Number(value ?? 0) | 0, true);
-      } else if (type === "u32") {
-        const number = typeof value === "boolean" ? (value ? 1 : 0) : Number(value ?? 0);
-        view.setUint32(offset, number >>> 0, true);
-      }
-    };
-
-    for (const field of meta.fields) {
-      const value = values?.[field.name];
-      if (field.type === "f32" || field.type === "i32" || field.type === "u32") {
-        writeScalar(field.type, field.offset, value);
-      } else if (field.type === "vec2f" || field.type === "vec3f" || field.type === "vec4f") {
-        const count = Number(field.type[3]);
-        const array = value ?? [];
-        for (let index = 0; index < count; index += 1) {
-          view.setFloat32(field.offset + index * 4, Number(array[index] ?? 0), true);
-        }
-      } else if (field.type === "array") {
-        const array = value ?? [];
-        const vector = field.elemKind === "vec2f" ? 2 : field.elemKind === "vec3f" ? 3 : field.elemKind === "vec4f" ? 4 : 0;
-        for (let index = 0; index < field.count; index += 1) {
-          const base = field.offset + index * field.stride;
-          if (vector > 0) {
-            const item = array[index];
-            if (item && (typeof item === "object" || Array.isArray(item))) {
-              for (let component = 0; component < vector; component += 1) {
-                view.setFloat32(base + component * 4, Number(item[component] ?? 0), true);
-              }
-            } else {
-              // Flat arrays (as WebGL uniform4fv takes them) are accepted too.
-              for (let component = 0; component < vector; component += 1) {
-                view.setFloat32(base + component * 4, Number(array[index * vector + component] ?? 0), true);
-              }
-            }
-          } else {
-            writeScalar(field.elemKind, base, array[index]);
-          }
-        }
-      }
-    }
-
-    return scratch.bytes;
+    return packUniformsInto(meta, values, scratch);
   }
 
   getBindingPlan(bindings) {
@@ -2044,20 +2111,10 @@ export class WebGpuContext {
     if (!meta.raw || meta.levels <= 1) return;
     if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
 
-    let fullMips = meta.isCube || !meta.mipsInitialized || !dirty;
-    let rect = null;
-    if (!fullMips) {
-      const x = Math.max(0, Math.floor(dirty.x));
-      const y = Math.max(0, Math.floor(dirty.y));
-      const right = Math.min(meta.width, Math.ceil(dirty.x + dirty.width));
-      const bottom = Math.min(meta.height, Math.ceil(dirty.y + dirty.height));
-      if (right <= x || bottom <= y) return;
-      rect = { x, y, width: right - x, height: bottom - y };
-      if (x === 0 && y === 0 && right === meta.width && bottom === meta.height) {
-        fullMips = true;
-        rect = null;
-      }
-    }
+    const plan = mipmapDirtyPlan(meta.width, meta.height, meta.levels, dirty, meta.mipsInitialized, meta.isCube);
+    if (!plan) return;
+    const fullMips = plan.full;
+    const levelRects = new Map(plan.levelRects.map((rect) => [rect.level, rect]));
 
     const key = `mip:${meta.format}`;
     if (!this.mipLayout) {
@@ -2080,18 +2137,12 @@ export class WebGpuContext {
     const { pipeline, layout } = this.helpers.mip.get(key);
     const encoder = this.ensureEncoder();
     const faces = meta.isCube ? 6 : 1;
-    let levelRect = rect;
+    let levelRect = null;
 
     for (let level = 1; level < meta.levels; level += 1) {
       if (!fullMips) {
-        const width = Math.max(1, meta.width >> level);
-        const height = Math.max(1, meta.height >> level);
-        const x0 = Math.floor(levelRect.x / 2);
-        const y0 = Math.floor(levelRect.y / 2);
-        const x1 = Math.min(width, Math.ceil((levelRect.x + levelRect.width) / 2));
-        const y1 = Math.min(height, Math.ceil((levelRect.y + levelRect.height) / 2));
-        if (x1 <= x0 || y1 <= y0) break;
-        levelRect = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        levelRect = levelRects.get(level);
+        if (!levelRect) break;
       }
       for (let face = 0; face < faces; face += 1) {
         const groupKey = `${level}:${face}`;

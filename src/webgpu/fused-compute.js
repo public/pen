@@ -41,8 +41,9 @@ function renameGlobals(code, names, prefix) {
 }
 
 const FORMATS = new Set(["rgba32float", "rgba16float"]);
+const EXPECTED_SHAPE_READS = 2; // the step shader reads shape at here and there (4-neighbour loop)
 
-export function buildFusedCompute(shapeSpec, stepSpec, format) {
+export function buildFusedCompute(shapeSpec, stepSpec, format, { guardShapeBounds = false } = {}) {
   if (!FORMATS.has(format)) throw new Error(`Unsupported fused compute format ${format}`);
 
   let shapeCode = stripFragmentEntry(shapeSpec.fragment.code);
@@ -54,7 +55,9 @@ export function buildFusedCompute(shapeSpec, stepSpec, format) {
     replaced += 1;
     return `fusedShapeAt(${coordinate})`;
   });
-  if (replaced === 0) throw new Error("Fused compute could not find the step shader's shape reads");
+  if (replaced !== EXPECTED_SHAPE_READS) {
+    throw new Error(`Fused compute expected ${EXPECTED_SHAPE_READS} step shape reads, found ${replaced}; check STEP_FRAGMENT's u_shape reads`);
+  }
   if (/textureLoad\(\s*u_shape\b/.test(stepCode)) throw new Error("Fused compute left an unhandled shape read");
 
   const sharedTextures = ["u_water", "u_mobile", "u_dents", "u_keptHold"];
@@ -120,7 +123,10 @@ var<private> fusedTileOrigin: vec2<i32>;
 
 fn fusedShapeAt(cell: vec2<i32>) -> vec4<f32> {
   let local = cell - fusedTileOrigin + vec2<i32>(1, 1);
-  return fusedNewShape[local.y * 18 + local.x];
+${guardShapeBounds ? `  if (local.x < 0 || local.y < 0 || local.x >= 18 || local.y >= 18) {
+    return vec4<f32>(-999.0, 999.0, -999.0, 999.0);
+  }
+` : ""}  return fusedNewShape[local.y * 18 + local.x];
 }
 `;
 
