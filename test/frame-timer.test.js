@@ -25,7 +25,7 @@ function feed(automatic, clock, seconds, step = 0.1, gpu = undefined) {
   return changed;
 }
 
-test("automatic quality starts low, probes low and medium, and jumps to the level that fits", () => {
+test("automatic quality probes low and medium, jumps to the level that fits, and locks it", () => {
   const automatic = new AutomaticQuality();
   const clock = timer({ gpu: 1 });
 
@@ -34,18 +34,21 @@ test("automatic quality starts low, probes low and medium, and jumps to the leve
   assert.equal(automatic.level, "medium");
   assert.equal(automatic.phase, "probe-medium");
 
-  // A fast GPU keeps almost the same time at medium, so fixed overhead dominates and ultra fits easily.
   assert.equal(feed(automatic, clock, 1.2, 0.1, 0.9), true, "jumps straight to the predicted level");
   assert.equal(automatic.level, "ultra");
-  assert.equal(automatic.phase, "watch");
+  assert.equal(automatic.phase, "locked");
+
+  assert.equal(feed(automatic, clock, 60, 0.1, 1), false, "locked quality ignores spare time");
+  assert.equal(feed(automatic, clock, 60, 0.1, 40), false, "locked quality ignores struggle");
+  assert.equal(automatic.level, "ultra");
 });
 
-test("automatic quality leaves a struggling GPU at low and steps down from a struggling medium", () => {
+test("automatic quality locks at low when low or medium is struggling", () => {
   const slow = new AutomaticQuality();
   const slowClock = timer({ gpu: 16 });
   assert.equal(feed(slow, slowClock, 1.2), false);
   assert.equal(slow.level, "low");
-  assert.equal(slow.phase, "watch");
+  assert.equal(slow.phase, "locked");
 
   const medium = new AutomaticQuality();
   const mediumClock = timer({ gpu: 1 });
@@ -53,54 +56,42 @@ test("automatic quality leaves a struggling GPU at low and steps down from a str
   assert.equal(medium.level, "medium");
   assert.equal(feed(medium, mediumClock, 1.2, 0.1, 15), true);
   assert.equal(medium.level, "low");
-  assert.equal(medium.ceiling, 0);
+  assert.equal(medium.phase, "locked");
+  assert.equal(feed(medium, mediumClock, 10, 0.1, 1), false);
+  assert.equal(medium.level, "low");
 });
 
-test("automatic quality forgets a level that struggled and only steps up after a long spare window", () => {
+test("lock stops the probe where it is and keeps the current level", () => {
   const automatic = new AutomaticQuality();
   const clock = timer({ gpu: 1 });
-  feed(automatic, clock, 1.2);
-  feed(automatic, clock, 1.2, 0.1, 2);
-  assert.equal(automatic.level, "high");
 
-  assert.equal(feed(automatic, clock, 0.8, 0.1, 16), false, "one short bad stretch is not enough");
-  assert.equal(feed(automatic, clock, 1.2, 0.1, 16), true, "sustained struggle steps down");
-  assert.equal(automatic.level, "medium");
-  assert.equal(automatic.ceiling, 1);
+  assert.equal(feed(automatic, clock, 0.4), false, "still warming up");
+  assert.equal(automatic.level, "low");
+  automatic.lock();
 
-  assert.equal(feed(automatic, clock, 3.5, 0.1, 1), false, "spare time must last");
-  assert.equal(feed(automatic, clock, 1, 0.1, 1), false, "a downgraded level is not climbed back to");
-  assert.equal(automatic.level, "medium");
+  assert.equal(automatic.phase, "locked");
+  assert.equal(feed(automatic, clock, 60, 0.1, 0.9), false, "a lock stops any jump");
+  assert.equal(automatic.level, "low");
+
+  const manual = new AutomaticQuality();
+  assert.equal(feed(manual, clock, 1.2), true, "a fresh instance probes again after a manual quality change");
 });
 
-test("without a GPU timer automatic quality climbs one level at a time from low", () => {
+test("without a GPU timer automatic quality picks once from frame spacing", () => {
   const automatic = new AutomaticQuality();
   const clock = timer({ gpu: null, frame: 16.7, extension: null });
-  const climb = () => feed(automatic, clock, 3.0, 0.1);
 
   assert.equal(automatic.level, "low");
-  assert.equal(climb(), true);
+  assert.equal(feed(automatic, clock, 3.0, 0.1), true, "moves to test medium");
   assert.equal(automatic.level, "medium");
-  assert.equal(climb(), true);
-  assert.equal(automatic.level, "high");
-});
+  assert.equal(automatic.phase, "probe-medium");
+  assert.equal(feed(automatic, clock, 3.0, 0.1), false, "locks at medium");
+  assert.equal(automatic.level, "medium");
+  assert.equal(automatic.phase, "locked");
 
-test("slow frame pacing still steps quality down when the GPU timer looks fast", () => {
-  const automatic = new AutomaticQuality();
-  const clock = timer({ gpu: 1, frame: 16.7 });
-  feed(automatic, clock, 1.2);
-  feed(automatic, clock, 1.2, 0.1, 0.9);
-  assert.equal(automatic.level, "ultra");
-
-  clock.gpuMilliseconds = 1;
-  clock.frameMilliseconds = 50;
-  assert.equal(feed(automatic, clock, 1.2), false, "one short bad stretch is not enough");
-  assert.equal(feed(automatic, clock, 1.2), true, "sustained slow frames step down");
-  assert.equal(automatic.level, "high");
-
-  automatic.ceiling = 3;
-  clock.gpuMilliseconds = 1;
-  clock.frameMilliseconds = 21;
-  assert.equal(feed(automatic, clock, 5), false, "no climbing while frames lack headroom");
-  assert.equal(automatic.level, "high");
+  const slow = new AutomaticQuality();
+  const slowClock = timer({ gpu: null, frame: 33, extension: null });
+  assert.equal(feed(slow, slowClock, 3.0, 0.1), false);
+  assert.equal(slow.level, "low");
+  assert.equal(slow.phase, "locked");
 });

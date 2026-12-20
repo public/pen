@@ -994,6 +994,9 @@ export class Playground {
     // A performance rebuilt from an exported file is already laid out on its own page, so it keeps its time.
     this.time = samePage || useSavedPerformance ? time : Infinity;
 
+    if (settings.quality === "auto") {
+      this.automaticQuality = new AutomaticQuality();
+    }
     this.applyQuality();
     this.redrawAll = true;
     this.needsDrawing = true;
@@ -1934,6 +1937,9 @@ function connectPointer(playground, transport, viewControls) {
   function beginLine(event) {
     const point = pagePoint(event);
 
+    // Once the person starts drawing, automatic quality keeps the current level: changing level mid-drawing
+    // would resize the canvas and ink grid and throw away undo history.
+    playground.automaticQuality?.lock();
     playground.finishFreehandLine();
     playground.layFreshSheet();
     playground.rememberHistory();
