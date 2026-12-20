@@ -566,8 +566,16 @@ export class Playground {
     }
 
     if (coalesce && this.simulation.gl?.isWebGpu) {
-      // A full synchronous snapshot can stall a pointerdown while the GPU allocates hundreds of tile textures.
-      // Let the stroke finish (which schedules a background snapshot) rather than block the click.
+      // A blank sheet is cheap to snapshot synchronously; larger sheets let the stroke finish and schedule a
+      // background snapshot instead, so pointerdown does not stall allocating hundreds of tile textures.
+      const blank = !this.simulation.inkedTiles.inked.some((value) => value !== 0);
+      if (blank) {
+        const fresh = this.takeHistoryState();
+        if (fresh) {
+          this.history.remember("Stroke", fresh);
+          this.updateHistoryButtons();
+        }
+      }
       return;
     }
 
@@ -883,6 +891,16 @@ export class Playground {
       this.resetHistoryTiles();
       this.redrawAll = true;
       this.needsDrawing = true;
+
+      // A blank sheet's GPU snapshot is instant and has no tiles. Cache it now so the first stroke
+      // on a new sheet gets its own undo step even if drawn before the fade finishes.
+      if (!this.svg && this.simulation && this.history) {
+        const fresh = this.takeHistoryState();
+        if (fresh) {
+          this.historyState = fresh;
+          this.historyScheduled = true;
+        }
+      }
     }
   }
 
@@ -1917,6 +1935,7 @@ function connectPointer(playground, transport, viewControls) {
     const point = pagePoint(event);
 
     playground.finishFreehandLine();
+    playground.layFreshSheet();
     playground.rememberHistory();
 
     if (settings.content !== "freehand" || playground.blank) {
@@ -1926,7 +1945,6 @@ function connectPointer(playground, transport, viewControls) {
       transport.refresh();
     }
 
-    playground.layFreshSheet();
     playground.playing = true;
     playground.medium = PENS[settings.pen];
     playground.tool = null;

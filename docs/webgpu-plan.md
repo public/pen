@@ -40,8 +40,7 @@ and uncaptured errors show one problem banner per page.
 on the Pixel at automatic/low/medium). Fused/split/render-pass state checksums match exactly; WebGL/WebGPU paper
 height output matches on WebGL readback (WebGL paper is bit-identical after the portable uniform-array change).
 - Open review beads on the branch: `pen-gr0` (step shader texel reuse/unroll), `pen-5hf` (fused vs split benchmark
-and cleanup), `pen-43b` (context node tests and fused shape guard), `pen-a2x` (timestampWrites/capped displays),
-`pen-fgm` (WebGPU strokes without their own undo step), `pen-hyz` (visual parity check), `pen-38h` (one compute
+and cleanup), `pen-43b` (context node tests and fused shape guard), `pen-a2x` (timestampWrites/capped displays), `pen-hyz` (visual parity check), `pen-38h` (one compute
 pass per frame and cached solver bind groups), `pen-8hr` (Blank vs Inked scene cost). Main-branch review beads
 (`pen-3ph`, `pen-b9k`, SVG import/export and wet-tool beads) are tracked separately.
 
