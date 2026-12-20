@@ -200,3 +200,93 @@ fn main(
     },
   };
 }
+
+
+function requireNames(code, names) {
+  for (const name of names) {
+    if (!new RegExp(`\\b${name}\\b`).test(code)) throw new Error(`Compute shader is missing ${name}`);
+  }
+}
+
+const PARAMS_STRUCT = `
+struct ComputeParams {
+  bounds: vec4<i32>,
+  tiling: vec4<i32>,
+}
+`;
+
+/** Shape-only compute, for devices that cannot write five storage textures at once. */
+export function buildSplitShapeCompute(shapeSpec, format) {
+  if (!FORMATS.has(format)) throw new Error(`Unsupported compute format ${format}`);
+  let shapeCode = stripFragmentEntry(shapeSpec.fragment.code);
+  shapeCode = renameGlobals(shapeCode, collectTopLevelNames(shapeCode), "sh_");
+  requireNames(shapeCode, ["sh_main_1", "sh_o_shape", "sh_gl_FragCoord_1"]);
+
+  const header = `${PARAMS_STRUCT}
+@group(1) @binding(0) var outShape: texture_storage_2d<${format}, write>;
+@group(1) @binding(1) var wetNow: texture_2d<f32>;
+@group(1) @binding(2) var wetBefore: texture_2d<f32>;
+@group(1) @binding(3) var<uniform> computeParams: ComputeParams;
+`;
+  const entry = `
+@compute @workgroup_size(16, 16)
+fn main(@builtin(workgroup_id) workgroup: vec3<u32>, @builtin(local_invocation_id) local: vec3<u32>) {
+  let tile = vec2<i32>(computeParams.tiling.xy) + vec2<i32>(workgroup.xy);
+  if (textureLoad(wetNow, tile, 0).r + textureLoad(wetBefore, tile, 0).r <= 0.0) {
+    return;
+  }
+  let position = tile * vec2<i32>(16, 16) + vec2<i32>(local.xy);
+  if (position.x < computeParams.bounds.x || position.y < computeParams.bounds.y ||
+      position.x >= computeParams.bounds.x + computeParams.bounds.z || position.y >= computeParams.bounds.y + computeParams.bounds.w) {
+    return;
+  }
+  sh_gl_FragCoord_1 = vec4<f32>(f32(position.x) + 0.5, f32(position.y) + 0.5, 0.0, 1.0);
+  sh_main_1();
+  textureStore(outShape, position, sh_o_shape);
+}
+`;
+  return { code: `${header}
+${shapeCode}
+${entry}` };
+}
+
+/** Step-only compute, writing the four state textures (at most four storage textures, for mobile limits). */
+export function buildSplitStepCompute(stepSpec, format) {
+  if (!FORMATS.has(format)) throw new Error(`Unsupported compute format ${format}`);
+  let stepCode = stripFragmentEntry(stepSpec.fragment.code);
+  stepCode = renameGlobals(stepCode, collectTopLevelNames(stepCode), "st_");
+  requireNames(stepCode, ["st_main_1", "st_gl_FragCoord_1", "st_o_water", "st_o_suspended", "st_o_mobile", "st_o_fixed"]);
+
+  const header = `${PARAMS_STRUCT}
+@group(1) @binding(0) var outWater: texture_storage_2d<${format}, write>;
+@group(1) @binding(1) var outSuspended: texture_storage_2d<${format}, write>;
+@group(1) @binding(2) var outMobile: texture_storage_2d<${format}, write>;
+@group(1) @binding(3) var outFixed: texture_storage_2d<${format}, write>;
+@group(1) @binding(4) var wetNow: texture_2d<f32>;
+@group(1) @binding(5) var wetBefore: texture_2d<f32>;
+@group(1) @binding(6) var<uniform> computeParams: ComputeParams;
+`;
+  const entry = `
+@compute @workgroup_size(16, 16)
+fn main(@builtin(workgroup_id) workgroup: vec3<u32>, @builtin(local_invocation_id) local: vec3<u32>) {
+  let tile = vec2<i32>(computeParams.tiling.xy) + vec2<i32>(workgroup.xy);
+  if (textureLoad(wetNow, tile, 0).r + textureLoad(wetBefore, tile, 0).r <= 0.0) {
+    return;
+  }
+  let position = tile * vec2<i32>(16, 16) + vec2<i32>(local.xy);
+  if (position.x < computeParams.bounds.x || position.y < computeParams.bounds.y ||
+      position.x >= computeParams.bounds.x + computeParams.bounds.z || position.y >= computeParams.bounds.y + computeParams.bounds.w) {
+    return;
+  }
+  st_gl_FragCoord_1 = vec4<f32>(f32(position.x) + 0.5, f32(position.y) + 0.5, 0.0, 1.0);
+  st_main_1();
+  textureStore(outWater, position, st_o_water);
+  textureStore(outSuspended, position, st_o_suspended);
+  textureStore(outMobile, position, st_o_mobile);
+  textureStore(outFixed, position, st_o_fixed);
+}
+`;
+  return { code: `${header}
+${stepCode}
+${entry}` };
+}

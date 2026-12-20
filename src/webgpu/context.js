@@ -7,7 +7,7 @@
  * blend modes map directly.
  */
 import { SHADERS, SHADER_HASHES } from "./shaders.js";
-import { buildFusedCompute } from "./fused-compute.js";
+import { buildFusedCompute, buildSplitShapeCompute, buildSplitStepCompute } from "./fused-compute.js";
 
 const ALL_USAGE = typeof GPUTextureUsage === "undefined" ? 0 :
   GPUTextureUsage.TEXTURE_BINDING |
@@ -262,10 +262,14 @@ export class WebGpuContext {
     this.uniformArena = null;
     this.pendingTimestampMaps = [];
     this.minUniformAlignment = device.limits.minUniformBufferOffsetAlignment ?? 256;
-    this.computeReady = device.limits.maxStorageTexturesPerShaderStage >= 5;
+    const storageTextures = device.limits.maxStorageTexturesPerShaderStage ?? 4;
+    this.computeReady = storageTextures >= 5;
+    this.splitComputeReady = storageTextures >= 4;
     this.layoutKeys = new WeakMap();
     this.computePipelines = new Map();
+    this.splitPipelines = new Map();
     this.computeShaders = new Map();
+    this.splitShaders = new Map();
     this.computeParamsBuffer = null;
     this.pendingShape = null;
     this.fusedShapeExcluded = null;
@@ -1309,6 +1313,169 @@ export class WebGpuContext {
     return layout;
   }
 
+  getSplitLayout(kind, format) {
+    const key = `split-${kind}:${format}`;
+    if (this.layouts.has(key)) return this.layouts.get(key);
+    const entries = [];
+    if (kind === "shape") {
+      entries.push({ binding: 0, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: "write-only", format } });
+      entries.push({ binding: 1, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: "float", viewDimension: "2d" } });
+      entries.push({ binding: 2, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: "float", viewDimension: "2d" } });
+      entries.push({ binding: 3, visibility: GPUShaderStage.COMPUTE, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 32 } });
+    } else {
+      for (let binding = 0; binding < 4; binding += 1) {
+        entries.push({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: "write-only", format } });
+      }
+      entries.push({ binding: 4, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: "float", viewDimension: "2d" } });
+      entries.push({ binding: 5, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: "float", viewDimension: "2d" } });
+      entries.push({ binding: 6, visibility: GPUShaderStage.COMPUTE, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: 32 } });
+    }
+    const layout = this.device.createBindGroupLayout({ label: key, entries });
+    this.layouts.set(key, layout);
+    this.layoutKeys.set(layout, key);
+    return layout;
+  }
+
+  getSplitPipeline(program, values, format, kind) {
+    const bindings = program.fragmentBindings;
+    const signature = this.bindingSignature(bindings, values, GPUShaderStage.COMPUTE);
+    const key = `${program.label}:${kind}:${format}:${signature}`;
+    if (this.splitPipelines.has(key)) return this.splitPipelines.get(key);
+
+    const shaderKey = `${kind}:${format}`;
+    let info = this.splitShaders.get(shaderKey);
+    if (!info) {
+      const code = kind === "shape"
+        ? buildSplitShapeCompute(program.spec, format).code
+        : buildSplitStepCompute(program.spec, format).code;
+      info = { module: this.device.createShaderModule({ label: `split-${kind}:${format}`, code }) };
+      this.splitShaders.set(shaderKey, info);
+    }
+    const group0Layout = this.getBindGroupLayout(program, "fragment", bindings, values, GPUShaderStage.COMPUTE);
+    const group1Layout = this.getSplitLayout(kind, format);
+    const pipeline = this.device.createComputePipeline({
+      label: key,
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [group0Layout, group1Layout] }),
+      compute: { module: info.module, entryPoint: "main" },
+    });
+    const result = { pipeline, group0Layout, group1Layout };
+    this.splitPipelines.set(key, result);
+    return result;
+  }
+
+  canSplitShape(mode, count, instanceCount, values) {
+    if (!this.splitComputeReady) return false;
+    if (mode !== this.TRIANGLE_STRIP || count !== 4 || instanceCount <= 0) return false;
+    if (!this.scissorRect) return false;
+    const targets = this.targetTextureList();
+    if (!targets || targets.length !== 1) return false;
+    const meta = this.getMeta(targets[0]);
+    if (meta.isCube || meta.levels !== 1 || (meta.format !== "rgba32float" && meta.format !== "rgba16float")) return false;
+    if (!values.u_wetNow || !values.u_wetBefore || !values.u_firstTile || values.u_tilesAcross == null) return false;
+    const across = Math.round(values.u_tilesAcross);
+    return across > 0 && instanceCount % across === 0;
+  }
+
+  canSplitStep(mode, count, instanceCount, values) {
+    if (!this.splitComputeReady) return false;
+    if (mode !== this.TRIANGLE_STRIP || count !== 4 || instanceCount <= 0) return false;
+    if (!this.scissorRect) return false;
+    const targets = this.targetTextureList();
+    if (!targets || targets.length !== 4) return false;
+    const format = this.getMeta(targets[0]).format;
+    if (format !== "rgba32float" && format !== "rgba16float") return false;
+    const first = this.getMeta(targets[0]);
+    for (const texture of targets) {
+      const meta = this.getMeta(texture);
+      if (meta.format !== format || meta.isCube || meta.levels !== 1 || meta.width !== first.width || meta.height !== first.height) return false;
+    }
+    if (!values.u_wetNow || !values.u_wetBefore || !values.u_firstTile || values.u_tilesAcross == null) return false;
+    const across = Math.round(values.u_tilesAcross);
+    return across > 0 && instanceCount % across === 0;
+  }
+
+  splitParams(values, scissor, instanceCount) {
+    if (!scissor) return null;
+    const across = Math.round(values.u_tilesAcross);
+    const up = Math.round(instanceCount / across);
+    const first = values.u_firstTile;
+    if (!first || across <= 0 || up <= 0) return null;
+    const params = new Int32Array(8);
+    params.set([
+      Math.round(scissor[0]), Math.round(scissor[1]), Math.round(scissor[2]), Math.round(scissor[3]),
+      Math.round(first[0]), Math.round(first[1]), across, up,
+    ]);
+    const packed = new Uint8Array(params.buffer);
+    const slot = this.reserveUniform(packed.byteLength);
+    this.device.queue.writeBuffer(slot.arena.buffer, slot.offset, packed);
+    return { across, up, slot };
+  }
+
+  dispatchSplitShape(program, values, targets, scissor, instanceCount) {
+    try {
+      const params = this.splitParams(values, scissor, instanceCount);
+      if (!params) return false;
+      const format = this.getMeta(targets[0]).format;
+      const built = this.getSplitPipeline(program, values, format, "shape");
+      const group0 = this.createBindGroup(program, "fragment", program.fragmentBindings, built.group0Layout, values);
+      const group1 = this.device.createBindGroup({
+        layout: built.group1Layout,
+        entries: [
+          { binding: 0, resource: this.getStorageView(targets[0]) },
+          { binding: 1, resource: this.getSampleView(values.u_wetNow) },
+          { binding: 2, resource: this.getSampleView(values.u_wetBefore) },
+          { binding: 3, resource: { buffer: params.slot.arena.buffer, offset: 0, size: params.slot.size } },
+        ],
+      });
+      const encoder = this.ensureEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(built.pipeline);
+      this.setPassBindGroup(pass, 0, group0);
+      pass.setBindGroup(1, group1, [params.slot.offset]);
+      pass.dispatchWorkgroups(params.across, params.up, 1);
+      pass.end();
+      return true;
+    } catch (error) {
+      console.warn("WebGPU split shape compute failed; using render pass instead.", error);
+      this.splitComputeReady = false;
+      return false;
+    }
+  }
+
+  dispatchSplitStep(program, values, targets, scissor, instanceCount) {
+    try {
+      const params = this.splitParams(values, scissor, instanceCount);
+      if (!params) return false;
+      const format = this.getMeta(targets[0]).format;
+      const built = this.getSplitPipeline(program, values, format, "step");
+      const group0 = this.createBindGroup(program, "fragment", program.fragmentBindings, built.group0Layout, values);
+      const group1 = this.device.createBindGroup({
+        layout: built.group1Layout,
+        entries: [
+          { binding: 0, resource: this.getStorageView(targets[0]) },
+          { binding: 1, resource: this.getStorageView(targets[1]) },
+          { binding: 2, resource: this.getStorageView(targets[2]) },
+          { binding: 3, resource: this.getStorageView(targets[3]) },
+          { binding: 4, resource: this.getSampleView(values.u_wetNow) },
+          { binding: 5, resource: this.getSampleView(values.u_wetBefore) },
+          { binding: 6, resource: { buffer: params.slot.arena.buffer, offset: 0, size: params.slot.size } },
+        ],
+      });
+      const encoder = this.ensureEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(built.pipeline);
+      this.setPassBindGroup(pass, 0, group0);
+      pass.setBindGroup(1, group1, [params.slot.offset]);
+      pass.dispatchWorkgroups(params.across, params.up, 1);
+      pass.end();
+      return true;
+    } catch (error) {
+      console.warn("WebGPU split step compute failed; using render pass instead.", error);
+      this.splitComputeReady = false;
+      return false;
+    }
+  }
+
   getFusedPipeline(shapeProgram, shapeValues, stepProgram, stepValues, format) {
     const stepBindings = this.computeStepBindings(stepProgram, this.fusedShapeExcluded ?? (this.fusedShapeExcluded = buildFusedCompute(shapeProgram.spec, stepProgram.spec, format).stepExcluded));
     const shapeSignature = this.bindingSignature(shapeProgram.fragmentBindings, shapeValues, GPUShaderStage.COMPUTE);
@@ -1494,32 +1661,47 @@ export class WebGpuContext {
     if (!count || !instanceCount) return;
     const values = program.pendingUniforms ?? {};
 
-    if (program.label === "shape" && this.canFuseShape(mode, count, instanceCount, values)) {
+    if (program.label === "shape") {
+      if (this.computeReady && this.canFuseShape(mode, count, instanceCount, values)) {
+        if (this.pendingShape) this.flushPendingShape();
+        this.pendingShape = {
+          program,
+          values: { ...values },
+          framebuffer: this.currentDrawFramebuffer,
+          targets: this.targetTextureList(),
+          scissor: this.scissorRect ? [...this.scissorRect] : null,
+          mode,
+          first,
+          count,
+          instanceCount,
+        };
+        return;
+      }
       if (this.pendingShape) this.flushPendingShape();
-      this.pendingShape = {
-        program,
-        values: { ...values },
-        framebuffer: this.currentDrawFramebuffer,
-        targets: this.targetTextureList(),
-        scissor: this.scissorRect ? [...this.scissorRect] : null,
-        mode,
-        first,
-        count,
-        instanceCount,
-      };
-      return;
-    }
-
-    if (program.label === "step" && this.pendingShape) {
-      const pending = this.pendingShape;
-      if (this.canFuseStep(pending, program, values, mode, count, instanceCount)) {
-        this.pendingShape = null;
-        if (this.dispatchFusedCompute(pending, program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
+      if (this.canSplitShape(mode, count, instanceCount, values)) {
+        if (this.dispatchSplitShape(program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
           return;
         }
-        this.pendingShape = pending;
       }
-      this.flushPendingShape();
+    }
+
+    if (program.label === "step") {
+      if (this.pendingShape) {
+        const pending = this.pendingShape;
+        if (this.canFuseStep(pending, program, values, mode, count, instanceCount)) {
+          this.pendingShape = null;
+          if (this.dispatchFusedCompute(pending, program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
+            return;
+          }
+          this.pendingShape = pending;
+        }
+        this.flushPendingShape();
+      }
+      if (this.canSplitStep(mode, count, instanceCount, values)) {
+        if (this.dispatchSplitStep(program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
+          return;
+        }
+      }
     }
 
     if (this.pendingShape) this.flushPendingShape();
@@ -1743,7 +1925,10 @@ export class WebGpuContext {
   }
 
   getExtension(name) {
-    if (name === "EXT_color_buffer_float" || name === "EXT_color_buffer_half_float") return {};
+    if (name === "EXT_color_buffer_float") {
+      return (this.device.limits.maxColorAttachmentBytesPerSample ?? 32) >= 64 ? {} : null;
+    }
+    if (name === "EXT_color_buffer_half_float") return {};
     return null;
   }
 

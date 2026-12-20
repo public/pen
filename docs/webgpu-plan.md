@@ -135,3 +135,15 @@ current WebGL timer-query extension; fall back to the existing frame-spacing log
   after submission.
 - Verified: compute/render state parity, all pen/paper/light presets, web overlay, history/undo restore, and
   135 tests. The canvas still flushes explicitly between the light and ink blits for the web-page overlay.
+
+## Update: low-end / mobile fallback and accuracy
+
+- Added split compute shaders (`buildSplitShapeCompute` / `buildSplitStepCompute`) that need only four storage
+  textures per dispatch, so devices with `maxStorageTexturesPerShaderStage = 4` still run the solver as compute
+  rather than falling back to render passes. The fused single-dispatch path remains on devices with five or more.
+- WebGPU float attachment capability now checks `maxColorAttachmentBytesPerSample`: devices limited to 32 bytes
+  use the existing RGBA16F simulation state fallback (matching WebGL2 on the same hardware) while the scene and
+  compute still run.
+- Accuracy check: fused compute, split compute and render-pass paths produce identical state checksums on the
+  GTX 1060 at low quality (sum 2122.2227, weighted sum 19155.0404). RGBA16F fallback and forced storage-limit-4
+  paths run without validation errors.
