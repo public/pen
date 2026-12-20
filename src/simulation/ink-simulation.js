@@ -1235,6 +1235,8 @@ export class InkSimulation {
     this.clock = 0;
     this.width = 0;
     this.height = 0;
+    /** Set when a restore replaced ink outside the remaining bounds, so optics need one full redraw. */
+    this.opticsNeedsFullRedraw = false;
   }
 
   /**
@@ -1387,7 +1389,7 @@ export class InkSimulation {
 
     if (maxColumn < 0) return null;
 
-    const tile = 2;
+    const tile = this.inkedTiles.tileMm ?? 2;
     const left = minColumn * tile - this.page.width / 2;
     const right = (maxColumn + 1) * tile - this.page.width / 2;
     const bottom = minRow * tile - this.page.height / 2;
@@ -2103,8 +2105,10 @@ export class InkSimulation {
       deleteTarget(gl, this.opticsTarget);
       this.opticsTarget = this.createOpticsTarget();
       changed = null;
+      this.opticsNeedsFullRedraw = false;
     } else if (gl.isWebGpu && area === null) {
-      const bounds = this.inkedBounds();
+      const bounds = this.opticsNeedsFullRedraw ? null : this.inkedBounds();
+      this.opticsNeedsFullRedraw = false;
       if (bounds) {
         changed = bounds;
         rectDraw = true;

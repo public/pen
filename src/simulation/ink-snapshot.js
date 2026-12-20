@@ -827,6 +827,7 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
     simulation.inkedTiles.mark({ left: left + 0.01, right: right - 0.01, bottom: bottom + 0.01, top: top - 0.01 });
   }
 
+  simulation.opticsNeedsFullRedraw = true;
   return true;
   } finally {
     if (restoreBatch) restoreGl.endBatch();
@@ -997,4 +998,6 @@ export function putInkBack(simulation, ink) {
     // Ends just inside the last tile, so that the next one is not marked too.
     simulation.inkedTiles.mark({ left: left + 0.01, right: right - 0.01, bottom: bottom + 0.01, top: top - 0.01 });
   }
+
+  simulation.opticsNeedsFullRedraw = true;
 }
