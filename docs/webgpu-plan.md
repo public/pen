@@ -1,0 +1,96 @@
+# WebGPU experimental fork: plan
+
+Goal: keep the existing WebGL2 and SVG backends as the stable paths, and add a WebGPU backend that reduces
+per-frame GPU work and CPU submission overhead, then spends the saved headroom on finer sheets and more
+simulation steps (especially `ultra` / `finest`, high-DPI screens, and mobile GPUs).
+
+## 1. Baseline first
+
+Before porting, add per-pass GPU timing to the WebGL path and record the same fixed drawing on the target
+machines (RX 7900 XTX, Apple M5, Pixel 8 Pro, plus the GTX 1060 development machine):
+
+- `shape` + `step` loop (2 passes × 2–10 steps over the wet area)
+- stamps, dents, cover, felt-tip, drying/finish, optics
+- `generateMipmap` on paper and optics textures
+- final scene render (lighting, paper, room, tiles)
+- CPU frame time: hand/camera stepping, uniform/state setup, history snapshots, readbacks
+
+This tells us how much of the cost is the solver, the optics/renderer, or main-thread overhead, and gives a
+before/after and visual-parity baseline.
+
+## 2. Where WebGPU should help
+
+### Biggest: tiled compute solver
+The per-cell relaxation and flow passes are currently full-screen fragment shaders over the wet tiles, with
+several large RGBA32F targets ping-ponged every step. In WebGPU:
+
+- Compute shaders can stage a cell tile plus its halo in workgroup shared memory, compute shared edge fluxes
+  once, and avoid repeated global reads of the state/dents/paper/shape textures.
+- The shape relaxation and the flow step can be fused into one dispatch: each workgroup computes the new shape
+  for its tile plus halo in shared memory, then immediately runs the flow step from it. That removes one pass,
+  one texture ping-pong, and one dispatch per step.
+- Only the wet bounding box is dispatched, with a wet-tile gate inside the shader (compute has no scissor).
+- Multiple smaller outputs can be fused where dependencies allow (e.g. finish/drying/optics bookkeeping),
+  and the number of bound textures/state changes per step drops with explicit bind groups and uniform buffers.
+
+### Optics and mipmaps
+`updateOptics` regenerates all mip levels of three or four RGBA16F textures with `generateMipmap` after ink
+changes. WebGPU has no built-in `generateMipmap`, so this must be written explicitly; doing it as compute
+downsample passes lets us regenerate only the dirty region/mip levels and fuse it with the optics pass where
+possible. This may be a measurable win even though it is extra porting work.
+
+### Scene renderer and browser/driver overhead
+Port the large lighting/paper fragment shader and reflected-room cube map to a WebGPU render pipeline. The
+fragment math is similar, so this is mostly about eliminating WebGL state/uniform overhead, using a single
+command encoder per frame, and better native backends on some OS/driver combinations. It also enables keeping
+the WebGPU device in a worker/OffscreenCanvas later, if main-thread UI cost becomes the limiter.
+
+### History, snapshots and readbacks
+Replace FBO tile-copy draw passes with `copyTextureToTexture` and move export/measure readbacks to async
+staging buffers/mapAsync. This removes synchronous `readPixels` stalls and simplifies undo tile copies.
+
+### Paper generation and previews
+Paper height/slope generation and fibre tile creation can run as compute/render passes on first load or paper
+change. This is mostly a startup/loading improvement and lower priority than the solver.
+
+### Better quality, not only faster frames
+On fast GPUs the current levels already hit 60 fps; WebGPU's payoff there is headroom: make `finest` (4096
+cells across, 10 steps, 32 scatter taps) practical, or raise detail/steps/scatter taps at the same frame budget.
+WebGPU timestamp queries (where available) can feed the adaptive quality controller more reliably than the
+current WebGL timer-query extension; fall back to the existing frame-spacing logic otherwise.
+
+## 3. Where it will not help much
+
+- Hand/path generation, PenGPT worker, pen/camera/ink JS bookkeeping, UI/dom/control panel, scale ruler, graphs.
+- SVG renderer/export/import and SVG compositor workers.
+- Final scene fragment shading is still per-pixel work; expect modest renderer gains unless we also restructure
+  lighting/scatter work.
+- WebGPU adds adapter/device/pipeline creation time at startup (use async pipeline creation and warmup) and
+  validation overhead if resources are not cached per frame.
+
+## 4. Porting constraints to design around
+
+- Keep WebGL2 + SVG as fallbacks. `navigator.gpu` is unavailable or incomplete in some browsers/devices.
+- Audit formats on real adapters: RGBA32F storage/render support, half-float filtering, writable storage
+  texture count per shader stage, and texture limits (4096-cell `finest` sheets are large). Request adapter
+  limits where needed; if RGBA32F storage is not usable, split state into supported formats or buffers.
+- WebGPU has no `generateMipmap`, scissor for compute, or synchronous canvas readback. Plan explicit mip
+  passes, dispatch bounds/early-out, and async buffer mapping.
+- WGSL uniformity rules require explicit `textureSampleLevel`/`textureLoad` in non-uniform control flow, and
+  cube-map room sampling needs a careful port.
+- Preserve the web-page overlay light/ink layer path and alpha canvas presentation.
+- Maintain numerical/visual parity: same fixed seed/sheet/pen tests and `measureDye` conservation checks.
+
+## 5. Milestones
+
+1. **Scaffold**: `src/webgpu/` backend behind a renderer choice; device init, WGSL fullscreen/compute helpers,
+   uniform/bind-group/pipeline caches, target/texture abstraction, format capability validation.
+2. **Simulation**: port paper surface/strands, stamps/contact, dents, cover, wet tiles, shape/step solver,
+   felt-tip, finish, drying, optics, mipmaps. Validate state readbacks and conservation against WebGL.
+3. **Scene**: port the main lighting shader, reflected-room cube map, tile draws, layers, and web-page overlay;
+   validate screenshots against WebGL.
+4. **Playground integration**: renderer selection/auto fallback, history snapshots via copyTextureToTexture,
+   save/export async readbacks, model overlay/previews, adaptive quality with timestamps.
+5. **WebGPU-specific optimization**: tiled shared-memory solver + fused shape/step, fused optics/finish/drying
+   where possible, dirty-rect mipmaps, buffer/pipeline reuse, then re-profile on all target devices.
+6. **Tune quality levels** against the new timings and decide whether `finest` joins automatic quality.
