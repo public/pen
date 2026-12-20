@@ -1932,16 +1932,19 @@ export class WebGpuContext {
     if (!meta.raw || meta.levels <= 1) return;
     if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
 
-    const full = meta.isCube || !meta.mipsInitialized || !dirty;
+    let fullMips = meta.isCube || !meta.mipsInitialized || !dirty;
     let rect = null;
-    if (!full) {
+    if (!fullMips) {
       const x = Math.max(0, Math.floor(dirty.x));
       const y = Math.max(0, Math.floor(dirty.y));
       const right = Math.min(meta.width, Math.ceil(dirty.x + dirty.width));
       const bottom = Math.min(meta.height, Math.ceil(dirty.y + dirty.height));
       if (right <= x || bottom <= y) return;
       rect = { x, y, width: right - x, height: bottom - y };
-      if (x === 0 && y === 0 && right === meta.width && bottom === meta.height) rect = null;
+      if (x === 0 && y === 0 && right === meta.width && bottom === meta.height) {
+        fullMips = true;
+        rect = null;
+      }
     }
 
     const key = `mip:${meta.format}`;
@@ -1967,14 +1970,15 @@ export class WebGpuContext {
     let levelRect = rect;
 
     for (let level = 1; level < meta.levels; level += 1) {
-      if (levelRect) {
+      if (!fullMips) {
         const width = Math.max(1, meta.width >> level);
         const height = Math.max(1, meta.height >> level);
         const x0 = Math.floor(levelRect.x / 2);
         const y0 = Math.floor(levelRect.y / 2);
         const x1 = Math.min(width, Math.ceil((levelRect.x + levelRect.width) / 2));
         const y1 = Math.min(height, Math.ceil((levelRect.y + levelRect.height) / 2));
-        levelRect = x1 > x0 && y1 > y0 ? { x: x0, y: y0, width: x1 - x0, height: y1 - y0 } : null;
+        if (x1 <= x0 || y1 <= y0) break;
+        levelRect = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
       }
       for (let face = 0; face < faces; face += 1) {
         const groupKey = `${level}:${face}`;
@@ -1988,12 +1992,12 @@ export class WebGpuContext {
         const pass = encoder.beginRenderPass({
           colorAttachments: [{
             view: targetView,
-            loadOp: levelRect ? "load" : "clear",
+            loadOp: fullMips ? "clear" : "load",
             storeOp: "store",
-            ...(levelRect ? {} : { clearValue: { r: 0, g: 0, b: 0, a: 0 } }),
+            ...(fullMips ? { clearValue: { r: 0, g: 0, b: 0, a: 0 } } : {}),
           }],
         });
-        if (levelRect) pass.setScissorRect(levelRect.x, levelRect.y, levelRect.width, levelRect.height);
+        if (!fullMips) pass.setScissorRect(levelRect.x, levelRect.y, levelRect.width, levelRect.height);
         pass.setPipeline(pipeline);
         pass.setBindGroup(0, bindGroup);
         pass.draw(3, 1, 0, 0);
