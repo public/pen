@@ -98,6 +98,12 @@ export class SheetRecording {
 
 /** Waits until the graphics card has caught up. */
 async function catchUp(gl) {
+  if (gl.isWebGpu) {
+    gl.flushBatch?.();
+    await gl.device.queue.onSubmittedWorkDone();
+    return;
+  }
+
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
 
   gl.flush();

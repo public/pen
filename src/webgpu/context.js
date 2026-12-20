@@ -2104,6 +2104,128 @@ export class WebGpuContext {
   flush() {}
 }
 
+function halfToFloat(half) {
+  const sign = half & 0x8000 ? -1 : 1;
+  const exponent = (half >> 10) & 0x1f;
+  const fraction = half & 0x3ff;
+
+  if (exponent === 0) return sign * fraction * 2 ** -24;
+  if (exponent === 31) return fraction ? NaN : sign * Infinity;
+  return sign * (1 + fraction / 1024) * 2 ** (exponent - 15);
+}
+
+const READ_FORMATS = {
+  rgba32float: { bytes: 16 },
+  rgba16float: { bytes: 8 },
+  rg32float: { bytes: 8 },
+  rg16float: { bytes: 4 },
+  r32float: { bytes: 4 },
+  r16float: { bytes: 2 },
+  rgba8unorm: { bytes: 4 },
+};
+
+/**
+ * Reads whole rectangles of textures back as RGBA floats, like WebGL's readPixels with RGBA/FLOAT.
+ * Every copy is submitted in one batch before any of them is awaited, so later frames cannot change
+ * what is being read. Used by model readouts, snapshots and picture export.
+ */
+export async function readTextures(gl, requests) {
+  if (requests.length === 0) return [];
+
+  gl.flushBatch?.();
+  const device = gl.device;
+  const plans = requests.map(({ texture, x = 0, y = 0, width, height }) => {
+    const meta = gl.getMeta(texture);
+    const info = READ_FORMATS[meta.format];
+    if (!info) throw new Error(`Cannot read ${meta.format} back`);
+    const stride = Math.ceil((width * info.bytes) / 256) * 256;
+    const buffer = device.createBuffer({ size: Math.max(256, stride * height), usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+    return { meta, format: meta.format, x, y, width, height, stride, buffer };
+  });
+  const encoder = device.createCommandEncoder();
+
+  for (const plan of plans) {
+    encoder.copyTextureToBuffer(
+      { texture: plan.meta.raw, origin: [plan.x, plan.y, 0] },
+      { buffer: plan.buffer, bytesPerRow: plan.stride, rowsPerImage: plan.height },
+      [plan.width, plan.height, 1],
+    );
+  }
+  device.queue.submit([encoder.finish()]);
+
+  try {
+    await Promise.all(plans.map((plan) => plan.buffer.mapAsync(GPUMapMode.READ)));
+
+    return plans.map((plan) => {
+      const raw = new Uint8Array(plan.buffer.getMappedRange());
+      const pixels = new Float32Array(plan.width * plan.height * 4);
+      const { format, stride, width, height } = plan;
+
+      for (let row = 0; row < height; row += 1) {
+        const start = row * stride;
+        const out = row * width * 4;
+
+        if (format === "rgba32float") {
+          pixels.set(new Float32Array(raw.buffer, raw.byteOffset + start, width * 4), out);
+        } else if (format === "rgba16float") {
+          const view = new Uint16Array(raw.buffer, raw.byteOffset + start, width * 4);
+          for (let index = 0; index < width * 4; index += 1) pixels[out + index] = halfToFloat(view[index]);
+        } else if (format === "rg32float") {
+          const view = new Float32Array(raw.buffer, raw.byteOffset + start, width * 2);
+          for (let index = 0; index < width; index += 1) {
+            const at = out + index * 4;
+            pixels[at] = view[index * 2];
+            pixels[at + 1] = view[index * 2 + 1];
+            pixels[at + 2] = 0;
+            pixels[at + 3] = 1;
+          }
+        } else if (format === "rg16float") {
+          const view = new Uint16Array(raw.buffer, raw.byteOffset + start, width * 2);
+          for (let index = 0; index < width; index += 1) {
+            const at = out + index * 4;
+            pixels[at] = halfToFloat(view[index * 2]);
+            pixels[at + 1] = halfToFloat(view[index * 2 + 1]);
+            pixels[at + 2] = 0;
+            pixels[at + 3] = 1;
+          }
+        } else if (format === "r32float") {
+          const view = new Float32Array(raw.buffer, raw.byteOffset + start, width);
+          for (let index = 0; index < width; index += 1) {
+            const at = out + index * 4;
+            pixels[at] = view[index];
+            pixels[at + 1] = 0;
+            pixels[at + 2] = 0;
+            pixels[at + 3] = 1;
+          }
+        } else if (format === "r16float") {
+          const view = new Uint16Array(raw.buffer, raw.byteOffset + start, width);
+          for (let index = 0; index < width; index += 1) {
+            const at = out + index * 4;
+            pixels[at] = halfToFloat(view[index]);
+            pixels[at + 1] = 0;
+            pixels[at + 2] = 0;
+            pixels[at + 3] = 1;
+          }
+        } else {
+          const view = new Uint8Array(raw.buffer, raw.byteOffset + start, width * 4);
+          for (let index = 0; index < width * 4; index += 1) pixels[out + index] = view[index] / 255;
+        }
+      }
+
+      return pixels;
+    });
+  } finally {
+    for (const plan of plans) {
+      try {
+        plan.buffer.unmap();
+      } catch {
+        // A failed map may already have released the range.
+      }
+      plan.buffer.destroy();
+    }
+  }
+}
+
 export async function createWebGpuContext(canvas) {
   if (typeof navigator === "undefined" || !navigator.gpu) {
     console.warn("WebGPU is unavailable here. It requires a secure context (https:// or http://localhost).");

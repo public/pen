@@ -923,7 +923,8 @@ export class Playground {
       // drawing kept without ink can still be opened.
       performance,
       recording: simulation?.recording.complete ? simulation.recording.take() : null,
-      // WebGPU snapshots are asynchronous, so saved drawings replay their recorded strokes for now.
+      webGpu: Boolean(simulation?.gl?.isWebGpu),
+      // WebGPU ink is read back asynchronously by the save path; this synchronous copy is for WebGL.
       ink: !withInk || !simulation || simulation.gl?.isWebGpu ? null : takeInk(simulation),
     });
   }

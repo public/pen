@@ -3,6 +3,7 @@
  * On a finer or coarser grid the ink is redrawn at the new size, and on another size of sheet it stays the same distance from the middle.
  */
 import { createTarget, createTexture, deleteTarget } from "./gl.js";
+import { readTextures as readWebGpuTextures } from "../webgpu/context.js";
 
 const BLOCK_CELLS = 16;
 
@@ -882,6 +883,67 @@ export function takeInk(simulation) {
     hasKeptDrying: drying.hasKept,
     layers,
   };
+}
+
+/** The WebGPU form of takeInk: copies all layer textures in one batch, then packs them exactly as WebGL does. */
+export async function takeInkAsync(simulation) {
+  if (!simulation.gl?.isWebGpu) return takeInk(simulation);
+
+  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, bentSheet, finish, drying } = simulation;
+  const wholeSheet = { left: -page.width / 2, right: page.width / 2, bottom: -page.height / 2, top: page.height / 2 };
+  const meta = {
+    width,
+    height,
+    page,
+    clock,
+    wetAreas,
+    weakSpots,
+    inkedPlaces,
+    inkedRuns: inkedTiles.listRuns(wholeSheet, true),
+    markedMargin,
+    hasCover,
+    bentGrid: bentSheet.isBent ? { width: bentSheet.width, height: bentSheet.height } : null,
+    hasKeptFinish: finish.hasKept,
+    hasKeptDrying: drying.hasKept,
+  };
+  const plans = [];
+  const requests = [];
+
+  for (const { name, targets, grid = simulation } of listLayers(simulation)) {
+    const target = targets[0];
+    const region = activeRegion(simulation, grid);
+    const plan = { name, target, grid, region, start: requests.length };
+
+    if (region) {
+      const regionWidth = region.x1 - region.x0;
+      const regionHeight = region.y1 - region.y0;
+
+      for (const texture of target.textures) {
+        requests.push({ texture, x: region.x0, y: region.y0, width: regionWidth, height: regionHeight });
+      }
+    }
+
+    plans.push(plan);
+  }
+
+  const copied = requests.length > 0 ? readWebGpuTextures(simulation.gl, requests) : [];
+  const images = await copied;
+  const layers = {};
+
+  for (const { name, target, grid, region, start } of plans) {
+    if (!region) {
+      layers[name] = target.textures.map(() => ({ blocks: new Uint32Array(0), values: new Float32Array(0) }));
+      continue;
+    }
+
+    layers[name] = [];
+
+    for (let index = 0; index < target.textures.length; index += 1) {
+      layers[name].push(packTexture(images[start + index], grid.width, grid.height, region));
+    }
+  }
+
+  return { ...meta, layers };
 }
 
 export function putInkBack(simulation, ink) {
