@@ -269,6 +269,7 @@ export class WebGpuContext {
     this.computeReady = storageTextures >= 5;
     this.splitComputeReady = storageTextures >= 4;
     this.layoutKeys = new WeakMap();
+    this.programCache = new Map();
     this.computePipelines = new Map();
     this.splitPipelines = new Map();
     this.computeShaders = new Map();
@@ -638,7 +639,23 @@ export class WebGpuContext {
     }
   }
 
-  texSubImage2D(target, level, x, y, width, height, format, type, pixels) {
+  texSubImage2D(target, level, x, y, widthOrFormat, heightOrType, formatOrPixels, typeOrVoid, pixelsOrVoid) {
+    // WebGL has two forms: 9 arguments with an explicit size, and 7 arguments taking the source's size.
+    let width, height, format, type, pixels;
+    if (arguments.length === 7) {
+      format = widthOrFormat;
+      type = heightOrType;
+      pixels = formatOrPixels;
+      width = pixels?.width;
+      height = pixels?.height;
+      if (!width || !height) throw new Error("texSubImage2D source has no size");
+    } else {
+      width = widthOrFormat;
+      height = heightOrType;
+      format = formatOrPixels;
+      type = typeOrVoid;
+      pixels = pixelsOrVoid;
+    }
     if (this.copyBatchDepth === 0) this.flushBatch();
     const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
 
@@ -905,6 +922,9 @@ export class WebGpuContext {
       throw new Error(`WebGPU shader pair was not translated (hash ${hash})`);
     }
 
+    const cached = this.programCache.get(hash);
+    if (cached) return cached;
+
     const spec = SHADERS[label];
     const program = {
       label,
@@ -920,6 +940,7 @@ export class WebGpuContext {
     };
 
     this.programs.set(program, program);
+    this.programCache.set(hash, program);
     return program;
   }
 
@@ -1766,9 +1787,8 @@ export class WebGpuContext {
     const encoder = this.ensureEncoder();
     const colorAttachments = attachments.map((attachment) => ({
       view: attachment.view,
-      loadOp: attachment.canvas ? "clear" : "load",
+      loadOp: "load",
       storeOp: "store",
-      ...(attachment.canvas ? { clearValue: { r: 0, g: 0, b: 0, a: 1 } } : {}),
     }));
     const pass = encoder.beginRenderPass({ colorAttachments });
 

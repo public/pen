@@ -118,7 +118,7 @@ export class Playground {
         this.redrawAll = true;
         this.needsDrawing = true;
       });
-      this.overlay = gl?.isWebGpu ? null : new ModelOverlay(gl);
+      this.overlay = new ModelOverlay(gl);
       this.timer = new FrameTimer(gl);
       this.svgScene = null;
     }

@@ -78,7 +78,7 @@ export function readScale({ from, to, stretched }, share) {
 const VIEWS = new Map(OVERLAY_GROUPS.flatMap((group) => group.views).map((view) => [view.id, view]));
 
 /** Red and green hold the value times the share of the cell that has one, and alpha that share, so that averages leave out empty cells. */
-function writeMeasureFragment({ kind, measure, shown }) {
+export function writeMeasureFragment({ kind, measure, shown }) {
   const type = kind === "flow" ? "vec2" : "float";
 
   return `#version 300 es
@@ -171,7 +171,7 @@ function writeColor(hex) {
   return `vec3(${[1, 3, 5].map((start) => (parseInt(hex.slice(start, start + 2), 16) / 255).toFixed(4)).join(", ")})`;
 }
 
-const OVERLAY_FRAGMENT = `#version 300 es
+export const OVERLAY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 out vec4 o_color;
@@ -387,6 +387,7 @@ export class ModelOverlay {
    */
   ask(simulation, point) {
     const { gl } = this;
+    if (gl.isWebGpu) return;
     const { page, width, height, cell } = simulation;
     const x = Math.floor((point.x + page.width / 2) / cell);
     const y = Math.floor((point.y + page.height / 2) / cell);
@@ -427,6 +428,7 @@ export class ModelOverlay {
   collect() {
     const { gl, reading } = this;
 
+    if (gl.isWebGpu) return null;
     if (!reading || gl.getSyncParameter(reading.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
       return null;
     }

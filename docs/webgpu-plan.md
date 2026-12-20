@@ -147,3 +147,14 @@ current WebGL timer-query extension; fall back to the existing frame-spacing log
 - Accuracy check: fused compute, split compute and render-pass paths produce identical state checksums on the
   GTX 1060 at low quality (sum 2122.2227, weighted sum 19155.0404). RGBA16F fallback and forced storage-limit-4
   paths run without validation errors.
+
+## Update: paper detail and model overlay parity
+
+- Fixed the 7-argument WebGL2 `texSubImage2D(target, level, x, y, format, type, source)` overload used by
+  `PaperStrands`, so washi fibre strand textures now upload instead of staying blank.
+- Fixed WGSL uniform-array layout packing: uniform array elements are tightly strided (4 bytes for `f32`),
+  not 16 bytes apart. `PaperSurface`'s `u_pileBands`/`u_topBands` now match WebGL's paper height and slope
+  magnitudes (previously paper relief was ~100x too flat).
+- Ported the model-overlay measure and colour shaders to WGSL, enabled `ModelOverlay` on WebGPU, cached
+  WebGPU programs, and made canvas-drawn overlays composite over the scene. The Model view picker is populated
+  and the diagnostic overlays render (numeric cell readout still pending async WebGPU readback).
