@@ -2341,6 +2341,7 @@ function connectWorkbench(playground) {
   }
 
   function measureTransport() {
+    if (!active) return;
     document.documentElement.style.setProperty("--pen-transport-height", `${Math.ceil(transport.getBoundingClientRect().height)}px`);
   }
 
@@ -2440,8 +2441,7 @@ function connectWorkbench(playground) {
     show(active === "debug" ? null : "debug");
   });
 
-  new ResizeObserver(measureTransport).observe(transport);
-  measureTransport();
+  new ResizeObserver(() => { if (active) measureTransport(); }).observe(transport);
   refresh();
 
   return { show, close: () => show(null) };
@@ -2719,19 +2719,22 @@ async function start() {
 
     const { line, penHeight } = playground;
 
-    // The scrolling graphs are a slow readout; a third of a second is plenty, and drawing them every
-    // frame competes with the ink for the same main thread.
-    if (now - graphAt >= 33) {
-      playground.graph.draw();
-      playground.lineGraph.draw();
-      graphAt = now;
-    }
+    // The scrolling graphs and pen readouts are only visible in the pen workbench tab; hidden tabs do
+    // not need drawing or DOM writes every frame.
+    const penPanel = byId("workbench-pen");
+    if (penPanel && !penPanel.hidden) {
+      if (now - graphAt >= 33) {
+        playground.graph.draw();
+        playground.lineGraph.draw();
+        graphAt = now;
+      }
 
-    setText("width-now", line ? `${line.width.toFixed(2)} mm` : "–");
-    setText("ink-now", line ? `${Math.round(line.ink)} µm` : "–");
-    setText("height-now", penHeight === null ? "–" : `${penHeight.toFixed(1)} mm`);
-    setText("speed-now", `${Math.round(playground.penSpeed)} mm/s`);
-    setText("pressure-now", `${Math.round(playground.penPressure * 100)}%`);
+      setText("width-now", line ? `${line.width.toFixed(2)} mm` : "–");
+      setText("ink-now", line ? `${Math.round(line.ink)} µm` : "–");
+      setText("height-now", penHeight === null ? "–" : `${penHeight.toFixed(1)} mm`);
+      setText("speed-now", `${Math.round(playground.penSpeed)} mm/s`);
+      setText("pressure-now", `${Math.round(playground.penPressure * 100)}%`);
+    }
 
     if (now - reportedAt > 500) {
       quality.report();

@@ -278,6 +278,9 @@ export class WebGpuContext {
     this.computeShaders = new Map();
     this.splitShaders = new Map();
     this.computeParamsBuffer = null;
+    this.paramsScratch = new Int32Array(8);
+    this.paramsBytes = new Uint8Array(this.paramsScratch.buffer);
+    this.fusedPipelineResults = new WeakMap();
     this.pendingShape = null;
     this.fusedShapeExcluded = null;
     this.timestampSupported = Boolean(
@@ -917,7 +920,8 @@ export class WebGpuContext {
 
   setUniforms(program, values) {
     if (!program) return;
-    program.pendingUniforms = { ...(program.pendingUniforms ?? {}), ...values };
+    if (!program.pendingUniforms) program.pendingUniforms = { ...values };
+    else Object.assign(program.pendingUniforms, values);
   }
 
   createGpuProgram(vertexSource, fragmentSource) {
@@ -1572,6 +1576,11 @@ export class WebGpuContext {
       this.stepBindingCache.set(stepProgram, stepBindings);
     }
     const key = `${shapeProgram.label}:${stepProgram.label}:${format}`;
+    let shapeResults = this.fusedPipelineResults.get(shapeProgram);
+    if (shapeResults) {
+      const stepResults = shapeResults.get(stepProgram);
+      if (stepResults?.has(format)) return stepResults.get(format);
+    }
     if (this.computePipelines.has(key)) return this.computePipelines.get(key);
 
     let shaderInfo = this.computeShaders.get(format);
@@ -1592,6 +1601,11 @@ export class WebGpuContext {
     });
     const result = { pipeline, shapeLayout, stepLayout, computeLayout, stepBindings, excluded: shaderInfo.built.stepExcluded };
     this.computePipelines.set(key, result);
+    let shapeMap = this.fusedPipelineResults.get(shapeProgram);
+    if (!shapeMap) { shapeMap = new Map(); this.fusedPipelineResults.set(shapeProgram, shapeMap); }
+    let stepMap = shapeMap.get(stepProgram);
+    if (!stepMap) { stepMap = new Map(); shapeMap.set(stepProgram, stepMap); }
+    stepMap.set(format, result);
     return result;
   }
 
@@ -1611,14 +1625,12 @@ export class WebGpuContext {
       const shapeGroup = this.createBindGroup(shapeProgram, "fragment", shapeProgram.fragmentBindings, fused.shapeLayout, shapeValues);
       const stepGroup = this.createBindGroup(stepProgram, "fragment", fused.stepBindings, fused.stepLayout, stepValues);
 
-      const params = new Int32Array(8);
-      params.set([
+      this.paramsScratch.set([
         Math.round(bounds[0]), Math.round(bounds[1]), Math.round(bounds[2]), Math.round(bounds[3]),
         Math.round(first[0]), Math.round(first[1]), across, up,
       ]);
-      const packed = new Uint8Array(params.buffer);
-      const paramsSlot = this.reserveUniform(packed.byteLength);
-      this.device.queue.writeBuffer(paramsSlot.arena.buffer, paramsSlot.offset, packed);
+      const paramsSlot = this.reserveUniform(this.paramsBytes.byteLength);
+      this.device.queue.writeBuffer(paramsSlot.arena.buffer, paramsSlot.offset, this.paramsBytes);
 
       const wetNow = shapeValues.u_wetNow ?? stepValues.u_wetNow;
       const wetBefore = shapeValues.u_wetBefore ?? stepValues.u_wetBefore;

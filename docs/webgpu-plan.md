@@ -168,3 +168,12 @@ current WebGL timer-query extension; fall back to the existing frame-spacing log
 - Uniform packing now reuses scratch buffers, binding plans (sorted entries and texture/sampler pairings) are
   cached, and fused/split compute pipeline lookup avoids rebuilding binding maps/signatures every dispatch.
 - On the GTX 1060, ultra sketch GPU time dropped from ~4.6 ms to ~3.3 ms; high from ~2.8 ms to ~1.9 ms.
+
+## Update: lower CPU and startup overhead
+
+- Hidden pen workbench tabs no longer redraw motion graphs or write DOM readouts every frame; transport position is
+  measured only while the workbench is open.
+- Uniform merging mutates the existing pending set instead of spreading a new object each call; fused compute
+  pipeline lookup is cached by program pair/format; compute params use a reusable scratch buffer.
+- GTX 1060 frame CPU dropped to ~0.9 ms across low–ultra; startup now has one ~120 ms task instead of several
+  hundred-millisecond layout/graph tasks (no slow WebGPU calls).
