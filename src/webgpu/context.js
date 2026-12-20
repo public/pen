@@ -45,34 +45,37 @@ function alignTo(value, alignment) {
   return Math.ceil(value / alignment) * alignment;
 }
 
-function float32ToFloat16(value) {
-  const f = new Float32Array(1);
-  const u = new Uint32Array(f.buffer);
-  f[0] = value;
-  const x = u[0];
-  const sign = (x >>> 16) & 0x8000;
-  let exponent = ((x >>> 23) & 0xff) - 127 + 15;
-  let mantissa = x & 0x7fffff;
-
-  if (((x >>> 23) & 0xff) === 255) {
-    return sign | 0x7c00 | (mantissa ? 0x200 : 0);
-  }
-
-  if (exponent <= 0) {
-    if (exponent < -10) return sign;
-    mantissa = (mantissa | 0x800000) >> (1 - exponent);
-    return sign | ((mantissa + 0x1000) >> 13);
-  }
-
-  if (exponent >= 31) return sign | 0x7c00;
-  return sign | (exponent << 10) | ((mantissa + 0x1000) >> 13);
-}
-
 function convertFloat32ToHalf(pixels) {
   const out = new Uint16Array(pixels.length);
+  const source = new Uint32Array(pixels.buffer, pixels.byteOffset, pixels.length);
+  const length = source.length;
 
-  for (let index = 0; index < pixels.length; index += 1) {
-    out[index] = float32ToFloat16(pixels[index]);
+  for (let index = 0; index < length; index += 1) {
+    const bits = source[index];
+    const sign = (bits >>> 16) & 0x8000;
+    const rawExponent = (bits >>> 23) & 0xff;
+    let mantissa = bits & 0x7fffff;
+    let half;
+
+    if (rawExponent === 255) {
+      half = sign | 0x7c00 | (mantissa ? 0x200 : 0);
+    } else {
+      const exponent = rawExponent - 112;
+      if (exponent <= 0) {
+        if (exponent < -10) {
+          half = sign;
+        } else {
+          mantissa = (mantissa | 0x800000) >>> (1 - exponent);
+          half = sign | ((mantissa + 0x1000) >>> 13);
+        }
+      } else if (exponent >= 31) {
+        half = sign | 0x7c00;
+      } else {
+        half = sign | (exponent << 10) | ((mantissa + 0x1000) >>> 13);
+      }
+    }
+
+    out[index] = half;
   }
 
   return out;

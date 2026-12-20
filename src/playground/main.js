@@ -566,6 +566,12 @@ export class Playground {
       return;
     }
 
+    if (coalesce && this.simulation.gl?.isWebGpu) {
+      // A full synchronous snapshot can stall a pointerdown while the GPU allocates hundreds of tile textures.
+      // Let the stroke finish (which schedules a background snapshot) rather than block the click.
+      return;
+    }
+
     const fresh = this.takeHistoryState();
 
     if (fresh) {
@@ -717,6 +723,7 @@ export class Playground {
         deleteGpuInk(this.simulation, cached.ink);
       }
       this.resetHistoryTiles({ dropCache: false });
+      this.historyScheduled = false;
       this.updateHistoryButtons();
     }
   }
