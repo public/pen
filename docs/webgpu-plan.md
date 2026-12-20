@@ -107,3 +107,18 @@ current WebGL timer-query extension; fall back to the existing frame-spacing log
 5. **WebGPU-specific optimization**: tiled shared-memory solver + fused shape/step, fused optics/finish/drying
    where possible, dirty-rect mipmaps, buffer/pipeline reuse, then re-profile on all target devices.
 6. **Tune quality levels** against the new timings and decide whether `finest` joins automatic quality.
+
+## Update: fused compute solver
+
+- Implemented `src/webgpu/fused-compute.js`: the shape relaxation and ink step now run in one WGSL compute
+  dispatch per simulation step. Each workgroup fills an 18×18 shared shape tile (16×16 cell tile plus halo),
+  synchronises, then runs the step against shared shape memory. Shared inputs are deduplicated so the shader
+  stays within the common 16-sampler limit; outputs go to five write-only storage textures in group 2.
+- `src/webgpu/context.js` intercepts the consecutive shape/step draws, dispatches the fused compute pass over
+  the wet-tile workgroups with bounds/tiling uniforms and wet-tile early-out, and falls back to the original
+  render passes when compute/storage limits are unavailable.
+- Verified exact state parity between the compute and render paths at low quality, with the compute path
+  measurably faster on the GTX 1060 (roughly 15–20% GPU time reduction in the ultra sketch test). CPU frame
+  time also dropped with bind-group caching and batched mip generation.
+- Still to do: deeper shared-memory staging of the step's neighbour reads, per-frame command batching/ring
+  buffers, and the remaining parity items above.

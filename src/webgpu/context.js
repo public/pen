@@ -7,6 +7,7 @@
  * blend modes map directly.
  */
 import { SHADERS, SHADER_HASHES } from "./shaders.js";
+import { buildFusedCompute } from "./fused-compute.js";
 
 const ALL_USAGE = typeof GPUTextureUsage === "undefined" ? 0 :
   GPUTextureUsage.TEXTURE_BINDING |
@@ -251,6 +252,13 @@ export class WebGpuContext {
     this.colorWriteMask = 15;
     this.batchEncoder = null;
     this.copyBatchDepth = 0;
+    this.computeReady = device.limits.maxStorageTexturesPerShaderStage >= 5;
+    this.layoutKeys = new WeakMap();
+    this.computePipelines = new Map();
+    this.computeShaders = new Map();
+    this.computeParamsBuffer = null;
+    this.pendingShape = null;
+    this.fusedShapeExcluded = null;
     this.timestampSupported = Boolean(device.features?.has?.("timestamp-query"));
     this.timestampSlots = [];
     this.activeTimestamp = null;
@@ -420,6 +428,7 @@ export class WebGpuContext {
       levels: 1,
       isCube: false,
       views: new Map(),
+      mipGroups: new Map(),
       destroyed: false,
     };
   }
@@ -428,6 +437,19 @@ export class WebGpuContext {
     const meta = this.textures.get(texture);
     if (!meta) throw new Error("Unknown WebGPU texture");
     return meta;
+  }
+
+  textureUsage(format, isCube = false) {
+    const storage = !isCube && (format === "rgba32float" || format === "rgba16float" || format === "rgba8unorm");
+    return ALL_USAGE | (storage ? GPUTextureUsage.STORAGE_BINDING : 0);
+  }
+
+  getStorageView(texture) {
+    const meta = this.getMeta(texture);
+    if (!meta.views.has("storage")) {
+      meta.views.set("storage", meta.raw.createView({ dimension: "2d", baseMipLevel: 0, mipLevelCount: 1 }));
+    }
+    return meta.views.get("storage");
   }
 
   createTexture() {
@@ -452,7 +474,7 @@ export class WebGpuContext {
         size: cube ? [1, 1, 6] : [1, 1, 1],
         format: "rgba32float",
         mipLevelCount: levels,
-        usage: ALL_USAGE,
+        usage: this.textureUsage("rgba32float", cube),
       });
       this.textures.set(texture, texture);
       this.dummyTextures[key] = texture;
@@ -511,11 +533,12 @@ export class WebGpuContext {
     meta.mipmaps = meta.levels > 1;
     meta.isCube = isCube;
     meta.views.clear();
+    meta.mipGroups.clear();
     meta.raw = this.device.createTexture({
       size: isCube ? [width, height, 6] : [width, height, 1],
       format,
       mipLevelCount: meta.levels,
-      usage: ALL_USAGE,
+      usage: this.textureUsage(format, isCube),
     });
   }
 
@@ -889,10 +912,9 @@ export class WebGpuContext {
     return `${stageVisibility}:${parts.join(",")}`;
   }
 
-  getBindGroupLayout(program, stage, bindings, values) {
-    const visibility = stage === "vertex" ? GPUShaderStage.VERTEX : GPUShaderStage.FRAGMENT;
-    const signature = this.bindingSignature(bindings, values, stage);
-    const layoutKey = `${program.label}:${stage}:${signature}`;
+  getBindGroupLayout(program, stage, bindings, values, visibility = stage === "vertex" ? GPUShaderStage.VERTEX : GPUShaderStage.FRAGMENT) {
+    const signature = this.bindingSignature(bindings, values, visibility);
+    const layoutKey = `${program.label}:${stage}:${visibility}:${signature}`;
     if (this.layouts.has(layoutKey)) return this.layouts.get(layoutKey);
 
     const entries = [];
@@ -930,6 +952,7 @@ export class WebGpuContext {
 
     const layout = this.device.createBindGroupLayout({ label: layoutKey, entries });
     this.layouts.set(layoutKey, layout);
+    this.layoutKeys.set(layout, layoutKey);
     return layout;
   }
 
@@ -1076,28 +1099,63 @@ export class WebGpuContext {
     return { ...built, vertexBuffers, fragmentLayout, vertexLayout };
   }
 
+  samplerCacheKey(meta) {
+    return `${meta.filter === this.LINEAR ? "l" : "n"}:${meta.mipmaps ? "m" : "0"}:${meta.wrapS}:${meta.wrapT}`;
+  }
+
   createBindGroup(program, stage, bindings, layout, values) {
-    const entries = [];
-    for (const entry of [...bindings.byBinding.values()].sort((a, b) => a.binding - b.binding)) {
+    // Update uniform buffers every time (they are reused per program), then reuse the bind group if its
+    // textures and layout have not changed.
+    let uniformResource = null;
+    for (const entry of bindings.byBinding.values()) {
+      if (entry.kind !== "uniform") continue;
+      const meta = stage === "vertex" ? program.spec.vertex.uniform : program.spec.fragment.uniform;
+      if (!meta) throw new Error(`No uniform metadata for ${program.label}.${stage}`);
+      const packed = this.packUniforms(meta, values);
+      const buffer = this.makeUniformBuffer(program, stage, packed.byteLength);
+      this.device.queue.writeBuffer(buffer.raw, 0, packed);
+      uniformResource = buffer.raw;
+    }
+
+    const sorted = [...bindings.byBinding.values()].sort((a, b) => a.binding - b.binding);
+    let key = `${stage}:${this.layoutKeys.get(layout) ?? "custom"}`;
+    for (const entry of sorted) {
       if (entry.kind === "uniform") {
-        const meta = stage === "vertex" ? program.spec.vertex.uniform : program.spec.fragment.uniform;
-        if (!meta) throw new Error(`No uniform metadata for ${program.label}.${stage}`);
-        const packed = this.packUniforms(meta, values);
-        const buffer = this.makeUniformBuffer(program, stage, packed.byteLength);
-        this.device.queue.writeBuffer(buffer.raw, 0, packed);
-        entries.push({ binding: entry.binding, resource: { buffer: buffer.raw } });
+        key += `:${entry.binding}=u`;
+      } else if (entry.kind === "texture2d" || entry.kind === "texturecube") {
+        const texture = this.textureValue(values, entry);
+        key += `:${entry.binding}=t${texture.id}`;
+      } else if (entry.kind === "sampler") {
+        const textureName = entry.name.replace(/_sampler$/, "");
+        const textureEntry = sorted.find((b) => b.name === textureName);
+        const texture = this.textureValue(values, textureEntry);
+        const meta = this.getMeta(texture);
+        key += `:${entry.binding}=s${this.samplerCacheKey(meta)}`;
+      }
+    }
+
+    program.bindGroups ??= new Map();
+    const cached = program.bindGroups.get(key);
+    if (cached) return cached;
+
+    const entries = [];
+    for (const entry of sorted) {
+      if (entry.kind === "uniform") {
+        entries.push({ binding: entry.binding, resource: { buffer: uniformResource } });
       } else if (entry.kind === "texture2d" || entry.kind === "texturecube") {
         const texture = this.textureValue(values, entry);
         entries.push({ binding: entry.binding, resource: this.getSampleView(texture) });
       } else if (entry.kind === "sampler") {
         const textureName = entry.name.replace(/_sampler$/, "");
-        const textureEntry = [...bindings.byBinding.values()].find((b) => b.name === textureName);
+        const textureEntry = sorted.find((b) => b.name === textureName);
         const texture = this.textureValue(values, textureEntry);
-        const meta = this.getMeta(texture);
-        entries.push({ binding: entry.binding, resource: this.getSampler(meta) });
+        entries.push({ binding: entry.binding, resource: this.getSampler(this.getMeta(texture)) });
       }
     }
-    return this.device.createBindGroup({ layout, entries });
+    const bindGroup = this.device.createBindGroup({ layout, entries });
+    if (program.bindGroups.size > 64) program.bindGroups.clear();
+    program.bindGroups.set(key, bindGroup);
+    return bindGroup;
   }
 
   getAttachments(framebuffer = this.currentDrawFramebuffer) {
@@ -1119,6 +1177,175 @@ export class WebGpuContext {
       });
     if (attachments.length === 0) throw new Error("Drawing with an empty framebuffer");
     return attachments;
+  }
+
+  targetTextureList(framebuffer = this.currentDrawFramebuffer) {
+    if (!framebuffer?.attachments?.size) return null;
+    const entries = [...framebuffer.attachments.entries()].sort((a, b) => a[0] - b[0]);
+    if (entries.some(([, attachment]) => attachment.level !== 0 || attachment.face !== 0)) return null;
+    return entries.map(([, attachment]) => attachment.texture);
+  }
+
+  canFuseShape(mode, count, instanceCount, values) {
+    if (!this.computeReady) return false;
+    if (mode !== this.TRIANGLE_STRIP || count !== 4 || instanceCount <= 0) return false;
+    if (!this.scissorRect) return false;
+    const targets = this.targetTextureList();
+    if (!targets || targets.length !== 1) return false;
+    const meta = this.getMeta(targets[0]);
+    if (meta.isCube || meta.levels !== 1 || (meta.format !== "rgba32float" && meta.format !== "rgba16float")) return false;
+    if (!values.u_wetNow || !values.u_wetBefore || !values.u_firstTile || values.u_tilesAcross == null) return false;
+    const across = Math.round(values.u_tilesAcross);
+    return across > 0 && instanceCount % across === 0;
+  }
+
+  canFuseStep(pending, program, values, mode, count, instanceCount) {
+    if (!this.computeReady || !pending) return false;
+    if (mode !== this.TRIANGLE_STRIP || count !== 4 || instanceCount <= 0 || instanceCount !== pending.instanceCount) return false;
+    if (!this.scissorRect || !pending.scissor) return false;
+    const shapeTargets = pending.targets;
+    const stepTargets = this.targetTextureList();
+    if (!shapeTargets || !stepTargets || shapeTargets.length !== 1 || stepTargets.length !== 4) return false;
+    const format = this.getMeta(shapeTargets[0]).format;
+    if (format !== "rgba32float" && format !== "rgba16float") return false;
+    const shapeMeta = this.getMeta(shapeTargets[0]);
+    for (const texture of stepTargets) {
+      const meta = this.getMeta(texture);
+      if (meta.format !== format || meta.width !== shapeMeta.width || meta.height !== shapeMeta.height || meta.isCube || meta.levels !== 1) return false;
+    }
+    if (!values.u_firstTile || values.u_tilesAcross == null) return false;
+    const across = Math.round(values.u_tilesAcross);
+    return across > 0 && instanceCount % across === 0;
+  }
+
+  computeStepBindings(program, excluded) {
+    const byBinding = new Map();
+    const byName = new Map();
+    for (const [binding, entry] of program.fragmentBindings.byBinding) {
+      if (excluded.has(entry.name)) continue;
+      byBinding.set(binding, entry);
+      byName.set(entry.name, entry);
+    }
+    return { byBinding, byName };
+  }
+
+  getFusedComputeLayout(format) {
+    const key = `fused-group2:${format}`;
+    if (this.layouts.has(key)) return this.layouts.get(key);
+    const entries = [];
+    for (let binding = 0; binding < 5; binding += 1) {
+      entries.push({ binding, visibility: GPUShaderStage.COMPUTE, storageTexture: { access: "write-only", format } });
+    }
+    for (const binding of [5, 6]) {
+      entries.push({ binding, visibility: GPUShaderStage.COMPUTE, texture: { sampleType: "float", viewDimension: "2d" } });
+    }
+    entries.push({ binding: 7, visibility: GPUShaderStage.COMPUTE, buffer: { type: "uniform", minBindingSize: 32 } });
+    const layout = this.device.createBindGroupLayout({ label: key, entries });
+    this.layouts.set(key, layout);
+    this.layoutKeys.set(layout, key);
+    return layout;
+  }
+
+  getFusedPipeline(shapeProgram, shapeValues, stepProgram, stepValues, format) {
+    const stepBindings = this.computeStepBindings(stepProgram, this.fusedShapeExcluded ?? (this.fusedShapeExcluded = buildFusedCompute(shapeProgram.spec, stepProgram.spec, format).stepExcluded));
+    const shapeSignature = this.bindingSignature(shapeProgram.fragmentBindings, shapeValues, GPUShaderStage.COMPUTE);
+    const stepSignature = this.bindingSignature(stepBindings, stepValues, GPUShaderStage.COMPUTE);
+    const key = `${shapeProgram.label}:${stepProgram.label}:${format}:${shapeSignature}:${stepSignature}`;
+    if (this.computePipelines.has(key)) return this.computePipelines.get(key);
+
+    let shaderInfo = this.computeShaders.get(format);
+    if (!shaderInfo) {
+      const built = buildFusedCompute(shapeProgram.spec, stepProgram.spec, format);
+      const module = this.device.createShaderModule({ label: `fused-shape-step:${format}`, code: built.code });
+      shaderInfo = { module, built };
+      this.computeShaders.set(format, shaderInfo);
+    }
+
+    const shapeLayout = this.getBindGroupLayout(shapeProgram, "fragment", shapeProgram.fragmentBindings, shapeValues, GPUShaderStage.COMPUTE);
+    const stepLayout = this.getBindGroupLayout(stepProgram, "fragment", stepBindings, stepValues, GPUShaderStage.COMPUTE);
+    const computeLayout = this.getFusedComputeLayout(format);
+    const pipeline = this.device.createComputePipeline({
+      label: key,
+      layout: this.device.createPipelineLayout({ bindGroupLayouts: [shapeLayout, stepLayout, computeLayout] }),
+      compute: { module: shaderInfo.module, entryPoint: "main" },
+    });
+    const result = { pipeline, shapeLayout, stepLayout, computeLayout, stepBindings, excluded: shaderInfo.built.stepExcluded };
+    this.computePipelines.set(key, result);
+    return result;
+  }
+
+  dispatchFusedCompute(pending, stepProgram, stepValues, stepTargets, stepScissor, instanceCount) {
+    try {
+      this.flushBatch();
+      const shapeProgram = pending.program;
+      const shapeValues = pending.values;
+      const shapeTargets = pending.targets;
+      const format = this.getMeta(shapeTargets[0]).format;
+      const across = Math.round(stepValues.u_tilesAcross);
+      const up = Math.round(instanceCount / across);
+      const first = stepValues.u_firstTile ?? shapeValues.u_firstTile;
+      const bounds = stepScissor ?? pending.scissor;
+      if (!first || !bounds || across <= 0 || up <= 0) return false;
+
+      const fused = this.getFusedPipeline(shapeProgram, shapeValues, stepProgram, stepValues, format);
+      const shapeGroup = this.createBindGroup(shapeProgram, "fragment", shapeProgram.fragmentBindings, fused.shapeLayout, shapeValues);
+      const stepGroup = this.createBindGroup(stepProgram, "fragment", fused.stepBindings, fused.stepLayout, stepValues);
+
+      if (!this.computeParamsBuffer) {
+        this.computeParamsBuffer = this.device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+      }
+      const params = new Int32Array(8);
+      params.set([
+        Math.round(bounds[0]), Math.round(bounds[1]), Math.round(bounds[2]), Math.round(bounds[3]),
+        Math.round(first[0]), Math.round(first[1]), across, up,
+      ]);
+      this.device.queue.writeBuffer(this.computeParamsBuffer, 0, params);
+
+      const wetNow = shapeValues.u_wetNow ?? stepValues.u_wetNow;
+      const wetBefore = shapeValues.u_wetBefore ?? stepValues.u_wetBefore;
+      const entries = [
+        { binding: 0, resource: this.getStorageView(shapeTargets[0]) },
+        ...[0, 1, 2, 3].map((index) => ({ binding: index + 1, resource: this.getStorageView(stepTargets[index]) })),
+        { binding: 5, resource: this.getSampleView(wetNow) },
+        { binding: 6, resource: this.getSampleView(wetBefore) },
+        { binding: 7, resource: { buffer: this.computeParamsBuffer } },
+      ];
+      const computeGroup = this.device.createBindGroup({ layout: fused.computeLayout, entries });
+
+      const encoder = this.newEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(fused.pipeline);
+      pass.setBindGroup(0, shapeGroup);
+      pass.setBindGroup(1, stepGroup);
+      pass.setBindGroup(2, computeGroup);
+      pass.dispatchWorkgroups(across, up, 1);
+      pass.end();
+      this.device.queue.submit([encoder.finish()]);
+      return true;
+    } catch (error) {
+      console.warn("WebGPU fused compute failed; using render passes instead.", error);
+      this.computeReady = false;
+      return false;
+    }
+  }
+
+  flushPendingShape() {
+    if (!this.pendingShape) return;
+    const pending = this.pendingShape;
+    this.pendingShape = null;
+    const savedFramebuffer = this.currentDrawFramebuffer;
+    const savedProgram = this.currentProgram;
+    const savedValues = pending.program.pendingUniforms;
+    try {
+      this.currentDrawFramebuffer = pending.framebuffer;
+      this.currentProgram = pending.program;
+      pending.program.pendingUniforms = pending.values;
+      this.renderDrawNow(pending.program, pending.mode, pending.first, pending.count, pending.instanceCount);
+    } finally {
+      this.currentDrawFramebuffer = savedFramebuffer;
+      this.currentProgram = savedProgram;
+      pending.program.pendingUniforms = savedValues;
+    }
   }
 
   beginBatch() {
@@ -1188,15 +1415,49 @@ export class WebGpuContext {
   }
 
   drawArraysInstanced(mode, first, count, instanceCount) {
-    this.flushBatch();
     const program = this.currentProgram;
     if (!program) throw new Error("No program bound");
     if (!count || !instanceCount) return;
+    const values = program.pendingUniforms ?? {};
 
+    if (program.label === "shape" && this.canFuseShape(mode, count, instanceCount, values)) {
+      if (this.pendingShape) this.flushPendingShape();
+      this.pendingShape = {
+        program,
+        values: { ...values },
+        framebuffer: this.currentDrawFramebuffer,
+        targets: this.targetTextureList(),
+        scissor: this.scissorRect ? [...this.scissorRect] : null,
+        mode,
+        first,
+        count,
+        instanceCount,
+      };
+      return;
+    }
+
+    if (program.label === "step" && this.pendingShape) {
+      const pending = this.pendingShape;
+      if (this.canFuseStep(pending, program, values, mode, count, instanceCount)) {
+        this.pendingShape = null;
+        if (this.dispatchFusedCompute(pending, program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
+          return;
+        }
+        this.pendingShape = pending;
+      }
+      this.flushPendingShape();
+    }
+
+    if (this.pendingShape) this.flushPendingShape();
+    this.renderDrawNow(program, mode, first, count, instanceCount);
+  }
+
+  renderDrawNow(program, mode, first, count, instanceCount) {
+    this.flushBatch();
+    const values = program.pendingUniforms ?? {};
     const attachments = this.getAttachments();
     const topology = mode === this.TRIANGLE_STRIP ? "triangle-strip" : "triangle-list";
     const built = this.getPipeline(program, attachments, topology);
-    const values = program.pendingUniforms ?? {};
 
     const encoder = this.newEncoder();
     const colorAttachments = attachments.map((attachment) => ({
@@ -1230,6 +1491,7 @@ export class WebGpuContext {
     pass.draw(count, instanceCount, first, 0);
     pass.end();
     this.device.queue.submit([encoder.finish()]);
+
   }
 
   getClearPipeline(formats) {
@@ -1319,35 +1581,43 @@ export class WebGpuContext {
   }
 
   generateMipmap(target) {
-    this.flushBatch();
     const meta = this.getMeta(target === this.TEXTURE_CUBE_MAP ? this.boundCube : this.bound2D);
     if (!meta.raw || meta.levels <= 1) return;
+    const batched = this.copyBatchDepth > 0;
+    if (!batched) this.flushBatch();
 
     const key = `mip:${meta.format}`;
     if (!this.helpers) this.helpers = { clear: new Map(), mip: new Map(), blit: new Map() };
-    if (!this.helpers.mip.has(key)) {
-      const module = this.device.createShaderModule({ code: MIP_WGSL });
-      const layout = this.device.createBindGroupLayout({
+    if (!this.mipLayout) {
+      this.mipLayout = this.device.createBindGroupLayout({
         entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: { sampleType: "float", viewDimension: "2d" } }],
       });
+    }
+    if (!this.helpers.mip.has(key)) {
+      const module = this.device.createShaderModule({ code: MIP_WGSL });
       const pipeline = this.device.createRenderPipeline({
-        layout: this.device.createPipelineLayout({ bindGroupLayouts: [layout] }),
+        layout: this.device.createPipelineLayout({ bindGroupLayouts: [this.mipLayout] }),
         vertex: { module, entryPoint: "vs" },
         fragment: { module, entryPoint: "fs", targets: [{ format: meta.format }] },
         primitive: { topology: "triangle-list" },
       });
-      this.helpers.mip.set(key, { pipeline, layout });
+      this.helpers.mip.set(key, { pipeline, layout: this.mipLayout });
     }
 
     const { pipeline, layout } = this.helpers.mip.get(key);
-    const encoder = this.newEncoder();
+    const encoder = batched ? (this.batchEncoder ??= this.newEncoder()) : this.newEncoder();
     const faces = meta.isCube ? 6 : 1;
 
     for (let level = 1; level < meta.levels; level += 1) {
       for (let face = 0; face < faces; face += 1) {
-        const sourceView = this.getMipSourceView(meta, level - 1, face);
+        const groupKey = `${level}:${face}`;
+        let bindGroup = meta.mipGroups.get(groupKey);
+        if (!bindGroup) {
+          const sourceView = this.getMipSourceView(meta, level - 1, face);
+          bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: sourceView }] });
+          meta.mipGroups.set(groupKey, bindGroup);
+        }
         const targetView = this.getMipTargetView(meta, level, face);
-        const bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: sourceView }] });
         const pass = encoder.beginRenderPass({
           colorAttachments: [{ view: targetView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 0 } }],
         });
@@ -1358,7 +1628,7 @@ export class WebGpuContext {
       }
     }
 
-    this.device.queue.submit([encoder.finish()]);
+    if (!batched) this.device.queue.submit([encoder.finish()]);
   }
 
   getMipSourceView(meta, level, face) {
@@ -1457,6 +1727,9 @@ export async function createWebGpuContext(canvas) {
   }
   if ((adapter.limits.maxSamplersPerShaderStage ?? 16) > 16) {
     limits.maxSamplersPerShaderStage = Math.min(adapter.limits.maxSamplersPerShaderStage, 32);
+  }
+  if ((adapter.limits.maxStorageTexturesPerShaderStage ?? 4) >= 5) {
+    limits.maxStorageTexturesPerShaderStage = Math.min(adapter.limits.maxStorageTexturesPerShaderStage, 8);
   }
 
   const requiredFeatures = [];

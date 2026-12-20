@@ -2064,9 +2064,15 @@ export class InkSimulation {
       ...this.finish.describeThickInk(settings),
     });
 
-    for (const texture of this.opticsTarget.textures) {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.generateMipmap(gl.TEXTURE_2D);
+    const batched = Boolean(gl.beginBatch);
+    if (batched) gl.beginBatch();
+    try {
+      for (const texture of this.opticsTarget.textures) {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
+    } finally {
+      if (batched) gl.endBatch();
     }
   }
 
