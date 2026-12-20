@@ -45,7 +45,6 @@ import { updateOlderView } from "./views.js";
 import { SpringyPen } from "./springy-pen.js";
 import { TipOutlines } from "./tip-outline.js";
 import { WebPage } from "./web-page.js";
-import { createWebGpuContext } from "../webgpu/context.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
 const SMALLEST_PAGE = { width: 132, height: 95 };
@@ -2575,6 +2574,7 @@ async function start() {
 
   if (settings.renderer === "webgpu") {
     try {
+      const { createWebGpuContext } = await import("../webgpu/context.js");
       gl = await createWebGpuContext(sceneCanvas, { onProblem: (message) => showProblem(message) });
       if (gl) mode = "webgpu";
     } catch (error) {

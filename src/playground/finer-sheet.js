@@ -4,7 +4,6 @@ import { SceneRenderer } from "../renderer/scene-renderer.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
 import { putInkBack, takeInkAsync } from "../simulation/ink-snapshot.js";
 import { replaySheet } from "../simulation/sheet-recording.js";
-import { createWebGpuContext, readTextures } from "../webgpu/context.js";
 
 export class FinerSheet {
   constructor(drawing, quality, { transparent = false } = {}) {
@@ -34,6 +33,7 @@ export class FinerSheet {
   }
 
   async useWebGpu() {
+    const { createWebGpuContext } = await import("../webgpu/context.js");
     const gl = await createWebGpuContext(this.canvas);
 
     if (!gl) {
@@ -97,7 +97,7 @@ export class FinerSheet {
 
     if (this.webGpu) {
       const picture = renderer.pictures.get(layer);
-      const [pixels] = await readTextures(gl, [{ texture: picture.target.textures[0], x: 0, y: 0, width, height }]);
+      const [pixels] = await gl.readTexturesAsync([{ texture: picture.target.textures[0], x: 0, y: 0, width, height }]);
       const output = new OffscreenCanvas(width, height);
       const context = output.getContext("2d");
       const image = context.createImageData(width, height);

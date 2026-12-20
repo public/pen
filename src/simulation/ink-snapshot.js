@@ -3,7 +3,6 @@
  * On a finer or coarser grid the ink is redrawn at the new size, and on another size of sheet it stays the same distance from the middle.
  */
 import { createTarget, createTexture, deleteTarget } from "./gl.js";
-import { readTextures as readWebGpuTextures } from "../webgpu/context.js";
 
 const BLOCK_CELLS = 16;
 
@@ -926,7 +925,7 @@ export async function takeInkAsync(simulation) {
     plans.push(plan);
   }
 
-  const copied = requests.length > 0 ? readWebGpuTextures(simulation.gl, requests) : [];
+  const copied = requests.length > 0 ? simulation.gl.readTexturesAsync(requests) : [];
   const images = await copied;
   const layers = {};
 

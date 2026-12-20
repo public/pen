@@ -1,5 +1,4 @@
 import { FULLSCREEN_VERTEX, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "../simulation/gl.js";
-import { readTextures } from "../webgpu/context.js";
 import { FILM_UNIT_MM } from "../simulation/ink-properties.js";
 import { INK_FLOW, MATCHED_CELL, WETTED_SHARE } from "../simulation/ink-simulation.js";
 import { GRID_VERTEX } from "../simulation/wet-tiles.js";
@@ -412,8 +411,7 @@ export class ModelOverlay {
       const reading = { ...readingBase, pending: true, numbers: null };
 
       this.reading = reading;
-      readTextures(
-        gl,
+      gl.readTexturesAsync(
         sources.map(([target, attachment, place]) => ({ texture: target.textures[attachment], x: place.x, y: place.y, width: 1, height: 1 })),
       ).then((pixels) => {
         if (this.reading !== reading) return;

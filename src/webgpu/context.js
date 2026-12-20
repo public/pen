@@ -2190,6 +2190,10 @@ export class WebGpuContext {
     return "WebGPU";
   }
 
+  readTexturesAsync(requests) {
+    return readTextures(this, requests);
+  }
+
   flush() {}
 }
 
