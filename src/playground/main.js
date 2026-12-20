@@ -2496,8 +2496,11 @@ function connectQuality(playground) {
     const gpu = timer.gpuMilliseconds === null ? "not available" : `${timer.gpuMilliseconds.toFixed(1)} ms`;
     const undo = playground.history?.undoEntries.length ?? 0;
     const redo = playground.history?.redoEntries.length ?? 0;
+    const insecure = typeof window !== "undefined" && window.isSecureContext === false;
     const fallback = !playground.gl?.isWebGpu && playground.settings.renderer === "webgpu"
-      ? " WebGPU was requested but did not start in this browser, so WebGL2 is drawing."
+      ? insecure
+        ? " WebGPU needs a secure page: open this over https:// (or http://localhost), then choose WebGPU again."
+        : " WebGPU was requested but did not start in this browser, so WebGL2 is drawing."
       : "";
 
     byId("quality-report").textContent =

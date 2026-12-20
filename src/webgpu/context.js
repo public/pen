@@ -1940,7 +1940,10 @@ export class WebGpuContext {
 }
 
 export async function createWebGpuContext(canvas) {
-  if (typeof navigator === "undefined" || !navigator.gpu) return null;
+  if (typeof navigator === "undefined" || !navigator.gpu) {
+    console.warn("WebGPU is unavailable here. It requires a secure context (https:// or http://localhost).");
+    return null;
+  }
 
   const adapter = await navigator.gpu.requestAdapter({ powerPreference: "high-performance" });
   if (!adapter) return null;
