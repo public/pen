@@ -1637,6 +1637,7 @@ export class Playground {
     if (this.overWebPage) {
       this.webPage.follow(this.shownView, this.page);
       this.renderer.draw(this.simulation, scene, "light", changed);
+      this.gl?.flushBatch?.();
       this.webPage.keepLight(this.canvas);
       this.renderer.draw(this.simulation, scene, "ink", changed);
     } else {

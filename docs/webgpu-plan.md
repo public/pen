@@ -122,3 +122,16 @@ current WebGL timer-query extension; fall back to the existing frame-spacing log
   time also dropped with bind-group caching and batched mip generation.
 - Still to do: deeper shared-memory staging of the step's neighbour reads, per-frame command batching/ring
   buffers, and the remaining parity items above.
+
+## Update: per-frame batching and ring buffers
+
+- All synchronous WebGPU work in a frame is now encoded into one command encoder and submitted from a
+  microtask (or an explicit batch boundary). That covers simulation passes, compute dispatches, mipmaps,
+  clear/copy batches, scene renders and the final canvas blit.
+- Uniforms are written into a growing uniform arena and bound with dynamic offsets; vertex buffers use
+  per-buffer ring slots so multiple updates in one task cannot overwrite earlier draws. Bind groups are
+  cached across frames.
+- Timestamp query resolve/copy commands are appended to the same frame encoder, with async mapping started
+  after submission.
+- Verified: compute/render state parity, all pen/paper/light presets, web overlay, history/undo restore, and
+  135 tests. The canvas still flushes explicitly between the light and ink blits for the web-page overlay.
