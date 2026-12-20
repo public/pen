@@ -2492,14 +2492,18 @@ function connectQuality(playground) {
     }
 
     const { quality, simulation, timer, canvas, gpuHistoryBudget } = playground;
+    const backend = playground.gl?.isWebGpu ? "WebGPU" : "WebGL2";
     const gpu = timer.gpuMilliseconds === null ? "not available" : `${timer.gpuMilliseconds.toFixed(1)} ms`;
     const undo = playground.history?.undoEntries.length ?? 0;
     const redo = playground.history?.redoEntries.length ?? 0;
+    const fallback = !playground.gl?.isWebGpu && playground.settings.renderer === "webgpu"
+      ? " WebGPU was requested but did not start in this browser, so WebGL2 is drawing."
+      : "";
 
     byId("quality-report").textContent =
-      `${quality.label}: ${simulation.width} × ${simulation.height} ink cells, ` +
+      `${backend} · ${quality.label}: ${simulation.width} × ${simulation.height} ink cells, ` +
       `${canvas.width} × ${canvas.height} pixels. GPU time per frame: ${gpu}. ` +
-      `Undo: ${undo} undo / ${redo} redo · buffer ${formatBuffer(gpuHistoryBudget)}.`;
+      `Undo: ${undo} undo / ${redo} redo · buffer ${formatBuffer(gpuHistoryBudget)}.${fallback}`;
   }
 
   function refresh() {
