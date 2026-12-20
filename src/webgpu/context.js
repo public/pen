@@ -1068,14 +1068,23 @@ export class WebGpuContext {
         }
       } else if (field.type === "array") {
         const array = value ?? [];
+        const vector = field.elemKind === "vec2f" ? 2 : field.elemKind === "vec3f" ? 3 : field.elemKind === "vec4f" ? 4 : 0;
         for (let index = 0; index < field.count; index += 1) {
-          const item = array[index];
-          if (Array.isArray(item)) {
-            for (let component = 0; component < 4; component += 1) {
-              view.setFloat32(field.offset + index * field.stride + component * 4, Number(item[component] ?? 0), true);
+          const base = field.offset + index * field.stride;
+          if (vector > 0) {
+            const item = array[index];
+            if (item && (typeof item === "object" || Array.isArray(item))) {
+              for (let component = 0; component < vector; component += 1) {
+                view.setFloat32(base + component * 4, Number(item[component] ?? 0), true);
+              }
+            } else {
+              // Flat arrays (as WebGL uniform4fv takes them) are accepted too.
+              for (let component = 0; component < vector; component += 1) {
+                view.setFloat32(base + component * 4, Number(array[index * vector + component] ?? 0), true);
+              }
             }
           } else {
-            writeScalar(field.elemKind, field.offset + index * field.stride, item);
+            writeScalar(field.elemKind, base, array[index]);
           }
         }
       }

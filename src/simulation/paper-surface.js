@@ -96,8 +96,8 @@ precision highp float;
 in vec2 v_uv;
 out vec4 o_height;
 uniform sampler2D u_fibres;
-uniform float u_pileBands[8];
-uniform float u_topBands[8];
+uniform vec4 u_pileBands[2];
+uniform vec4 u_topBands[2];
 
 // Cubic B-spline filtering, so that coarse copies do not show their texels.
 vec2 smoothCopy(int level) {
@@ -126,7 +126,9 @@ void main() {
   for (int band = 0; band < 8; band++) {
     vec2 coarser = smoothCopy(band);
     vec2 part = finer - coarser;
-    height += u_pileBands[band] * part.r + u_topBands[band] * part.g;
+    int group = band / 4;
+    int slot = band % 4;
+    height += u_pileBands[group][slot] * part.r + u_topBands[group][slot] * part.g;
     finer = coarser;
   }
 

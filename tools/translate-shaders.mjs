@@ -20,8 +20,8 @@ function wgslLayout(type) {
   const a = t.match(/^array<(.+),\s*(\d+)>$/);
   if (a) {
     const inner = wgslLayout(a[1]);
-    // Uniform array members start 16-byte aligned, but elements are tightly strided by their own alignment.
-    const stride = Math.ceil(inner.size / inner.align) * inner.align;
+    // Core WGSL uniform address space requires every array element stride to be a multiple of 16 bytes.
+    const stride = Math.ceil(inner.size / 16) * 16;
     return { align: Math.max(16, inner.align), size: stride * Number(a[2]), kind: "array", elem: inner, stride, count: Number(a[2]), elemType: a[1] };
   }
   throw new Error(`unknown WGSL type ${type}`);
