@@ -145,7 +145,10 @@ fn vs(@builtin(vertex_index) index: u32) -> VOut {
 
 @fragment
 fn fs(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
-  return textureLoad(source, vec2<i32>(position.xy), 0);
+  let size = vec2<i32>(textureDimensions(source));
+  let x = clamp(i32(position.x), 0, size.x - 1);
+  let y = clamp(size.y - 1 - i32(position.y), 0, size.y - 1);
+  return textureLoad(source, vec2<i32>(x, y), 0);
 }
 `;
 
@@ -285,6 +288,9 @@ export class WebGpuContext {
         }
       })(),
     );
+    this.queueTimingSupported = typeof device.queue?.onSubmittedWorkDone === "function";
+    this.timingSupported = this.timestampSupported || this.queueTimingSupported;
+    this.wallTimingFrame = false;
     this.timestampSlots = [];
     this.activeTimestamp = null;
     this.latestGpuMilliseconds = null;
@@ -359,7 +365,10 @@ export class WebGpuContext {
   }
 
   beginFrameTimestamp() {
-    if (!this.timestampSupported) return;
+    if (!this.timestampSupported) {
+      if (this.queueTimingSupported) this.wallTimingFrame = true;
+      return;
+    }
     let slot = this.timestampSlots.find((candidate) => !candidate.pending);
     if (!slot) {
       if (this.timestampSlots.length >= 6) return;
@@ -373,6 +382,7 @@ export class WebGpuContext {
   }
 
   endFrameTimestamp() {
+    if (!this.timestampSupported) return;
     const slot = this.activeTimestamp;
     this.activeTimestamp = null;
     if (!slot || !slot.begun) return;
@@ -1611,7 +1621,18 @@ export class WebGpuContext {
     if (!this.batchEncoder) return;
     const encoder = this.batchEncoder;
     this.batchEncoder = null;
+    const measureWithQueue = !this.timestampSupported && this.queueTimingSupported && this.wallTimingFrame;
+    if (measureWithQueue) this.wallTimingFrame = false;
+    const submitStart = measureWithQueue ? performance.now() : 0;
     this.device.queue.submit([encoder.finish()]);
+    if (measureWithQueue) {
+      this.device.queue.onSubmittedWorkDone().then(() => {
+        const milliseconds = performance.now() - submitStart;
+        if (Number.isFinite(milliseconds) && milliseconds >= 0 && milliseconds < 500) {
+          this.latestGpuMilliseconds = milliseconds;
+        }
+      }).catch(() => {});
+    }
     this.bufferEpoch += 1;
     if (this.uniformArena) this.uniformArena.cursor = 0;
     if (this.pendingTimestampMaps?.length) {
