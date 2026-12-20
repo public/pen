@@ -283,14 +283,7 @@ export class WebGpuContext {
     this.timestampSupported = Boolean(
       device.features?.has?.("timestamp-query") &&
       typeof device.createQuerySet === "function" &&
-      (() => {
-        try {
-          const probe = device.createCommandEncoder();
-          return typeof probe.writeTimestamp === "function" && typeof probe.resolveQuerySet === "function";
-        } catch {
-          return false;
-        }
-      })(),
+      typeof device.createCommandEncoder === "function",
     );
     this.queueTimingSupported = typeof device.queue?.onSubmittedWorkDone === "function";
     this.timingSupported = this.timestampSupported || this.queueTimingSupported;
@@ -368,18 +361,24 @@ export class WebGpuContext {
   }
 
   newEncoder() {
-    const encoder = this.device.createCommandEncoder();
-    if (this.pendingTimestampSlot) {
-      const slot = this.pendingTimestampSlot;
-      this.pendingTimestampSlot = null;
-      if (typeof encoder.writeTimestamp === "function") {
-        encoder.writeTimestamp(slot.querySet, 0);
-      } else {
-        slot.pending = false;
-        if (this.activeTimestamp === slot) this.activeTimestamp = null;
-      }
-    }
-    return encoder;
+    return this.device.createCommandEncoder();
+  }
+
+  /** Adds the frame's beginning timestamp to the first render or compute pass of the frame. */
+  timestampPassDescriptor(descriptor) {
+    const slot = this.pendingTimestampSlot;
+    if (!slot || slot.beginWritten) return descriptor;
+    slot.beginWritten = true;
+    this.pendingTimestampSlot = null;
+    return { ...descriptor, timestampWrites: { querySet: slot.querySet, beginningOfPassWriteIndex: 0 } };
+  }
+
+  beginRenderPass(encoder, descriptor) {
+    return encoder.beginRenderPass(this.timestampPassDescriptor(descriptor));
+  }
+
+  beginComputePass(encoder, descriptor = {}) {
+    return encoder.beginComputePass(this.timestampPassDescriptor(descriptor));
   }
 
   ensureEncoder() {
@@ -439,6 +438,7 @@ export class WebGpuContext {
     }
     slot.pending = true;
     slot.begun = true;
+    slot.beginWritten = false;
     this.activeTimestamp = slot;
     this.pendingTimestampSlot = slot;
   }
@@ -449,12 +449,19 @@ export class WebGpuContext {
     this.activeTimestamp = null;
     if (!slot || !slot.begun) return;
     slot.begun = false;
+    if (!slot.beginWritten) {
+      slot.pending = false;
+      if (this.pendingTimestampSlot === slot) this.pendingTimestampSlot = null;
+      return;
+    }
     const encoder = this.ensureEncoder();
-    if (typeof encoder.writeTimestamp !== "function" || typeof encoder.resolveQuerySet !== "function") {
+    if (typeof encoder.resolveQuerySet !== "function") {
       slot.pending = false;
       return;
     }
-    encoder.writeTimestamp(slot.querySet, 1);
+    // Standard WebGPU timestamps belong to passes; close the frame with an empty pass that records the end time.
+    const pass = this.beginComputePass(encoder, { timestampWrites: { querySet: slot.querySet, endOfPassWriteIndex: 1 } });
+    pass.end();
     encoder.resolveQuerySet(slot.querySet, 0, 2, slot.resolveBuffer, 0);
     encoder.copyBufferToBuffer(slot.resolveBuffer, 0, slot.readBuffer, 0, 16);
     this.pendingTimestampMaps.push(slot);
@@ -1594,7 +1601,7 @@ export class WebGpuContext {
         ],
       });
       const encoder = this.ensureEncoder();
-      const pass = encoder.beginComputePass();
+      const pass = this.beginComputePass(encoder);
       pass.setPipeline(built.pipeline);
       this.setPassBindGroup(pass, 0, group0);
       pass.setBindGroup(1, group1, [params.slot.offset]);
@@ -1629,7 +1636,7 @@ export class WebGpuContext {
         ],
       });
       const encoder = this.ensureEncoder();
-      const pass = encoder.beginComputePass();
+      const pass = this.beginComputePass(encoder);
       pass.setPipeline(built.pipeline);
       this.setPassBindGroup(pass, 0, group0);
       pass.setBindGroup(1, group1, [params.slot.offset]);
@@ -1730,7 +1737,7 @@ export class WebGpuContext {
       const computeGroup = this.device.createBindGroup({ layout: fused.computeLayout, entries });
 
       const encoder = this.ensureEncoder();
-      const pass = encoder.beginComputePass();
+      const pass = this.beginComputePass(encoder);
       pass.setPipeline(fused.pipeline);
       this.setPassBindGroup(pass, 0, shapeGroup);
       this.setPassBindGroup(pass, 1, stepGroup);
@@ -1927,7 +1934,7 @@ export class WebGpuContext {
       loadOp: "load",
       storeOp: "store",
     }));
-    const pass = encoder.beginRenderPass({ colorAttachments });
+    const pass = this.beginRenderPass(encoder, { colorAttachments });
 
     const viewport = this.viewportRect ?? [0, 0, attachments[0].width, attachments[0].height];
     pass.setViewport(viewport[0], viewport[1], viewport[2], viewport[3], 0, 1);
@@ -1973,7 +1980,7 @@ export class WebGpuContext {
   clearTargetColors(target, colors) {
     const attachments = this.getAttachments(target.framebuffer);
     const encoder = this.ensureEncoder();
-    const pass = encoder.beginRenderPass({
+    const pass = this.beginRenderPass(encoder, {
       colorAttachments: attachments.map((attachment, index) => {
         const color = colors[index] ?? [0, 0, 0, 0];
         return {
@@ -1993,7 +2000,7 @@ export class WebGpuContext {
     const encoder = this.ensureEncoder();
 
     if (!this.enabled.has(this.SCISSOR_TEST)) {
-      const pass = encoder.beginRenderPass({
+      const pass = this.beginRenderPass(encoder, {
         colorAttachments: attachments.map((attachment) => ({
           view: attachment.view,
           loadOp: "clear",
@@ -2022,7 +2029,7 @@ export class WebGpuContext {
       this.batchClearGroups.set(colorKey, bindGroup);
     }
 
-    const pass = encoder.beginRenderPass({
+    const pass = this.beginRenderPass(encoder, {
       colorAttachments: attachments.map((attachment) => ({ view: attachment.view, loadOp: "load", storeOp: "store" })),
     });
     if (this.scissorRect) pass.setScissorRect(this.scissorRect[0], this.scissorRect[1], Math.max(1, this.scissorRect[2]), Math.max(1, this.scissorRect[3]));
@@ -2095,7 +2102,7 @@ export class WebGpuContext {
           meta.mipGroups.set(groupKey, bindGroup);
         }
         const targetView = this.getMipTargetView(meta, level, face);
-        const pass = encoder.beginRenderPass({
+        const pass = this.beginRenderPass(encoder, {
           colorAttachments: [{
             view: targetView,
             loadOp: fullMips ? "clear" : "load",
@@ -2169,7 +2176,7 @@ export class WebGpuContext {
     const { pipeline, layout } = this.helpers.blit.get(key);
     const bindGroup = this.device.createBindGroup({ layout, entries: [{ binding: 0, resource: sourceView }] });
     const encoder = this.ensureEncoder();
-    const pass = encoder.beginRenderPass({
+    const pass = this.beginRenderPass(encoder, {
       colorAttachments: [{ view: destinationView, loadOp: "clear", storeOp: "store", clearValue: { r: 0, g: 0, b: 0, a: 1 } }],
     });
     pass.setPipeline(pipeline);
@@ -2354,7 +2361,6 @@ export async function createWebGpuContext(canvas, options = {}) {
   if (adapter.features.has("float32-filterable")) requiredFeatures.push("float32-filterable");
   if (adapter.features.has("timestamp-query") &&
       typeof GPUCommandEncoder !== "undefined" &&
-      typeof GPUCommandEncoder.prototype?.writeTimestamp === "function" &&
       typeof GPUCommandEncoder.prototype?.resolveQuerySet === "function") {
     requiredFeatures.push("timestamp-query");
   }

@@ -95,3 +95,13 @@ test("without a GPU timer automatic quality picks once from frame spacing", () =
   assert.equal(slow.level, "low");
   assert.equal(slow.phase, "locked");
 });
+
+test("a slow display cap does not lower automatic quality when GPU time is fast", () => {
+  const automatic = new AutomaticQuality();
+  const clock = timer({ gpu: 1, frame: 33 });
+  assert.equal(feed(automatic, clock, 1.2), true);
+  assert.equal(automatic.level, "medium");
+  assert.equal(feed(automatic, clock, 1.2, 0.1, 0.9), true);
+  assert.equal(automatic.level, "ultra");
+  assert.equal(automatic.phase, "locked");
+});
