@@ -27,16 +27,23 @@ with the missing program label if a translation is stale. Add any new shader pai
 
 ## Status
 
-- Working WebGPU baseline is in `src/webgpu/` with automatic WebGL2 fallback. The GLSL shaders were translated
-ahead of time via glslang -> SPIR-V -> Naga into `src/webgpu/shaders.js`; `src/webgpu/context.js` provides a
-WebGL2-shaped command facade over WebGPU render passes and textures.
-- All simulation passes, paper/strand generation, reflected-room cubemap, scene lighting, multi-target passes,
-blending, mipmap generation, quality changes, history snapshots and undo/redo run through WebGPU.
-- Verified in Chrome 159 with Vulkan WebGPU on the GTX 1060 dev machine: sketch and all pen/paper/light presets
-run at 60 fps with no validation errors, and automatic quality climbs from low to ultra. Offscreen scene output
-was checked against WebGL by readback (headless Chrome does not composite WebGPU canvases to screenshots).
-- Still to do: compute-shader tiled solver + fused shape/step, WebGPU timestamps in adaptive quality, async
-snapshot/save readbacks and WebGPU FinerSheet, model-overlay debug view, and benchmarks on the 7900 XTX/M5/Pixel 8.
+- WebGPU is an opt-in experimental backend (`Draw with: WebGPU`). Automatic keeps WebGL2/SVG, and any
+WebGPU startup failure falls back to WebGL2 on a fresh canvas (or SVG when WebGL2 is unavailable/software).
+- `src/webgpu/` has the WebGPU backend: context/command facade, compute solver (fused shape+step for desktop limits,
+split shape/step for 4-storage-texture mobile limits, render-pass fallback), dirty-region mipmaps and scoped optics
+redraws, reflected-room cubemap, lightning/scene lighting, model overlay, async snapshots/readback, save/export
+and offscreen `FinerSheet`. WebGPU code is loaded only when WebGPU is chosen.
+- Shader translation is reproducible with `npm run translate-shaders` (sources in
+`src/webgpu/program-sources.js`). Shader/pipeline errors are tracked, compute failures fall back to render passes,
+and uncaptured errors show one problem banner per page.
+- Verified with Chrome 159 Vulkan WebGPU on the GTX 1060, Apple M5 and Pixel 8 Pro (about 60 fps most of the time
+on the Pixel at automatic/low/medium). Fused/split/render-pass state checksums match exactly; WebGL/WebGPU paper
+height output matches on WebGL readback (WebGL paper is bit-identical after the portable uniform-array change).
+- Open review beads on the branch: `pen-gr0` (step shader texel reuse/unroll), `pen-5hf` (fused vs split benchmark
+and cleanup), `pen-43b` (context node tests and fused shape guard), `pen-a2x` (timestampWrites/capped displays),
+`pen-fgm` (WebGPU strokes without their own undo step), `pen-hyz` (visual parity check), `pen-38h` (one compute
+pass per frame and cached solver bind groups), `pen-8hr` (Blank vs Inked scene cost). Main-branch review beads
+(`pen-3ph`, `pen-b9k`, SVG import/export and wet-tool beads) are tracked separately.
 
 ## 1. Baseline first
 

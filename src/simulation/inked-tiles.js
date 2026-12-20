@@ -4,6 +4,7 @@ const TILE_MM = 2;
 export class InkedTiles {
   constructor(page) {
     this.page = page;
+    this.tileMm = TILE_MM;
     this.columns = Math.ceil(page.width / TILE_MM);
     this.rows = Math.ceil(page.height / TILE_MM);
     this.inked = new Uint8Array(this.columns * this.rows);

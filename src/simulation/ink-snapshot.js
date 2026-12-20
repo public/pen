@@ -889,23 +889,8 @@ export function takeInk(simulation) {
 export async function takeInkAsync(simulation) {
   if (!simulation.gl?.isWebGpu) return takeInk(simulation);
 
-  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, bentSheet, finish, drying } = simulation;
-  const wholeSheet = { left: -page.width / 2, right: page.width / 2, bottom: -page.height / 2, top: page.height / 2 };
-  const meta = {
-    width,
-    height,
-    page,
-    clock,
-    wetAreas,
-    weakSpots,
-    inkedPlaces,
-    inkedRuns: inkedTiles.listRuns(wholeSheet, true),
-    markedMargin,
-    hasCover,
-    bentGrid: bentSheet.isBent ? { width: bentSheet.width, height: bentSheet.height } : null,
-    hasKeptFinish: finish.hasKept,
-    hasKeptDrying: drying.hasKept,
-  };
+  // snapshotMeta clones the live metadata before the first await, so later simulation steps cannot change it.
+  const meta = snapshotMeta(simulation);
   const plans = [];
   const requests = [];
 
