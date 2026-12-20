@@ -273,7 +273,18 @@ export class WebGpuContext {
     this.computeParamsBuffer = null;
     this.pendingShape = null;
     this.fusedShapeExcluded = null;
-    this.timestampSupported = Boolean(device.features?.has?.("timestamp-query"));
+    this.timestampSupported = Boolean(
+      device.features?.has?.("timestamp-query") &&
+      typeof device.createQuerySet === "function" &&
+      (() => {
+        try {
+          const probe = device.createCommandEncoder();
+          return typeof probe.writeTimestamp === "function" && typeof probe.resolveQuerySet === "function";
+        } catch {
+          return false;
+        }
+      })(),
+    );
     this.timestampSlots = [];
     this.activeTimestamp = null;
     this.latestGpuMilliseconds = null;
@@ -291,8 +302,14 @@ export class WebGpuContext {
   newEncoder() {
     const encoder = this.device.createCommandEncoder();
     if (this.pendingTimestampSlot) {
-      encoder.writeTimestamp(this.pendingTimestampSlot.querySet, 0);
+      const slot = this.pendingTimestampSlot;
       this.pendingTimestampSlot = null;
+      if (typeof encoder.writeTimestamp === "function") {
+        encoder.writeTimestamp(slot.querySet, 0);
+      } else {
+        slot.pending = false;
+        if (this.activeTimestamp === slot) this.activeTimestamp = null;
+      }
     }
     return encoder;
   }
@@ -361,6 +378,10 @@ export class WebGpuContext {
     if (!slot || !slot.begun) return;
     slot.begun = false;
     const encoder = this.ensureEncoder();
+    if (typeof encoder.writeTimestamp !== "function" || typeof encoder.resolveQuerySet !== "function") {
+      slot.pending = false;
+      return;
+    }
     encoder.writeTimestamp(slot.querySet, 1);
     encoder.resolveQuerySet(slot.querySet, 0, 2, slot.resolveBuffer, 0);
     encoder.copyBufferToBuffer(slot.resolveBuffer, 0, slot.readBuffer, 0, 16);
@@ -1968,7 +1989,12 @@ export async function createWebGpuContext(canvas) {
 
   const requiredFeatures = [];
   if (adapter.features.has("float32-filterable")) requiredFeatures.push("float32-filterable");
-  if (adapter.features.has("timestamp-query")) requiredFeatures.push("timestamp-query");
+  if (adapter.features.has("timestamp-query") &&
+      typeof GPUCommandEncoder !== "undefined" &&
+      typeof GPUCommandEncoder.prototype?.writeTimestamp === "function" &&
+      typeof GPUCommandEncoder.prototype?.resolveQuerySet === "function") {
+    requiredFeatures.push("timestamp-query");
+  }
 
   let device;
   try {
