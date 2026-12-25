@@ -1,4 +1,5 @@
 import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
+import { nameNib } from "../simulation/felt-nib.js";
 import { updateOlderSettings } from "./older-highlighter.js";
 import { updateOlderView } from "./views.js";
 
@@ -49,7 +50,7 @@ const STORAGE_KEY = "pen-playground-settings";
 
 export function loadSettings() {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
+    const saved = nameNib(JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"));
     const settings = { ...DEFAULT_SETTINGS };
 
     for (const key of Object.keys(DEFAULT_SETTINGS)) {

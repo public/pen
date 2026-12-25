@@ -10,6 +10,7 @@ import { QUALITY_LEVELS } from "../presets/quality-levels.js";
 import { describeScene } from "../renderer/scene-description.js";
 import { SceneRenderer } from "../renderer/scene-renderer.js";
 import { SvgScene } from "../renderer/svg/svg-scene.js";
+import { describeWordHighlighter } from "../simulation/felt-nib.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
@@ -2030,8 +2031,7 @@ export class Playground {
     this.medium = highlighting ? highlighter : PENS[this.toolSettings.pen];
 
     if (highlighting) {
-      this.toolSettings.nibWidth = this.settings.highlightWidth;
-      this.toolSettings.inkColor = this.settings.highlightColor;
+      Object.assign(this.toolSettings, describeWordHighlighter(this.settings));
     }
 
     const step = 1 / SAMPLES_PER_SECOND;

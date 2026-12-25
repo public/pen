@@ -4,6 +4,10 @@ export const DEFAULT_PARAMETERS = {
   nibWidth: 0.6,
   stub: 0,
   nibAngle: 50,
+  // How thick a felt tip is, as a share of its width. 1 is round.
+  tipThickness: 1,
+  // 0 leaves the corners to the shape of the tip, -1 rounds them to an ellipse and 1 squares them.
+  corners: 0,
   flex: 0.5,
   flow: 0.2,
   feedSpeed: 8,

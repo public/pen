@@ -46,7 +46,7 @@ function numberOr(value, low, high, otherwise) {
 
 /** What a plot may set on a pen, and between which values. Everything else about a pen comes from its kind. */
 const PEN_NUMBERS = {
-  nibWidth: [0.1, 12], flow: [0, 1], flex: [0, 2], stub: [0, 1], nibAngle: [-90, 90], sheen: [0, 1], shimmer: [0, 1], strength: [0, 2], opacity: [0, 1], fluorescence: [0, 1],
+  nibWidth: [0.1, 12], flow: [0, 1], flex: [0, 2], stub: [0, 1], nibAngle: [-90, 90], tipThickness: [0.1, 1], corners: [-1, 1], sheen: [0, 1], shimmer: [0, 1], strength: [0, 2], opacity: [0, 1], fluorescence: [0, 1],
   feedSpeed: [0.5, 10], pressureFlow: [0, 1.5], skipping: [0, 1], impression: [0, 3], smearing: [0, 1], deepening: [0, 2], dryingTime: [1, 40], recedingAngle: [0, 12], edgeDarkening: [0, 1], dyeSplit: [0, 1],
 };
 const PEN_COLOURS = ["inkColor", "sheenColor", "thickColor"];

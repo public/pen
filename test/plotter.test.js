@@ -1,5 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { nameNib } from "../src/simulation/felt-nib.js";
+import { SheetRecording, replaySheet } from "../src/simulation/sheet-recording.js";
+import { describeLine, findFootprint, findNibReach, outlineFootprint } from "../src/simulation/pen-contact.js";
+import { PENS } from "../src/simulation/pens.js";
+import { PEN_PRESETS } from "../src/presets/pen-presets.js";
+import { updateOlderDrawing } from "../src/playground/older-highlighter.js";
+import { describeInLink, readLink } from "../src/playground/settings-link.js";
 
 import { namePens } from "../src/playground/named-pens.js";
 import { createColourFinder, dressPen, plotFromLayers, preparePlot } from "../src/playground/plot-pens.js";
@@ -233,4 +240,103 @@ test("the pens of a plot are complete and steady, and a layer can be left out", 
 
   assert.deepEqual(plot.pens, [{ pen: "rollerball", inkColor: "#ff0000", nibWidth: 0.5 }]);
   assert.deepEqual(plot.lines, [{ xs: [2], ys: [2], pen: 0 }]);
+});
+
+function measureTip(settings, pressure = 0.5) {
+  const { across, along, angle } = findFootprint(PENS[settings.pen], settings, pressure, 0);
+
+  return [across, along, (angle * 180) / Math.PI].map((value) => Number(value.toFixed(6)));
+}
+
+test("felt tips and highlighters have one nib, and keep the shapes they had", () => {
+  assert.equal(PENS.highlighter.footprint, PENS["felt-tip"].footprint);
+
+  for (const { name, values } of PEN_PRESETS.filter((preset) => ["felt-tip", "highlighter"].includes(preset.values.pen))) {
+    const settings = { ...DEFAULT_SETTINGS, ...values };
+
+    for (const pressure of [0, 0.3, 0.5, 1]) {
+      const [across, along, angle] = measureTip(settings, pressure);
+      const round = (settings.nibWidth / 2) * (0.82 + 0.36 * pressure);
+
+      if (settings.pen === "highlighter") {
+        assert.deepEqual([across, along, angle], [2.5, 0.55, 79], name);
+      } else {
+        assert.ok(Math.abs(across - round) < 1e-6 && across === along, name);
+      }
+    }
+  }
+
+  // The same settings give the same shape, whichever of the two it is.
+  for (const tipThickness of [0.1, 0.22, 0.5, 1]) {
+    const settings = { ...DEFAULT_SETTINGS, nibWidth: 2, tipThickness, nibAngle: 30 };
+
+    assert.deepEqual(measureTip({ ...settings, pen: "felt-tip" }, 0.8), measureTip({ ...settings, pen: "highlighter" }, 0.8));
+  }
+});
+
+test("pens from before the nib had a shape are read with the one they had", () => {
+  assert.deepEqual(nameNib({ pen: "highlighter", nibAngle: 50 }), { pen: "highlighter", nibAngle: 11, tipThickness: 0.22, corners: 0 });
+  assert.deepEqual(nameNib({ pen: "highlighter", nibAngle: 50, tipThickness: 1, corners: 0.5 }), { pen: "highlighter", nibAngle: 50, tipThickness: 1, corners: 0.5 });
+  assert.deepEqual(nameNib({ inkColor: "#000000" }), { inkColor: "#000000" });
+  assert.equal(nameNib(null), null);
+  assert.equal(nameNib({ pen: "fountain-pen", ownPen: { pen: "highlighter" } }).ownPen.tipThickness, 0.22);
+
+  // A line from before highlighters were pens of their own, in a drawing whose settings already get the new tip.
+  const switched = updateOlderDrawing({ settings: { pen: "gel", content: "freehand", highlight: true }, tool: null, lastTool: null, highlightedLast: true, drawnLines: [{ tool: { pen: "gel" }, highlighter: true }] });
+
+  assert.deepEqual([switched.settings.tipThickness, switched.drawnLines[0].tool.pen, switched.drawnLines[0].tool.tipThickness], [0.22, "highlighter", 0.22]);
+
+  const tool = { pen: "highlighter", nibAngle: 50 };
+  const drawing = updateOlderDrawing({ settings: { pen: "felt-tip" }, tool: null, lastTool: tool, drawnLines: [{ tool }, { tool }, { tool: null }], basis: null, performance: { tools: [{ from: 0, tool }], duration: 1 } });
+
+  assert.equal(drawing.settings.tipThickness, 1);
+  assert.equal(drawing.lastTool.tipThickness, 0.22);
+  assert.equal(drawing.drawnLines[0].tool, drawing.drawnLines[1].tool);
+  assert.equal(drawing.performance.tools[0].tool, drawing.lastTool);
+  assert.equal(drawing.drawnLines[2].tool, null);
+
+  assert.deepEqual([readLink("draw=&pen=pink-highlighter").tipThickness, readLink("draw=&pen=pink-highlighter").nibAngle], [0.22, 11]);
+  assert.equal(readLink("draw=&penType=highlighter").tipThickness, 0.22);
+
+  for (const { values } of PEN_PRESETS) {
+    for (const change of [{}, { pen: "highlighter", tipThickness: 1 }, { pen: "highlighter", tipThickness: 0.5, nibAngle: 20 }, { pen: "felt-tip", tipThickness: 0.22 }, { corners: 0.6 }]) {
+      const settings = { ...DEFAULT_SETTINGS, ...values, ...change };
+      const read = readLink(describeInLink(settings)) ?? DEFAULT_SETTINGS;
+
+      assert.deepEqual([read.pen, read.tipThickness, read.corners, read.nibAngle], [settings.pen, settings.tipThickness, settings.corners, settings.nibAngle]);
+    }
+  }
+});
+
+test("corners make any nib rounder or squarer, and leave it alone at 0", () => {
+  for (const pen of ["fountain-pen", "rollerball", "gel", "felt-tip", "highlighter", "embossing-tool"]) {
+    const settings = { ...DEFAULT_SETTINGS, pen, nibWidth: 2, stub: 0.8, tipThickness: 0.3 };
+    const shapeAt = (corners) => findFootprint(PENS[pen], { ...settings, corners }, 0.5, 0);
+    const findFurthest = (footprint) => Math.max(...outlineFootprint(footprint).map(({ x, y }) => Math.hypot(x, y)));
+    const measureWidth = (footprint) => describeLine(footprint, PENS[pen].delivery(settings), { x: 1, y: 1, speed: 20, pressure: 0.5 }).width;
+    const [round, usual, square] = [-1, 0, 1].map(shapeAt);
+
+    assert.ok(findFurthest(round) <= findFurthest(usual) && findFurthest(usual) < findFurthest(square), pen);
+    assert.ok(measureWidth(round) < measureWidth(square), `${pen} draws a wider line across its corners`);
+    assert.deepEqual(outlineFootprint({ ...usual, corners: undefined }), outlineFootprint(usual));
+
+    for (const corners of [0.05, 0.5, 1]) {
+      assert.ok(findFurthest(shapeAt(corners)) <= findNibReach(shapeAt(corners)), `${pen} fits the room its stamp has`);
+    }
+  }
+});
+
+test("a recording keeps the corners of a nib, and one from before them still plays", async () => {
+  const stamps = [];
+  const simulation = { gl: {}, addStamp: (...stamp) => stamps.push(stamp) };
+  const recording = new SheetRecording();
+  const shape = { across: 3, along: 4, angle: 5, corners: 0 };
+
+  recording.addTouch(1, 2, { ...shape, corners: 0.6 }, 7, 0.8);
+  recording.addTouch(2, 2, shape, 7, 0.8);
+  recording.endTouches();
+  await replaySheet(simulation, recording.take(), {}, () => {});
+  await replaySheet(simulation, { firstPaper: null, events: [{ kind: "touches", numbers: Float64Array.of(1, 2, 3, 4, 5, 7, 0.8, 2, 2, 3, 4, 5, 7, 0.8) }] }, {}, () => {});
+
+  assert.deepEqual(stamps, [[1, 2, { ...shape, corners: 0.6 }, 7, 0.8], [2, 2, shape, 7, 0.8], [1, 2, shape, 7, 0.8], [2, 2, shape, 7, 0.8]]);
 });

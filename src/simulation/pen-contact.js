@@ -22,14 +22,27 @@ export function putPenDown(simulation, footprint, from, to, seconds, pressure) {
 export function findFootprint(medium, settings, pressure, turn) {
   const footprint = medium.footprint(settings, pressure);
 
-  return { ...footprint, angle: footprint.angle + (turn * Math.PI) / 180 };
+  return { ...footprint, angle: footprint.angle + (turn * Math.PI) / 180, corners: settings.corners ?? 0 };
 }
 
-/** A broad edge has square corners; a round nib does not. Follows STAMP_FRAGMENT: 2 is an ellipse, and higher is squarer. */
-function findSquareness({ across, along }) {
+/** How far the nib reaches from its middle, in mm. Corners made squarer than the tip's shape reach further than its sides. */
+export function findNibReach({ across, along, corners = 0 }) {
+  return corners > 0 ? Math.hypot(across, along) : Math.max(across, along);
+}
+
+/** How square the squarest corners are. */
+export const SQUAREST = 12;
+
+/**
+ * A broad edge has square corners; a round nib does not. Follows STAMP_FRAGMENT: 2 is an ellipse, 4 a squircle, and higher is squarer.
+ * `corners` takes that to an ellipse at -1, and to the squarest at 1.
+ */
+function findSquareness({ across, along, corners = 0 }) {
   const flatness = Math.min(1, Math.max(0, (0.6 - Math.min(across, along) / Math.max(across, along)) / 0.38));
 
-  return 2 + 5 * flatness * flatness * (3 - 2 * flatness);
+  const usual = 2 + 5 * flatness * flatness * (3 - 2 * flatness);
+
+  return usual + ((corners > 0 ? SQUAREST : 2) - usual) * Math.abs(corners);
 }
 
 const OUTLINE_POINTS = 72;
@@ -55,11 +68,11 @@ export function outlineFootprint(footprint) {
  * The line a nib leaves at this moment: its width in mm, and how deep fresh ink lies in the middle of it on dry paper, in the simulation's film units.
  * Follows the shape in STAMP_FRAGMENT and the feed in STEP_FRAGMENT, without skipping.
  */
-export function describeLine({ across, along, dwell, angle }, delivery, { x, y, speed, pressure }) {
+export function describeLine({ across, along, dwell, angle, corners }, delivery, { x, y, speed, pressure }) {
   const turn = Math.atan2(y, x) - angle;
   const forward = Math.abs(Math.cos(turn));
   const sideways = Math.abs(Math.sin(turn));
-  const squareness = findSquareness({ across, along });
+  const squareness = findSquareness({ across, along, corners });
   const widening = squareness / (squareness - 1);
   const width = 2 * Math.pow(Math.pow(across * sideways, widening) + Math.pow(along * forward, widening), 1 / widening);
   const length = 2 / Math.pow(Math.pow(forward / across, squareness) + Math.pow(sideways / along, squareness), 1 / squareness);

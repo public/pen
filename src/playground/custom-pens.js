@@ -1,5 +1,6 @@
 /** Custom pens kept in this browser, so that a tuned pen can be chosen again after a reload. */
 import { PEN_PRESET_KEYS } from "../presets/pen-presets.js";
+import { nameNib } from "../simulation/felt-nib.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
 const STORAGE_KEY = "pen-playground-custom-pens";
@@ -28,7 +29,7 @@ function readPen(raw) {
     values.inkColor = values.highlightColor;
   }
 
-  return { name, values };
+  return { name, values: nameNib(values) };
 }
 
 export function loadCustomPens() {

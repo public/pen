@@ -1,6 +1,7 @@
 import { SAMPLES_PER_SECOND } from "../../hand/pen-motion.js";
 import { describeLine, findFootprint } from "../../simulation/pen-contact.js";
 import { PENS, inkColourOf, isBandPen, widthKeyOf } from "../../simulation/pens.js";
+import { describeWordHighlighter } from "../../simulation/felt-nib.js";
 import { highlighter } from "../../simulation/highlighter.js";
 import { rgbOf, toLin } from "./lite-svg.js";
 
@@ -81,7 +82,7 @@ export function toolAt(tools, time) {
 export function mediumAt(performance, settings, time) {
   const tool = toolAt(performance.tools ?? [], time);
   const highlighting = time >= (performance.highlightFrom ?? Infinity);
-  const toolSettings = { ...settings, ...tool, ...(highlighting ? { nibWidth: settings.highlightWidth, inkColor: settings.highlightColor } : {}) };
+  const toolSettings = { ...settings, ...tool, ...(highlighting ? describeWordHighlighter(settings) : {}) };
 
   return { toolSettings, medium: highlighting ? highlighter : PENS[toolSettings.pen] };
 }
@@ -112,7 +113,7 @@ function findStyle(performance, settings, time) {
   const ink = inkColourOf(medium, toolSettings);
 
   return {
-    key: [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings[widthKeyOf(medium)]].join("|"),
+    key: [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings.tipThickness, toolSettings.corners, toolSettings[widthKeyOf(medium)]].join("|"),
     kind,
     ink,
     medium,
@@ -256,7 +257,7 @@ export function createPenRecorder() {
     const pressure = Math.max(0, Math.min(1, penPressure));
     const kind = isBandPen(medium) ? "band" : "stroke";
     const ink = inkColourOf(medium, toolSettings);
-    const key = [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings[widthKeyOf(medium)]].join("|");
+    const key = [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings.tipThickness, toolSettings.corners, toolSettings[widthKeyOf(medium)]].join("|");
     const width = findWidth(medium, toolSettings, pressure, direction, turn);
     const speed = length / seconds;
     const apart = open ? Math.hypot(open.points.at(-1).x - from.x, open.points.at(-1).y - from.y) : Infinity;

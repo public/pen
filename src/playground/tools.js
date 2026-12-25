@@ -1,5 +1,6 @@
 /** The nine tools of the rail. A tool is a kind of pen, a wet tool, or the hand that writes a text, and each remembers how you left it. */
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
+import { nameNib } from "../simulation/felt-nib.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
 const STORAGE_KEY = "pen-playground-tools";
@@ -9,7 +10,7 @@ export const TOOLS = [
   { id: "fountain-pen", label: "Fountain", title: "Fountain pen", starts: "Royal blue", main: ["nibWidth", "flex", "flow", "inkColor"] },
   { id: "rollerball", label: "Rollerball", title: "Rollerball", starts: "Rollerball, black", main: ["nibWidth", "flow", "inkColor"] },
   { id: "gel", label: "Gel pen", title: "Gel pen", starts: "Gel, pink", main: ["nibWidth", "opacity", "inkColor"] },
-  { id: "felt-tip", label: "Felt tip", title: "Felt tip", starts: "Felt tip, green", main: ["nibWidth", "fluorescence", "inkColor"] },
+  { id: "felt-tip", label: "Felt tip", title: "Felt tip", starts: "Felt tip, green", main: ["nibWidth", "tipThickness", "corners", "fluorescence", "inkColor"] },
   { id: "embossing-tool", label: "Embossing", title: "Embossing tool", starts: "Embossing tool", main: ["nibWidth", "impression"], note: "Presses a groove without ink. Low light shows it best." },
   { id: "handwriting", label: "Handwriting", title: "Handwriting", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },
   { id: "water", label: "Water brush", title: "Water brush", starts: "Water brush", main: ["wetRadius", "wetStrength"], wet: true, note: "Wets the paper and loosens the ink already there." },
@@ -46,7 +47,7 @@ export class ToolMemory {
 
       for (const { id } of TOOLS) {
         // The felt tip used to be only a highlighter, and was kept under that name.
-        const values = kept?.[id] ?? (id === "felt-tip" ? kept?.highlighter : undefined);
+        const values = nameNib(kept?.[id] ?? (id === "felt-tip" ? kept?.highlighter : undefined));
 
         if (values && typeof values === "object") {
           this.kept[id] = Object.fromEntries(PEN_PRESET_KEYS.filter((key) => typeof values[key] === typeof DEFAULT_SETTINGS[key]).map((key) => [key, values[key]]));

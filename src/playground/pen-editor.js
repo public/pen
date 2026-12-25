@@ -10,8 +10,8 @@ import { describeComputed } from "./setup-editor.js";
 const FOUNTAIN_ONLY = ["fountain-pen"];
 const FELT = ["felt-tip", "highlighter"];
 /** Settings that only some kinds of pen have. */
-const ONLY_FOR = { stub: FOUNTAIN_ONLY, nibAngle: FOUNTAIN_ONLY, flex: FOUNTAIN_ONLY, impression: ["fountain-pen", "embossing-tool"], smearing: FELT, opacity: ["gel"] };
-const EMBOSSING = ["nibWidth", "impression"];
+const ONLY_FOR = { stub: FOUNTAIN_ONLY, nibAngle: ["fountain-pen", ...FELT], tipThickness: FELT, flex: FOUNTAIN_ONLY, impression: ["fountain-pen", "embossing-tool"], smearing: FELT, opacity: ["gel"] };
+const EMBOSSING = ["nibWidth", "corners", "impression"];
 const EDITED = new Set(Object.values(PEN_WORDS));
 
 export function hasSetting(kind, key) {

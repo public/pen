@@ -3,6 +3,7 @@ import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { CONTROL_GROUPS } from "./control-groups.js";
 import { OLDER_HIGHLIGHTER_PENS, updateOlderSettings } from "./older-highlighter.js";
+import { HIGHLIGHTER_TIP } from "../simulation/felt-nib.js";
 import { DEFAULT_SETTINGS, saveSettings } from "./settings.js";
 import { LEGACY_VIEWS } from "./views.js";
 
@@ -133,7 +134,8 @@ export function describeInLink(settings) {
   }
 
   for (const { key } of CONTROLS) {
-    if (writeValue(settings[key]) !== writeValue(expected[key])) {
+    // Without its tip, a highlighter in a link is an older one.
+    if (writeValue(settings[key]) !== writeValue(expected[key]) || (key === "tipThickness" && settings.pen === "highlighter" && expected.pen !== "highlighter")) {
       parameters.set(nameInLink(key), writeValue(settings[key]));
     }
   }
@@ -169,6 +171,10 @@ export function readLink(link) {
     if (value !== undefined) {
       changes[control.key] = value;
     }
+  }
+
+  if (changes.pen === "highlighter" && changes.tipThickness === undefined) {
+    Object.assign(changes, HIGHLIGHTER_TIP);
   }
 
   // Links from before the one follow view could still name the fixed ones. An explicit zoom or follow

@@ -1,3 +1,5 @@
+import { HIGHLIGHTER_TIP } from "../simulation/felt-nib.js";
+
 /** A highlighter moves slowly and evenly, and writes nothing readable in small letters. */
 export const HIGHLIGHTER_HAND = { pace: 0.6, pressureVariation: 0, letterSize: 14 };
 
@@ -72,11 +74,11 @@ function describeFeltTip(inkColor) {
 
 /** Its ink is about as thin as that of a rollerball. */
 function describeHighlighter(highlightColor) {
-  return { ...describeRollerball("#17171c"), ...HIGHLIGHTER_HAND, pen: "highlighter", nibWidth: 5, highlightWidth: 5, inkColor: highlightColor, highlightColor, fluorescence: 0.8, soaking: 1, dryingTime: 3.5 };
+  return { ...describeRollerball("#17171c"), ...HIGHLIGHTER_HAND, ...HIGHLIGHTER_TIP, pen: "highlighter", nibWidth: 5, highlightWidth: 5, inkColor: highlightColor, highlightColor, fluorescence: 0.8, soaking: 1, dryingTime: 3.5 };
 }
 
 export const PEN_PRESET_KEYS = [
-  "pen", "opacity", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
+  "pen", "opacity", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
   "recedingAngle", "edgeDarkening", "dyeSplit", "soaking", "spreading", "sheen", "sheenColor", "shimmer", "highlightWords", "highlightColor", "highlightWidth", "fluorescence", "smearing",
   "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize", "wetTool",
 ];

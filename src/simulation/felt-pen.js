@@ -1,21 +1,17 @@
+import { describeFelt, findFeltFootprint } from "./felt-nib.js";
 import { USUAL_DOSE, describeInkAbsorbance } from "./ink-properties.js";
 
 /** Wet felt goes on seeping while it rests, less from a fine tip than from a highlighter. Film units a second. The numbers here are guesses. */
 const SEEPAGE = 1.4;
 /** It hardly lifts dried ink, as a small tip soon passes. Shares a second. */
 const FASTEST_LIFTING = 12;
-const RELEASING = 5;
 
-/** A round felt tip with plain dye ink. The felt gives a little, so the line widens when pressed. */
+/** A felt nib with plain dye ink, round unless it is cut to an edge. */
 export const feltPen = {
   id: "felt-tip",
   label: "Felt tip",
 
-  footprint(settings, pressure) {
-    const across = (settings.nibWidth / 2) * (0.82 + 0.36 * pressure);
-
-    return { across, along: across, dwell: 1, angle: 0 };
-  },
+  footprint: findFeltFootprint,
 
   delivery(settings) {
     return {
@@ -25,7 +21,7 @@ export const feltPen = {
       streaks: 0.22,
       fullFilm: 0.14 + settings.flow * 0.3,
       feedRate: (80 + settings.flow * 90) * settings.feedSpeed,
-      felt: { seepage: SEEPAGE, lifting: FASTEST_LIFTING * settings.smearing, releasing: RELEASING, scrubbing: 1 },
+      felt: describeFelt(settings, { seepage: SEEPAGE, fastestLifting: FASTEST_LIFTING }),
       pressureFlow: 0.1 * settings.pressureFlow,
       liquidShare: 0.8,
       skipping: settings.skipping * settings.tooth * 0.4,

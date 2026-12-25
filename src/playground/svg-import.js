@@ -2,6 +2,7 @@ import { readPenSvg } from "../export/pen-svg.js";
 import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
 import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { loadCustomPapers } from "./custom-papers.js";
+import { nameNib } from "../simulation/felt-nib.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
 const TRACE_RATE = 125;
@@ -28,7 +29,7 @@ function toolFromValues(values, traceInk) {
     tool.inkColor = traceInk || values?.ink || DEFAULT_SETTINGS.inkColor;
   }
 
-  return tool;
+  return nameNib(tool);
 }
 
 function paperSettings(paper) {

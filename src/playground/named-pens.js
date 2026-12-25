@@ -3,6 +3,7 @@
  * sheet, each part has to name its own pen, or it would turn into whichever pen is picked up next.
  */
 import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
+import { describeWordHighlighter } from "../simulation/felt-nib.js";
 import { keepPen } from "./kept-pen.js";
 
 const CHANNELS = ["x", "y", "height", "pressure", "turn"];
@@ -28,7 +29,7 @@ export function namePens(performance, settings, { highlights = false } = {}) {
   }
 
   if (highlights && highlightFrom < performance.duration) {
-    tools.push({ from: highlightFrom, tool: { ...pen, pen: "highlighter", nibWidth: settings.highlightWidth, inkColor: settings.highlightColor } });
+    tools.push({ from: highlightFrom, tool: { ...pen, ...describeWordHighlighter(settings), pen: "highlighter" } });
   }
 
   const length = highlights ? performance.x.length : Math.min(performance.x.length, Math.round(highlightFrom * SAMPLES_PER_SECOND) + 1);

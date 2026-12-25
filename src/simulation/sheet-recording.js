@@ -1,4 +1,6 @@
-const TOUCH_NUMBERS = 7;
+const TOUCH_NUMBERS = 8;
+/** Recordings from before nibs had corners of their own. */
+const OLDER_TOUCH_NUMBERS = 7;
 /** Few enough that the page stays quick while a sheet is made again. */
 const STEPS_AT_ONCE = 12;
 
@@ -35,13 +37,13 @@ export class SheetRecording {
     this.events.push({ kind: "paper", settings: this.paper });
   }
 
-  addTouch(x, y, { across, along, angle }, seconds, pressure) {
-    this.touches.push(x, y, across, along, angle, seconds, pressure);
+  addTouch(x, y, { across, along, angle, corners = 0 }, seconds, pressure) {
+    this.touches.push(x, y, across, along, angle, seconds, pressure, corners);
   }
 
   endTouches() {
     if (this.touches.length > 0) {
-      this.events.push({ kind: "touches", numbers: Float64Array.from(this.touches) });
+      this.events.push({ kind: "touches", numbers: Float64Array.from(this.touches), each: TOUCH_NUMBERS });
       this.touches = [];
     }
   }
@@ -115,11 +117,11 @@ async function catchUp(gl) {
   gl.deleteSync(fence);
 }
 
-function touchAgain(simulation, numbers) {
-  for (let start = 0; start < numbers.length; start += TOUCH_NUMBERS) {
-    const [x, y, across, along, angle, seconds, pressure] = numbers.subarray(start, start + TOUCH_NUMBERS);
+function touchAgain(simulation, { numbers, each = OLDER_TOUCH_NUMBERS }) {
+  for (let start = 0; start < numbers.length; start += each) {
+    const [x, y, across, along, angle, seconds, pressure, corners = 0] = numbers.subarray(start, start + each);
 
-    simulation.addStamp(x, y, { across, along, angle }, seconds, pressure);
+    simulation.addStamp(x, y, { across, along, angle, corners }, seconds, pressure);
   }
 }
 
@@ -148,7 +150,7 @@ export async function replaySheet(simulation, { firstPaper, events }, quality, o
     layPaper();
 
     if (event.kind === "touches") {
-      touchAgain(simulation, event.numbers);
+      touchAgain(simulation, event);
     } else if (event.kind === "keep") {
       simulation.keepInk(event.settings, event.physics, event.delivery);
     } else {

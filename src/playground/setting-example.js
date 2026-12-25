@@ -4,10 +4,11 @@ import { SAMPLES_PER_SECOND, createTremor, performPaths } from "../hand/pen-moti
 import { createPenPath } from "../hand/pen-path.js";
 import { describeScene } from "../renderer/scene-description.js";
 import { SceneRenderer } from "../renderer/scene-renderer.js";
+import { describeWordHighlighter, nameNib } from "../simulation/felt-nib.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
-import { putPenDown } from "../simulation/pen-contact.js";
+import { findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS } from "../simulation/pens.js";
 import { CONTROL_GROUPS, formatValue } from "./control-groups.js";
 import { EXAMPLE_SCENES } from "./example-scenes.js";
@@ -219,7 +220,7 @@ function planMarks(scene, settings, page) {
     const sweeps = layOutHighlights(listWords(paths), settings, SEED);
     const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
 
-    marks.push({ medium: highlighter, settings: { ...settings, nibWidth: settings.highlightWidth, inkColor: settings.highlightColor }, performance: performPaths(sweeps, steadyHand, page, SEED + 1), wait: SECONDS_BEFORE_HIGHLIGHTING });
+    marks.push({ medium: highlighter, settings: { ...settings, ...describeWordHighlighter(settings) }, performance: performPaths(sweeps, steadyHand, page, SEED + 1), wait: SECONDS_BEFORE_HIGHLIGHTING });
   }
 
   return marks;
@@ -275,7 +276,7 @@ class Sample {
       const from = { x: x[index] + before.x, y: y[index] + before.y };
       const to = { x: x[index + 1] + after.x, y: y[index + 1] + after.y };
 
-      putPenDown(simulation, medium.footprint(settings, pressure[index + 1]), from, to, 1 / SAMPLES_PER_SECOND, pressure[index + 1]);
+      putPenDown(simulation, findFootprint(medium, settings, pressure[index + 1], 0), from, to, 1 / SAMPLES_PER_SECOND, pressure[index + 1]);
     }
 
     this.time = end;
@@ -425,7 +426,7 @@ export function showSettingExample(control, settings) {
     for (const [index, value] of values.entries()) {
       simulations[index] ??= new InkSimulation(gl);
 
-      const own = { ...common, letterSize, [control.key]: value };
+      const own = control.key === "pen" ? nameNib({ ...common, letterSize, pen: value, tipThickness: undefined }) : { ...common, letterSize, [control.key]: value };
 
       samples.push(new Sample(simulations[index], scene, own, page, detail, rows[index].picture));
     }

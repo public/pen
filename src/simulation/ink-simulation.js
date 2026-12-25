@@ -9,7 +9,7 @@ import { InkedTiles } from "./inked-tiles.js";
 import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
 import { FIBRE_UPTAKE, SURFACE_TILE_MM, PaperSurface } from "./paper-surface.js";
-import { TOUCHING } from "./pen-contact.js";
+import { SQUAREST, TOUCHING, findNibReach } from "./pen-contact.js";
 import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
 
@@ -21,7 +21,7 @@ import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
  *   fixed      dye bound to the fibres (hues), doses dried on the surface (alpha)
  * Dye is stored as the hues of ink-mixing.js, which add up when inks mix. A strong ink has more of them in each dose, so doses are counted too.
  */
-const STAMP_FLOATS = 7;
+const STAMP_FLOATS = 8;
 const MAX_STAMPS = 8192;
 
 /** How far laid lines stand out on the roughest paper. */
@@ -111,22 +111,23 @@ void main() {
 
 export const STAMP_VERTEX = `#version 300 es
 layout(location = 0) in vec4 a_placement;
-layout(location = 1) in vec3 a_contact;
+layout(location = 1) in vec4 a_contact;
 uniform vec2 u_page;
 uniform float u_cell;
 out vec2 v_offset;
 out vec2 v_point;
 flat out vec4 v_shape;
-flat out vec2 v_amount;
+flat out vec3 v_amount;
 
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
-  float reach = max(a_placement.z, a_placement.w) + u_cell * 2.0;
+  // Corners made squarer than the tip's shape reach further out than its sides.
+  float reach = (a_contact.w > 0.0 ? length(a_placement.zw) : max(a_placement.z, a_placement.w)) + u_cell * 2.0;
   vec2 position = a_placement.xy + corner * reach;
   v_offset = corner * reach;
   v_point = position;
   v_shape = vec4(a_placement.zw, cos(a_contact.x), sin(a_contact.x));
-  v_amount = a_contact.yz;
+  v_amount = a_contact.yzw;
   gl_Position = vec4(position / (u_page * 0.5), 0.0, 1.0);
 }`;
 
@@ -135,7 +136,7 @@ precision highp float;
 in vec2 v_offset;
 in vec2 v_point;
 flat in vec4 v_shape;
-flat in vec2 v_amount;
+flat in vec3 v_amount;
 uniform vec2 u_page;
 uniform float u_cell;
 uniform float u_streaks;
@@ -157,8 +158,9 @@ void main() {
   vec2 radii = max(v_shape.xy, vec2(u_cell * 0.7));
   vec2 scaled = local / radii;
 
-  // A broad edge has square corners; a round nib does not.
+  // A broad edge has square corners; a round nib does not. The corners setting takes either to an ellipse, or nearly to a rectangle.
   float squareness = mix(2.0, 7.0, smoothstep(0.6, 0.22, min(radii.x, radii.y) / max(radii.x, radii.y)));
+  squareness = mix(squareness, v_amount.z > 0.0 ? ${SQUAREST.toFixed(1)} : 2.0, abs(v_amount.z));
   vec2 raised = pow(abs(scaled), vec2(squareness));
   float distance = pow(raised.x + raised.y, 1.0 / squareness);
   float edge = u_cell / min(radii.x, radii.y);
@@ -1222,7 +1224,7 @@ export class InkSimulation {
     gl.vertexAttribPointer(0, 4, gl.FLOAT, false, STAMP_FLOATS * 4, 0);
     gl.vertexAttribDivisor(0, 1);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, STAMP_FLOATS * 4, 16);
+    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, STAMP_FLOATS * 4, 16);
     gl.vertexAttribDivisor(1, 1);
     gl.bindVertexArray(null);
 
@@ -1552,12 +1554,12 @@ export class InkSimulation {
     this.lastStamp = { x, y, at: this.clock };
 
     this.stampData.set(
-      [x, y, footprint.across, footprint.along, footprint.angle, seconds, pressure],
+      [x, y, footprint.across, footprint.along, footprint.angle, seconds, pressure, footprint.corners ?? 0],
       this.stampCount * STAMP_FLOATS,
     );
     this.stampCount += 1;
 
-    const reach = Math.max(footprint.across, footprint.along) + 1;
+    const reach = findNibReach(footprint) + 1;
     const current = this.wetAreas[this.wetAreas.length - 1];
 
     if (current && this.clock - current.startedAt < 1) {
@@ -1597,8 +1599,8 @@ export class InkSimulation {
     }
 
     for (let stamp = 0; stamp < this.stampCount; stamp += 1) {
-      const [x, y, across, along] = this.stampData.subarray(stamp * STAMP_FLOATS, stamp * STAMP_FLOATS + 4);
-      const reach = Math.max(across, along) + margin;
+      const [x, y, across, along, , , , corners] = this.stampData.subarray(stamp * STAMP_FLOATS, (stamp + 1) * STAMP_FLOATS);
+      const reach = findNibReach({ across, along, corners }) + margin;
 
       this.inkedTiles.mark({ left: x - reach, right: x + reach, bottom: y - reach, top: y + reach });
     }
@@ -1705,8 +1707,8 @@ export class InkSimulation {
     const touched = { left: Infinity, right: -Infinity, bottom: Infinity, top: -Infinity };
 
     for (let stamp = 0; stamp < this.stampCount; stamp += 1) {
-      const [x, y, across, along] = this.stampData.subarray(stamp * STAMP_FLOATS, stamp * STAMP_FLOATS + 4);
-      const reach = Math.max(across, along) + this.cell * 2;
+      const [x, y, across, along, , , , corners] = this.stampData.subarray(stamp * STAMP_FLOATS, (stamp + 1) * STAMP_FLOATS);
+      const reach = findNibReach({ across, along, corners }) + this.cell * 2;
 
       touched.left = Math.min(touched.left, (x - reach + this.page.width / 2) / this.cell);
       touched.right = Math.max(touched.right, (x + reach + this.page.width / 2) / this.cell);

@@ -2,6 +2,7 @@ import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
 import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
 import { findFootprint, outlineFootprint } from "../simulation/pen-contact.js";
+import { describeWordHighlighter } from "../simulation/felt-nib.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { PENS, inkColourOf, isBandPen } from "../simulation/pens.js";
 
@@ -38,7 +39,7 @@ const MASK_MARGIN_MM = 4;
 
 /** The settings that decide a pen's footprint and ink, kept with each tool in the metadata. */
 export const TOOL_SETTING_KEYS = [
-  "pen", "nibWidth", "stub", "nibAngle", "flex", "flow", "feedSpeed", "pressureFlow", "layering", "skipping", "impression",
+  "pen", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "layering", "skipping", "impression",
   "inkColor", "strength", "opacity", "deepening", "thickColor", "recedingAngle", "edgeDarkening", "dyeSplit", "sheen", "sheenColor", "shimmer",
   "highlightColor", "highlightWidth", "fluorescence", "smearing",
   "pressure", "pressureVariation", "downstrokes",
@@ -113,8 +114,7 @@ function toolAt(performance, settings, time) {
   const medium = highlighting ? highlighter : (PENS[toolSettings.pen] ?? PENS[DEFAULT_PARAMETERS.pen]);
 
   if (highlighting) {
-    toolSettings.nibWidth = settings.highlightWidth;
-    toolSettings.inkColor = settings.highlightColor;
+    Object.assign(toolSettings, describeWordHighlighter(settings));
   }
 
   return { medium, toolSettings };
