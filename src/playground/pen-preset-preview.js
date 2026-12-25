@@ -1,6 +1,8 @@
 import { markSvg, PX_PER_MM, rgbOf, toLin } from "../renderer/svg/lite-svg.js";
-import { findPenWidth, isDarkSurface } from "../renderer/svg/pen-mark.js";
-import { PENS, inkColourOf, isBandPen, widthKeyOf } from "../simulation/pens.js";
+import { findPenWidth, findTip, isDarkSurface } from "../renderer/svg/pen-mark.js";
+import { scaleTip } from "../renderer/svg/swept-nib.js";
+import { findNibReach } from "../simulation/pen-contact.js";
+import { PENS, inkColourOf, isBandPen } from "../simulation/pens.js";
 
 /* A small drawn sample for each pen preset, using the same medium footprint and width as the sheet.
    The SVG comes from pen's light-ink renderer, so a nib's flex and stub, a rollerball's even line,
@@ -107,22 +109,22 @@ export function drawPenPresetPreview(settings, seed = 1) {
     const pressure = band ? 0.5 : 0.5 + 0.34 * Math.sin(share * Math.PI * 2 - 0.6);
     const before = raw[Math.max(0, index - 1)], after = raw[Math.min(raw.length - 1, index + 1)];
     const dx = after.x - before.x, dy = before.y - after.y, length = Math.hypot(dx, dy) || 1;
-    const direction = { x: dx / length, y: -dy / length };
-    const width = band
-      ? settings[widthKeyOf(medium)] * PX_PER_MM * PREVIEW_SCALE
-      : findPenWidth(medium, settings, pressure, direction, 0) * PX_PER_MM * PREVIEW_SCALE;
+    const direction = { x: dx / length, y: dy / length };
+    const width = findPenWidth(medium, settings, pressure, direction, 0) * PX_PER_MM * PREVIEW_SCALE;
+    const tip = findTip(medium, settings, pressure);
 
-    return { x: point.x, y: point.y, t: time, v: (lengths[index] / total) * (total / DURATION), p: pressure, w: width };
+    return { x: point.x, y: point.y, t: time, v: (lengths[index] / total) * (total / DURATION), p: pressure, w: width, ...(tip && { tip: scaleTip(tip, PX_PER_MM * PREVIEW_SCALE) }) };
   });
 
   const widths = points.map((point) => point.w);
   const width = Math.max(...widths);
   const min = Math.min(...widths);
+  const reach = Math.max(0, ...points.map(({ tip }) => (tip ? findNibReach(tip) : 0)));
   const mark = {
     kind: band ? "band" : "stroke",
     colour,
     surface,
-    strokes: [{ points, start: 0, duration: DURATION, width, min }],
+    strokes: [{ points, start: 0, duration: DURATION, width, min, reach }],
     duration: DURATION,
     width: WIDTH,
     height: HEIGHT,

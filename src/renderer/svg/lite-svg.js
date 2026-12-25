@@ -1,3 +1,5 @@
+import { mixTips, sweepNib } from "./swept-nib.js";
+
 /* Light ink's picture of a mark: one SVG at the frame's device-pixel size. Plain JavaScript, no WebGL.
 
    What a pen, ink and paper would do is painted on, from the mark's centreline:
@@ -13,6 +15,7 @@
      halo outside it is the ink wicked into the paper; a rim inside it is dye carried to the edge.
    - inside the ink only: grain at one or two device pixels and density variation over a few, both along
      the colour's own density axis, sparse darker specks, an uneven soak and the paper's lit grain.
+   Points that come with the nib's shape (`tip`) are drawn with that shape swept along the line, rather than round ends.
    Every colour comes from the mark's colour and surface; the picture is baked over the surface. */
 
 /** CSS px in a millimetre: pens are sized in millimetres, as on paper (a CSS px is 1/96 inch) */
@@ -28,7 +31,7 @@ export const PX_PER_MM = 96 / 25.4;
  * @property {'stroke' | 'band' | 'progress'} kind
  * @property {string} colour the ink's colour, as CSS
  * @property {string} surface the paper's colour under it, as CSS
- * @property {{points: {x: number, y: number, t: number, v: number, p: number, w?: number}[], start: number, duration: number, width: number, min: number}[]} strokes
+ * @property {{points: {x: number, y: number, t: number, v: number, p: number, w?: number, tip?: {across: number, along: number, angle: number, corners: number}}[], start: number, duration: number, width: number, min: number, reach?: number}[]} strokes
  * @property {number} duration the whole mark's time, s
  * @property {number} width CSS px
  * @property {number} height CSS px
@@ -196,7 +199,7 @@ export function fillIn(points, step) {
       // a measured width, when the caller has one, is carried through the curve too
       const w = p1.w !== undefined && p2.w !== undefined ? p1.w + (p2.w - p1.w) * u : undefined;
 
-      out.push({ x: cr(p0.x, p1.x, p2.x, p3.x), y: cr(p0.y, p1.y, p2.y, p3.y), t: p1.t + (p2.t - p1.t) * u, v: p1.v + (p2.v - p1.v) * u, p: p1.p + (p2.p - p1.p) * u, ...(w !== undefined ? { w } : {}) });
+      out.push({ x: cr(p0.x, p1.x, p2.x, p3.x), y: cr(p0.y, p1.y, p2.y, p3.y), t: p1.t + (p2.t - p1.t) * u, v: p1.v + (p2.v - p1.v) * u, p: p1.p + (p2.p - p1.p) * u, ...(w !== undefined ? { w } : {}), ...(p1.tip && p2.tip ? { tip: mixTips(p1.tip, p2.tip, u) } : {}) });
     }
   }
 
@@ -313,10 +316,11 @@ export function runs(n, value) {
   return out;
 }
 
-const poly = (q, a, b, off = () => [0, 0]) => {
+/** Path data along points a to b, taking every `step`th and always the last. */
+const poly = (q, a, b, off = () => [0, 0], step = 1) => {
   let d = "";
 
-  for (let i = a; i <= b; i++) {
+  for (let i = a; i <= b; i = i < b ? Math.min(b, i + step) : b + 1) {
     const [ox, oy] = off(i);
 
     d += (i === a ? "M" : "L") + f2(q[i].x + ox) + " " + f2(q[i].y + oy);
@@ -376,6 +380,14 @@ export function markPicture(mark) {
 
     const q = fillIn(st.points, band ? .6 : .3);
     const n1 = noise1(rand, band ? 9 : 6), n2 = noise1(rand, 1.6);
+
+    const tipped = q.every((p) => p.tip);
+
+    if (band && tipped) {
+      drawFeltBand(st, q);
+
+      return;
+    }
 
     if (band) {
       // A highlighter as tall as the band, the same height whatever the pressure, drawn as narrow lanes side by
@@ -470,12 +482,23 @@ export function markPicture(mark) {
     }));
 
     // the shape: runs of near-equal width, round caps and joins
-    for (const [a, b, w] of runs(q.length, (i) => Math.round(ws[i] / (dev * .12)) * dev * .12)) {
-      cov += `<path stroke-width="${f2(w)}" d="${poly(q, a, b)}"/>`;
+    const scales = tipped ? q.map((p, i) => ws[i] / Math.max(p.w ?? ws[i], dev * 1.2)) : [];
+
+    if (tipped) {
+      cov += `<path stroke="none" d="${sweepNib(q, 0, q.length - 1, { scales, least: dev * .6 })}"/>`;
+    } else {
+      for (const [a, b, w] of runs(q.length, (i) => Math.round(ws[i] / (dev * .12)) * dev * .12)) {
+        cov += `<path fill="none" stroke-width="${f2(w)}" d="${poly(q, a, b)}"/>`;
+      }
     }
 
     // colour: runs of near-equal density, a little wider than the shape (the mask trims them)
     for (const [a, b, dq] of runs(q.length, (i) => Math.round(d[i] * 48) / 48)) {
+      if (tipped) {
+        paint += `<path fill="${colourAt(dq)}" d="${sweepNib(q, a, Math.min(q.length - 1, b + 1), { scales, grow: dev * 1.25, least: dev * .6 })}"/>`;
+        continue;
+      }
+
       paint += `<path stroke="${colourAt(dq)}" stroke-width="${f2(Math.max(...ws.slice(a, b + 1)) + dev * 2.5)}" d="${poly(q, a, Math.min(q.length - 1, b + 1))}"/>`;
     }
 
@@ -495,12 +518,60 @@ export function markPicture(mark) {
       }
     }
 
-    if (!progress && !dark) {
+    if (!progress && !dark && tipped) {
+      // where the pen lifts, the same ring in the shape of the nib
+      const last = q.length - 1, thin = Math.min(q[last].tip.across, q[last].tip.along) * scales[last];
+      const inside = (share) => sweepNib(q, last, last, { scales: { [last]: scales[last] * share } });
+
+      marks += `<path d="${inside(.78)}" fill="none" stroke="${colourAt(1.45)}" stroke-opacity=".5" stroke-width="${f2(thin * .3)}"/>`;
+      marks += `<path d="${inside(.5)}" fill="${colourAt(.75)}" fill-opacity=".3"/>`;
+    } else if (!progress && !dark) {
       // where the pen lifts the last of the ink dries as a ring: dye carried to its edge, paler inside
       const e = q[q.length - 1], r = ws[q.length - 1] * .5;
 
       marks += `<circle cx="${f2(e.x)}" cy="${f2(e.y)}" r="${f2(r * .78)}" fill="none" stroke="${colourAt(1.45)}" stroke-opacity=".5" stroke-width="${f2(r * .3)}"/>`;
       marks += `<circle cx="${f2(e.x)}" cy="${f2(e.y)}" r="${f2(r * .5)}" fill="${colourAt(.75)}" fill-opacity=".3"/>`;
+    }
+  }
+
+  /** A highlighter with the shape of its felt: the same coat, streaks and seeping ends as the band above, wherever the tip has been. */
+  function drawFeltBand(st, q) {
+    const d = densities(q, st, { gamma: .16, ends: .2, cross: 0, base: dark ? .9 : 1.3, most: 2.1 });
+    const scales = q.map(() => 1), last = q.length - 1;
+    const sweep = (from, to, grow = 0) => sweepNib(q, from, to, { scales, grow, least: dev * .6 });
+
+    cov += `<path d="${sweep(0, last)}"/>`;
+    paint += `<path fill="${colourAt(1.3)}" d="${sweep(0, last, dev * 2)}"/>`;
+
+    for (const [a, b, dq] of runs(q.length, (i) => Math.round(d[i] * 60) / 60)) {
+      paint += `<path fill="${colourAt(dq)}" d="${sweep(a, Math.min(last, b + 1), dev * 2)}"/>`;
+    }
+
+    // the worn felt's streaks run along the line, closer together and fainter where it is narrower
+    const halfLane = Math.min(st.width / 2, Math.max(.35 * PX_PER_MM, dev / .36));
+    const lanes = st.width <= 2 * halfLane ? 1 : Math.ceil((st.width - 2 * halfLane) / (1.7 * halfLane)) + 1;
+    const spacing = lanes > 1 ? (st.width - 2 * halfLane) / (lanes - 1) : 0;
+    const share = (i) => Math.max(.25, Math.min(1, Math.round((q[i].w ?? st.width) / st.width * 4) / 4));
+
+    streakBlur = Math.max(dev * .6, spacing * .3);
+
+    for (let k = 0; k < lanes; k++) {
+      const off = (k - (lanes - 1) / 2) * spacing, short = .15 * rand();
+
+      if (short < .02) {
+        continue;
+      }
+
+      for (const [a, b, narrowed] of runs(q.length, share)) {
+        streaks += `<path fill="none" stroke="${colourAt(.4)}" stroke-opacity="${f2(short * 2.2 * narrowed)}" stroke-width="${f2(halfLane * 1.4 * narrowed)}" d="${poly(q, a, b, (i) => [q[i].nx * off * narrowed, q[i].ny * off * narrowed], 3)}"/>`;
+      }
+    }
+
+    // where the tip rested, the felt went on seeping: strongest under a narrow edge, as a round tip spreads it out
+    for (const i of [0, last]) {
+      const { across, along } = q[i].tip, edge = Math.min(1, .22 * Math.max(across, along) / Math.min(across, along));
+
+      marks += `<path fill="${colourAt(2.1)}" fill-opacity="${f2((.8 + rand() * .1) * edge)}" d="${sweep(i, i)}"/>`;
     }
   }
 
@@ -543,7 +614,7 @@ export function markPicture(mark) {
 <feComponentTransfer in="nf"><feFuncR type="table" tableValues="${"0 ".repeat(NOISE.speckGate)}${f2(G.speck)}"/></feComponentTransfer><feColorMatrix type="matrix" values="${redToAlpha}" result="sp"/>
 <feFlood flood-color="${speckColour}"/><feComposite in2="sp" operator="in"/><feComposite in2="tn" operator="over"/>
 <feComposite in2="SourceAlpha" operator="in"/></filter>
-<g id="cov" fill="#fff" stroke="${band ? "none" : "#fff"}" stroke-linecap="round" stroke-linejoin="round">${band ? cov : cov.replaceAll("<path ", "<path fill=\"none\" ")}</g>
+<g id="cov" fill="#fff" stroke="${band ? "none" : "#fff"}" stroke-linecap="round" stroke-linejoin="round">${cov}</g>
 <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${f2(W)}" height="${f2(H)}"><use href="#cov" filter="url(#edge)"/></mask>
 </defs>`;
   const body = (paint, streaks, channels, marks) => `<use href="#cov" filter="url(#halo)"/><g mask="url(#m)"><g filter="url(#tex)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${paint}${streaks ? `<g filter="url(#soft)">${streaks}</g>` : ""}${channels ? `<g filter="url(#chan)">${channels}</g>` : ""}${marks}</g>${band ? `<rect width="${f2(W)}" height="${f2(H)}" fill="#fff" filter="url(#speck)"/>` : ""}</g><use href="#cov" filter="url(#rim)"/></g>`;

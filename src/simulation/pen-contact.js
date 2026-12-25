@@ -48,13 +48,13 @@ function findSquareness({ across, along, corners = 0 }) {
 const OUTLINE_POINTS = 72;
 
 /** Points around the part of the nib that touches the paper, in mm from its middle. */
-export function outlineFootprint(footprint) {
+export function outlineFootprint(footprint, count = OUTLINE_POINTS) {
   const { across, along, angle } = footprint;
   const power = 2 / findSquareness(footprint);
   const points = [];
 
-  for (let index = 0; index < OUTLINE_POINTS; index += 1) {
-    const turn = (index / OUTLINE_POINTS) * 2 * Math.PI;
+  for (let index = 0; index < count; index += 1) {
+    const turn = (index / count) * 2 * Math.PI;
     const x = across * Math.sign(Math.cos(turn)) * Math.pow(Math.abs(Math.cos(turn)), power);
     const y = along * Math.sign(Math.sin(turn)) * Math.pow(Math.abs(Math.sin(turn)), power);
 

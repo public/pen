@@ -10,6 +10,12 @@ import { clamp } from "./lite-svg.js";
  * (faster than about 600 CSS px/s) dries within a few tenths of a second behind it, ink laid slower stays wet.
  * Ink that covers (dark surfaces) shows no change wet.
  */
+/**
+ * How wide the mask over a stroke's reveal is: the line's own width, or the nib's where it has a shape of its own, and two
+ * device pixels. Any wider, and where a stroke passes near its start the finished end would show before the pen gets there.
+ */
+export const maskWidth = ({ width, reach = 0 }, dpr) => Math.max(width * 1.08, reach * 2) + 2 / dpr;
+
 export const WET = { extra: .55, levels: 10 };
 
 /** drying time, s, of ink laid at `speed` CSS px/s */

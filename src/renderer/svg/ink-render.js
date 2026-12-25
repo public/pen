@@ -1,4 +1,4 @@
-import { drawnSoFar, dryingTime, afterLift, SETTLE, WET } from "./ink-drying.js";
+import { drawnSoFar, dryingTime, afterLift, maskWidth, SETTLE, WET } from "./ink-drying.js";
 import { hex, toSrgb } from "./lite-svg.js";
 
 /*
@@ -126,7 +126,7 @@ export function reveal(mark, frame, picture, entry) {
       m.lineCap = "round";
       m.lineJoin = "round";
       m.strokeStyle = "#000";
-      m.lineWidth = st.width * 1.08 + 2 / mark.dpr;
+      m.lineWidth = maskWidth(st, mark.dpr);
       m.beginPath();
       pts.forEach((p, i) => (i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)));
       m.stroke();
@@ -163,9 +163,7 @@ export function reveal(mark, frame, picture, entry) {
       return;
     }
 
-    // the line's own width and two device pixels: any wider, and where a stroke passes near its start the
-    // finished end would show before the pen gets there
-    m.lineWidth = st.width * 1.08 + 2 / mark.dpr;
+    m.lineWidth = maskWidth(st, mark.dpr);
     m.beginPath();
     pts.forEach((p, i) => (i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)));
     m.stroke();

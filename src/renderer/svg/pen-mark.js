@@ -1,9 +1,10 @@
 import { SAMPLES_PER_SECOND } from "../../hand/pen-motion.js";
-import { describeLine, findFootprint } from "../../simulation/pen-contact.js";
+import { describeLine, findFootprint, findNibReach } from "../../simulation/pen-contact.js";
 import { PENS, inkColourOf, isBandPen, widthKeyOf } from "../../simulation/pens.js";
 import { describeWordHighlighter } from "../../simulation/felt-nib.js";
 import { highlighter } from "../../simulation/highlighter.js";
 import { rgbOf, toLin } from "./lite-svg.js";
+import { scaleTip } from "./swept-nib.js";
 
 /*
    The adapter from pen's own drawing to light ink (lite-svg.js and lite.js).
@@ -23,6 +24,7 @@ import { rgbOf, toLin } from "./lite-svg.js";
  * @property {number} v mm/s
  * @property {number} p pressure, 0-1
  * @property {number} w the line's width, mm
+ * @property {{across: number, along: number, angle: number, corners: number}} [tip] the nib's footprint, mm, where it is not simply round
  */
 
 /**
@@ -95,9 +97,18 @@ export function findPenWidth(medium, settings, pressure, direction, turn = 0) {
   return width;
 }
 
-/** A band pen keeps its tip width whatever the pressure; other pens use their footprint. */
-function findWidth(medium, settings, pressure, direction, turn) {
-  return isBandPen(medium) ? settings[widthKeyOf(medium)] : findPenWidth(medium, settings, pressure, direction, turn);
+/** The nib's shape on the paper, in mm, or null for a pen whose line is the same as one with round ends. */
+export function findTip(medium, settings, pressure, turn = 0) {
+  const { across, along, angle, corners } = findFootprint(medium, settings, pressure, turn);
+
+  return across === along && corners <= 0 && !isBandPen(medium) ? null : { across, along, angle, corners };
+}
+
+/** What a point of a stroke says about the nib there: how wide its line is, and its shape if that is not simply round. */
+function describeNib(medium, settings, pressure, direction, turn) {
+  const tip = findTip(medium, settings, pressure, turn);
+
+  return { w: findPenWidth(medium, settings, pressure, direction, turn), ...(tip && { tip }) };
 }
 
 /** The part of a style that makes one stroke: change pen, ink or nib, and the next stroke is drawn separately. */
@@ -163,14 +174,14 @@ export function planPenStrokes(performance, settings) {
     const direction = length > 1e-9 ? { x: dx / length, y: dy / length } : { x: 1, y: 0 };
     const speed = length * SAMPLES_PER_SECOND;
     const penPressure = Math.max(0, Math.min(1, pressure[index]));
-    const width = findWidth(style.medium, style.toolSettings, penPressure, direction, turn?.[index] ?? 0);
+    const nib = describeNib(style.medium, style.toolSettings, penPressure, direction, turn?.[index] ?? 0);
 
     if (!open || open.key !== style.key) {
       finish();
       open = {
         start: time,
         duration: 0,
-        points: [{ x: x[index], y: y[index], t: 0, v: speed, p: penPressure, w: width }],
+        points: [{ x: x[index], y: y[index], t: 0, v: speed, p: penPressure, ...nib }],
         kind: style.kind,
         ink: style.ink,
         surface,
@@ -179,7 +190,7 @@ export function planPenStrokes(performance, settings) {
       };
     }
 
-    open.points.push({ x: x[index + 1], y: y[index + 1], t: time + 1 / SAMPLES_PER_SECOND - open.start, v: speed, p: Math.max(0, Math.min(1, pressure[index + 1])), w: width });
+    open.points.push({ x: x[index + 1], y: y[index + 1], t: time + 1 / SAMPLES_PER_SECOND - open.start, v: speed, p: Math.max(0, Math.min(1, pressure[index + 1])), ...nib });
   }
 
   finish();
@@ -198,24 +209,25 @@ export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed
   }
 
   const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
-  const places = stroke.points.map((p) => ({ ...pageToPixels(p, view, width, height, pixelsPerMillimetre), t: p.t, v: p.v * pixelsPerMillimetre, p: p.p, w: p.w }));
+  const places = stroke.points.map((p) => ({ ...pageToPixels(p, view, width, height, pixelsPerMillimetre), t: p.t, v: p.v * pixelsPerMillimetre, p: p.p, w: p.w, ...(p.tip && { tip: scaleTip(p.tip, pixelsPerMillimetre) }) }));
   const widths = stroke.points.map((p) => Math.max(.05, p.w * pixelsPerMillimetre));
   // a band's ink fills the tip's whole width, whatever the pressure
   const widest = Math.max(...widths);
   const narrowest = stroke.kind === "band" ? widest : Math.min(...widths);
   // Keep only the stroke's own picture, with room for its edge, halo and rim. A whole page for every stroke
   // would cost more memory than the drawing is worth.
-  const pad = Math.max(widest * .6, 4) + 2;
+  const reach = Math.max(0, ...places.map((p) => (p.tip ? findNibReach(p.tip) : 0)));
+  const pad = Math.max(widest * .6, reach * 1.1, 4) + 2;
   const left = Math.min(...places.map((p) => p.x)) - pad, right = Math.max(...places.map((p) => p.x)) + pad;
   const top = Math.min(...places.map((p) => p.y)) - pad, bottom = Math.max(...places.map((p) => p.y)) + pad;
-  const points = places.map((p) => ({ x: p.x - left, y: p.y - top, t: p.t, v: p.v, p: p.p, w: p.w * pixelsPerMillimetre }));
+  const points = places.map((p) => ({ x: p.x - left, y: p.y - top, t: p.t, v: p.v, p: p.p, w: p.w * pixelsPerMillimetre, ...(p.tip && { tip: p.tip }) }));
   const markSeed = (Math.imul((seed ^ 0x9e3779b9) >>> 0, 2654435761) + Math.imul((stroke.index ?? 0) + 1, 40503)) >>> 0;
 
   return {
     kind: stroke.kind,
     colour: stroke.ink,
     surface: stroke.surface,
-    strokes: [{ points, start: 0, duration: stroke.duration, width: widest, min: narrowest }],
+    strokes: [{ points, start: 0, duration: stroke.duration, width: widest, min: narrowest, ...(reach > 0 && { reach }) }],
     duration: stroke.duration,
     width: right - left,
     height: bottom - top,
@@ -258,7 +270,7 @@ export function createPenRecorder() {
     const kind = isBandPen(medium) ? "band" : "stroke";
     const ink = inkColourOf(medium, toolSettings);
     const key = [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings.tipThickness, toolSettings.corners, toolSettings[widthKeyOf(medium)]].join("|");
-    const width = findWidth(medium, toolSettings, pressure, direction, turn);
+    const nib = describeNib(medium, toolSettings, pressure, direction, turn);
     const speed = length / seconds;
     const apart = open ? Math.hypot(open.points.at(-1).x - from.x, open.points.at(-1).y - from.y) : Infinity;
 
@@ -268,7 +280,7 @@ export function createPenRecorder() {
       open = {
         start: clock,
         duration: 0,
-        points: [{ x: from.x, y: from.y, t: 0, v: speed, p: pressure, w: width }],
+        points: [{ x: from.x, y: from.y, t: 0, v: speed, p: pressure, ...nib }],
         kind,
         ink,
         surface: surfaceOf(toolSettings),
@@ -281,7 +293,7 @@ export function createPenRecorder() {
     }
 
     // times follow the sheet's clock, so ink written in one go is not held back until the clock catches up
-    open.points.push({ x: to.x, y: to.y, t: clock - open.start, v: speed, p: pressure, w: width });
+    open.points.push({ x: to.x, y: to.y, t: clock - open.start, v: speed, p: pressure, ...nib });
     open.duration = clock - open.start;
     open.lastClock = clock;
     open.wrote = true;

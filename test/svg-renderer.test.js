@@ -7,11 +7,12 @@ import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 import { chooseRenderer, isSoftwareRenderer, usableWebGpuAdapter } from "../src/playground/renderer-choice.js";
 import { drawnSoFar, inkLite, SETTLE } from "../src/renderer/svg/lite.js";
-import { fillIn, markPicture, rgbOf, toLin, toSrgb } from "../src/renderer/svg/lite-svg.js";
+import { fillIn, markPicture, markSvg, rgbOf, toLin, toSrgb } from "../src/renderer/svg/lite-svg.js";
 import { createPenRecorder, findPenWidth, findPixelsPerMillimetre, isDarkSurface, markFromPenStroke, pageToPixels, planPenStrokes, surfaceOf } from "../src/renderer/svg/pen-mark.js";
 import { SvgScene, strokesReached } from "../src/renderer/svg/svg-scene.js";
 import { fountainPen } from "../src/simulation/fountain-pen.js";
 import { highlighter } from "../src/simulation/highlighter.js";
+import { sweepNib } from "../src/renderer/svg/swept-nib.js";
 import { rollerball } from "../src/simulation/ball-pens.js";
 
 /* The SVG backend's mapping from pen's millimetres and time to light ink's pixels, colours and reveals.
@@ -141,8 +142,9 @@ test("a highlighter is a band as wide as its tip, in its own colour", () => {
   const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1, seed: 1 });
 
   assert.equal(mark.kind, "band");
-  assert.equal(mark.strokes[0].width, 5 * 8);
-  assert.equal(mark.strokes[0].min, 5 * 8);
+  // held at an angle, its corners make the line a little wider than the edge is long
+  assert.ok(mark.strokes[0].width >= 5 * 8 && mark.strokes[0].width < 5.05 * 8);
+  assert.equal(mark.strokes[0].min, mark.strokes[0].width);
 });
 
 test("ink and paper colours are the setting's, and a dark sheet is drawn as a covering ink", () => {
@@ -893,4 +895,54 @@ test("light ink makes pictures on the main thread when its worker fails to load,
   } finally {
     globalThis.Worker = saved;
   }
+});
+
+function findExtent(path) {
+  const numbers = path.match(/-?[\d.]+/g).map(Number);
+  const xs = numbers.filter((_, index) => index % 2 === 0), ys = numbers.filter((_, index) => index % 2 === 1);
+
+  return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+}
+
+test("a swept nib covers its footprint all along the line, and no more", () => {
+  const tip = { across: 10, along: 2, angle: 0, corners: 1 };
+  const line = Array.from({ length: 200 }, (_, index) => ({ x: index * .5, y: 0, tip }));
+  const scales = line.map(() => 1);
+  const path = sweepNib(line, 0, line.length - 1, { scales });
+
+  findExtent(path).forEach((edge, index) => assert.ok(Math.abs(edge - [-10, 109.5, -2, 2][index]) < .05));
+  assert.ok(path.match(/M/g).length < 6, "a straight line takes few shapes");
+
+  // turned to lie across the line, it is as wide as its edge is long
+  const upright = line.map((point) => ({ ...point, tip: { ...tip, angle: Math.PI / 2 } }));
+
+  findExtent(sweepNib(upright, 0, 199, { scales })).forEach((edge, index) => assert.ok(Math.abs(edge - [-2, 101.5, -10, 10][index]) < .05));
+  findExtent(sweepNib(line, 0, 0, { scales, grow: 1 })).forEach((edge, index) => assert.ok(Math.abs(edge - [-11, 11, -3, 3][index]) < .05));
+});
+
+test("tip thickness and corners reach the picture, and a round pen is drawn as before", () => {
+  const markOf = (values) => {
+    const all = settings({ nibWidth: 4, tipThickness: 1, corners: 0, stub: 0, ...values });
+    const [stroke] = planPenStrokes(performanceOf([[[0, 0, .5], [5, 0, .5], [10, 0, .5]]]), all);
+
+    return markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1, seed: 1 });
+  };
+
+  for (const pen of ["fountain-pen", "rollerball", "gel", "felt-tip"]) {
+    const round = markOf({ pen });
+
+    assert.ok(round.strokes[0].points.every((point) => point.tip === undefined), `${pen} keeps its round line`);
+    assert.equal(round.strokes[0].reach, undefined);
+    assert.notEqual(markSvg(markOf({ pen, corners: .8 })), markSvg(round));
+  }
+
+  assert.notEqual(markSvg(markOf({ pen: "felt-tip", tipThickness: .3 })), markSvg(markOf({ pen: "felt-tip", tipThickness: .6 })));
+
+  const highlighters = [markOf({ pen: "highlighter" }), markOf({ pen: "highlighter", tipThickness: .22 }), markOf({ pen: "highlighter", corners: 1 })].map(markSvg);
+
+  assert.equal(new Set(highlighters).size, 3);
+  // an attribute given twice would leave the browser with no picture at all
+  [...highlighters, markSvg(markOf({ pen: "felt-tip" })), markSvg(markOf({ pen: "felt-tip", corners: 1 }))].forEach((svg) => {
+    assert.ok(!svg.includes("NaN") && !/<\w+(?=[^>]*\s(\w+)="[^>]*\s\1=")/.test(svg.replace(/\w+-\w+/g, "")));
+  });
 });

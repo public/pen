@@ -1,4 +1,4 @@
-import { drawnSoFar, dryingTime, afterLift, WET } from "./ink-drying.js";
+import { drawnSoFar, dryingTime, afterLift, maskWidth, WET } from "./ink-drying.js";
 import { hex, markPicture, rgbOf, toSrgb, transmittance } from "./lite-svg.js";
 
 /*
@@ -15,9 +15,6 @@ const n3 = (x) => (Math.round(x * 1000) / 1000).toString();
 
 /** a polyline as path data; empty for fewer than two points (as on a canvas, a lone moveTo draws nothing) */
 const pathOf = (pts) => pts.length < 2 ? "" : pts.map((p, i) => `${i ? "L" : "M"}${n3(p.x)} ${n3(p.y)}`).join("");
-
-/** the reveal mask's line width for a stroke: the line's own width and two device pixels */
-const maskWidth = (width, dpr) => width * 1.08 + 2 / dpr;
 
 let svgIds = 0;
 
@@ -226,12 +223,12 @@ export function svgFrame(mark, frame, entry) {
         const d = pathOf(drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start));
 
         return d && k < entry.strokes
-          ? `<mask id="${id}r${k}" ${region}><g ${pen}>${line(d, maskWidth(st.width, mark.dpr))}</g></mask><use href="#${id}p${k + 1}" mask="url(#${id}r${k})"/>`
+          ? `<mask id="${id}r${k}" ${region}><g ${pen}>${line(d, maskWidth(st, mark.dpr))}</g></mask><use href="#${id}p${k + 1}" mask="url(#${id}r${k})"/>`
           : "";
       }).join("");
     } else {
       // one mask for every stroke the pen has reached
-      const paths = mark.strokes.map((st, k) => line(pathOf(drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start)), maskWidth(st.width, mark.dpr))).join("");
+      const paths = mark.strokes.map((st, k) => line(pathOf(drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start)), maskWidth(st, mark.dpr))).join("");
 
       shown = `<mask id="${id}r" ${region}><g ${pen}>${paths}</g></mask><use href="#${id}p0" mask="url(#${id}r)"/>`;
     }
