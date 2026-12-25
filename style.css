@@ -197,10 +197,16 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
 #compiling {
   position: absolute; z-index: 1; inset: calc(var(--ma-lh) * 5) 0 auto; margin-inline: auto; rotate: -2deg;
   inline-size: calc(var(--ma-lh) * 9); block-size: calc(var(--ma-lh) * 9); display: grid; place-content: center; white-space: nowrap;
-  background: #ffee7d; color: #1d1b36; box-shadow: 0 var(--ma-r1) var(--ma-r2) rgb(0 0 0 / 0.3); border-end-end-radius: var(--ma-r4) var(--ma-r1);
+  color: #1d1b36; border-end-end-radius: var(--ma-r4) var(--ma-r1);
   pointer-events: none; animation: compiling-appears 0.2s both;
 }
 #compiling[hidden] { display: none; }
+#compiling > canvas { background: #ffee7d; }
+/* Its top edge is stuck down, so no shadow there: it starts below the glue and gets darker towards the loose edge, which lifts. */
+#compiling::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--ma-r4)) calc(-1 * var(--ma-r5)); padding: 0 var(--ma-r4) var(--ma-r4);
+  background: rgb(0 0 0 / 0.45) content-box; filter: blur(var(--ma-r1)); mask: linear-gradient(transparent 20%, #000 90%);
+}
 #scene, #svg-scene, #light-layer, #web-page, #tip-outlines, #scale-ruler { transition: opacity 0.4s; }
 .stage:has(#compiling:not([hidden], .leaving)) :is(#scene, #svg-scene, #light-layer, #web-page, #tip-outlines, #scale-ruler) { opacity: 0; transition: none; }
 #compiling p { position: relative; margin: 0; text-align: center; }

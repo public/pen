@@ -118,6 +118,15 @@ test("the note says to have fun as it fades out, over paper that is there alread
   assert.match(styles, /#compiling:not\(\[hidden\], \.leaving\)/, "the paper comes as the note goes");
 });
 
+test("the note is stuck down along its top edge, so its shadow only shows further down", () => {
+  const [, note] = styles.match(/\n#compiling \{([^}]*)\}/);
+  const [, shadow] = styles.match(/#compiling::before \{([^}]*)\}/);
+
+  assert.doesNotMatch(note, /box-shadow|background/, "a shadow all round would lift the top, and a background would hide this one");
+  assert.match(shadow, /inset: 0 /);
+  assert.match(shadow, /mask: linear-gradient\(transparent \d+%, #000 \d+%\)/);
+});
+
 test("the shortcut hides whatever is out, or brings both back, and the page remembers", () => {
   assert.deepEqual(flipBoth({ tools: true, settings: true }), { tools: false, settings: false });
   assert.deepEqual(flipBoth({ tools: false, settings: true }), { tools: false, settings: false });
