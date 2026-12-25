@@ -9,6 +9,8 @@ import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { readLink } from "../src/playground/settings-link.js";
 import { flipBoth, loadPanels, savePanels } from "../src/playground/side-panels.js";
 import { TOOLS, ToolMemory, toolIdOf } from "../src/playground/tools.js";
+import { findShade } from "../src/playground/sticky-note.js";
+import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 
 /* The page is laid out as a drawing app: a bar, the paper, and two sidebars that slide over it. These read the page, its
    stylesheet and the panel's builder, and run what needs no browser. */
@@ -125,6 +127,19 @@ test("the note is stuck down along its top edge, so its shadow only shows furthe
   assert.doesNotMatch(note, /box-shadow|background/, "a shadow all round would lift the top, and a background would hide this one");
   assert.match(shadow, /inset: 0 /);
   assert.match(shadow, /mask: linear-gradient\(transparent \d+%, #000 \d+%\)/);
+});
+
+test("the note's shadow falls away from the light, and further in low light", () => {
+  const shade = (lightAzimuth, lightElevation = 45) => findShade({ lightAzimuth, lightElevation });
+  const [, x, y] = styles.match(/--shade-x, ([\d.]+)\).*--shade-y, ([\d.]+)\)/);
+  const start = findShade(DEFAULT_PARAMETERS);
+
+  assert.ok(shade(90).y > 0 && Math.abs(shade(90).x) < 1e-9, "down, with the light at the top");
+  assert.ok(shade(0).x < 0 && shade(180).x > 0, "to the other side than the light");
+  assert.ok(shade(270).y < 0, "and under the note, with the light at the bottom");
+  assert.ok(shade(90, 25).y > shade(90, 60).y);
+  assert.equal(start.x.toFixed(3), x, "the style sheet starts with the usual light");
+  assert.equal(start.y.toFixed(3), y);
 });
 
 test("the shortcut hides whatever is out, or brings both back, and the page remembers", () => {

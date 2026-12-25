@@ -202,10 +202,12 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
 }
 #compiling[hidden] { display: none; }
 #compiling > canvas { background: #ffee7d; }
-/* Its top edge is stuck down, so no shadow there: it starts below the glue and gets darker towards the loose edge, which lifts. */
+/* Its top edge is stuck down, so no shadow there: it starts below the glue and gets darker towards the loose edge, which lifts.
+   It falls away from the light: sticky-note.js says how far, and until then it is as in the light that Pen starts with. */
 #compiling::before {
-  content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--ma-r4)) calc(-1 * var(--ma-r5)); padding: 0 var(--ma-r4) var(--ma-r4);
+  content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--ma-r4)) calc(-1 * var(--ma-r4)); padding: 0 var(--ma-r4) var(--ma-r4);
   background: rgb(0 0 0 / 0.45) content-box; filter: blur(var(--ma-r1)); mask: linear-gradient(transparent 20%, #000 90%);
+  transform: matrix(1, 0, var(--shade-x, 0.022), calc(1 + var(--shade-y, 0.054)), 0, 0); transform-origin: top;
 }
 #scene, #svg-scene, #light-layer, #web-page, #tip-outlines, #scale-ruler { transition: opacity 0.4s; }
 .stage:has(#compiling:not([hidden], .leaving)) :is(#scene, #svg-scene, #light-layer, #web-page, #tip-outlines, #scale-ruler) { opacity: 0; transition: none; }

@@ -25,6 +25,9 @@ const HIGHLIGHTER_TIP = findFootprint(PENS.highlighter, HIGHLIGHTER, PRESSURE, 0
 const PAPER_ZOOM = 2;
 /** The light comes from the same side as on the big sheet, but at most this many degrees high, so that it glances over the grain. */
 const HIGHEST_LIGHT = 38;
+/** How high the loose edge is off the page, and how far its shadow reaches at most, both as a share of the note's height. */
+const LIFT = 0.06;
+const LONGEST_SHADE = 0.14;
 /** How much thin and thick patches of pulp differ, as on the big sheet for each percent of its mottling. */
 const MOTTLE_SHARE = 0.125;
 /** How far from the edges of the note the line starts and ends. */
@@ -126,6 +129,14 @@ export class NoteInk {
   }
 }
 
+/** Where the shadow of the loose edge falls, to the right and down, as a share of the note's height. It gets longer as the light gets lower. */
+export function findShade({ lightAzimuth, lightElevation }) {
+  const azimuth = (lightAzimuth * Math.PI) / 180;
+  const length = Math.min(LIFT / Math.tan((lightElevation * Math.PI) / 180), LONGEST_SHADE);
+
+  return { x: -Math.cos(azimuth) * length, y: Math.sin(azimuth) * length };
+}
+
 /** Where the line goes on the note, in mm from its middle, and how it is lit. Sizes its canvas for the screen. */
 export function describeNote(element, settings) {
   const [canvas, inkedCanvas] = element.querySelectorAll("canvas");
@@ -152,6 +163,10 @@ export function describeNote(element, settings) {
   // The picture of the line is uncovered up to the front of the tip.
   const reach = Math.max(...outlineFootprint(HIGHLIGHTER_TIP).map(({ x }) => x));
 
+  const shade = findShade(settings);
+
+  element.style.setProperty("--shade-x", shade.x.toFixed(3));
+  element.style.setProperty("--shade-y", shade.y.toFixed(3));
   element.style.setProperty("--line", `${width - (2 * EDGE_MM) / scale}px`);
   element.style.setProperty("--rest", `${(EDGE_MM - reach) / scale}px`);
   element.style.setProperty("--before", `${words.offsetLeft - EDGE_MM / scale}px`);
