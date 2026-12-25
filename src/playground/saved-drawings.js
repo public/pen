@@ -1,10 +1,11 @@
-/** Drawings kept in this browser, so that they survive a reload. */
-import { openDialog } from "./dialogs.js";
+/** The Drawings screen: the drawings kept in this browser, and the examples that come with the page. */
+import { EXAMPLE_GROUPS } from "../hand/examples.js";
 import { drawingFromPenSvg } from "./svg-import.js";
 
 const DATABASE = "pen-playground";
 const DRAWINGS = "drawings";
 const PREVIEW_WIDTH = 480;
+const UNTITLED = "Untitled";
 
 function finish(request) {
   return new Promise((resolve, reject) => {
@@ -81,11 +82,17 @@ export function drawPreview(canvas) {
   return new Promise((resolve) => preview.toBlob(resolve, "image/webp", 0.85));
 }
 
-export async function keepDrawing(drawing, preview) {
+/** Keeps a drawing under its own `id` if it has one, or else as a new one. Gives back the id. */
+export async function keepDrawing(drawing, preview, { id, name } = {}) {
   // A drawing kept by the SVG renderer has no simulated ink, only the performance it can be drawn from again.
   const ink = drawing.ink ? await changeValues(drawing.ink, squeeze) : null;
+  const record = { savedAt: new Date(), name, preview, drawing: { ...drawing, ink } };
 
-  await useDrawings("readwrite", (drawings) => drawings.add({ savedAt: new Date(), preview, drawing: { ...drawing, ink } }));
+  if (id !== undefined) {
+    record.id = id;
+  }
+
+  return useDrawings("readwrite", (drawings) => drawings.put(record));
 }
 
 async function openDrawing(playground, id) {
@@ -94,111 +101,290 @@ async function openDrawing(playground, id) {
   await playground.openDrawing({ ...drawing, ink: drawing.ink ? await changeValues(drawing.ink, unsqueeze) : null });
 }
 
-function createCard({ id, savedAt, preview }, { onOpen, onDelete }) {
-  const card = document.createElement("li");
-  const openButton = document.createElement("button");
-  const when = document.createElement("span");
-  const actions = document.createElement("div");
-  const deleteButton = document.createElement("button");
+function createElement(tag, className, text) {
+  const element = document.createElement(tag);
 
-  card.className = "ma-card";
-  actions.className = "ma-row-actions";
-  when.className = "ma-meta-line";
-  when.textContent = savedAt.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  openButton.type = "button";
-  openButton.className = "saved-drawing";
-  openButton.append(when);
+  element.className = className;
 
-  if (preview) {
-    const picture = document.createElement("img");
-
-    picture.src = URL.createObjectURL(preview);
-    picture.alt = "";
-    picture.addEventListener("load", () => URL.revokeObjectURL(picture.src));
-    openButton.prepend(picture);
+  if (text) {
+    element.textContent = text;
   }
 
-  openButton.addEventListener("click", () => onOpen(id));
-  deleteButton.type = "button";
-  deleteButton.textContent = "Delete";
+  return element;
+}
 
-  deleteButton.addEventListener("click", () => {
-    if (deleteButton.dataset.sure) {
-      onDelete(id);
+function createButton(text, className, onClick) {
+  const button = createElement("button", className, text);
+
+  button.type = "button";
+  button.addEventListener("click", onClick);
+
+  return button;
+}
+
+function createCard({ name, detail, picture, onOpen, onReplay }) {
+  const card = createElement("li", "drawing-card");
+  const open = createButton("", "drawing-open", onOpen);
+  const title = createElement("strong", "", name);
+  const actions = createElement("div", "drawing-actions");
+
+  open.append(picture ?? createElement("span", "drawing-blank"), title);
+  open.setAttribute("aria-label", `Open ${name}`);
+
+  if (detail) {
+    open.append(createElement("span", "note", detail));
+  }
+
+  actions.append(createButton("Open", "", onOpen), createButton("Replay", "ma-quiet", onReplay));
+  card.append(open, actions);
+
+  return { card, actions };
+}
+
+function createDeleteButton(name, onDelete) {
+  const button = createButton("Delete", "ma-quiet", () => {
+    if (button.dataset.sure) {
+      onDelete();
       return;
     }
 
-    deleteButton.dataset.sure = "true";
-    deleteButton.textContent = "Delete for good?";
-  });
-  deleteButton.addEventListener("blur", () => {
-    delete deleteButton.dataset.sure;
-    deleteButton.textContent = "Delete";
+    button.dataset.sure = "true";
+    button.textContent = "Delete for good?";
   });
 
-  actions.append(deleteButton);
-  card.append(openButton, actions);
+  button.setAttribute("aria-label", `Delete ${name}`);
+  button.addEventListener("blur", () => {
+    delete button.dataset.sure;
+    button.textContent = "Delete";
+  });
 
-  return card;
+  return button;
 }
 
-export function connectSavedDrawings(playground, { openButton, panel, onOpen }) {
-  const list = panel.querySelector("ul");
-  const note = panel.querySelector("p");
-  const openFileButton = panel.querySelector("#open-svg");
-  const openFileInput = panel.querySelector("#open-svg-file");
+function createPicture(source) {
+  const picture = document.createElement("img");
 
-  async function refresh() {
-    const drawings = await useDrawings("readonly", (stored) => stored.getAll());
-    const actions = {
-      onOpen: (id) => attempt(async () => {
-        await openDrawing(playground, id);
-        panel.close();
-        onOpen();
-      }),
-      onDelete: (id) => attempt(async () => {
-        await useDrawings("readwrite", (stored) => stored.delete(id));
-        await refresh();
-      }),
-    };
+  picture.alt = "";
+  picture.src = source;
 
-    list.replaceChildren(...drawings.reverse().map((drawing) => createCard(drawing, actions)));
-    note.textContent = drawings.length > 0 ? "Opening one replaces what is on the sheet. They are kept in this browser only." : "Nothing saved yet.";
+  return picture;
+}
+
+/**
+ * The drawing on the sheet as a file: what it is called, where it is kept, and whether it has changed since.
+ * Before another takes its place it is kept by itself, so that nothing drawn is lost.
+ */
+export class DrawingFile {
+  constructor(playground, { save, onChange = () => {} }) {
+    this.playground = playground;
+    this.save = save;
+    this.onChange = onChange;
+    this.start();
   }
 
+  start({ id, name = UNTITLED } = {}) {
+    this.id = id;
+    this.name = name;
+    this.keptEdits = this.playground.edits;
+    this.keepingFailed = false;
+    this.onChange(this);
+  }
+
+  get isChanged() {
+    return this.playground.edits !== this.keptEdits;
+  }
+
+  rename(name) {
+    const chosen = name.trim() || UNTITLED;
+
+    if (chosen !== this.name) {
+      this.name = chosen;
+      this.keptEdits = -1;
+      this.onChange(this);
+    }
+  }
+
+  async keep(quality = this.playground.qualityName, onProgress = undefined) {
+    // Read first, so that a line drawn while it is stored still counts as a change.
+    const { edits } = this.playground;
+
+    this.id = await this.save(quality, onProgress, { id: this.id, name: this.name });
+    this.keptEdits = edits;
+    this.keepingFailed = false;
+    this.onChange(this);
+  }
+
+  /** The second time it goes on without, as a browser that cannot store drawings would otherwise never open another. */
+  async makeWay() {
+    if (!this.isChanged || this.playground.blank || this.keepingFailed) {
+      return;
+    }
+
+    try {
+      await this.keep();
+    } catch (error) {
+      this.keepingFailed = true;
+      throw new Error(`the drawing on the sheet could not be kept (${error.message}). Choose again to go on without it`);
+    }
+  }
+}
+
+export function connectDrawings(playground, { file, openButton, panel, onOpen, onProblem }) {
+  const list = panel.querySelector("[data-yours]");
+  const examples = panel.querySelector("[data-examples]");
+  const note = panel.querySelector('[role="status"]');
+  const openFileButton = panel.querySelector("#open-svg");
+  const openFileInput = panel.querySelector("#open-svg-file");
+  let working = false;
+
   async function attempt(act) {
+    if (working) {
+      return;
+    }
+
+    working = true;
+
     try {
       await act();
     } catch (error) {
       console.error(error);
-      note.textContent = `That did not work: ${error.message}`;
+      note.textContent = `That did not work: ${error.message}.`;
+
+      if (!panel.open) {
+        onProblem(note.textContent);
+      }
+    } finally {
+      working = false;
     }
   }
 
-  openButton.addEventListener("click", () => {
-    list.replaceChildren();
-    note.textContent = "";
-    openDialog(panel);
-    attempt(refresh);
-  });
-
-  openFileButton?.addEventListener("click", () => {
-    openFileInput?.click();
-  });
-
-  openFileInput?.addEventListener("change", async () => {
-    const file = openFileInput.files?.[0];
-    openFileInput.value = "";
-
-    if (!file) {
-      return;
-    }
-
-    await attempt(async () => {
+  /** Keeps what is on the sheet, puts something else there, and goes back to it. */
+  function replaceSheet(act) {
+    return attempt(async () => {
       note.textContent = "Opening…";
-      await playground.openDrawing(drawingFromPenSvg(await file.text(), playground.settings));
+      await file.makeWay();
+      file.start(await act());
+      note.textContent = "";
       panel.close();
       onOpen();
     });
+  }
+
+  function openKept({ id, name = UNTITLED }, { replays = false } = {}) {
+    return replaceSheet(async () => {
+      await openDrawing(playground, id);
+      playground.forgetHistory();
+      playground.keepAsDrawing();
+
+      if (replays) {
+        playground.replayLines();
+      }
+
+      return { id, name };
+    });
+  }
+
+  function openExample({ id, label }, replays) {
+    return replaceSheet(async () => {
+      await playground.openExample(id, { replays });
+
+      return { name: label };
+    });
+  }
+
+  async function refresh() {
+    const drawings = await useDrawings("readonly", (stored) => stored.getAll());
+
+    drawings.sort((one, other) => other.savedAt - one.savedAt);
+    list.replaceChildren(...drawings.map((drawing) => {
+      const { id, name = UNTITLED, savedAt, preview } = drawing;
+      const picture = preview ? createPicture(URL.createObjectURL(preview)) : null;
+      const { card, actions } = createCard({
+        name,
+        detail: savedAt.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+        picture,
+        onOpen: () => openKept(drawing),
+        onReplay: () => openKept(drawing, { replays: true }),
+      });
+
+      picture?.addEventListener("load", () => URL.revokeObjectURL(picture.src));
+      actions.append(createDeleteButton(name, () => attempt(async () => {
+        await useDrawings("readwrite", (stored) => stored.delete(id));
+
+        // What is still on the sheet is a drawing of its own again.
+        if (file.id === id) {
+          file.id = undefined;
+          file.keptEdits = -1;
+        }
+
+        await refresh();
+      })));
+
+      return card;
+    }));
+    note.textContent = drawings.length > 0 ? "" : "Nothing here yet. Your drawings are kept in this browser only.";
+  }
+
+  function listExamples() {
+    if (examples.children.length > 0) {
+      return;
+    }
+
+    for (const { examples: group } of EXAMPLE_GROUPS) {
+      for (const example of group) {
+        const picture = createPicture(`assets/examples/${example.id}.jpg`);
+
+        picture.loading = "lazy";
+        examples.append(createCard({
+          name: example.label,
+          picture,
+          onOpen: () => openExample(example, false),
+          onReplay: () => openExample(example, true),
+        }).card);
+      }
+    }
+  }
+
+  async function show() {
+    note.textContent = "";
+    listExamples();
+
+    if (!panel.open) {
+      panel.showModal();
+      panel.scrollTop = 0;
+    }
+
+    await attempt(refresh);
+  }
+
+  function startNew() {
+    return replaceSheet(async () => {
+      playground.startNewSheet();
+
+      return {};
+    });
+  }
+
+  openButton.addEventListener("click", show);
+  panel.querySelector("[data-new]").addEventListener("click", startNew);
+  openFileButton.addEventListener("click", () => openFileInput.click());
+  openFileInput.addEventListener("change", () => {
+    const [chosen] = openFileInput.files ?? [];
+
+    openFileInput.value = "";
+
+    if (chosen) {
+      replaceSheet(async () => {
+        const drawing = drawingFromPenSvg(await chosen.text(), playground.settings);
+
+        await playground.openDrawing(drawing);
+        playground.forgetHistory();
+        playground.keepAsDrawing();
+
+        return { name: chosen.name.replace(/\.svg$/i, "") };
+      });
+    }
   });
+
+  return { show, startNew };
 }

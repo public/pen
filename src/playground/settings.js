@@ -6,13 +6,14 @@ import { updateOlderView } from "./views.js";
 export const DEFAULT_SETTINGS = {
   ...DEFAULT_PARAMETERS,
 
-  content: "text",
+  // What a link asks for. A sheet of your own, "freehand", unless it names a text or an example.
+  content: "freehand",
   text: "The ink is still wet where the pen slowed down.",
   sketch: "sprig",
   // Your own nib and hand, kept while an example uses its own.
   ownPen: {},
   speed: 1,
-  loop: true,
+  loop: false,
   // Wet tools for the Yours/freehand mode. Water adds water and rewets dye; it adds no pigment.
   wetTool: "none",
   wetRadius: 5,

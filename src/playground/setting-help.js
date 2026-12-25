@@ -63,6 +63,15 @@ function show(button, text, showExample) {
 
   const icon = button.getBoundingClientRect();
   const { width, height } = element.getBoundingClientRect();
+  const panel = button.closest("[data-help-beside]")?.getBoundingClientRect();
+
+  // Beside the panel, so that it never covers the slider it is about.
+  if (panel && panel.left >= width + GAP_PX * 2) {
+    element.style.left = `${panel.left - GAP_PX - width}px`;
+    element.style.top = `${Math.max(GAP_PX, Math.min(icon.top - GAP_PX * 2, window.innerHeight - height - GAP_PX))}px`;
+    return;
+  }
+
   const left = icon.left + icon.width / 2 - width / 2;
   const below = icon.bottom + GAP_PX;
   const fitsBelow = below + height + GAP_PX <= window.innerHeight;

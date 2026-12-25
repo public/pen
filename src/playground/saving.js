@@ -89,7 +89,8 @@ async function savePicture(playground, qualityName, { scale, transparent }, onPr
   await download(PICTURE_NAME, picture);
 }
 
-async function saveDrawing(playground, qualityName, onProgress) {
+/** `file` says which drawing this is, and what it is called. Gives back its id. */
+export async function saveDrawing(playground, qualityName, onProgress = () => {}, file = {}) {
   playground.layFreshSheet();
   playground.draw();
 
@@ -99,21 +100,18 @@ async function saveDrawing(playground, qualityName, onProgress) {
   if (playground.svg) {
     // There is no simulation to make finer ink with, so quality has nothing to change: the drawing is kept as
     // it is drawn, and opening it draws it again.
-    await keepDrawing(playground.takeDrawing({ withInk: false }), await drawingPreview);
-
-    return;
+    return keepDrawing(playground.takeDrawing({ withInk: false }), await drawingPreview, file);
   }
 
   if (qualityName === playground.qualityName) {
     const drawing = await captureDrawing(playground, true);
 
-    await keepDrawing(drawing, await drawingPreview);
-    return;
+    return keepDrawing(drawing, await drawingPreview, file);
   }
 
   const finer = await withCopy(playground, qualityName, onProgress, async (sheet, drawing) => ({ ...drawing, quality: qualityName, ink: await sheet.takeInk() }));
 
-  await keepDrawing(finer, await drawingPreview);
+  return keepDrawing(finer, await drawingPreview, file);
 }
 
 /** The SVG is built from the performance and the settings, so it needs neither the ink simulation nor a finer sheet: both renderers can hand it over. */
@@ -140,7 +138,9 @@ export function describeQuality(playground, qualityName) {
   return "This drawing was saved before strokes were recorded, so only the paper gets finer.";
 }
 
-export function connectSaving(playground, button, panel) {
+/** `keep` stores the drawing in this browser in the quality it is given. */
+export function connectSaving(playground, button, panel, { keep = (quality, onProgress) => saveDrawing(playground, quality, onProgress) } = {}) {
+  const label = button.textContent;
   const form = panel.querySelector("form");
   const { quality, size, paper } = form.elements;
   const qualityChoice = quality.closest("label");
@@ -216,7 +216,7 @@ export function connectSaving(playground, button, panel) {
       const choice = event.submitter.value;
 
       if (choice === "drawing") {
-        await saveDrawing(playground, quality.value, showProgress);
+        await keep(quality.value, showProgress);
       } else {
         if (!download) {
           throw new Error("This page cannot download a file");
@@ -237,6 +237,6 @@ export function connectSaving(playground, button, panel) {
     }
 
     button.disabled = false;
-    setTimeout(() => (button.textContent = "Save"), 2500);
+    setTimeout(() => (button.textContent = label), 2500);
   });
 }

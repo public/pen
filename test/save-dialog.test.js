@@ -215,12 +215,12 @@ test("the Quality note says what the simulation will do, and that it does not ap
   assert.match(describeQuality({ svg: false, qualityName: "high", simulation: { recording: { complete: false } } }, "ultra"), /only the paper gets finer/);
 });
 
-test("the transport bar has no export button", () => {
-  const transport = between('<section class="transport"', "</section>");
+test("the bar has one Export button, which leaves the kinds of file to the dialog", () => {
+  const bar = between('<header class="topbar">', "</header>");
 
   assert.doesNotMatch(page, /id="export-svg"/);
-  assert.doesNotMatch(transport, /Export SVG/);
-  assert.doesNotMatch(transport, /svg/i);
+  assert.match(bar, /<button type="button" id="save">Export<\/button>/);
+  assert.doesNotMatch(bar.replace(/<svg[\s\S]*?<\/svg>/g, ""), /svg/i);
 });
 
 test("a drawing exports as one SVG file from a playground with no ink simulation", async () => {

@@ -1,0 +1,199 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+import { EXAMPLE_GROUPS } from "../src/hand/examples.js";
+import { PEN_PRESETS } from "../src/presets/pen-presets.js";
+import { DrawingFile } from "../src/playground/saved-drawings.js";
+import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
+import { readLink } from "../src/playground/settings-link.js";
+import { flipBoth, loadPanels, savePanels } from "../src/playground/side-panels.js";
+import { TOOLS, ToolMemory, toolIdOf } from "../src/playground/tools.js";
+
+/* The page is laid out as a drawing app: a bar, the paper, and two sidebars that slide over it. These read the page, its
+   stylesheet and the panel's builder, and run what needs no browser. */
+
+const page = await readFile(new URL("../index.html", import.meta.url), "utf8");
+const styles = await readFile(new URL("../style.css", import.meta.url), "utf8");
+const panel = await readFile(new URL("../src/playground/control-panel.js", import.meta.url), "utf8");
+
+function between(start, end) {
+  const from = page.indexOf(start);
+
+  assert.notEqual(from, -1, `${start} is in index.html`);
+
+  const to = page.indexOf(end, from);
+
+  assert.notEqual(to, -1, `${end} follows it`);
+
+  return page.slice(from, to);
+}
+
+function createStorage() {
+  const kept = new Map();
+
+  return { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+}
+
+test("the bar holds only what concerns the whole drawing", () => {
+  const bar = between('<header class="topbar">', "</header>");
+  const menus = between('<div id="drawing-menu"', '<div class="workspace">');
+
+  for (const id of ["toggle-tools", "open", "drawing-menu-button", "undo", "redo", "zoom-button", "save", "toggle-settings"]) {
+    assert.match(bar, new RegExp(`id="${id}"`), `the bar has ${id}`);
+  }
+
+  for (const id of ["keep", "restart", "replay", "copy-link", "reset", "zoom", "follow"]) {
+    assert.doesNotMatch(bar, new RegExp(`id="${id}"`), `${id} is not in the bar`);
+    assert.match(menus, new RegExp(`id="${id}"`), `${id} is in a menu`);
+  }
+
+  for (const name of ["quality", "pen", "debug"]) {
+    assert.match(menus, new RegExp(`data-workbench-tab="${name}"`), `the menu opens ${name}`);
+  }
+});
+
+test("nothing plays by itself: there is no play, speed or repeat, and the page starts to be drawn on", () => {
+  for (const id of ["play", "speed", "loop", "sketch"]) {
+    assert.doesNotMatch(page, new RegExp(`id="${id}"`), `${id} is gone`);
+  }
+
+  assert.equal(DEFAULT_SETTINGS.content, "freehand");
+  assert.equal(DEFAULT_SETTINGS.loop, false);
+});
+
+test("the sidebars slide over the paper, which keeps its size, and appear at once for those who want less motion", () => {
+  assert.match(styles, /\.stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/s, "the paper fills the workspace");
+  assert.match(styles, /\.tool-rail, \.panel, #tool-chip \{ transition: transform/, "they slide");
+  assert.match(styles, /prefers-reduced-motion: reduce\) \{ \.tool-rail, \.panel, #tool-chip \{ transition: none/, "or appear at once");
+
+  for (const [toggle, controls] of [["toggle-tools", "tool-rail"], ["toggle-settings", "settings-panel"]]) {
+    assert.match(page, new RegExp(`id="${toggle}"[^>]*aria-controls="${controls}"[^>]*aria-expanded`), `${toggle} says what it shows`);
+  }
+});
+
+test("the shortcut hides whatever is out, or brings both back, and the page remembers", () => {
+  assert.deepEqual(flipBoth({ tools: true, settings: true }), { tools: false, settings: false });
+  assert.deepEqual(flipBoth({ tools: false, settings: true }), { tools: false, settings: false });
+  assert.deepEqual(flipBoth({ tools: false, settings: false }), { tools: true, settings: true });
+
+  const storage = createStorage();
+
+  savePanels({ tools: false, settings: true, tab: "light", handwriting: true }, storage);
+  assert.deepEqual(loadPanels(storage), { tools: false, settings: true, tab: "light", handwriting: true });
+  storage.setItem("pen-playground-panels", '{"tools":"no"}');
+  assert.equal(loadPanels(storage).tools, true, "what makes no sense is left out");
+});
+
+test("the settings are three tabs, each naming its panel", () => {
+  const settings = between('<aside id="settings-panel"', "</aside>");
+
+  for (const name of ["tool", "paper", "light"]) {
+    const [, controls] = settings.match(new RegExp(`role="tab" id="tab-${name}" data-tab="${name}" aria-controls="([\\w-]+)"`)) ?? [];
+
+    assert.ok(controls, `there is a ${name} tab`);
+    assert.match(settings, new RegExp(`id="${controls}"[^>]*role="tabpanel" aria-labelledby="tab-${name}"`), "it has its panel");
+  }
+
+  for (const id of ["save-pen", "save-paper", "calligraphy", "write"]) {
+    assert.match(settings, new RegExp(`id="${id}"`), `the panel keeps ${id}`);
+  }
+});
+
+test("every tool starts from a preset of its own, and remembers how it was left", () => {
+  const storage = createStorage();
+  const memory = new ToolMemory(storage);
+
+  assert.equal(TOOLS.length, 9);
+
+  for (const { id, starts } of TOOLS) {
+    assert.ok(PEN_PRESETS.some(({ name }) => name === starts), `${starts} is a preset`);
+
+    if (id !== "handwriting") {
+      assert.equal(toolIdOf(memory.recall(id)), id, `${id} starts as itself`);
+    }
+  }
+
+  memory.keep("gel", { ...DEFAULT_SETTINGS, ...memory.recall("gel"), nibWidth: 1.23 });
+  assert.equal(new ToolMemory(storage).recall("gel").nibWidth, 1.23, "also after a reload");
+  assert.notEqual(memory.recall("rollerball").nibWidth, 1.23, "and only that one");
+
+  memory.keep("gel", DEFAULT_SETTINGS);
+  assert.equal(memory.recall("gel").pen, "gel", "never as another tool");
+});
+
+test("a link that names no pen gives the usual one, not the water brush", () => {
+  const { pen, wetTool, inkColor } = readLink("#write=Hello");
+
+  assert.deepEqual({ pen, wetTool, inkColor }, { pen: DEFAULT_SETTINGS.pen, wetTool: "none", inkColor: DEFAULT_SETTINGS.inkColor });
+});
+
+test("a drawing is kept before another takes its place, and only if it changed", async () => {
+  const playground = { edits: 0, blank: false, qualityName: "high" };
+  const saved = [];
+  const file = new DrawingFile(playground, {
+    async save(quality, onProgress, which) {
+      saved.push(which);
+
+      return 7;
+    },
+  });
+
+  await file.makeWay();
+  assert.equal(saved.length, 0, "nothing was drawn");
+
+  playground.edits = 2;
+  await file.makeWay();
+  assert.deepEqual(saved, [{ id: undefined, name: "Untitled" }]);
+
+  file.rename("Owl");
+  await file.makeWay();
+  assert.deepEqual(saved[1], { id: 7, name: "Owl" }, "it stays the same drawing");
+  await file.makeWay();
+  assert.equal(saved.length, 2);
+});
+
+test("if a drawing cannot be kept, the first try says so and the next goes on", async () => {
+  const playground = { edits: 0, blank: false, qualityName: "high" };
+  const file = new DrawingFile(playground, { save: () => Promise.reject(new Error("no room")) });
+
+  playground.edits = 1;
+  await assert.rejects(file.makeWay(), /no room/);
+  await file.makeWay();
+});
+
+test("every example has its picture for the Drawings screen", async () => {
+  for (const { id } of EXAMPLE_GROUPS.flatMap(({ examples }) => examples)) {
+    const picture = await readFile(new URL(`../assets/examples/${id}.jpg`, import.meta.url));
+
+    assert.ok(picture.length > 2000, `${id} has a picture`);
+  }
+});
+
+test("the model view select has room, so its words are never cut", () => {
+  assert.match(page, /<option value="">Off<\/option>/, "the unset choice is short");
+
+  for (const [, selector, body] of styles.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    if (selector.includes("#model-view")) {
+      assert.doesNotMatch(body, /max-(?:inline-)?size|max-width/, "nothing caps the model view select");
+    }
+  }
+});
+
+test("pen and paper tiles keep one line, and carry the whole name in their title", () => {
+  assert.match(panel, /button\.title = preset\.name/, "the tile names itself in full");
+  assert.match(panel, /createElement\("span", "preset-name", preset\.name\)/, "the visible name is its own span");
+
+  const rule = styles.match(/\.preset-name\s*\{([^}]*)\}/)?.[1] ?? "";
+
+  assert.match(rule, /overflow:\s*hidden/, "a long name is cut, not wrapped");
+  assert.match(rule, /text-overflow:\s*ellipsis/, "a cut name ends in an ellipsis");
+  assert.match(rule, /white-space:\s*nowrap/, "a name keeps to one line");
+});
+
+test("style.css spends almost no raw lengths: what is left is the paper's data and ma's hairlines", () => {
+  const withoutComments = styles.replace(/\/\*[\s\S]*?\*\//g, "");
+  const raw = [...withoutComments.matchAll(/(?<![\w.-])\d+(?:\.\d+)?(?:px|rem|em|vh|svh|dvh|vw|%|ch)\b/g)];
+
+  assert.ok(raw.length <= 30, `style.css has ${raw.length} raw lengths, not the ~30 it started with`);
+});

@@ -1,35 +1,109 @@
-/* IDEA the paper, with the few controls drawing needs on its edge; the pen's settings beside it
-   SHELL pen's own: the paper, the compact transport on its edge, and the panel
+/* IDEA the paper fills the window; the tools and the settings slide in over it, and never move it
+   SHELL pen's own: the bar, the paper, the tool rail on its left and the settings on its right
    DATA pen's own: the ink, the paper, the graphs and the mock web page, in their own colours
-   PARTS ma's: the grid, the voices, the buttons, the chips, the facts, the details, the sheets */
+   PARTS ma's: the voices, the buttons, the chips, the facts, the details, the sheets */
 :root {
   /* pen's own measures, each a whole number of ma's half-baseline or a step of its scale */
-  --pen-panel: calc(var(--ma-lh) * 15);
-  --pen-content: calc(var(--ma-r6) * 4);
+  --pen-rail: calc(var(--ma-lh) * 4.3);
+  --pen-panel: calc(var(--ma-lh) * 12);
   --pen-trace: calc(var(--ma-r6) * 3);
-  /* The paper's share of a phone screen. It is pen's shell, so it is a share of the window rather than
-     a step of ma's type scale; 88% leaves the drawing more than half the screen under the transport. */
-  --pen-stage: 88svh;
+  --pen-slide: 0.24s;
+  /* What is chosen: a fill that stands out from the panel, with a ring in the colour of the words. */
+  --pen-chosen: color-mix(in srgb, var(--ma-raised) 82%, var(--ma-fg) 18%);
+  --pen-ring: inset 0 0 0 2px var(--ma-fg);
   /* pen's hairlines, from ma's own rule colour: edges around things over the paper, and rules between
      sections. Written once here, so no rule has a raw thickness of its own. */
   --pen-edge: 0 0 0 1px var(--ma-rule);
   --pen-edge-inset: inset 0 0 0 1px var(--ma-rule);
   --pen-rule-above: inset 0 1px var(--ma-rule);
   --pen-rule-below: inset 0 -1px var(--ma-rule);
-  --pen-rule-left: inset 1px 0 var(--ma-rule);
 }
 
-/* The shell: the paper fills the window beside the settings, and the transport floats on its edge. */
+/* The shell: a bar, and under it the paper, which everything else slides over. */
 html, body { block-size: 100%; }
-body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); grid-template-rows: minmax(0, 1fr); overflow: hidden; }
-.stage { grid-column: 1; grid-row: 1; position: relative; overflow: hidden; isolation: isolate; container-type: size; }
-.panel {
-  grid-column: 2; grid-row: 1;
-  /* ma's grid with one content column: the panel's two vertical edges are its margins */
-  --ma-columns: 1; --ma-margin: var(--ma-r3); --ma-gutter: var(--ma-r2);
-  row-gap: var(--ma-h); min-block-size: 0; overflow-y: auto; scrollbar-gutter: stable;
-  padding-block: var(--ma-r3); background: var(--ma-bg); box-shadow: var(--pen-rule-left);
+html { scrollbar-gutter: auto; }
+body { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.workspace { position: relative; overflow: hidden; --covered-left: 0; --covered-right: 0; }
+.stage { position: absolute; inset: 0; overflow: hidden; isolation: isolate; container-type: size; }
+
+.topbar { display: flex; align-items: center; gap: var(--ma-r1); padding: var(--ma-r1) var(--ma-r2); background: var(--ma-bg); box-shadow: var(--pen-rule-below); }
+.playground-title { margin-inline: var(--ma-r1) var(--ma-r2); font-family: var(--ma-serif); font-size: var(--ma-size-lede); font-weight: var(--ma-display-weight); line-height: var(--ma-lh); }
+.bar-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--ma-r1); min-inline-size: 0;
+  padding-inline: var(--ma-r2); background: none; color: var(--ma-fg); box-shadow: none; border-radius: var(--ma-r1); white-space: nowrap;
 }
+.bar-button:hover:not(:disabled), .bar-button[aria-expanded="true"]:hover { background: var(--ma-raised); }
+.bar-button:disabled { background: none; box-shadow: none; opacity: 0.6; }
+.bar-icon { flex: none; padding-inline: var(--ma-r1); min-inline-size: calc(var(--ma-h) * var(--ma-control)); }
+.bar-icon[aria-expanded="true"] { background: var(--pen-chosen); }
+.bar-space { flex: 1; }
+#drawing-menu-button { flex: 0 1 auto; }
+#drawing-name { overflow: hidden; text-overflow: ellipsis; }
+#zoom-button { font-variant-numeric: tabular-nums; }
+.icon { flex: none; inline-size: var(--ma-h); block-size: var(--ma-h); scale: 1.4; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.bar-button > .icon + span { margin-inline-start: var(--ma-r1); }
+
+.menu {
+  position: fixed; inset: auto; margin: 0; border: 0; inline-size: calc(var(--ma-lh) * 11); max-block-size: 85dvh; overflow-y: auto;
+  padding: var(--ma-h) var(--ma-r2); background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
+}
+.menu:popover-open { display: grid; gap: var(--ma-h); }
+.menu input[type="text"], .menu input[type="range"] { inline-size: 100%; }
+.menu-items { display: grid; padding-block-start: var(--ma-r1); box-shadow: var(--pen-rule-above); }
+.menu-items button {
+  display: flex; justify-content: space-between; align-items: center; padding-inline: var(--ma-r1); background: none; color: var(--ma-fg); box-shadow: none;
+  border-radius: var(--ma-r1); font-weight: var(--ma-weight); text-align: start;
+}
+.menu-items button:hover:not(:disabled) { background: var(--ma-raised); }
+.menu-items button[aria-pressed="true"] { background: var(--pen-chosen); }
+.menu-items kbd { font: var(--ma-weight) var(--ma-size-micro) / 1 var(--ma-mono); color: var(--ma-fg-2); }
+.menu a, .panel a { color: var(--ma-b-text); text-underline-offset: 0.2em; }
+
+/* Both sides slide in from their own edge. What is away is hidden once it has gone. */
+.tool-rail, .panel, #tool-chip { transition: transform var(--pen-slide) var(--ma-glide), visibility var(--pen-slide); }
+.tool-rail {
+  position: absolute; z-index: 4; inset: 0 auto 0 0; inline-size: var(--pen-rail); overflow-y: auto; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: var(--ma-r1); padding: var(--ma-r1); background: var(--ma-bg); box-shadow: var(--pen-edge);
+}
+.tool-rail.away, #tool-chip.away { transform: translateX(-105%); visibility: hidden; }
+.tool {
+  flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ma-r1); block-size: auto; height: auto; min-inline-size: 0; padding: var(--ma-r1); background: none; color: var(--ma-fg); box-shadow: none; border-radius: var(--ma-r1);
+  font: var(--ma-weight-medium) var(--ma-size-micro) / var(--ma-h) var(--ma-sans); text-align: center; white-space: nowrap;
+}
+.tool:hover:not([aria-pressed="true"]) { background: var(--ma-raised); }
+.tool[aria-pressed="true"] { background: var(--pen-chosen); box-shadow: var(--pen-ring); }
+/* Data: the line each tool makes, on its own paper. */
+.tool-sample { display: block; inline-size: 100%; block-size: calc(var(--ma-lh) * 1.45); border-radius: var(--ma-r1); background: #f5f0e3 center / contain no-repeat; }
+.tool-sample[data-tool="handwriting"] { background-image: url("assets/tools/handwriting.jpg"); background-size: cover; }
+#tool-chip {
+  position: absolute; z-index: 3; inset: var(--ma-r3) auto auto 0; inline-size: calc(var(--pen-rail) * 0.85); block-size: auto; height: auto; padding: var(--ma-r1);
+  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: 0 var(--ma-r2) var(--ma-r2) 0;
+}
+.panel {
+  position: absolute; z-index: 4; inset: 0 0 0 auto; inline-size: min(var(--pen-panel), 80%); overflow-y: auto; scrollbar-width: thin; scrollbar-gutter: stable;
+  background: var(--ma-bg); box-shadow: var(--pen-edge);
+}
+.panel.away { transform: translateX(105%); visibility: hidden; }
+@media (prefers-reduced-motion: reduce) { .tool-rail, .panel, #tool-chip { transition: none; } }
+
+.tabs { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(3, 1fr); background: var(--ma-bg); box-shadow: var(--pen-rule-below); }
+.tabs button { background: none; color: var(--ma-fg-2); box-shadow: none; border-radius: 0; }
+.tabs button:hover { color: var(--ma-fg); background: none; }
+.tabs button[aria-selected="true"] { color: var(--ma-fg); box-shadow: inset 0 -3px var(--ma-fg); }
+.tabs button:focus-visible { outline-offset: -3px; }
+.tab-panel { display: grid; align-content: start; gap: var(--ma-h); padding: var(--ma-r2) var(--ma-r2) var(--ma-r4) var(--ma-r3); }
+.tab-panel[hidden], .tab-panel > [hidden] { display: none; }
+.tab-panel > h2 { margin: 0; font: var(--ma-weight-strong) var(--ma-size-body) / var(--ma-lh) var(--ma-sans); }
+.controls { display: grid; gap: var(--ma-r1); }
+.controls:empty, #tool-note:empty { display: none; }
+.handwriting { display: grid; gap: var(--ma-r1); }
+.handwriting textarea { inline-size: 100%; resize: vertical; }
+.switch { display: inline-flex; align-items: center; gap: var(--ma-r1); min-block-size: var(--ma-lh); font: var(--ma-weight) var(--ma-size-control) / var(--ma-lh) var(--ma-sans); }
+.switch-row { display: flex; align-items: center; gap: var(--ma-r1); }
+#write { inline-size: 100%; }
+.more > summary { padding-block: var(--ma-r1); cursor: pointer; color: var(--ma-b-text); font: var(--ma-weight-medium) var(--ma-size-control) / var(--ma-lh) var(--ma-sans); }
+.preset-saver { display: grid; gap: var(--ma-r1); }
+.quick { display: none; }
 
 /* The paper itself: canvases and the mock web page drawn under the ink. */
 #scene, #svg-scene, #light-layer, #tip-outlines { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; }
@@ -60,9 +134,9 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 #web-page [data-note] { position: absolute; inset: auto 48px 76px; block-size: 24%; }
 
 /* A problem while drawing, over the paper but on the page's own surface, so it reads on any paper.
-   It sits above the transport, which is on the paper's bottom edge. */
+   It keeps clear of whatever is out over the paper. */
 #problem {
-  position: absolute; z-index: 3; inset: auto var(--ma-r4) calc(var(--ma-h) * 21) var(--ma-r4);
+  position: absolute; z-index: 3; inset: auto calc(var(--covered-right) + var(--ma-r4)) var(--ma-r4) calc(var(--covered-left) + var(--ma-r4));
   max-inline-size: calc(var(--ma-lh) * 20); background: var(--ma-bg);
 }
 
@@ -110,14 +184,10 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 @media (scripting: none) { #compiling { display: none; } }
 
 /* The light: a disc seen from above, the dot where the light is. */
-.light {
-  position: absolute; z-index: 1; top: var(--ma-r3); right: var(--ma-r3);
-  display: grid; justify-items: center; gap: var(--ma-r1); padding: var(--ma-r1);
-  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
-  font: var(--ma-weight-medium) var(--ma-size-micro) / var(--ma-h) var(--ma-sans); color: var(--ma-fg);
-}
+.light { display: flex; align-items: center; gap: var(--ma-r3); }
+.light[hidden] { display: none; }
 #light-pad {
-  position: relative; inline-size: calc(var(--ma-h) * 4); block-size: calc(var(--ma-h) * 4); border-radius: 50%;
+  position: relative; flex: none; inline-size: calc(var(--ma-lh) * 4); block-size: calc(var(--ma-lh) * 4); border-radius: 50%;
   background: radial-gradient(circle,
     var(--ma-bg) 0 30%,
     color-mix(in srgb, var(--ma-raised) 45%, var(--ma-fg) 55%) 31% 66%,
@@ -132,7 +202,7 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 
 /* What the model holds in the cell under the pointer, over the paper. */
 #model-card {
-  position: absolute; z-index: 1; top: calc(var(--ma-h) * 12); right: var(--ma-r3);
+  position: absolute; z-index: 1; top: var(--ma-r3); right: calc(var(--covered-right) + var(--ma-r3));
   display: grid; gap: var(--ma-h); inline-size: calc(var(--ma-lh) * 9); padding: var(--ma-h) var(--ma-r3);
   background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
   pointer-events: none;
@@ -155,7 +225,7 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 
 /* The scale: a small ruler on the paper, so the ruling has a size. Its width is set as the zoom changes. */
 #scale-ruler {
-  position: absolute; z-index: 1; inset: var(--ma-r3) auto auto var(--ma-r3);
+  position: absolute; z-index: 1; inset: auto auto var(--ma-r3) calc(var(--covered-left) + var(--ma-r3));
   display: flex; flex-direction: column; align-items: center; padding: 0;
   color: #1d1b36;
   font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono);
@@ -167,27 +237,6 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
   background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px calc(100% / var(--parts, 5))) bottom / 100% 100% no-repeat border-box;
 }
 
-/* The transport: play, Save and More on the paper's bottom edge, with the three things to draw ruled
-   off below them. Its choices are ma filter chips and its actions ma buttons, each a control tall, so
-   one line has one height. */
-.transport {
-  position: absolute; z-index: 2; inset: auto auto var(--ma-r3) var(--ma-r3);
-  inline-size: min(calc(100% - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 26));
-  display: grid; gap: var(--ma-h); padding: var(--ma-h);
-  background: var(--ma-bg); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); corner-shape: squircle;
-}
-.transport-row, .content { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-h) var(--ma-r2); }
-.transport-tabs { margin-inline-start: auto; }
-#play { flex: none; }
-/* A choice is not an action: the chips are one group on their own line, ruled off from the buttons. */
-.transport-choices { padding-block-start: var(--ma-h); box-shadow: var(--pen-rule-above); }
-.transport .ma-filter { height: calc(var(--ma-h) * var(--ma-control)); padding-inline: var(--ma-r2); }
-.content > input, .content > select { flex: 1 1 var(--pen-content); min-inline-size: 0; }
-#highlight-color-label {
-  display: inline-flex; align-items: center; gap: var(--ma-r1);
-  min-block-size: calc(var(--ma-h) * var(--ma-control));
-  font: var(--ma-weight) var(--ma-size-control) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg); white-space: nowrap;
-}
 #highlight-color-label input[type="color"] {
   inline-size: var(--ma-chip); block-size: var(--ma-chip); padding: 0; border: 0; border-radius: var(--ma-r1);
   background: none; box-shadow: var(--pen-edge-inset); cursor: pointer; appearance: none;
@@ -195,23 +244,6 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 #highlight-color-label input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 #highlight-color-label input[type="color"]::-webkit-color-swatch { border: 0; border-radius: var(--ma-r1); }
 #highlight-color-label input[type="color"]::-moz-color-swatch { border: 0; border-radius: var(--ma-r1); }
-#example-hand-link {
-  flex: none; display: inline-grid; place-items: center;
-  inline-size: var(--ma-chip); block-size: var(--ma-chip); padding: 0;
-  color: var(--ma-fg-2); text-decoration: none;
-}
-#example-hand-link:hover, #example-hand-link:focus-visible { color: var(--ma-fg); }
-#example-hand-link span { font: var(--ma-weight) var(--ma-size-control) / 1 var(--ma-sans); }
-
-/* The panel: a headline, the pens and papers, the settings, and the way back to the defaults. The
-   headline is sized for the panel's 15 baselines, not ma's page display step, which is wider than the
-   panel on a wide screen; it takes two baselines a line so its height stays on the rhythm too. */
-.playground-title {
-  font-family: var(--ma-serif); font-size: var(--ma-r5); font-weight: var(--ma-display-weight);
-  line-height: calc(var(--ma-lh) * 2); text-wrap: balance;
-}
-.panel h2 { margin-block-start: var(--ma-h); }
-.panel a { color: var(--ma-b-text); text-underline-offset: 0.2em; }
 /* Pen and paper tiles: one line each, so a long name never makes its neighbours taller. The name is
    cut with an ellipsis; the tile carries the whole of it in its title. */
 .presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: var(--ma-h) var(--ma-r2); }
@@ -222,7 +254,9 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
   flex: none; inline-size: var(--ma-r3); block-size: calc(var(--ma-chip) - var(--ma-r1));
   border: var(--ma-r1) solid transparent; border-radius: 50% 50% 50% 50% / 64% 64% 36% 36%;
 }
-#pen-presets, #paper-presets { grid-template-columns: 1fr; gap: 0; }
+#pen-presets { gap: var(--ma-r1); }
+#pen-presets[hidden], #pen-presets [hidden] { display: none; }
+#paper-presets { grid-template-columns: 1fr; gap: 0; }
 #paper-presets > .presets { gap: var(--ma-r2); }
 .preset-group > summary {
   display: flex; align-items: center; gap: var(--ma-h); padding-block: var(--ma-r1);
@@ -241,7 +275,6 @@ details.ma-details > summary::before {
 .preset-group[open] > summary { color: var(--ma-fg); }
 .preset-group[open] > summary::before,
 details.ma-details[open] > summary::before { rotate: 0deg; transform: rotate(180deg); }
-.preset-group + .preset-group { box-shadow: var(--pen-rule-above); }
 .preset-group > .presets { gap: var(--ma-r1); padding-block-end: var(--ma-r1); }
 #pen-presets .preset, #paper-presets .preset {
   display: grid; grid-template-columns: 1fr; align-content: start; justify-items: stretch;
@@ -250,7 +283,7 @@ details.ma-details[open] > summary::before { rotate: 0deg; transform: rotate(180
 }
 #pen-presets .preset:hover:not([aria-pressed="true"]), #paper-presets .preset:hover:not([aria-pressed="true"]) { background: transparent; }
 #pen-presets .preset[aria-pressed="true"], #paper-presets .preset[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--ma-raised) 82%, var(--ma-fg) 18%); color: var(--ma-fg);
+  background: var(--pen-chosen); color: var(--ma-fg);
 }
 #pen-presets .preset i, #paper-presets .preset i {
   display: block; inline-size: 100%; block-size: calc(var(--ma-lh) * 1.35);
@@ -272,11 +305,6 @@ details.ma-details[open] > summary::before { rotate: 0deg; transform: rotate(180
   font: var(--ma-weight-strong) var(--ma-size-small) / 1 var(--ma-sans);
 }
 .preset-remove:hover { background: var(--ma-raised); }
-.panel-heading {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-  gap: var(--ma-h) var(--ma-r2); margin-block-start: var(--ma-h);
-}
-.panel-heading h2 { margin-block: 0; }
 .panel-save {
   height: calc(var(--ma-h) * 2); padding: 0 var(--ma-r2); border-radius: var(--ma-r1);
   font: var(--ma-weight-medium) var(--ma-size-small) / 1 var(--ma-sans);
@@ -301,6 +329,8 @@ details.ma-details[open] > summary::before { rotate: 0deg; transform: rotate(180
   column-gap: var(--ma-r2); row-gap: var(--ma-r1); min-block-size: 0;
   font: var(--ma-weight) var(--ma-size-control) / calc(var(--ma-h) * 1.4) var(--ma-sans);
 }
+.control-choice .control-name { flex: none; }
+.control-choice select { min-inline-size: 0; }
 .control-name { display: flex; align-items: center; gap: var(--ma-r1); min-inline-size: 0; }
 .control output {
   color: var(--ma-fg-2); font: var(--ma-weight) var(--ma-size-small) / calc(var(--ma-h) * 1.4) var(--ma-mono);
@@ -349,25 +379,17 @@ input[type="range"] { block-size: calc(var(--ma-h) * 1.6); margin-block-end: var
 .example-now { color: var(--ma-fg); }
 .example p { margin: 0; }
 
-/* More controls: tabs on the island open a non-modal panel above it, so the sheet stays usable. */
+/* What is seldom needed opens beside the tools, without dimming the page, so the sheet stays usable. */
 #workbench {
-  position: absolute; z-index: 3;
-  inset: auto auto calc(var(--ma-r3) + var(--pen-transport-height, calc(var(--ma-lh) * 7)) + var(--ma-h)) var(--ma-r3);
-  width: min(calc(100% - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 26));
-  max-width: none; height: auto; max-height: none;
+  position: absolute; z-index: 3; inset: var(--ma-r3) auto auto calc(var(--covered-left) + var(--ma-r3));
+  width: min(calc(100% - var(--covered-left) - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 16));
+  max-width: none; height: auto; max-height: calc(100% - var(--ma-r3) - var(--ma-r3)); overflow-y: auto;
   margin: 0; padding: 0; border: 0; translate: 0 0; transition: none;
   background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge);
   border-radius: var(--ma-r2); corner-shape: squircle;
 }
 #workbench:not([open]) { display: none; }
 #workbench[open] { display: block; translate: 0 0; transition: none; }
-#workbench:has(#workbench-debug:not([hidden])) {
-  inset: var(--ma-r3) auto auto var(--ma-r3);
-  width: min(calc(100% - var(--ma-r3) - var(--ma-r3)), calc(var(--ma-lh) * 16));
-  max-height: calc(100% - var(--ma-r3) - var(--ma-r3));
-  overflow-y: auto;
-}
-#workbench:has(#workbench-debug:not([hidden])) .ma-sheet-body { padding: var(--ma-r1) var(--ma-r2); }
 #workbench-debug { gap: var(--ma-h); }
 #workbench-debug .workbench-field { gap: var(--ma-r1); }
 .frame-timing { display: grid; gap: var(--ma-r1); }
@@ -398,14 +420,14 @@ html:has(#workbench[open]) { overflow: visible; }
 @media (width < 56rem) { .debug-facts { grid-template-columns: max-content minmax(0, 1fr); } }
 #zoom, #model-view { inline-size: 100%; }
 
-/* Save and Saved drawings are centred modal dialogs, not side drawers. */
-#save-panel, #saved-drawings {
+/* Export is a centred modal dialog, not a side drawer. */
+#save-panel {
   inset: 0; margin: auto;
   width: min(calc(100% - var(--ma-r4) - var(--ma-r4)), calc(var(--ma-lh) * 18));
   max-width: none; height: auto; max-height: var(--ma-sheet-max-height);
   border-radius: var(--ma-r3); translate: 0 0; transition: none; overflow: hidden;
 }
-#save-panel::before, #saved-drawings::before { display: none; }
+#save-panel::before { display: none; }
 
 /* The Save dialog: its fields stack, because it is one column; its actions sit by what they act on. */
 .save-body { display: grid; align-content: start; gap: var(--ma-h); }
@@ -413,19 +435,24 @@ html:has(#workbench[open]) { overflow: visible; }
 .save-body legend { padding: 0; font: var(--ma-weight-strong) var(--ma-size-label) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2); }
 .save-body .ma-form-actions { justify-content: flex-start; }
 
-/* The saved drawings: a gallery of the pictures kept in this browser. */
-.saved-list {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--ma-lh) * 8), 1fr));
-  gap: var(--ma-lh) var(--ma-r3); align-items: start; margin: var(--ma-h) 0 0; padding: 0; list-style: none;
-}
-.saved-drawing {
-  display: grid; gap: var(--ma-h); inline-size: 100%; block-size: auto; padding: 0;
-  background: none; color: inherit; text-align: start; white-space: normal;
-}
-.saved-drawing img {
-  inline-size: 100%; block-size: calc(var(--ma-h) * 9); object-fit: cover;
-  border-radius: var(--ma-r1); background: var(--ma-raised);
-}
+/* The Drawings screen takes the whole window: yours, and the examples as drawings ready to open. */
+.drawings { inline-size: 100%; block-size: 100%; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; background: var(--ma-bg); color: var(--ma-fg); overflow-y: auto; }
+.drawings-page { display: grid; gap: var(--ma-h); max-inline-size: calc(var(--ma-lh) * 54); margin-inline: auto; padding: var(--ma-r4) var(--ma-r4) var(--ma-r5); }
+.drawings-page header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-r2); }
+.drawings-page h1 { flex: 1 1 calc(var(--ma-lh) * 8); margin: 0; font-family: var(--ma-serif); font-size: var(--ma-r5); font-weight: var(--ma-display-weight); line-height: calc(var(--ma-lh) * 2); }
+.drawings-page h2 { margin: var(--ma-h) 0 0; font: var(--ma-weight-strong) var(--ma-size-large) / var(--ma-lh) var(--ma-sans); }
+.drawings-page p { margin: 0; }
+.drawings-page p:empty { display: none; }
+.drawing-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--ma-lh) * 10)), 1fr)); gap: var(--ma-r3); margin: 0; padding: 0; list-style: none; }
+.drawing-card { display: grid; align-content: start; min-inline-size: 0; overflow: hidden; background: var(--ma-raised); box-shadow: var(--pen-edge); border-radius: var(--ma-r2); }
+.drawing-open { display: grid; inline-size: 100%; block-size: auto; height: auto; padding: 0 0 var(--ma-r1); background: none; color: var(--ma-fg); box-shadow: none; border-radius: 0; text-align: start; white-space: normal; }
+.drawing-open:hover:not(:disabled) { background: var(--pen-chosen); }
+.drawing-open:focus-visible { outline-offset: -3px; }
+.drawing-open :is(img, .drawing-blank) { inline-size: 100%; aspect-ratio: 3 / 2; object-fit: cover; background: #f5f0e3; }
+.drawing-open :is(strong, .note) { padding-inline: var(--ma-r2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawing-open strong { padding-block-start: var(--ma-r1); font: var(--ma-weight-strong) var(--ma-size-control) / var(--ma-lh) var(--ma-sans); }
+.drawing-actions { display: flex; flex-wrap: wrap; gap: var(--ma-r1); padding: 0 var(--ma-r2) var(--ma-r2); }
+.drawing-actions button { flex: 1 1 auto; padding-inline: var(--ma-r2); }
 
 /* The graphs: what the pen is doing, pulled straight. */
 .graph { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--ma-lh) * 10), 1fr)); gap: var(--ma-h) var(--ma-r3); }
@@ -437,33 +464,30 @@ html:has(#workbench[open]) { overflow: visible; }
 .trace dl { grid-template-columns: max-content minmax(0, 1fr); column-gap: var(--ma-r2); }
 .trace dd { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-/* No room for the numbers under the light. */
-@container (max-height: calc(var(--ma-lh) * 24)) {
-  #model-card { top: var(--ma-r3); right: calc(var(--ma-h) * 15); }
-}
-
-/* A phone: the paper takes the top of the screen and stays there; the panel scrolls up over it. ma's
-   one layout breakpoint (56rem) splits its tokens, so the shell splits at the same place. */
+/* A phone, at ma's one layout breakpoint: the tools are a strip along the bottom, with the ink, the width, the paper and the
+   light above them, and the settings are a sheet that comes up over the paper. */
 @media (width < 56rem) {
-  html, body { block-size: auto; }
-  body { display: block; overflow: visible; }
-  .stage { position: sticky; top: 0; z-index: 1; block-size: var(--pen-stage); }
-  .panel { position: relative; z-index: 2; box-shadow: var(--pen-rule-above); padding-block-end: var(--ma-r5); overflow-y: visible; }
-  .transport { inset: auto var(--ma-r2) var(--ma-r2) var(--ma-r2); inline-size: auto; }
-  /* On a phone the bar's words keep their room without the buttons and chips growing wider than the
-     screen, so the same few controls stay on two lines beside the field instead of stacking. */
-  .transport #play, .transport #save, .transport #restart, .transport #undo, .transport #redo { padding-inline: var(--ma-r2); }
-  .transport .ma-filter { padding-inline: var(--ma-r1); }
-  #scale-ruler { inset: var(--ma-h) auto auto var(--ma-r2); }
-  #workbench {
-    inset: auto var(--ma-r2) calc(var(--ma-r2) + var(--pen-transport-height, calc(var(--ma-lh) * 7)) + var(--ma-h)) var(--ma-r2);
-    width: auto;
+  .topbar { gap: 0; padding-inline: var(--ma-r1); }
+  .playground-title, .bar-word, #toggle-tools, #toggle-settings, #zoom-button, .topbar > #save { display: none; }
+  #drawing-menu-button { font-weight: var(--ma-weight-strong); }
+  .workspace { display: grid; grid-template: minmax(0, 1fr) auto auto / minmax(0, 1fr); }
+  .stage { position: relative; inset: auto; grid-area: 1 / 1; }
+  #tool-chip { display: none; }
+  .quick {
+    position: relative; z-index: 4; grid-area: 2 / 1; display: grid; grid-template-columns: var(--pen-rail) minmax(0, 1fr) auto auto; align-items: center; gap: var(--ma-r2);
+    padding: var(--ma-r1) var(--ma-r2) 0; background: var(--ma-bg); box-shadow: var(--pen-rule-above);
   }
-  #model-card {
-    top: calc(var(--ma-h) * 9); right: auto; left: var(--ma-r2);
-    inline-size: calc(var(--ma-lh) * 8); padding: var(--ma-h) var(--ma-r2);
-  }
+  .quick button { padding-inline: var(--ma-r2); }
+  .quick button[aria-pressed="true"] { background: var(--pen-chosen); }
+  #quick-tool { block-size: auto; height: auto; padding: var(--ma-r1); background: none; box-shadow: none; }
+  #quick-width { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--ma-r1); font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); }
+  .tool-rail { position: relative; inset: auto; grid-area: 3 / 1; inline-size: auto; flex-direction: row; overflow: auto hidden; scrollbar-width: none; box-shadow: none; padding-block-end: max(var(--ma-r1), env(safe-area-inset-bottom)); }
+  .tool { inline-size: calc(var(--pen-rail) * 0.9); }
+  .panel { inset: auto 0 0; grid-area: 1 / 1; inline-size: 100%; max-block-size: 72%; border-radius: var(--ma-r3) var(--ma-r3) 0 0; }
+  .panel.away { transform: translateY(105%); }
+  .drawings-page { padding: var(--ma-r3) var(--ma-r2) var(--ma-r5); }
+  .drawing-list { grid-template-columns: repeat(auto-fill, minmax(calc(var(--ma-lh) * 6), 1fr)); gap: var(--ma-r2); }
+  #model-card { top: var(--ma-r2); right: var(--ma-r2); inline-size: calc(var(--ma-lh) * 8); padding: var(--ma-h) var(--ma-r2); }
   #model-card :is(dl, .note, label) { display: none; }
-  .light { top: var(--ma-h); right: var(--ma-r2); }
-  #light-pad { inline-size: calc(var(--ma-h) * 4); block-size: calc(var(--ma-h) * 4); }
 }
+@media (width >= 56rem) { #menu-export { display: none; } }

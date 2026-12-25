@@ -37,6 +37,9 @@ function namePreset({ name, nameInLink }) {
   return nameInLink ?? name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
+/** The pen of a link that names none, which is the one with nothing but default settings. */
+const DEFAULT_PEN = PEN_PRESETS.find(({ values }) => Object.keys(values).length === 0);
+
 function readPreset({ values }, keys) {
   return Object.fromEntries(keys.map((key) => [key, values[key] ?? DEFAULT_SETTINGS[key]]));
 }
@@ -65,17 +68,9 @@ function findNearestPreset(presets, keys, settings) {
   return nearest;
 }
 
-/** The settings that these presets give, with an example in the nib and hand it asks for. */
+/** The settings that these presets give. An example picks up its own nib and hand when it is drawn. */
 function combine(content, pen, paper) {
-  const settings = { ...DEFAULT_SETTINGS, ...content, ...readPreset(pen, PEN_PRESET_KEYS), ...readPreset(paper, PAPER_PRESET_KEYS), ownPen: {} };
-  const examplePen = settings.content === "sketch" ? (findExample(settings.sketch).pen ?? {}) : {};
-
-  for (const [key, value] of Object.entries(examplePen)) {
-    settings.ownPen[key] = settings[key];
-    settings[key] = value;
-  }
-
-  return settings;
+  return { ...DEFAULT_SETTINGS, ...content, ...readPreset(pen, PEN_PRESET_KEYS), ...readPreset(paper, PAPER_PRESET_KEYS), ownPen: {} };
 }
 
 function writeValue(value) {
@@ -87,7 +82,7 @@ function writeValue(value) {
 }
 
 /** The value a link gives for a setting, or undefined if it is not one the control could be set to. */
-function readValue({ type, min, max, options }, written) {
+function readValue({ type, min, max, bandMax = max, options }, written) {
   if (type === "toggle") {
     return written === "true" || written === "false" ? written === "true" : undefined;
   }
@@ -106,7 +101,7 @@ function readValue({ type, min, max, options }, written) {
 
   const number = written.trim() === "" ? NaN : Number(written);
 
-  return Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : undefined;
+  return Number.isFinite(number) ? Math.min(bandMax, Math.max(min, number)) : undefined;
 }
 
 /**
@@ -129,7 +124,7 @@ export function describeInLink(settings) {
   const paper = findNearestPreset(PAPER_PRESETS, PAPER_PRESET_KEYS, settings);
   const expected = combine({ content, sketch }, pen, paper);
 
-  if (pen !== PEN_PRESETS[0]) {
+  if (pen !== DEFAULT_PEN) {
     parameters.set("pen", namePreset(pen));
   }
 
@@ -194,7 +189,7 @@ export function readLink(link) {
     return null;
   }
 
-  return updateOlderSettings({ ...combine(content, pen ?? PEN_PRESETS[0], paper ?? PAPER_PRESETS[0]), ...changes, highlight });
+  return updateOlderSettings({ ...combine(content, pen ?? DEFAULT_PEN, paper ?? PAPER_PRESETS[0]), ...changes, highlight });
 }
 
 /** Whether a link names this setting, rather than leaving it to the viewer. */
@@ -245,10 +240,12 @@ export function rememberForReload(settings, {
 
 /** Keeps the address up to date, so that it can be copied at any time, and follows links opened while the page is. */
 export class SettingsLink {
-  constructor(settings, onOpen) {
+  /** `readContent` says what is on the sheet: a text, an example or a drawing, which no link can hold. */
+  constructor(settings, onOpen, readContent = () => ({})) {
     this.settings = settings;
+    this.readContent = readContent;
     this.inFrame = window.top !== window;
-    this.shown = describeInLink(settings);
+    this.shown = this.describe();
 
     // A plain address stays plain until something differs from what everyone gets.
     if (location.hash || this.shown !== describeInLink(DEFAULT_SETTINGS)) {
@@ -256,19 +253,24 @@ export class SettingsLink {
     }
 
     window.addEventListener("hashchange", () => {
-      const chosen = chooseSettings(settings, location.hash);
+      const chosen = chooseSettings({ ...settings, ...this.readContent() }, location.hash);
 
-      if (chosen !== settings) {
+      // The address only follows what is on the sheet, unless it names something else.
+      if (location.hash && location.hash.slice(1) !== this.shown) {
         onOpen({ ...chosen, quality: settings.quality });
       }
     });
+  }
+
+  describe() {
+    return describeInLink({ ...this.settings, ...this.readContent() });
   }
 
   /** The address of a page inside a frame is not one to share, so a link from there leads to the public page. */
   get address() {
     const page = this.inFrame ? document.querySelector('meta[property="og:url"]').content : location.href.split("#")[0];
 
-    return `${page}#${describeInLink(this.settings)}`;
+    return `${page}#${this.describe()}`;
   }
 
   showInAddress() {
@@ -278,7 +280,7 @@ export class SettingsLink {
   }
 
   update() {
-    const link = describeInLink(this.settings);
+    const link = this.describe();
 
     if (link !== this.shown) {
       this.shown = link;

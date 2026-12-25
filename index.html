@@ -16,6 +16,49 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <header class="topbar">
+      <button type="button" id="toggle-tools" class="bar-button bar-icon" aria-label="Show or hide tools" title="Show or hide tools" aria-controls="tool-rail" aria-expanded="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14" /></svg></button>
+      <h1 class="playground-title">Pen</h1>
+      <button type="button" id="open" class="bar-button" title="Your drawings and the examples"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg><span class="bar-word">Drawings</span></button>
+      <button type="button" id="drawing-menu-button" class="bar-button" popovertarget="drawing-menu" title="This drawing"><span id="drawing-name">Untitled</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
+      <span class="bar-space"></span>
+      <button type="button" id="skip" class="bar-button" title="Draws the rest at once" hidden>Skip to the end</button>
+      <button type="button" id="undo" class="bar-button bar-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9" /></svg></button>
+      <button type="button" id="redo" class="bar-button bar-icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h5" /></svg></button>
+      <button type="button" id="zoom-button" class="bar-button" popovertarget="zoom-menu" title="Zoom">100%</button>
+      <button type="button" id="save">Export</button>
+      <button type="button" id="toggle-settings" class="bar-button bar-icon" aria-label="Show or hide settings" title="Show or hide settings" aria-controls="settings-panel" aria-expanded="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM14.5 5v14" /></svg></button>
+    </header>
+
+    <!-- What concerns the whole drawing, and what is seldom needed. -->
+    <div id="drawing-menu" class="menu" popover aria-label="This drawing">
+      <label class="ma-label">Name <input type="text" id="drawing-rename" maxlength="80" autocomplete="off" /></label>
+      <div class="menu-items">
+        <button type="button" id="keep">Save drawing <kbd>Ctrl+S</kbd></button>
+        <button type="button" id="restart">New drawing</button>
+        <button type="button" id="replay" title="Draws everything again from the first line. Undo brings back the sheet as it was">Replay</button>
+        <button type="button" id="copy-link" title="A link to this pen and paper, and to the writing or example while nothing is added to it">Copy link</button>
+        <button type="button" id="menu-export">Export</button>
+      </div>
+      <div class="menu-items">
+        <button type="button" data-workbench-tab="quality" aria-pressed="false">Renderer and quality</button>
+        <button type="button" data-workbench-tab="pen" aria-pressed="false">What the pen is doing</button>
+        <button type="button" data-workbench-tab="debug" aria-pressed="false">Debug <kbd>F12</kbd></button>
+        <button type="button" id="reset">Reset all settings</button>
+      </div>
+      <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around. <a href="https://github.com/public/pen" target="_blank" rel="noopener">How it works</a></p>
+    </div>
+    <div id="zoom-menu" class="menu" popover aria-label="Zoom">
+      <div class="workbench-field">
+        <label class="ma-label" for="zoom">Zoom</label>
+        <input id="zoom" type="range" min="0" max="4" step="0.01" />
+        <output id="zoom-now" class="note"></output>
+      </div>
+      <button type="button" class="ma-quiet" data-view="page">Whole page</button>
+      <label><input id="follow" type="checkbox" /> Follow the line</label>
+    </div>
+
+    <div class="workspace">
     <main class="stage">
       <article id="web-page" inert>
         <h2>Why ink looks different once it dries</h2>
@@ -35,10 +78,6 @@
       <!-- Shown from the start, as compiling can stop the page before a script gets to show anything. -->
       <div id="compiling" role="status"><canvas aria-hidden="true"></canvas><div class="inked"><canvas aria-hidden="true"></canvas></div><p><span>Compiling shaders…</span><svg aria-hidden="true"><path class="halo" /><path /></svg></p></div>
       <div id="problem" class="ma-callout" data-tone="problem" role="alert" hidden><p id="problem-text"></p></div>
-      <div class="light" title="Drag to move the light. The exact angles are under Light.">
-        <div id="light-pad" aria-hidden="true"><i></i></div>
-        <span>Light</span>
-      </div>
       <div id="model-card" hidden>
         <div data-legend></div>
         <label class="ma-label">Strength <input type="range" min="10" max="100" step="1" /></label>
@@ -47,73 +86,85 @@
         <dl class="ma-facts"></dl>
       </div>
       <div id="scale-ruler"><span></span><i></i></div>
+    </main>
 
-      <!-- The few controls a person needs while drawing, on the paper's edge. Everything else is in the
-           Playback and camera sheet, so the drawing keeps the room. -->
-      <section class="transport" aria-label="Playback">
-        <div class="transport-row transport-actions">
-          <button type="button" id="play">Pause</button>
-          <button type="button" id="save" class="ma-quiet">Save</button>
-          <button type="button" id="restart" class="ma-quiet" title="New sheet">New sheet</button>
-          <button type="button" id="undo" class="ma-quiet" title="Undo (Ctrl+Z)" disabled>Undo</button>
-          <button type="button" id="redo" class="ma-quiet" title="Redo (Ctrl+Shift+Z)" disabled>Redo</button>
-          <div class="ma-filters transport-tabs" role="tablist" aria-label="More controls">
-            <button type="button" class="ma-filter" role="tab" id="workbench-tab-playback" aria-controls="workbench-playback" aria-selected="false" data-workbench-tab="playback">Playback</button>
-            <button type="button" class="ma-filter" role="tab" id="workbench-tab-view" aria-controls="workbench-view" aria-selected="false" data-workbench-tab="view">Camera</button>
-            <button type="button" class="ma-filter" role="tab" id="workbench-tab-pen" aria-controls="workbench-pen" aria-selected="false" data-workbench-tab="pen">Pen</button>
-          </div>
+    <!-- While the tools are away, their tab shows the line of the one in use. -->
+    <button type="button" id="tool-chip" class="away" title="Show tools" aria-label="Show tools"></button>
+    <nav id="tool-rail" class="tool-rail" aria-label="Tools"></nav>
+
+    <!-- On a phone, above the tools: the ink, the width, the paper and the light. -->
+    <div class="quick" role="group" aria-label="Quick settings">
+      <button type="button" id="quick-tool" data-quick="tool" aria-label="Tool settings"></button>
+      <label id="quick-width"><span></span> <input type="range" /></label>
+      <button type="button" class="ma-quiet" data-quick="paper">Paper</button>
+      <button type="button" class="ma-quiet" data-quick="light">Light</button>
+    </div>
+
+    <aside id="settings-panel" class="panel" aria-label="Settings" data-help-beside>
+      <div class="tabs" role="tablist" aria-label="Settings">
+        <button type="button" role="tab" id="tab-tool" data-tab="tool" aria-controls="tool-settings">Tool</button>
+        <button type="button" role="tab" id="tab-paper" data-tab="paper" aria-controls="sheet-settings">Paper</button>
+        <button type="button" role="tab" id="tab-light" data-tab="light" aria-controls="light-settings">Light</button>
+      </div>
+
+      <section id="tool-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-tool">
+        <h2 id="tool-title">Fountain pen</h2>
+        <p id="tool-note" class="note"></p>
+        <div id="handwriting" class="handwriting" hidden>
+          <label class="ma-label" for="text">Words</label>
+          <textarea id="text" rows="3" maxlength="400"></textarea>
+          <div class="control control-choice"><span class="control-name"><label for="written-with">Pen</label></span><select id="written-with"></select></div>
         </div>
-        <div class="ma-filters transport-choices" role="group" aria-label="What to draw">
-          <button type="button" class="ma-filter" data-content="text" aria-pressed="false">Write</button>
-          <button type="button" class="ma-filter" data-content="sketch" aria-pressed="false">Examples</button>
-          <button type="button" class="ma-filter" data-content="freehand" aria-pressed="false">Yours</button>
-          <label id="calligraphy-label" title="Smooths the lines, presses a flexible nib on the way down, and turns a broad one. When you draw, the ink follows a little behind. Its settings are in the panel, under Calligraphy"><input id="calligraphy" type="checkbox" /> Calligraphy</label>
-          <label id="highlight-words-label" title="After the writing is done, sweeps a highlighter over a few words of the text"><input id="highlightWords" type="checkbox" /> Go over words</label>
-          <label id="highlight-color-label" title="The ink colour of the automatic highlighter sweep">Colour <input id="highlightColor" type="color" aria-label="Highlight sweep colour" /></label>
+        <div id="pen-presets" class="presets" role="group" aria-labelledby="tool-title"></div>
+        <div id="tool-controls" class="controls"></div>
+        <div id="calligraphy-row" class="switch-row"><label id="calligraphy-label" class="switch"><input id="calligraphy" type="checkbox" /> Calligraphy</label></div>
+        <div id="highlighting" class="handwriting" hidden>
+          <label id="highlight-words-label" class="switch"><input id="highlightWords" type="checkbox" /> Highlight a few words</label>
+          <label id="highlight-color-label" class="switch">Colour <input id="highlightColor" type="color" aria-label="Highlight colour" /></label>
         </div>
-        <div class="content">
-          <input id="text" type="text" aria-label="Text to write" maxlength="400" autocomplete="off" />
-          <select id="sketch" aria-label="Example to draw"></select>
-          <a id="example-hand-link" class="ma-link" href="#example-hand-settings" title="Change hand settings" aria-label="Change hand settings" hidden><span aria-hidden="true">⚙︎</span></a>
-          <button type="button" id="replay" class="ma-quiet" title="Draws your lines again on a clean sheet, in the hand from the settings" hidden>Replay</button>
-          <p id="freehand-hint" class="note" hidden>Draw on the page.</p>
-        </div>
+        <button type="button" id="write" hidden>Write it on the page</button>
+        <details id="writing-details" class="more" hidden>
+          <summary>Pace, looseness and spacing</summary>
+          <div id="writing-settings"></div>
+        </details>
+        <details id="pen-details" class="more">
+          <summary>All nib and ink settings</summary>
+          <div id="pen-settings"></div>
+          <div id="hand-settings"></div>
+        </details>
+        <div id="save-pen" class="preset-saver"></div>
       </section>
-    <dialog id="workbench" class="ma-sheet" data-ma-free aria-label="More controls">
-      <button type="button" id="workbench-close" class="workbench-close" aria-label="Minimise panel" title="Minimise">⌄</button>
+
+      <section id="sheet-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-paper" hidden>
+        <h2 id="papers-title">Paper</h2>
+        <div id="paper-presets" class="presets" role="group" aria-labelledby="papers-title"></div>
+        <div id="paper-controls" class="controls"></div>
+        <details class="more">
+          <summary>All paper settings</summary>
+          <div id="paper-settings" class="controls"></div>
+        </details>
+        <div id="save-paper" class="preset-saver"></div>
+      </section>
+
+      <section id="light-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-light" hidden>
+        <h2>Light</h2>
+        <div class="light"><div id="light-pad" aria-hidden="true"><i></i></div><p class="note">Drag the dot to move the light.</p></div>
+        <div id="light-controls" class="controls"></div>
+      </section>
+    </aside>
+
+    <dialog id="workbench" class="ma-sheet" data-ma-free aria-label="More about this drawing">
+      <button type="button" id="workbench-close" class="workbench-close" aria-label="Close" title="Close">×</button>
       <div class="ma-sheet-body workbench-body" data-ma-free>
-        <section class="workbench-section" id="workbench-playback" role="tabpanel" aria-labelledby="workbench-tab-playback" data-workbench-panel="playback" hidden>
-          <h3 id="playback-title">Playback</h3>
-          <div class="ma-form-actions">
-            <button type="button" id="open" class="ma-quiet">Open</button>
-            <button type="button" id="copy-link" class="ma-quiet" title="A link that opens the playground with this writing or example, pen and paper">Copy link</button>
-          </div>
-          <div class="ma-filters" id="speed" role="group" aria-label="Speed">
-            <button type="button" class="ma-filter" data-speed="0.25" aria-pressed="false">¼×</button>
-            <button type="button" class="ma-filter" data-speed="0.5" aria-pressed="false">½×</button>
-            <button type="button" class="ma-filter" data-speed="1" aria-pressed="true">1×</button>
-            <button type="button" class="ma-filter" data-speed="2" aria-pressed="false">2×</button>
-            <button type="button" class="ma-filter" data-speed="4" aria-pressed="false">4×</button>
-            <button type="button" class="ma-filter" data-speed="8" aria-pressed="false">8×</button>
-          </div>
-          <label><input id="loop" type="checkbox" /> Repeat</label>
+        <section class="workbench-section" id="workbench-quality" aria-labelledby="quality-title" data-workbench-panel="quality" hidden>
+          <h3 id="quality-title">Renderer and quality</h3>
+          <div id="renderer-settings" class="controls"></div>
+          <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
+          <div class="control control-choice"><span class="control-name"><label for="undo-buffer">Undo buffer</label></span><select id="undo-buffer"></select></div>
+          <p id="quality-report" class="note"></p>
         </section>
 
-        <section class="workbench-section" id="workbench-view" role="tabpanel" aria-labelledby="workbench-tab-view" data-workbench-panel="view" hidden>
-          <h3 id="view-title">Camera</h3>
-          <div class="ma-form-actions">
-            <button type="button" class="ma-quiet" data-view="page">Page</button>
-          </div>
-          <div class="workbench-field">
-            <label class="ma-label" for="zoom">Zoom</label>
-            <input id="zoom" type="range" min="0" max="4" step="0.01" />
-            <output id="zoom-now" class="note"></output>
-          </div>
-          <label><input id="follow" type="checkbox" /> Follow line</label>
-          <p class="note">Press F12 for debug settings.</p>
-        </section>
-
-        <section class="workbench-section" id="workbench-debug" role="tabpanel" aria-label="Debug" data-workbench-panel="debug" hidden>
+        <section class="workbench-section" id="workbench-debug" aria-labelledby="debug-title" data-workbench-panel="debug" hidden>
           <h3 id="debug-title">Debug</h3>
           <div class="frame-timing">
             <div class="frame-timing-head">
@@ -151,7 +202,7 @@
           </div>
         </section>
 
-        <section class="workbench-section" id="workbench-pen" role="tabpanel" aria-labelledby="workbench-tab-pen" data-workbench-panel="pen" hidden>
+        <section class="workbench-section" id="workbench-pen" aria-labelledby="pen-title" data-workbench-panel="pen" hidden>
           <h3 id="pen-title">What the pen is doing</h3>
           <div class="graph">
             <div class="trace" title="Filled: speed. Line: pressure.">
@@ -173,43 +224,11 @@
         </section>
       </div>
     </dialog>
-    </main>
-
-    <aside class="panel ma-grid" aria-label="Settings">
-      <h1 class="playground-title">Pen playground</h1>
-      <p>Draw on the paper with a mouse, finger or stylus, or type something for the hand to write. <a href="https://github.com/public/pen" target="_blank" rel="noopener">How it works</a></p>
-      <h2 id="pens-title">Pen presets</h2>
-      <div id="pen-presets" class="presets" role="group" aria-labelledby="pens-title"></div>
-      <div class="panel-heading">
-        <h2 id="pen-settings-title">Pen settings</h2>
-      </div>
-      <div id="pen-settings"></div>
-      <h2 id="papers-title">Paper presets</h2>
-      <div id="paper-presets" class="presets" role="group" aria-labelledby="papers-title"></div>
-      <div class="panel-heading">
-        <h2 id="paper-settings-title">Paper settings</h2>
-      </div>
-      <div id="paper-settings"></div>
-      <h2 id="hand-settings-title">Hand settings</h2>
-      <div id="hand-settings"></div>
-      <h2 id="other-settings-title">Other</h2>
-      <div id="groups"></div>
-      <details class="ma-details setting-group" id="quality-settings">
-        <summary>Quality</summary>
-        <div class="control control-choice"><span class="control-name"><label for="quality">Level</label></span><select id="quality"></select></div>
-        <div class="control control-choice"><span class="control-name"><label for="undo-buffer">Undo buffer</label></span><select id="undo-buffer"></select></div>
-        <p id="quality-report" class="note"></p>
-      </details>
-      <div class="actions ma-form-actions">
-        <button type="button" id="reset" class="ma-quiet">Reset</button>
-      </div>
-      <p class="note">Drag to draw. Scroll to zoom. Shift-drag or right-drag to move around.</p>
-    </aside>
-
+    </div>
 
     <dialog id="save-panel" class="ma-sheet" data-ma-free aria-labelledby="save-title">
       <header>
-        <h2 id="save-title">Save</h2>
+        <h2 id="save-title">Export</h2>
       </header>
       <form class="ma-sheet-body save-body" data-ma-free>
         <fieldset>
@@ -232,24 +251,25 @@
           <button type="submit" value="drawing" class="ma-quiet">Keep drawing</button>
         </div>
         <p class="note" data-svg-note>Download SVG saves each stroke as a clean shape in its ink's colour, which a browser plays back as it was written. It keeps the pen's movement, so the drawing can be read back, but not the ink's texture, pooling or drying: for those, download the picture.</p>
-        <p class="note">Keep drawing stores it in this browser, so you can open it and carry on.</p>
+        <p class="note">Keep drawing stores it under Drawings in this browser, so you can open it and carry on.</p>
       </form>
     </dialog>
-    <dialog id="saved-drawings" class="ma-sheet" data-ma-free aria-labelledby="saved-title">
-      <header>
-        <h2 id="saved-title">Saved drawings</h2>
-      </header>
-      <div class="ma-sheet-body" data-ma-free>
-        <p class="note" role="status"></p>
-        <ul class="saved-list"></ul>
-      </div>
-      <footer>
-        <form method="dialog">
+    <dialog id="saved-drawings" class="drawings" aria-labelledby="saved-title">
+      <div class="drawings-page">
+        <header>
+          <h1 id="saved-title">Drawings</h1>
           <button type="button" id="open-svg" class="ma-quiet">Open SVG file</button>
           <input type="file" id="open-svg-file" accept=".svg,image/svg+xml" hidden>
-          <button type="submit" class="ma-quiet">Close</button>
-        </form>
-      </footer>
+          <button type="button" data-new>New drawing</button>
+          <form method="dialog"><button type="submit" class="ma-quiet">Back to the page</button></form>
+        </header>
+        <h2>Yours</h2>
+        <p class="note" role="status"></p>
+        <ul class="drawing-list" data-yours></ul>
+        <h2>Examples</h2>
+        <p class="note">Opening one makes a copy you can draw on.</p>
+        <ul class="drawing-list" data-examples></ul>
+      </div>
     </dialog>
     <script type="module" src="src/playground/main.js"></script>
   </body>

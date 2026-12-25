@@ -8,6 +8,7 @@ import { drawPenPresetPreview } from "./pen-preset-preview.js";
 import { showSettingExample } from "./setting-example.js";
 import { createSettingHelp } from "./setting-help.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
+import { toolIdOf } from "./tools.js";
 
 function createElement(tag, className, text) {
   const element = document.createElement(tag);
@@ -78,8 +79,10 @@ function createRow(control, settings, onChange) {
 
   function refresh() {
     const value = settings[control.key];
-    const filled = ((value - control.min) / (control.max - control.min)) * 100;
+    const max = settings.pen === "highlighter" ? control.bandMax ?? control.max : control.max;
+    const filled = Math.min(100, ((value - control.min) / (max - control.min)) * 100);
 
+    input.max = max;
     input.value = value;
     input.style.setProperty("--filled", `${filled}%`);
     output.textContent = formatValue(control, value);
@@ -123,52 +126,23 @@ function createPresets(element, { presets, keys, settings, isShown = () => true,
   };
 }
 
-const PEN_GROUPS = [
-  ["fountain-pen", "Fountain pens"],
-  ["rollerball", "Rollerballs"],
-  ["gel", "Gel pens"],
-  ["highlighter", "Highlighters"],
-  ["embossing-tool", "Embossing tool"],
-  ["wet", "Wet tools"],
-];
-
-/** Pens grouped into collapsible type menus, each holding the same two-column tiles as before. */
+/** A tile for every pen, of which only those of the tool in use show. */
 function createPenPresets(element, { presets, keys, settings, paintSwatch, onChoose }) {
-  const fixedButtons = [];
-  const customButtons = [];
-  const groups = new Map();
+  const fixed = presets.map((preset, index) => createTile(preset, index));
   let customPens = loadCustomPens();
-  let customGroup = null;
-  let openedActive = false;
+  let custom = [];
+  let shownTool = null;
 
-  for (const [pen, label] of PEN_GROUPS) {
-    const matching = presets.filter((preset) => {
-      const values = { ...DEFAULT_SETTINGS, ...preset.values };
-      return ((values.pen === "smudge" || (values.wetTool && values.wetTool !== "none")) ? "wet" : values.pen) === pen;
-    });
+  element.append(...fixed.map(({ tile }) => tile));
 
-    if (matching.length === 0) {
-      continue;
-    }
+  function createTile(preset, index) {
+    const { button, values } = createPresetButton(preset, index, { paintSwatch, onChoose });
 
-    const details = createElement("details", "preset-group");
-    const summary = createElement("summary", "", label);
-    const grid = createElement("div", "presets");
-
-    details.append(summary, grid);
-    element.append(details);
-    groups.set(pen, details);
-
-    for (const preset of matching) {
-      const { button, values } = createPresetButton(preset, presets.indexOf(preset), { paintSwatch, onChoose });
-
-      grid.append(button);
-      fixedButtons.push({ button, values, details });
-    }
+    return { tile: button, button, values, tool: toolIdOf(values) };
   }
 
   function createCustomTile(pen, index) {
-    const { button, values } = createPresetButton(pen, 100 + index, { paintSwatch, onChoose });
+    const entry = createTile(pen, 100 + index);
     const tile = createElement("div", "custom-preset-tile");
     const remove = createElement("button", "preset-remove", "×");
 
@@ -176,65 +150,47 @@ function createPenPresets(element, { presets, keys, settings, paintSwatch, onCho
     remove.title = `Delete ${pen.name}`;
     remove.setAttribute("aria-label", `Delete custom pen ${pen.name}`);
     remove.addEventListener("click", () => {
-      customPens = customPens.filter((entry) => entry.name !== pen.name);
+      customPens = customPens.filter((other) => other.name !== pen.name);
       saveCustomPens(customPens);
       renderCustom();
-      refresh();
     });
-    tile.append(button, remove);
+    tile.append(entry.button, remove);
 
-    return { tile, button, values, details: customGroup };
+    return { ...entry, tile };
   }
 
   function renderCustom() {
-    customGroup?.remove();
-    customGroup = null;
-    customButtons.length = 0;
-
-    if (customPens.length === 0) {
-      return;
+    for (const { tile } of custom) {
+      tile.remove();
     }
 
-    customGroup = createElement("details", "preset-group");
-    const summary = createElement("summary", "", "Custom pens");
-    const grid = createElement("div", "presets");
-
-    customGroup.append(summary, grid);
-    element.prepend(customGroup);
-
-    for (const [index, pen] of customPens.entries()) {
-      const entry = createCustomTile(pen, index);
-
-      grid.append(entry.tile);
-      customButtons.push(entry);
-    }
+    custom = customPens.map(createCustomTile);
+    element.append(...custom.map(({ tile }) => tile));
+    showTool(shownTool);
   }
 
   function refresh() {
-    const entries = [...customButtons, ...fixedButtons];
-    let active = null;
-
-    for (const entry of entries) {
-      if (!active && keys.every((key) => settings[key] === entry.values[key])) {
-        active = entry;
-      }
-    }
+    const entries = [...custom, ...fixed];
+    const active = entries.find(({ values }) => keys.every((key) => settings[key] === values[key]));
 
     for (const entry of entries) {
       entry.button.setAttribute("aria-pressed", String(entry === active));
     }
+  }
 
-    if (!openedActive) {
-      for (const details of groups.values()) {
-        details.open = details === active?.details;
-      }
+  /** One preset is no choice, so it needs no tile. */
+  function showTool(id) {
+    const entries = [...fixed, ...custom];
+    const own = entries.filter(({ tool }) => tool === id);
 
-      if (customGroup) {
-        customGroup.open = customGroup === active?.details;
-      }
+    shownTool = id;
 
-      openedActive = true;
+    for (const { tile, tool } of entries) {
+      tile.hidden = tool !== id;
     }
+
+    element.hidden = own.length < 2;
+    refresh();
   }
 
   function saveCurrent(name, currentSettings) {
@@ -256,18 +212,12 @@ function createPenPresets(element, { presets, keys, settings, paintSwatch, onCho
     saveCustomPens(customPens);
     renderCustom();
 
-    if (customGroup) {
-      customGroup.open = true;
-    }
-
-    refresh();
-
     return { updated };
   }
 
   renderCustom();
 
-  return { refresh, saveCurrent };
+  return { refresh, saveCurrent, showTool, list: () => [...presets, ...customPens] };
 }
 
 /** Paper presets with a collapsible custom-papers group above the built-in sheets. */
@@ -401,8 +351,7 @@ function paintPaperSwatch(swatch, values, index) {
   swatch.style.backgroundImage = `url("${preview.dataUrl}")`;
 }
 
-function createPresetSaver(container, { noun, label, placeholder, onSave }) {
-  const heading = container.previousElementSibling;
+function createPresetSaver(place, { noun, label, placeholder, onSave }) {
   const trigger = createElement("button", "ma-quiet panel-save", label);
   const form = createElement("div", "preset-save-form");
   const nameInput = createElement("input");
@@ -422,7 +371,7 @@ function createPresetSaver(container, { noun, label, placeholder, onSave }) {
   note.setAttribute("role", "status");
   note.hidden = true;
   form.append(nameInput, confirmButton, cancelButton, note);
-  heading.append(trigger, form);
+  place.append(trigger, form);
 
   function say(text) {
     note.textContent = text;
@@ -479,22 +428,18 @@ function createPresetSaver(container, { noun, label, placeholder, onSave }) {
   });
 }
 
-/** Builds the panel from the settings table, so a new setting only needs a new table row. */
-export function createControlPanel({
-  pensElement,
-  penSettingsElement = pensElement,
-  papersElement,
-  paperSettingsElement = groupsElement,
-  handSettingsElement = groupsElement,
-  groupsElement,
-  settings,
-  onChange,
-  onPen,
-  onPaper,
-}) {
+/** These stay in view on the Paper tab, above the rest. */
+const MAIN_PAPER = ["surface", "paperColor", "ruling"];
+
+/**
+ * Builds the panel from the settings table, so a new setting only needs a new table row. Every setting has one row, which
+ * moves up into view while its tool is in use.
+ */
+export function createControlPanel({ elements, settings, onChange, onPen, onPaper }) {
   const rows = new Map();
-  const penPresets = createPenPresets(pensElement, { presets: PEN_PRESETS, keys: PEN_PRESET_KEYS, settings, paintSwatch: paintPenSwatch, onChoose: onPen });
-  const paperPresets = createPaperPresets(papersElement, {
+  const groups = [];
+  const penPresets = createPenPresets(elements.penPresets, { presets: PEN_PRESETS, keys: PEN_PRESET_KEYS, settings, paintSwatch: paintPenSwatch, onChoose: onPen });
+  const paperPresets = createPaperPresets(elements.paperPresets, {
     presets: PAPER_PRESETS,
     keys: PAPER_PRESET_KEYS,
     settings,
@@ -502,75 +447,91 @@ export function createControlPanel({
     paintSwatch: paintPaperSwatch,
     onChoose: onPaper,
   });
-  const refreshPens = penPresets.refresh;
-  const refreshPapers = paperPresets.refresh;
 
-  for (const group of CONTROL_GROUPS) {
-    const target = group.pen ? penSettingsElement : group.paper ? paperSettingsElement : group.hand ? handSettingsElement : groupsElement;
-    const details = createElement("details", "ma-details setting-group");
-
-    if (group.id) {
-      details.id = group.id;
+  function findHome({ title, pen, paper, hand, light }) {
+    if (light) {
+      return elements.light;
     }
 
-    details.append(createElement("summary", "", group.title === "Renderer" ? "Renderer and quality" : group.title));
-
-    for (const control of group.controls) {
-      if (control.key === "pen") {
-        continue;
-      }
-
-      const entry = createRow(control, settings, onChange);
-      rows.set(control.key, entry);
-      details.append(entry.row);
+    if (title === "Renderer") {
+      return elements.renderer;
     }
 
-    if (group.title === "Renderer") {
-      const quality = document.getElementById("quality-settings");
-
-      if (quality) {
-        for (const child of [...quality.children]) {
-          if (child.tagName !== "SUMMARY") {
-            details.append(child);
-          }
-        }
-
-        quality.remove();
-      }
-    }
-
-    target.append(details);
+    return pen ? elements.penSettings : paper ? elements.paperSettings : hand ? elements.handSettings : elements.writingSettings;
   }
 
-  createPresetSaver(penSettingsElement, {
+  for (const group of CONTROL_GROUPS) {
+    const target = findHome(group);
+    const plain = group.light || group.paper || group.title === "Renderer";
+    const home = plain ? target : createElement("details", "ma-details setting-group");
+    const keys = group.controls.map(({ key }) => key).filter((key) => key !== "pen");
+
+    if (!plain) {
+      home.append(createElement("summary", "", group.title));
+      target.append(home);
+    }
+
+    for (const control of group.controls) {
+      if (control.key !== "pen") {
+        rows.set(control.key, createRow(control, settings, onChange));
+      }
+    }
+
+    home.prepend(...(plain ? keys.map((key) => rows.get(key).row) : []));
+    groups.push({ home, keys, plain });
+  }
+
+  elements.paperMain.append(...MAIN_PAPER.map((key) => rows.get(key).row));
+
+  createPresetSaver(elements.savePen, {
     noun: "pen",
     label: "Save pen",
     placeholder: "Custom pen name",
     onSave: (name) => penPresets.saveCurrent(name, settings),
   });
-  createPresetSaver(paperSettingsElement, {
+  createPresetSaver(elements.savePaper, {
     noun: "paper",
     label: "Save paper",
     placeholder: "Custom paper name",
     onSave: (name) => paperPresets.saveCurrent(name, settings),
   });
 
+  function refreshPresets() {
+    penPresets.refresh();
+    paperPresets.refresh();
+  }
+
+  /** Brings the main settings of a tool into view, and puts back those of the one before. */
+  function showTool({ id, main }) {
+    for (const { home, keys, plain } of groups) {
+      if (plain) {
+        continue;
+      }
+
+      const left = keys.filter((key) => !main.includes(key));
+
+      home.append(...left.map((key) => rows.get(key).row));
+      home.hidden = left.length === 0;
+    }
+
+    elements.main.replaceChildren(...main.map((key) => rows.get(key).row));
+    penPresets.showTool(id);
+  }
+
   function refresh() {
     for (const entry of rows.values()) {
       entry.refresh();
     }
 
-    refreshPens();
-    refreshPapers();
+    refreshPresets();
   }
 
   function refreshOne(key) {
     rows.get(key)?.refresh();
-    refreshPens();
-    refreshPapers();
+    refreshPresets();
   }
 
   refresh();
 
-  return { refresh, refreshOne };
+  return { refresh, refreshOne, showTool, listPens: penPresets.list };
 }

@@ -54,7 +54,7 @@ function listArrays(archive) {
 rmSync(built, { recursive: true, force: true });
 mkdirSync(join(built, "rooms"), { recursive: true });
 
-for (const path of ["index.html", "style.css", "src"]) {
+for (const path of ["index.html", "style.css", "src", "assets"]) {
   cpSync(join(root, path), join(built, path), { recursive: true });
 }
 

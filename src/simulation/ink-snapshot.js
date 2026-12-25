@@ -176,12 +176,14 @@ function readTextures(gl, target, { width, height }, region) {
   const regionWidth = region.x1 - region.x0;
   const regionHeight = region.y1 - region.y0;
   const pixels = new Float32Array(regionWidth * regionHeight * 4);
-  const asBytes = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.UNSIGNED_BYTE;
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
 
   for (const [index] of target.textures.entries()) {
     gl.readBuffer(gl.COLOR_ATTACHMENT0 + index);
+
+    // The answer is about what is bound now. Asked any earlier it would be about the canvas, and the ink would be read as nothing.
+    const asBytes = gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.UNSIGNED_BYTE;
 
     if (asBytes) {
       const bytes = new Uint8Array(pixels.length);

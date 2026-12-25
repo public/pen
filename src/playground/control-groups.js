@@ -15,8 +15,8 @@ export const CONTROL_GROUPS = [
     title: "Nib",
     pen: true,
     controls: [
-      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A highlighter has its own colour and width, under Highlighter. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
-      { key: "nibWidth", label: "Width", min: 0.15, max: 3, step: 0.05, unit: "mm", hint: "How wide a line the pen draws at medium pressure. A highlighter uses its own tip width" },
+      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A highlighter draws a broad, even band. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
+      { key: "nibWidth", label: "Width", min: 0.15, max: 3, bandMax: 10, step: 0.05, unit: "mm", hint: "How wide a line the pen draws at medium pressure. A highlighter's tip is the same width whatever the pressure" },
       { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Fountain pen only. Flattens a round nib into a broad edge, so lines are wide in one direction and thin in the other" },
       { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°", hint: "Fountain pen only. 0° stands the edge upright; -90° and 90° lay it flat, and angles between turn it. Needs some stub" },
       { key: "flex", label: "Flex", min: 0, max: 1.5, step: 0.01, hint: "Fountain pen only. How far the tines spread under pressure, so pressing harder draws a wider line" },
@@ -32,7 +32,7 @@ export const CONTROL_GROUPS = [
     title: "Ink",
     pen: true,
     controls: [
-      { key: "inkColor", label: "Colour", type: "color", hint: "The colour a normal line dries to. Thin ink is paler and pooled ink is darker. A highlighter uses its own colour" },
+      { key: "inkColor", label: "Colour", type: "color", hint: "The colour a normal line dries to. Thin ink is paler and pooled ink is darker." },
       { key: "strength", label: "Strength", min: 0.2, max: 2.5, step: 0.01, hint: "How much dye is in the ink. Low is watery and pale, high is dark and hides its shading" },
       { key: "opacity", label: "Opacity", min: 0, max: 1, step: 0.01, hint: "Gel pen only. How well the ink hides what is under it, so it also shows on dark paper" },
       { key: "deepening", label: "Colour change", min: 0, max: 2, step: 0.01, hint: "Thin ink stays vivid and thick ink turns deeper. 0 is a single dye, 1 is like most real inks" },
@@ -137,7 +137,7 @@ export const CONTROL_GROUPS = [
     title: "Calligraphy",
     hand: true,
     controls: [
-      { key: "calligraphySmoothing", label: "Smoothing", min: 0, max: 10, step: 0.5, unit: "%", hint: "Needs Calligraphy on, under Write or Yours. How far the ink may move from the line to make a smoother one, as a share of its size" },
+      { key: "calligraphySmoothing", label: "Smoothing", min: 0, max: 10, step: 0.5, unit: "%", hint: "Needs Calligraphy on. How far the ink may move from the line to make a smoother one, as a share of its size" },
       { key: "calligraphySwell", label: "Swell", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and a flexible nib. Presses on the way down and lets go before a turn. At 0 the pressure stays even" },
       { key: "calligraphyTurning", label: "Turn the pen", min: 0, max: 1.5, step: 0.05, hint: "Needs Calligraphy on and some stub. Holds a broad nib steeper on diagonals and turns it to finish the ends. At 0 the angle never changes" },
       { key: "calligraphyTrailing", label: "Stay behind", min: 0.2, max: 2, step: 0.05, unit: "×", hint: "Your own lines only, with Calligraphy on. How far the ink follows behind the mouse, as a share of the size of what you draw. Further behind is smoother" },
@@ -145,6 +145,7 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Wet tools",
+    pen: true,
     controls: [
       { key: "wetRadius", label: "Radius", min: 1, max: 20, step: 0.5, unit: "mm", hint: "How wide the wet tool reaches" },
       { key: "wetStrength", label: "Strength", min: 0.1, max: 2, step: 0.05, hint: "How strongly water is added, wet ink is smudged, or air is blown" },
@@ -152,6 +153,7 @@ export const CONTROL_GROUPS = [
   },
   {
     title: "Light",
+    light: true,
     controls: [
       { key: "lightAzimuth", label: "Direction", min: 0, max: 360, step: 1, unit: "°", hint: "Where the light comes from: 0 is the right, 90 the top, 180 the left and 270 the bottom" },
       { key: "lightElevation", label: "Height", min: 12, max: 88, step: 1, unit: "°", hint: "How high the light is. Low light shows grooves and paper grain, 88 is almost straight above" },

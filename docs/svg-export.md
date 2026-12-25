@@ -1,8 +1,8 @@
 # The SVG export
 
-**Download SVG** in the playground's Save dialog downloads the drawing on the sheet as one `.svg` file. It holds the picture, a CSS writing animation and the samples the pen made, so a reader can put the drawing back into a performance without the renderer.
+**Download SVG** in the playground's Export dialog downloads the drawing on the sheet as one `.svg` file. It holds the picture, a CSS writing animation and the samples the pen made, so a reader can put the drawing back into a performance without the renderer.
 
-The file is written by `exportPenSvg` and read by `readPenSvg` in [`src/export/pen-svg.js`](../src/export/pen-svg.js). Both are pure functions over a performance, so they also run in Node. [`src/playground/svg-export.js`](../src/playground/svg-export.js) puts a playground's drawing into that shape, and [`src/playground/saving.js`](../src/playground/saving.js) hands the file over from the Save dialog.
+The file is written by `exportPenSvg` and read by `readPenSvg` in [`src/export/pen-svg.js`](../src/export/pen-svg.js). Both are pure functions over a performance, so they also run in Node. [`src/playground/svg-export.js`](../src/playground/svg-export.js) puts a playground's drawing into that shape, and [`src/playground/saving.js`](../src/playground/saving.js) hands the file over from the Export dialog.
 
 ## The picture
 
