@@ -96,6 +96,12 @@ export class AutomaticQuality {
     this.waitSeconds = 0;
     this.lowGpu = null;
     this.gpuAvailable = true;
+    this.interrupted = false;
+  }
+
+  /** True until a level is settled on. */
+  get isProbing() {
+    return this.phase !== "locked";
   }
 
   changeTo(level, timer, phase = "probe-medium") {
@@ -121,6 +127,8 @@ export class AutomaticQuality {
   /** Stops choosing: the current level stays for this drawing session. */
   lock() {
     if (this.phase !== "locked") {
+      // Nothing was settled yet, so the next clean sheet is a chance to measure again.
+      this.interrupted = true;
       this.phase = "locked";
       this.warmup = 0;
       this.elapsed = 0;

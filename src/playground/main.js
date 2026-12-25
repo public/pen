@@ -1325,6 +1325,12 @@ export class Playground {
     this.sheetContent = { content: "freehand" };
     this.edits = 0;
     this.blank = this.settings.content === "freehand";
+
+    if (this.automaticQuality.interrupted) {
+      this.automaticQuality = new AutomaticQuality();
+      this.applyQuality();
+    }
+
     this.restart({ newVariation: true });
     this.scheduleHistorySnapshot(600);
   }
@@ -2192,6 +2198,13 @@ export class Playground {
   frame(seconds) {
     this.resizeCanvas();
     this.moveCamera(seconds);
+
+    // A blank sheet needs no drawing, but its quality is chosen by how long drawing takes. So the paper is drawn until that is settled.
+    if (!this.svg && this.settings.quality === "auto" && this.automaticQuality.isProbing && !this.inkIsWaiting && !this.busy) {
+      this.redrawAll = true;
+      this.needsDrawing = true;
+    }
+
     const measuring = this.timer && (this.playing || this.needsDrawing);
     if (measuring) {
       this.timer.begin();

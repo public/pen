@@ -77,6 +77,23 @@ test("lock stops the probe where it is and keeps the current level", () => {
   assert.equal(feed(manual, clock, 1.2), true, "a fresh instance probes again after a manual quality change");
 });
 
+test("a probe that drawing cut short says so, and one that settled does not", () => {
+  const early = new AutomaticQuality();
+
+  assert.equal(early.isProbing, true);
+  early.lock();
+  assert.equal(early.isProbing, false);
+  assert.equal(early.interrupted, true, "the next clean sheet may measure again");
+
+  const settled = new AutomaticQuality();
+  const clock = timer({ gpu: 1 });
+
+  feed(settled, clock, 1.2);
+  feed(settled, clock, 1.2, 0.1, 0.9);
+  settled.lock();
+  assert.equal(settled.interrupted, false);
+});
+
 test("without a GPU timer automatic quality picks once from frame spacing", () => {
   const automatic = new AutomaticQuality();
   const clock = timer({ gpu: null, frame: 16.7, extension: null });

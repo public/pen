@@ -72,6 +72,10 @@ test("the sidebars slide over the paper, which keeps its size, and appear at onc
   }
 });
 
+test("the sidebars and the outline of the tip are painted apart, or every frame of a line would paint both sidebars again", () => {
+  assert.match(styles, /\.tool-rail, \.panel, #tool-chip, #tip-outlines \{ will-change: transform; \}/);
+});
+
 test("the shortcut hides whatever is out, or brings both back, and the page remembers", () => {
   assert.deepEqual(flipBoth({ tools: true, settings: true }), { tools: false, settings: false });
   assert.deepEqual(flipBoth({ tools: false, settings: true }), { tools: false, settings: false });
