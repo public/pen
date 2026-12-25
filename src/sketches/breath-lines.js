@@ -5,6 +5,7 @@ export default String.raw`// After "tracepath-spline" by Anders Hoff,
 // one before it. No hand is that steady, and every small slip is handed on to
 // all the lines that come after.
 paper(120, 84);
+seed(7);
 speed(150);
 
 const slip = slider("Slip", 0.42, 0, 1);

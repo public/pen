@@ -14,6 +14,14 @@ import { createSketchLanguage, runTrustedSketch } from "../src/plotter/sketch-la
 import { buildSketchProgram, readPenCalls } from "../src/plotter/sketch-runner.js";
 import { findSheetView, planSheet } from "../src/playground/sketch-ink.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
+import { chooseSeed } from "../src/playground/seed-tooltip.js";
+import { findSeedCallAt, LIGHT_WORDS, PAPER_WORDS, PEN_WORDS, readPenOptions, rewriteLook, rewritePenCall, withSeed } from "../src/playground/pen-calls.js";
+import { hasSetting, likePreset } from "../src/playground/pen-editor.js";
+import { likePaper } from "../src/playground/look-tooltips.js";
+import { dressLook, LIGHT_KEYS, PAPER_KEYS } from "../src/playground/plot-pens.js";
+import { PAPER_PRESET_KEYS } from "../src/presets/paper-presets.js";
+import { CONTROL_GROUPS } from "../src/playground/control-groups.js";
+import { checkPlot } from "../src/plotter/plot.js";
 
 const run = (code, options) => runTrustedSketch(code, options);
 const round = (values) => Array.from(values, (value) => Math.round(value * 100) / 100);
@@ -62,6 +70,32 @@ test("a seed always gives the same chance, and noise leaves it alone", () => {
   assert.deepEqual(run(code, { seed: 3 }).printed, run(code, { seed: 3 }).printed);
   assert.notDeepEqual(run(code, { seed: 3 }).printed, run(code, { seed: 4 }).printed);
   assert.equal(run("noise(1, 1); print(random())", { seed: 3 }).printed[0], run("print(random())", { seed: 3 }).printed[0]);
+});
+
+test("a sketch can set its own seed, for random and for noise", () => {
+  const chance = "print(random(), noise(1.5, 2.5));";
+
+  assert.equal(run(`seed(5); ${chance}`, { seed: 3 }).printed[0], run(chance, { seed: 5 }).printed[0]);
+  assert.equal(run(`noise(1, 1); random(); seed(5); ${chance}`).printed[0], run(chance, { seed: 5 }).printed[0]);
+  // As a number, the way it used to be.
+  assert.deepEqual(run("print(seed, seed + 1);", { seed: 3 }).printed, ["3 4"]);
+  assert.throws(() => run('seed("a")'), /the seed/);
+});
+
+test("the seed in the code can be found and changed", () => {
+  const code = "// seed(1)\nconst seeds = 3;\nseed(7);\nmy.seed(2);";
+
+  assert.equal(findSeedCallAt(code, code.indexOf("seed(7)") + 5).text, "7");
+  assert.equal(findSeedCallAt(code, 4), null);
+  assert.equal(findSeedCallAt(code, code.indexOf("my.seed") + 8), null);
+  assert.equal(withSeed(code, 42), code.replace("seed(7)", "seed(42)"));
+  assert.equal(withSeed("circle(1, 1, 1);", 42), "circle(1, 1, 1);");
+  assert.equal(chooseSeed("5", () => 4.5 / 9999), 6);
+  assert.equal(chooseSeed("9999", () => 0.99999999), 1);
+
+  for (const { id, sketch } of SKETCH_EXAMPLES) {
+    assert.notEqual(withSeed(sketch, 42), sketch, id);
+  }
 });
 
 test("noise is smooth, and stays between -1 and 1", () => {
@@ -272,4 +306,98 @@ test("ink in the preview goes on a sheet the size of the paper, and shows the sa
   near(performance.y[drawn.at(-1)], -12.5);
   assert.deepEqual(findSheetView({ x: 0.5, y: 0.5, zoom: 1 }, page), { x: 0, y: 0, zoom: 1 });
   assert.deepEqual(findSheetView({ x: 0.75, y: 0.25, zoom: 2 }, page), { x: 12.5, y: 6.25, zoom: 2 });
+});
+
+test("a sketch can set up its paper and light", () => {
+  const look = (code) => checkPlot(run(code)).look;
+
+  assert.deepEqual(look("line(1, 1, 2, 2);"), {});
+  assert.deepEqual(look('paper("A5", { color: "#1D2A44", ruling: "grid", roughness: 5 }); light({ height: 20 });'), { paperColor: "#1d2a44", ruling: "grid", tooth: 1, lightElevation: 20 });
+  assert.deepEqual([run('paper("A5", "portrait", { weight: 200 });').width, run("paper({ weight: 200 });").width, run("paper(50, 60, { gloss: 1 });").height], [148, 148, 60]);
+  assert.throws(() => run('paper("A5", { colr: "red" })'), /the paper has no "colr"/);
+  assert.throws(() => run('paper("A5", { ruling: "squares" })'), /ruling of the paper should be "none", "lines"/);
+  assert.throws(() => run("light({ heat: 1 })"), /the light has no "heat"/);
+  assert.throws(() => run("paper()"), /the width of the paper/);
+
+  // Every setting of the page can be said, at both ends of its slider.
+  for (const [word, words, keys] of [["paper", PAPER_WORDS, PAPER_KEYS], ["light", LIGHT_WORDS, LIGHT_KEYS]]) {
+    const controls = CONTROL_GROUPS.find((group) => group[word]).controls.filter(({ key }) => key !== "surface");
+
+    assert.deepEqual(controls.map(({ key }) => key).sort(), [...keys].sort());
+
+    for (const { key, type, min, max, options } of controls) {
+      for (const value of type === "color" ? ["#123456"] : type === "choice" ? options.map(([option]) => option) : [min, max]) {
+        const name = Object.keys(words).find((option) => words[option] === key);
+
+        assert.deepEqual(look(`${word}({ ${name}: ${JSON.stringify(value)} });`), { [key]: value }, name);
+      }
+    }
+  }
+
+  assert.deepEqual([...PAPER_KEYS].sort(), [...PAPER_PRESET_KEYS].sort());
+  assert.deepEqual(dressLook({}), {});
+  assert.deepEqual(Object.keys(dressLook({ warmth: 1 })).sort(), [...LIGHT_KEYS].sort());
+  assert.equal(dressLook({ gloss: 1 }).surface, "paper");
+  assert.deepEqual(likePaper({}), { paperColor: DEFAULT_SETTINGS.paperColor });
+  assert.deepEqual(likePaper({ paperColor: "#000000" }, ["gloss"]), { paperColor: "#000000", gloss: DEFAULT_SETTINGS.gloss });
+});
+
+test("paper(…) and light(…) are changed only where they are told to", () => {
+  const rewrite = (code, wanted, word = "paper") => {
+    const edit = rewriteLook(code, word, code.indexOf(`${word}(`), wanted);
+
+    return code.slice(0, edit.start) + edit.text + code.slice(edit.end);
+  };
+  const A5 = { size: { name: "A5", isUpright: false } };
+
+  assert.equal(rewrite("paper(120, 84);", A5), 'paper("A5");');
+  assert.equal(rewrite('paper("A4", "portrait", { gloss: 1 });', A5), 'paper("A5", { gloss: 1 });');
+  assert.equal(rewrite('paper("A4", look);', { size: { name: "A5", isUpright: true } }), 'paper("A5", "portrait", look);');
+  assert.equal(rewrite('paper("A4");', { size: { width: 100, height: 50.5 } }), "paper(100, 50.5);");
+  assert.equal(rewrite("paper({ gloss: 1 });", A5), 'paper("A5", { gloss: 1 });');
+  assert.equal(rewrite("paper(w * 2, 84);", { values: { paperColor: "#112233" } }), 'paper(w * 2, 84, { color: "#112233" });');
+  assert.equal(rewrite("paper(120, 84, { grain: g, gloss: 0 });", { values: { gloss: 1, tooth: 0.5 } }), "paper(120, 84, { grain: g, gloss: 1, roughness: 0.5 });");
+  assert.equal(rewrite("light();", { values: { warmth: 1 } }, "light"), "light({ warmth: 1 });");
+  assert.equal(rewrite("light(sun);", { values: { warmth: 1 } }, "light"), "light({ ...sun, warmth: 1 });");
+  assert.equal(rewrite("light({ height: 46 });", { values: { lightElevation: 20 } }, "light"), "light({ height: 20 });");
+});
+
+test("the pen editor changes only what it is told to in the code", () => {
+  const rewrite = (code, wanted) => {
+    const edit = rewritePenCall(code, code.indexOf("pen("), wanted);
+
+    return code.slice(0, edit.start) + edit.text + code.slice(edit.end);
+  };
+
+  assert.equal(rewrite("pen();", { values: { nibWidth: 0.5 } }), 'pen("fountain", { width: 0.5 });');
+  assert.equal(rewrite("pen();", { kind: "gel" }), 'pen("gel");');
+  assert.equal(rewrite("pen('gel');", { kind: "fountain-pen", values: { flex: 1 } }), 'pen("fountain", { flex: 1 });');
+  assert.equal(rewrite('pen("gel", {});', { values: { flow: 0.30000001 } }), 'pen("gel", { flow: 0.3 });');
+  assert.equal(rewrite('pen("gel", { color: inks[i % 3], width: nib(1, 2) });', { values: { nibWidth: 1 } }), 'pen("gel", { color: inks[i % 3], width: 1 });');
+  assert.equal(rewrite('pen("gel", { colour: "a, b", width });', { values: { inkColor: "#112233", nibWidth: 1, flow: 1 } }), 'pen("gel", { colour: "#112233", width: 1, flow: 1 });');
+  assert.equal(rewrite('pen("gel", look);', { values: { flow: 1 } }), 'pen("gel", { ...look, flow: 1 });');
+  assert.equal(rewrite('pen("gel", { flow: 0.2, ...look });', { values: { flow: 1 } }), 'pen("gel", { flow: 0.2, ...look, flow: 1 });');
+  assert.equal(rewrite('pen("gel", {\n  width: 1, // thin, really\n});', { values: { flow: 1 } }), 'pen("gel", {\n  width: 1,\n  flow: 1, // thin, really\n});');
+  assert.equal(rewrite("  const ink = pen(kinds[0]);", { values: { flow: 1 } }), "  const ink = pen(kinds[0], { flow: 1 });");
+
+  const wide = rewrite('  pen("fountain", { color: "navy", width: 0.5 });', { values: { sheenColor: "#aa2233", sheen: 0.8, shimmer: 0.5 } });
+
+  assert.equal(wide, '  pen("fountain", {\n    color: "navy",\n    width: 0.5,\n    sheenColor: "#aa2233",\n    sheen: 0.8,\n    shimmer: 0.5,\n  });');
+  assert.deepEqual(readPenOptions('pen("gel", { width: 1, color: ink })').options.map(({ word, isPlain }) => [word, isPlain]), [["width", true], ["color", false]]);
+});
+
+test("a sketch takes every setting that the pen editor writes", () => {
+  for (const [word, key] of Object.entries(PEN_WORDS)) {
+    const { language, finish } = createSketchLanguage();
+    const value = key.endsWith("Color") ? "#123456" : 1;
+
+    language.pen("fountain", { [word]: value });
+    language.line(0, 0, 10, 10);
+    assert.equal(checkPlot(finish()).pens[0][key], value, word);
+  }
+
+  assert.equal(hasSetting("gel", "flex"), false);
+  assert.equal(hasSetting("embossing-tool", "inkColor"), false);
+  assert.equal(likePreset({ pen: "gel", inkColor: "#ffffff", opacity: 0.9 }).inkColor, "#ffffff");
+  assert.equal("flex" in likePreset({ pen: "gel", flex: 1 }), false);
 });

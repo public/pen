@@ -220,10 +220,14 @@ export class DrawingFile {
       return;
     }
 
+    // This takes a moment, in which the old drawing is still there.
+    this.onChange({ name: "Saving…" });
+
     try {
       await this.keep();
     } catch (error) {
       this.keepingFailed = true;
+      this.onChange(this);
       throw new Error(`the drawing on the sheet could not be kept (${error.message}). Choose again to go on without it`);
     }
   }

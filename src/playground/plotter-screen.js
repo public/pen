@@ -1,15 +1,19 @@
 /** The plotter: a sketch you write, or an SVG file from the Drawings screen, with a preview of its lines and the buttons that draw it in ink. */
 import { SKETCH_EXAMPLES } from "../hand/examples.js";
-import { PAPER_SIZES, shortenTravel } from "../plotter/plot.js";
+import { findPaperName, isSameDrawing, shortenTravel } from "../plotter/plot.js";
 import { estimatePlot, USUAL_SPEED } from "../plotter/plotter-motion.js";
 import { createSketchLanguage } from "../plotter/sketch-language.js";
 import { SketchRunner } from "../plotter/sketch-runner.js";
 import { readSvgLines } from "../plotter/svg-lines.js";
 import { CodeEditor } from "./code-editor.js";
 import { KeptSketches } from "./kept-sketches.js";
+import { connectLightTooltip, connectPaperTooltip } from "./look-tooltips.js";
+import { withSeed } from "./pen-calls.js";
 import { connectPenTooltip } from "./pen-tooltip.js";
-import { createColourFinder, PEN_CHOICES, plotFromLayers, preparePlot } from "./plot-pens.js";
+import { createColourFinder, PAPER_KEYS, PEN_CHOICES, plotFromLayers, preparePlot } from "./plot-pens.js";
 import { connectPreviewView } from "./preview-view.js";
+import { connectSeedTooltip } from "./seed-tooltip.js";
+import { connectSetupEditor } from "./setup-editor.js";
 import { SketchInk } from "./sketch-ink.js";
 
 const TYPING_PAUSE_MS = 350;
@@ -29,8 +33,7 @@ export function describeTime(seconds) {
 }
 
 export function describePaperSize({ width, height }) {
-  const near = (one, other) => Math.abs(one - other) < 0.6;
-  const name = Object.entries(PAPER_SIZES).find(([, [short, long]]) => (near(width, short) && near(height, long)) || (near(width, long) && near(height, short)))?.[0];
+  const name = findPaperName({ width, height });
 
   return name ? `${name} paper` : `${Math.round(width)} × ${Math.round(height)} mm paper`;
 }
@@ -102,9 +105,10 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
   const kept = new KeptSketches();
   const findColour = createColourFinder();
   const known = new Set(Object.keys(createSketchLanguage().language));
-  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), another: find("another"), notes: find("notes"), title: find("title"), fileInput: find("file"), versions: find("versions"), keepVersion: find("keep-version"), sheet: find("sheet"), plotHere: find("plot-here"), inkBar: find("ink-bar"), inkPause: find("ink-pause"), inkSkip: find("ink-skip"), inkDone: find("ink-done") };
+  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), notes: find("notes"), title: find("title"), fileInput: find("file"), versions: find("versions"), keepVersion: find("keep-version"), sheet: find("sheet"), plotHere: find("plot-here"), inkBar: find("ink-bar"), inkPause: find("ink-pause"), inkSkip: find("ink-skip"), inkDone: find("ink-done") };
   /** What is open: a sketch by its id, or a file. */
   let source = null;
+  /** For a sketch that does not set its own. */
   let seed = 1;
   let sliderValues = {};
   let plot = null;
@@ -112,8 +116,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
   let shown = null;
   /** Whether the plot is of what is open now, as it is now. */
   let isFresh = false;
-  /** The pens of the last run, for the tooltip. */
-  let lastRun = { raw: [], dressed: [], taken: [] };
+  /** The last run, for the windows that open in the code. */
+  let lastRun = { raw: [], dressed: [], taken: [], said: {}, look: {}, width: 148, height: 105 };
   let runTimer = 0;
   let drawing = false;
   const routes = { sketch: false, file: true };
@@ -140,7 +144,14 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     onRun: () => drawHere(),
   });
 
-  const tooltip = connectPenTooltip(editor, { element: find("pen-tooltip"), readRun: () => lastRun, findColour });
+  const setup = connectSetupEditor(playground, { dialog: document.getElementById("setup-editor") });
+  const readRun = () => lastRun;
+  const tooltips = [
+    connectPenTooltip(editor, { element: find("pen-tooltip"), setup, readRun, findColour }),
+    connectPaperTooltip(editor, { element: find("paper-tooltip"), setup, readRun }),
+    connectLightTooltip(editor, { element: find("light-tooltip"), setup, readRun }),
+    connectSeedTooltip(editor, { element: find("seed-tooltip") }),
+  ];
   const view = connectPreviewView(seen.preview, { zoomIn: find("zoom-in"), zoomOut: find("zoom-out"), fit: find("zoom-fit"), onChange: () => paint() });
   const ink = new SketchInk(playground, { canvas: find("ink"), preview: seen.preview, place: view.place, onChange: showInkBar });
 
@@ -211,7 +222,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     seed = playground.seed;
     sliderValues = {};
     view.reset();
-    tooltip.hide();
+    tooltips.forEach((tooltip) => tooltip.hide());
     kept.open(sketch.id);
     editor.value = sketch.code ?? sketch.sketch;
     showKind();
@@ -238,6 +249,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     isFresh = false;
 
     const started = source;
+    const before = plot;
     const slowTimer = setTimeout(() => say("Running…"), QUICK_RUN_MS);
 
     try {
@@ -252,8 +264,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
         }
 
         plot = preparePlot(result, findColour);
-        lastRun = { raw: result.pens, dressed: plot.pens, taken: result.penCalls };
-        tooltip.refresh();
+        lastRun = { raw: result.pens, dressed: plot.pens, taken: result.penCalls, said: plot.said, look: plot.look, width: plot.width, height: plot.height };
+        tooltips.forEach((tooltip) => tooltip.refresh?.());
         listSliders(Array.isArray(result.sliders) ? result.sliders : []);
         editor.markProblem(null);
         say((Array.isArray(result.printed) ? result.printed : []).slice(0, 100).map((line) => String(line).slice(0, 500)).join("\n"));
@@ -272,8 +284,14 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     }
 
     isFresh = true;
-    // The ink was of what it was before.
-    ink.stop();
+
+    // The ink was of what it was before. Another light needs no new ink.
+    if (ink.isActive && before && isSameDrawing(before, plot) && PAPER_KEYS.every((key) => before.look[key] === plot.look[key])) {
+      ink.relight(plot.look);
+    } else {
+      ink.stop();
+    }
+
     refresh();
   }
 
@@ -349,7 +367,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
 
   function paint() {
     if (shown && panel.open) {
-      paintPreview(seen.preview, shown, { showsTravel: seen.travel.checked, paperColour: playground.settings.paperColor, place: view.place });
+      paintPreview(seen.preview, shown, { showsTravel: seen.travel.checked, paperColour: shown.look.paperColor ?? playground.settings.paperColor, place: view.place });
     }
   }
 
@@ -507,7 +525,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
         playground.addPlanned(planned, { replays });
       } else {
         await onDraw(async () => {
-          await playground.openPlanned(planned, { replays });
+          await playground.openPlanned(planned, { replays, look: arranged.look });
           return { name };
         });
       }
@@ -609,10 +627,6 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
       }
     }
   });
-  seen.another.addEventListener("click", () => {
-    seed += 1;
-    run();
-  });
   seen.speed.value = USUAL_SPEED;
   seen.speed.addEventListener("input", refresh);
   seen.travel.addEventListener("change", () => {
@@ -641,7 +655,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     openFile,
     /** A sketch that comes with Pen, as a plot ready to draw. */
     async plotExample({ sketch }, seedOfDrawing) {
-      return shortenTravel(preparePlot(await runner.run(sketch, { seed: seedOfDrawing }), findColour));
+      return shortenTravel(preparePlot(await runner.run(withSeed(sketch, seedOfDrawing), { seed: seedOfDrawing }), findColour));
     },
   };
 }

@@ -2,7 +2,11 @@
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { checkPlot } from "../plotter/plot.js";
 import { readColour } from "../plotter/svg-lines.js";
+import { LIGHT_WORDS, PAPER_WORDS } from "./pen-calls.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
+
+export const PAPER_KEYS = [...new Set(Object.values(PAPER_WORDS))];
+export const LIGHT_KEYS = Object.values(LIGHT_WORDS);
 
 const STARTS = {
   "fountain-pen": "Royal blue", rollerball: "Rollerball, black", gel: "Gel, pink", "felt-tip": "Felt tip, green", highlighter: "Highlighter, yellow", "embossing-tool": "Embossing tool",
@@ -31,6 +35,16 @@ export function dressPen(pen) {
   return dressed;
 }
 
+/**
+ * The paper and the light of a sketch with all their settings. What it says nothing about is as on the page, and left out here,
+ * unless it is asked for.
+ */
+export function dressLook(said = {}, { paper = PAPER_KEYS.some((key) => key in said), light = LIGHT_KEYS.some((key) => key in said) } = {}) {
+  const dress = (keys) => Object.fromEntries(keys.map((key) => [key, said[key] ?? DEFAULT_SETTINGS[key]]));
+
+  return { ...(paper && { ...dress(PAPER_KEYS), surface: "paper" }), ...(light && dress(LIGHT_KEYS)) };
+}
+
 /** Any colour a browser knows, as #rrggbb. */
 export function createColourFinder(context = document.createElement("canvas").getContext("2d")) {
   return (name) => {
@@ -48,10 +62,10 @@ export function createColourFinder(context = document.createElement("canvas").ge
 /** Checks what a sketch or a file gave, and gives its pens all their settings. */
 export function preparePlot(raw, findColour = createColourFinder()) {
   const pens = Array.isArray(raw?.pens) ? raw.pens : [];
-  const readable = pens.map((pen) => {
-    const copy = { ...pen };
+  const readColours = (settings) => {
+    const copy = { ...settings };
 
-    for (const key of ["inkColor", "sheenColor"]) {
+    for (const key of ["inkColor", "sheenColor", "thickColor", "paperColor"]) {
       if (typeof copy[key] === "string") {
         const colour = readColour(copy[key]) ?? findColour(copy[key].slice(0, 80));
 
@@ -64,10 +78,10 @@ export function preparePlot(raw, findColour = createColourFinder()) {
     }
 
     return copy;
-  });
-  const plot = checkPlot({ ...raw, pens: readable });
+  };
+  const plot = checkPlot({ ...raw, look: readColours(raw?.look), pens: pens.map(readColours) });
 
-  return { ...plot, pens: plot.pens.map(dressPen) };
+  return { ...plot, said: plot.look, look: dressLook(plot.look), pens: plot.pens.map(dressPen) };
 }
 
 /** A file as a plot, with the pens chosen for its layers. A layer whose pen is off is left out. */

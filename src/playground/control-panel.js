@@ -24,18 +24,20 @@ function createElement(tag, className, text) {
   return element;
 }
 
-function createRow(control, settings, onChange) {
+/** A setting with its name, its [?] and what changes it. `prefix` keeps the ids of a second set apart. */
+export function createSettingRow(control, settings, onChange, prefix = "") {
+  const id = prefix + control.key;
   const row = createElement("div", `control control-${control.type ?? "range"}`);
   const name = createElement("span", "control-name");
   const label = createElement("label", "", control.label);
-  label.htmlFor = control.key;
+  label.htmlFor = id;
   name.append(label, createSettingHelp(control.label, control.hint, () => showSettingExample(control, settings)));
   row.append(name);
 
   if (control.type === "color") {
     const input = createElement("input");
     input.type = "color";
-    input.id = control.key;
+    input.id = id;
     input.addEventListener("input", () => onChange(control.key, input.value));
     row.append(input);
 
@@ -45,7 +47,7 @@ function createRow(control, settings, onChange) {
   if (control.type === "toggle") {
     const input = createElement("input");
     input.type = "checkbox";
-    input.id = control.key;
+    input.id = id;
     input.addEventListener("change", () => onChange(control.key, input.checked));
     row.append(input);
 
@@ -54,7 +56,7 @@ function createRow(control, settings, onChange) {
 
   if (control.type === "choice") {
     const select = createElement("select");
-    select.id = control.key;
+    select.id = id;
 
     for (const [value, label] of control.options) {
       select.append(new Option(label, value));
@@ -69,8 +71,8 @@ function createRow(control, settings, onChange) {
   const output = createElement("output");
   const input = createElement("input");
   input.type = "range";
-  input.id = control.key;
-  output.htmlFor = control.key;
+  input.id = id;
+  output.htmlFor = id;
   input.min = control.min;
   input.max = control.max;
   input.step = control.step;
@@ -473,7 +475,7 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
 
     for (const control of group.controls) {
       if (control.key !== "pen") {
-        rows.set(control.key, createRow(control, settings, onChange));
+        rows.set(control.key, createSettingRow(control, settings, onChange));
       }
     }
 

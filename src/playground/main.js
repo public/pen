@@ -1394,8 +1394,22 @@ export class Playground {
     return namePens(performPlot(placePlot(plot, this.findPlotArea()), this.page, { speed }), { ...this.settings, ...keepPen(DEFAULT_SETTINGS), highlightWords: false });
   }
 
+  /** Takes over the paper and the light of a sketch, for a new sheet. What it says nothing about stays. */
+  useLook(look) {
+    if (Object.keys(look).length === 0) {
+      return;
+    }
+
+    Object.assign(this.settings, look);
+    this.applySurface();
+    this.simulation?.makePaper(this.settings);
+    this.redrawAll = true;
+    saveSettings(this.settings);
+  }
+
   /** Puts a planned drawing on a new sheet, finished, or for the pen to draw now. */
-  async openPlanned(performance, { replays = false } = {}) {
+  async openPlanned(performance, { replays = false, look = {} } = {}) {
+    this.useLook(look);
     this.basis = performance;
     this.drawnLines = [];
     this.blank = false;

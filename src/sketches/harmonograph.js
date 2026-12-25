@@ -2,6 +2,7 @@
 export default String.raw`// Two pendulums each way that slowly run down, with a pen between them. One
 // line from start to end.
 paper(120, 84);
+seed(7);
 speed(150);
 
 const swings = slider("Swings", 46, 10, 90, 1);

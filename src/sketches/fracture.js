@@ -5,6 +5,7 @@ export default String.raw`// After "fracture" by Anders Hoff,
 // leaves a grain wherever it has been, and stops when it meets another crack.
 // New cracks break out of the sides of old ones.
 paper(120, 84);
+seed(7);
 
 const most = slider("Cracks", 420, 20, 700, 1);
 const reach = 4.2;

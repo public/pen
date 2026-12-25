@@ -5,6 +5,7 @@ export default String.raw`// After "sand-spline" by Anders Hoff,
 // step, and the steps themselves drift, so it starts out calm and ends up
 // somewhere else.
 paper(120, 84);
+seed(7);
 speed(150);
 
 const rounds = slider("Rounds", 36, 6, 60, 1);

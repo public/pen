@@ -17,6 +17,7 @@ import { findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { countSteps } from "../simulation/sheet-recording.js";
 import { keepPen } from "./kept-pen.js";
 import { namePens } from "./named-pens.js";
+import { LIGHT_KEYS } from "./plot-pens.js";
 import { replayPerformance } from "./replay-performance.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
@@ -72,7 +73,8 @@ export class SketchInk {
   /** Starts a clean sheet. Throws if the drawing would take too long, with the last one still there. */
   async start(plot, { speed }) {
     const { playground } = this;
-    const { settings } = playground;
+    // A sketch may have a paper and a light of its own.
+    const settings = { ...playground.settings, ...plot.look };
     const planned = planSheet(plot, { scale: playground.measurePlot(plot).scale, speed, settings });
 
     this.run += 1;
@@ -90,7 +92,8 @@ export class SketchInk {
     if (playground.svg) {
       this.layScene();
     } else {
-      this.simulation ??= this.makeSimulation();
+      // Its paper is its own, as it may differ from that of the page.
+      this.simulation ??= new InkSimulation(playground.gl);
       this.simulation.setSheet(this.page, this.quality.detail);
       this.simulation.clear();
       this.simulation.makePaper(this.settings);
@@ -103,12 +106,13 @@ export class SketchInk {
     this.onChange();
   }
 
-  makeSimulation() {
-    const simulation = new InkSimulation(this.playground.gl);
-
-    // The same kind of paper as on the page.
-    simulation.paperSurface = this.playground.simulation.paperSurface;
-    return simulation;
+  /** Puts the same ink in another light. What `look` leaves out is as on the page. */
+  relight(look) {
+    if (this.isActive) {
+      Object.assign(this.settings, Object.fromEntries(LIGHT_KEYS.map((key) => [key, look[key] ?? this.playground.settings[key]])));
+      this.redrawAll = true;
+      this.needsDrawing = true;
+    }
   }
 
   layScene() {
@@ -301,7 +305,7 @@ export class SketchInk {
     }
 
     const { gl, renderer } = playground;
-    const look = { ...settings, ...this.held?.toolSettings };
+    const look = { ...settings, ...this.held?.toolSettings, ...Object.fromEntries(LIGHT_KEYS.map((key) => [key, settings[key]])) };
 
     if (playground.lendCanvas(width, height)) {
       // The last picture is of something else, or of another size.

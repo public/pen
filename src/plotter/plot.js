@@ -2,13 +2,31 @@
  * A plot is what a pen plotter is given: a paper size, the pens, and lines in the order they are drawn. An SVG file and a sketch
  * both become one. Places are in mm from the top left of the paper, with y downwards:
  *
- *   { width, height, pens: [settings], lines: [{ xs, ys, corners, pen, speed, pressure, rests: [{ index, seconds }] }] }
+ *   { width, height, look: settings, pens: [settings], lines: [{ xs, ys, corners, pen, speed, pressure, rests: [{ index, seconds }] }] }
  */
 
 export const PAPER_SIZES = {
   A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], A7: [74, 105],
   Letter: [215.9, 279.4], Legal: [215.9, 355.6], Postcard: [101.6, 152.4],
 };
+
+/** What a paper of this size is called, whichever way it lies, or null. */
+export function findPaperName({ width, height }) {
+  const near = (one, other) => Math.abs(one - other) < 0.6;
+
+  return Object.entries(PAPER_SIZES).find(([, [short, long]]) => (near(width, short) && near(height, long)) || (near(width, long) && near(height, short)))?.[0] ?? null;
+}
+
+/** Whether two plots would draw the same lines with the same pens. */
+export function isSameDrawing(one, other) {
+  return one.width === other.width && one.height === other.height && one.lines.length === other.lines.length && JSON.stringify(one.pens) === JSON.stringify(other.pens)
+    && one.lines.every((line, index) => {
+      const next = other.lines[index];
+
+      return line.pen === next.pen && line.speed === next.speed && line.pressure === next.pressure && line.xs.length === next.xs.length && JSON.stringify(line.rests) === JSON.stringify(next.rests)
+        && line.xs.every((x, at) => x === next.xs[at] && line.ys[at] === next.ys[at]);
+    });
+}
 
 const LARGEST_PAPER_MM = 2000;
 const MOST_LINES = 60000;
@@ -29,28 +47,47 @@ function numberOr(value, low, high, otherwise) {
 /** What a plot may set on a pen, and between which values. Everything else about a pen comes from its kind. */
 const PEN_NUMBERS = {
   nibWidth: [0.1, 12], flow: [0, 1], flex: [0, 2], stub: [0, 1], nibAngle: [-90, 90], sheen: [0, 1], shimmer: [0, 1], strength: [0, 2], opacity: [0, 1], fluorescence: [0, 1],
+  feedSpeed: [0.5, 10], pressureFlow: [0, 1.5], skipping: [0, 1], impression: [0, 3], smearing: [0, 1], deepening: [0, 2], dryingTime: [1, 40], recedingAngle: [0, 12], edgeDarkening: [0, 1], dyeSplit: [0, 1],
 };
-const PEN_COLOURS = ["inkColor", "sheenColor"];
+const PEN_COLOURS = ["inkColor", "sheenColor", "thickColor"];
 const PEN_KINDS = ["fountain-pen", "rollerball", "gel", "felt-tip", "highlighter", "embossing-tool"];
 
-function checkPen(raw) {
-  const pen = { pen: PEN_KINDS.includes(raw?.pen) ? raw.pen : "fountain-pen" };
+/** What it may say about the paper and the light. The rest is as on the page. */
+const LOOK_NUMBERS = {
+  paperWeight: [40, 300], seeThrough: [0, 1], absorbency: [0, 1], feathering: [0, 1], wicking: [0, 0.15], whiskers: [0, 0.8], tooth: [0, 1], toothSize: [0.12, 1.2], pressing: [0, 1], mottle: [0, 3], fibreLength: [0.4, 8],
+  fibreWidth: [15, 45], fibreAlignment: [0, 1], fibres: [0, 1], strands: [0, 1.5], gloss: [0, 1], softness: [0, 1], laid: [0, 1], scatter: [0, 0.5],
+  lightAzimuth: [0, 360], lightElevation: [12, 88], lightSize: [0.03, 1], brightness: [0, 1.6], warmth: [0, 1], fill: [0.05, 1.4], backlight: [0, 1],
+};
+const LOOK_WORDS = { ruling: ["none", "lines", "dots", "grid"], room: ["plain", "window", "lamp", "studio"] };
 
-  for (const [key, [low, high]] of Object.entries(PEN_NUMBERS)) {
+function checkSettings(raw, numbers, colours) {
+  const settings = {};
+
+  for (const [key, [low, high]] of Object.entries(numbers)) {
     const value = numberOr(raw?.[key], low, high, undefined);
 
     if (value !== undefined) {
-      pen[key] = value;
+      settings[key] = value;
     }
   }
 
-  for (const key of PEN_COLOURS) {
+  for (const key of colours) {
     if (typeof raw?.[key] === "string" && /^#[0-9a-f]{6}$/i.test(raw[key])) {
-      pen[key] = raw[key].toLowerCase();
+      settings[key] = raw[key].toLowerCase();
     }
   }
 
-  return pen;
+  return settings;
+}
+
+function checkPen(raw) {
+  return { pen: PEN_KINDS.includes(raw?.pen) ? raw.pen : "fountain-pen", ...checkSettings(raw, PEN_NUMBERS, PEN_COLOURS) };
+}
+
+function checkLook(raw) {
+  const words = Object.entries(LOOK_WORDS).filter(([key, known]) => known.includes(raw?.[key])).map(([key]) => [key, raw[key]]);
+
+  return { ...checkSettings(raw, LOOK_NUMBERS, ["paperColor"]), ...Object.fromEntries(words) };
 }
 
 /** The part of a step from one point to the next that is on the paper, as shares of it, or null. */
@@ -215,7 +252,7 @@ export function checkPlot(raw) {
     }
   }
 
-  return { width, height, pens, lines };
+  return { width, height, look: checkLook(raw?.look), pens, lines };
 }
 
 export function measureLine({ xs, ys }) {

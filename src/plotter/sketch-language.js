@@ -12,8 +12,15 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const OPTIONS = {
     color: "inkColor", colour: "inkColor", width: "nibWidth", flow: "flow", flex: "flex", stub: "stub", angle: "nibAngle", sheen: "sheen", sheenColor: "sheenColor", shimmer: "shimmer", strength: "strength", opacity: "opacity",
     glow: "fluorescence",
+    feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
   };
+  const PAPER_OPTIONS = {
+    color: "paperColor", colour: "paperColor", ruling: "ruling", weight: "paperWeight", seeThrough: "seeThrough", absorbency: "absorbency", feathering: "feathering", wicking: "wicking", whiskers: "whiskers", roughness: "tooth", grain: "toothSize", pressing: "pressing", mottle: "mottle", fibreLength: "fibreLength", fibreWidth: "fibreWidth", fibreAlignment: "fibreAlignment", fibres: "fibres", strands: "strands", gloss: "gloss", softness: "softness", laid: "laid", scatter: "scatter",
+  };
+  const LIGHT_OPTIONS = { direction: "lightAzimuth", height: "lightElevation", size: "lightSize", room: "room", brightness: "brightness", warmth: "warmth", fill: "fill", backlight: "backlight" };
+  const LOOK_WORDS = { ruling: ["none", "lines", "dots", "grid"], room: ["plain", "window", "lamp", "studio"] };
   const paper = { width: 148, height: 105 };
+  const look = {};
   const pens = [];
   const lines = [];
   const sliders = [];
@@ -90,6 +97,19 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     points.forEach((at) => put(line, at));
     place = points[points.length - 1];
   }
+
+  /** Chance starts over from this number, for noise too. */
+  function setSeed(value = seed) {
+    seed = number(value, "the seed");
+    state = seed >>> 0;
+    noiseValues = null;
+    return seed;
+  }
+
+  // Sketches could once use seed as a number, and those still work.
+  setSeed.valueOf = () => seed;
+  setSeed.toString = () => String(seed);
+  setSeed.toJSON = () => seed;
 
   /** How many steps a round shape needs, so that none of them can be seen. */
   function countSteps(radius, share) {
@@ -251,9 +271,25 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     }]));
   }
 
+  /** Remembers what a sketch says about its paper or light. */
+  function takeLook(options, known, what) {
+    for (const [name, value] of Object.entries(options)) {
+      const key = known[name] ?? fail(`${what} has no "${name}". It can have ${Object.keys(known).filter((option) => option !== "colour").join(", ")}`);
+
+      if (LOOK_WORDS[key] && !LOOK_WORDS[key].includes(value)) {
+        fail(`${name} of ${what} should be ${LOOK_WORDS[key].map((word) => `"${word}"`).join(", ")}, not "${value}"`);
+      }
+
+      look[key] = LOOK_WORDS[key] || key.endsWith("Color") ? String(value) : number(value, `${name} of ${what}`);
+    }
+  }
+
   const language = {
-    /** Chooses the paper by name, on its side unless "portrait" follows, or by its size in mm. */
-    paper(first, second) {
+    /** Chooses the paper by name, on its side unless "portrait" follows, or by its size in mm. What it is like may come last. */
+    paper(...given) {
+      const isLook = (value) => value !== null && typeof value === "object";
+      const [first, second] = given.filter((value) => !isLook(value));
+
       if (lines.length > 0) {
         fail("choose the paper before drawing on it");
       }
@@ -262,16 +298,22 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
         const size = PAPERS[first.toUpperCase()] ?? fail(`there is no paper called "${first}". Use A3, A4, A5, A6, A7, Letter, Legal, Postcard, or a width and a height in mm`);
 
         [paper.width, paper.height] = second === "portrait" ? size : [size[1], size[0]];
-      } else {
+      } else if (first !== undefined || !given.some(isLook)) {
         paper.width = Math.min(2000, Math.max(5, number(first, "the width of the paper")));
         paper.height = Math.min(2000, Math.max(5, number(second, "the height of the paper")));
       }
+
+      given.filter(isLook).forEach((options) => takeLook(options, PAPER_OPTIONS, "the paper"));
+    },
+    /** The light on the sheet, for all of the drawing. */
+    light(options = {}) {
+      takeLook(options, LIGHT_OPTIONS, "the light");
     },
     pen(kind = "fountain", options = {}) {
       const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter or embossing`) };
 
       for (const [name, value] of Object.entries(options)) {
-        const key = OPTIONS[name] ?? fail(`a pen has no "${name}". Use color, width, flow, flex, stub, angle, sheen, sheenColor, shimmer, strength, opacity or glow`);
+        const key = OPTIONS[name] ?? fail(`a pen has no "${name}". It can have ${Object.keys(OPTIONS).filter((option) => option !== "colour").join(", ")}`);
 
         pen[key] = key.endsWith("Color") ? String(value) : number(value, `${name} of the pen`);
       }
@@ -411,7 +453,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
         printed.push(given.map((value) => (typeof value === "string" ? value : JSON.stringify(value) ?? String(value))).join(" ").slice(0, 500));
       }
     },
-    seed,
+    seed: setSeed,
     ...shapes,
   };
 
@@ -429,7 +471,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     height: { get: () => paper.height, enumerable: true, configurable: true },
   });
 
-  return { language, finish: () => ({ ...paper, pens, lines, sliders, printed, penCalls }) };
+  return { language, finish: () => ({ ...paper, look, pens, lines, sliders, printed, penCalls }) };
 }
 
 /** The sketch as the body of a function that sees the words above. The sketch itself starts on a line of its own. */

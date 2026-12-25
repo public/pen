@@ -308,7 +308,7 @@
             <div class="plotter-pens" data-for="file" data-plotter="pens"></div>
             <p class="note" data-for="file" data-plotter="notes"></p>
             <p class="plotter-message" data-plotter="message" role="status"></p>
-            <p class="note" data-for="sketch">Click a <code>pen(…)</code> to try other pens. Ctrl+Enter plots it here. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
+            <p class="note" data-for="sketch">Click a <code>pen(…)</code>, <code>paper(…)</code>, <code>light(…)</code> or <code>seed(…)</code> to change it. Ctrl+Enter plots it here. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
           </section>
           <section class="plotter-result" aria-label="Preview">
             <div class="plotter-preview">
@@ -332,7 +332,6 @@
               <button type="button" data-plotter="plot-here" title="Draws it in real ink in this preview, and leaves the page as it is">Plot here</button>
               <button type="button" class="ma-quiet" data-plotter="plot" title="The pen draws it while you watch">Plot on the page</button>
               <button type="button" class="ma-quiet" data-plotter="finish" title="All of it at once, to draw on">Put on the page</button>
-              <button type="button" class="ma-quiet" data-for="sketch" data-plotter="another" title="The same sketch with other random numbers">Another one</button>
             </div>
             <div class="plotter-sliders" data-for="sketch" data-plotter="sliders"></div>
             <label class="plotter-slider"><span>Speed of the pen</span><output data-plotter="speed-now"></output><input type="range" min="5" max="200" step="5" data-plotter="speed"></label>
@@ -341,11 +340,50 @@
           </section>
         </div>
       </div>
+      <div class="menu pen-tooltip" data-plotter="paper-tooltip" popover role="dialog" aria-label="This paper">
+        <label class="ma-label">Size <select data-size></select></label>
+        <label class="ma-label">Lies <select data-turn><option value="">On its side</option><option value="portrait">Upright</option></select></label>
+        <div class="paper-tooltip-size">
+          <label class="ma-label">Width, mm <input type="number" min="5" max="2000" step="any" data-width></label>
+          <label class="ma-label">Height, mm <input type="number" min="5" max="2000" step="any" data-height></label>
+        </div>
+        <button type="button" class="ma-quiet" data-all>Colour and texture…</button>
+      </div>
+      <div class="menu pen-tooltip" data-plotter="light-tooltip" popover role="dialog" aria-label="This light">
+        <div class="light-tooltip-rows" data-rows></div>
+        <button type="button" class="ma-quiet" data-all>All settings…</button>
+      </div>
+      <div class="menu seed-tooltip" data-plotter="seed-tooltip" popover role="dialog" aria-label="This seed">
+        <button type="button" class="ma-quiet" title="Other random numbers, so another drawing">Randomise</button>
+      </div>
       <div class="menu pen-tooltip" data-plotter="pen-tooltip" popover role="dialog" aria-label="This pen">
         <div class="pen-tooltip-samples" data-samples></div>
         <div class="pen-tooltip-kinds" data-kinds></div>
         <label class="ma-label">Colour <input type="color"></label>
+        <button type="button" class="ma-quiet" data-all>All settings…</button>
       </div>
+    </dialog>
+    <dialog id="setup-editor" class="pen-editor" aria-labelledby="setup-editor-title">
+      <header>
+        <h2 id="setup-editor-title" data-pen="title">Pen</h2>
+        <label class="ma-label">Kind <select data-pen="kind"></select></label>
+      </header>
+      <div class="pen-editor-sample">
+        <canvas data-pen="sample" role="img" aria-label="Lines drawn with this pen, in ink"></canvas>
+        <canvas data-pen="ink" aria-hidden="true" hidden></canvas>
+      </div>
+      <div class="pen-editor-body">
+        <p class="note" data-pen="note"></p>
+        <details class="ma-details" data-pen="presets-group">
+          <summary>Start from a preset</summary>
+          <div class="pen-tooltip-kinds" data-pen="presets"></div>
+        </details>
+        <div class="pen-editor-rows" data-pen="rows"></div>
+      </div>
+      <form method="dialog" class="ma-form-actions">
+        <button type="button" data-pen="done">Put it in the code</button>
+        <button type="submit" class="ma-quiet">Cancel</button>
+      </form>
     </dialog>
     <script type="module" src="src/playground/main.js"></script>
   </body>

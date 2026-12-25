@@ -3,6 +3,7 @@ export default String.raw`// A closed line that keeps getting longer in little r
 // its neighbours and pushes the rest away, so the line has to fold, as coral
 // and brains do.
 paper(120, 84);
+seed(7);
 
 const room = slider("Room between folds", 2.5, 1.6, 4);
 const rounds = slider("Growth", 300, 50, 400, 1);

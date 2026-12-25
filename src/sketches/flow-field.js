@@ -2,6 +2,7 @@
 export default String.raw`// Lines follow a current and keep an even distance. A few warm ones cross the
 // stream.
 paper(120, 84);
+seed(7);
 speed(120);
 
 const spacing = slider("Spacing", 2.1, 1.2, 5);

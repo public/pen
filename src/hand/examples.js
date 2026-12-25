@@ -1,3 +1,4 @@
+import { withSeed } from "../playground/pen-calls.js";
 import { createRandom } from "../random.js";
 import { drawButterfly, drawCat, drawKoi, drawOwl } from "./examples/animals.js";
 import { drawAmpersand, drawBlackletter, drawCopperplate, drawEnso, drawItalic, drawRomanCapitals, drawScrollwork, drawUncial, drawYong } from "./examples/lettering.js";
@@ -148,7 +149,7 @@ export function findExample(id) {
 
 export function layOutExample(id, seed) {
   const { draw, sketch } = findExample(id);
-  const paths = sketch ? layOutSketch(sketch, seed) : draw(createRandom(seed), seed);
+  const paths = sketch ? layOutSketch(withSeed(sketch, seed), seed) : draw(createRandom(seed), seed);
 
   for (const path of paths) {
     path.isDrawing = true;

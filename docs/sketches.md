@@ -1,6 +1,6 @@
 # Sketches
 
-A sketch is a short program that draws, as people write for pen plotters. Press **Sketch** at the top of the page, and change the code: the preview follows as you type. **Plot here** (`Ctrl+Enter`) draws it in real ink right there, on a sheet of its own, and the page stays as it is. **Plot on the page** draws it on the page while you watch, and **Put on the page** gives the finished drawing at once. Then it is a drawing like any other: draw on it by hand, undo, save or export it. If there is a drawing already, a plot can also go on top of it. **Another one** runs it again with other random numbers.
+A sketch is a short program that draws, as people write for pen plotters. Press **Sketch** at the top of the page, and change the code: the preview follows as you type. **Plot here** (`Ctrl+Enter`) draws it in real ink right there, on a sheet of its own, and the page stays as it is. **Plot on the page** draws it on the page while you watch, and **Put on the page** gives the finished drawing at once. Then it is a drawing like any other: draw on it by hand, undo, save or export it. If there is a drawing already, a plot can also go on top of it.
 
 Sketches are plain JavaScript with some words added. Sizes are in mm, from the top left of the paper, with y going down.
 
@@ -16,7 +16,7 @@ for (let y = 12; y < height - 10; y += gap) {
 }
 ```
 
-Click a `pen(…)` in the code to see a line drawn with it, try the other kinds of pen, or choose its colour. In the preview, the wheel or two fingers zoom, and dragging moves it.
+Click a `paper(…)`, `light(…)` or `seed(…)` in the code to change it there. Click a `pen(…)` to see a line drawn with it, try the other kinds of pen, or choose its colour. **All settings…** there opens every setting of the pen, with a sample in real ink, and writes what you change into the code. In the preview, the wheel or two fingers zoom, and dragging moves it.
 
 What you write is kept in this browser. Changing one of the examples makes a copy, so the example stays as it was. **Export code** saves a sketch as a `.js` file, and **Import code** opens one that you wrote elsewhere. A version is kept each time you plot, or when you press **Keep version**, up to the last 30. Opening an older one keeps the present one first.
 
@@ -26,12 +26,15 @@ What you write is kept in this browser. Changing one of the examples makes a cop
 |---|---|
 | `paper("A5")`, `paper("A5", "portrait")`, `paper(120, 84)` | Chooses the paper, before anything is drawn. A3 to A7, Letter, Legal and Postcard lie on their side unless you say `"portrait"`. Without it the paper is A6. Lines end at its edge. |
 | `width`, `height` | The size of the paper |
+| `light({ direction: 112, height: 46 })` | The light on the sheet, for the whole drawing |
 | `pen(kind, options)` | Takes up a pen: `"fountain"`, `"rollerball"`, `"gel"`, `"felt-tip"`, `"highlighter"` or `"embossing"` |
 | `speed(60)` | How fast the pen moves, in mm per second. A slow pen leaves more ink. Without it, the slider beside the preview sets the speed. |
 | `pressure(0.5)` | How hard it presses, from 0.05 to 1 |
 | `wait(1.5)` | Rests with the pen down for so many seconds, where the last line ended or where `moveTo` went. The ink spreads into a blot. |
 
-A pen can have a `color` (any CSS colour), a `width` in mm, and `flow`, `flex`, `stub`, `angle`, `sheen`, `sheenColor`, `shimmer`, `strength`, `opacity` and `glow`, which mean the same as in the settings of the page. `speed` and `pressure` count from the next line on.
+A pen can have a `color` (any CSS colour), a `width` in mm, and `flow`, `flex`, `stub`, `angle`, `sheen`, `sheenColor`, `shimmer`, `strength`, `opacity` and `glow`. For finer control there are `feedSpeed`, `pressureFlow`, `skipping`, `impression`, `smearing`, `deepening`, `thickColor`, `dryingTime`, `recedingAngle`, `edgeDarkening` and `dyeSplit`. They all mean the same as in the settings of the page. `speed` and `pressure` count from the next line on.
+
+A paper can say what it is like, after its size or alone: `paper("A5", { color: "#1d2a44", ruling: "grid" })`. It can have a `color`, a `ruling` (`"none"`, `"lines"`, `"dots"` or `"grid"`), `weight`, `seeThrough`, `absorbency`, `feathering`, `wicking`, `whiskers`, `roughness`, `grain`, `pressing`, `mottle`, `fibreLength`, `fibreWidth`, `fibreAlignment`, `fibres`, `strands`, `gloss`, `softness`, `laid` and `scatter`. A light can have a `direction` and a `height` in degrees, `size`, `room` (`"plain"`, `"window"`, `"lamp"` or `"studio"`), `brightness`, `warmth`, `fill` and `backlight`. Whatever is left out is as on Pen's usual sheet. A sketch that says nothing about its paper or its light has those of the page. On a new sheet the page takes them over from the sketch. On top of a drawing its own paper and light stay.
 
 `pen` also gives you the pen, and drawing with that takes it up again:
 
@@ -71,13 +74,13 @@ A point is `[x, y]` or `{ x, y }`.
 | `random()`, `random(10)`, `random(5, 10)`, `random(list)` | A number between 0 and 1, up to 10, or between 5 and 10, or something from a list |
 | `gaussian()` | A number around 0, seldom beyond 2 |
 | `noise(x, y)` | Smooth hills and valleys between -1 and 1, about one for each unit of x and y |
-| `seed` | The number that all of the chance above comes from. **Another one** adds 1. |
+| `seed(7)` | Sets the number that all of the chance above comes from, so put it before them. The same seed always gives the same drawing. Click it in the code and press **Randomise** for another. |
 | `slider(name, usual, least, most, step)` | The number on a slider, which appears beside the preview |
 | `smooth(points, closed)` | The points along a smooth curve through others |
 | `nearby(reach)` | Remembers points and finds near ones quickly, with `add(point)`, `near(x, y)` and `isFree(x, y, distance)` |
 | `print(...)` | Shows something under the code |
 
-Use `random` rather than `Math.random`, so that the same seed gives the same drawing.
+Use `random` rather than `Math.random`, which no seed can repeat.
 
 ## What a sketch cannot do
 

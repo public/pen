@@ -5,6 +5,7 @@ export default String.raw`// After "hyphae" by Anders Hoff,
 // direction, and later branches that are thinner, wherever there is room left,
 // so the threads fill the shape and never cross.
 paper(120, 84);
+seed(7);
 
 const size = slider("Size", 2.3, 1.6, 4);
 const seeds = slider("Seeds", 8, 1, 20, 1);

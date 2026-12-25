@@ -553,6 +553,12 @@ html:has(#workbench[open]) { overflow: visible; }
 .pen-tooltip-samples:not([data-more=""])::after { content: attr(data-more); font: var(--ma-weight) var(--ma-size-micro) / var(--ma-h) var(--ma-sans); color: var(--ma-fg-2); }
 .pen-tooltip-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ma-r1); }
 .pen-tooltip-kinds[hidden] { display: none; }
+.paper-tooltip-size { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ma-r2); }
+.paper-tooltip-size input { inline-size: 100%; }
+.light-tooltip-rows { display: grid; gap: var(--ma-r2); }
+.pen-editor h3:empty { display: none; }
+.pen-editor-rows section:only-child { grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--ma-r2) var(--ma-r4); }
+.seed-tooltip { inline-size: max-content; min-inline-size: 0; }
 .plotter-sliders { display: grid; gap: var(--ma-h); }
 .plotter-sliders:empty { display: none; }
 .plotter-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; font: var(--ma-weight-strong) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); }
@@ -566,6 +572,23 @@ html:has(#workbench[open]) { overflow: visible; }
 .plotter-pen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-r2); margin: 0; padding: var(--ma-r1) 0; border: 0; box-shadow: var(--pen-rule-below); }
 .plotter-pen select { flex: 1; }
 .plotter-pen input[type="number"] { inline-size: calc(var(--ma-lh) * 3.5); }
+/* All the settings of a pen in a sketch. The sample stays in view above them. */
+.pen-editor { inline-size: min(100%, calc(var(--ma-lh) * 26)); max-block-size: 92%; margin: auto; padding: var(--ma-r3); border: 0; border-radius: var(--ma-r2); background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge); }
+.pen-editor[open] { display: flex; flex-direction: column; gap: var(--ma-r2); }
+.pen-editor header label { display: flex; align-items: center; gap: var(--ma-r2); }
+.pen-editor-body .tool { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; overflow-wrap: anywhere; white-space: normal; text-align: center; }
+.pen-editor-body { overflow-x: hidden; }
+.pen-editor-rows section { display: grid; align-content: start; gap: var(--ma-r1); }
+.pen-editor-rows section[hidden] { display: none; }
+.pen-editor header { display: flex; align-items: center; justify-content: space-between; gap: var(--ma-r2); }
+.pen-editor :is(h2, h3, p) { margin: 0; }
+.pen-editor h3 { font: var(--ma-weight-strong) var(--ma-size) / var(--ma-lh) var(--ma-sans); }
+.pen-editor p:empty { display: none; }
+.pen-editor-sample { position: relative; display: grid; flex: none; }
+.pen-editor-sample canvas { inline-size: 100%; border-radius: var(--ma-r1); background: #f5f0e3; box-shadow: var(--pen-edge); }
+.pen-editor-sample [data-pen="ink"] { position: absolute; inset: 0; block-size: 100%; }
+.pen-editor-body { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--ma-r2); min-block-size: 0; overflow-y: auto; }
+.pen-editor-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--ma-lh) * 9), 1fr)); gap: var(--ma-r2) var(--ma-r4); }
 .code-editor {
   display: grid; grid-template-columns: auto minmax(0, 1fr); flex: 1 1 0; min-block-size: 12lh; overflow: auto; background: var(--ma-raised); box-shadow: var(--pen-edge); border-radius: var(--ma-r1);
   font: var(--ma-weight) var(--ma-size-micro) / calc(var(--ma-lh) * 0.72) var(--ma-mono); tab-size: 2;
