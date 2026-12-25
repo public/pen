@@ -22,9 +22,9 @@ const HIGHLIGHTER = { ...DEFAULT_PARAMETERS, ...PEN_PRESETS.find(({ nameInLink }
 const PRESSURE = 0.5;
 const HIGHLIGHTER_TIP = findFootprint(PENS.highlighter, HIGHLIGHTER, PRESSURE, 0);
 /** At its real size the grain is finer than a pixel and evens out, so the note shows its paper this much larger. */
-const PAPER_ZOOM = 4;
+const PAPER_ZOOM = 2;
 /** The light comes from the same side as on the big sheet, but at most this many degrees high, so that it glances over the grain. */
-const HIGHEST_LIGHT = 30;
+const HIGHEST_LIGHT = 38;
 /** How much thin and thick patches of pulp differ, as on the big sheet for each percent of its mottling. */
 const MOTTLE_SHARE = 0.125;
 /** How far from the edges of the note the line starts and ends. */
