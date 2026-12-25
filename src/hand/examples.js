@@ -4,6 +4,7 @@ import { drawAmpersand, drawBlackletter, drawCopperplate, drawEnso, drawItalic, 
 import { drawHatchingSampler, drawKnot, drawWaves } from "./examples/patterns.js";
 import { drawColouredPelicanOnBicycle, drawPelicanOnBicycle } from "./examples/pelican-on-bicycle.js";
 import { drawCanalHouses, drawFace, drawLighthouse, drawNautilus, drawSailingBoat, drawTeacup } from "./examples/places-and-things.js";
+import { drawFlowField, drawGrowingLine, drawHarmonograph } from "./examples/plotter-art.js";
 import { drawDandelion, drawFern, drawStippledPear, drawWinterTree } from "./examples/plants.js";
 import { drawMountains, drawRosette, drawSphere, drawSprig } from "./sketches.js";
 
@@ -29,6 +30,12 @@ const BROAD_EDGE = {
 const BRUSH = {
   ...PRACTISED_HAND,
   pen: "fountain-pen", nibWidth: 3, stub: 0, flex: 0.9, skipping: 0.4, pressure: 0.5, pressureVariation: 0.8, drawingDownstrokes: 0.8, pace: 0.6,
+};
+
+/** A machine holds the pen: every line at one pressure, exactly where it should be. */
+const PLOTTER = {
+  ...PRACTISED_HAND,
+  pen: "fountain-pen", nibWidth: 0.35, stub: 0, flex: 0, skipping: 0, pressure: 0.5, pressureVariation: 0, drawingDownstrokes: 0, pace: 1.6,
 };
 
 /** `pen` is the nib and hand a piece needs. Pieces without one use whatever pen is set. */
@@ -72,6 +79,14 @@ export const EXAMPLE_GROUPS = [
       { id: "waves", label: "Waves", draw: drawWaves },
       { id: "knot", label: "Endless knot", draw: drawKnot },
       { id: "rosette", label: "Rosette", draw: drawRosette },
+    ],
+  },
+  {
+    label: "Plotter art",
+    examples: [
+      { id: "flow-field", label: "Flow field", draw: drawFlowField, pen: { ...PLOTTER, pen: "felt-tip" } },
+      { id: "harmonograph", label: "Harmonograph", draw: drawHarmonograph, pen: { ...PLOTTER, inkColor: "#5a2d8c", shimmer: 0.7 } },
+      { id: "growing-line", label: "Growing line", draw: drawGrowingLine, pen: { ...PLOTTER, nibWidth: 0.5, inkColor: "#0f6f7c", sheen: 0.5 } },
     ],
   },
   {
