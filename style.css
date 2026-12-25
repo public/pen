@@ -449,6 +449,9 @@ input[type="range"] { block-size: calc(var(--ma-h) * 1.6); margin-block-end: var
   background: var(--ma-bg); color: var(--ma-fg); box-shadow: var(--pen-edge);
   border-radius: var(--ma-r2); corner-shape: squircle;
 }
+/* On the Sketch and Drawings screens it is in the corner, and stays there as they scroll. */
+.drawings #workbench { position: fixed; inset: auto var(--ma-r3) var(--ma-r3) auto; }
+.drawings #model-view-field { display: none; }
 #workbench:not([open]) { display: none; }
 #workbench[open] { display: block; translate: 0 0; transition: none; }
 #workbench-debug { gap: var(--ma-h); }
@@ -534,6 +537,8 @@ html:has(#workbench[open]) { overflow: visible; }
 /* The plotter: what is drawn on the left, a sketch or the pens of a file, and its lines on the right. */
 /* It fills the window, and the code takes all the height that is left. */
 #plotter .drawings-page { box-sizing: border-box; grid-template-rows: auto minmax(0, 1fr); block-size: 100%; max-inline-size: calc(var(--ma-lh) * 72); padding-block-end: var(--ma-r3); }
+.plotter-source { position: relative; }
+.plotter-source #workbench { position: absolute; inset: auto var(--ma-r2) calc(var(--ma-lh) * 2) auto; }
 #plotter:not([data-kind="sketch"]) [data-for="sketch"], #plotter:not([data-kind="file"]) [data-for="file"] { display: none; }
 /* The code is 80 letters wide, with room for the numbers of its lines. A letter is 0.6 of its size. */
 .plotter-columns { display: grid; grid-template-columns: minmax(0, calc(var(--ma-size-micro) * 0.6 * 90)) minmax(calc(var(--ma-lh) * 11), 1fr); gap: var(--ma-r3); min-block-size: 0; }
@@ -664,6 +669,7 @@ html:has(#workbench[open]) { overflow: visible; }
   #plotter .drawings-page { block-size: auto; }
   .plotter-columns { grid-template-columns: minmax(0, 1fr); }
   .plotter-source, .plotter-result { overflow: visible; }
+  .plotter-source #workbench { position: fixed; inset: auto var(--ma-r3) var(--ma-r3) auto; }
   .code-editor { flex: none; block-size: 18lh; }
   .drawing-list { grid-template-columns: repeat(auto-fill, minmax(calc(var(--ma-lh) * 6), 1fr)); gap: var(--ma-r2); }
   #model-card { top: var(--ma-r2); right: var(--ma-r2); inline-size: calc(var(--ma-lh) * 8); padding: var(--ma-h) var(--ma-r2); }

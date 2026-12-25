@@ -65,6 +65,11 @@ export class SketchInk {
     return this.isActive && !this.busy && this.time < this.performance.duration;
   }
 
+  /** How many lines there will be when it is done. */
+  get lineCount() {
+    return this.plot?.lines.length ?? 0;
+  }
+
   /** From 0 to 1. */
   get progress() {
     return this.performance?.duration > 0 ? Math.min(1, this.time / this.performance.duration) : 1;
@@ -87,7 +92,7 @@ export class SketchInk {
       return;
     }
 
-    Object.assign(this, planned, { settings: { ...settings }, quality: playground.quality, time: 0, paused: false, last: null, held: null });
+    Object.assign(this, planned, { plot, settings: { ...settings }, quality: playground.quality, time: 0, paused: false, last: null, held: null });
 
     if (playground.svg) {
       this.layScene();

@@ -198,6 +198,16 @@ export function readLink(link) {
   return updateOlderSettings({ ...combine(content, pen ?? DEFAULT_PEN, paper ?? PAPER_PRESETS[0]), ...changes, highlight });
 }
 
+/** The sketch that a link opens the Sketch screen with, "" if it does not say which, or null if it is not a link to there. */
+export function readSketch(link) {
+  return new URLSearchParams(link.replace(/^#/, "")).get("sketch");
+}
+
+/** A link to the Sketch screen, with `page` on the sheet behind it. */
+export function linkSketch(sketch, page) {
+  return sketch === null ? page : [sketch ? `sketch=${encodeURIComponent(sketch)}` : "sketch", page].filter(Boolean).join("&");
+}
+
 /** Whether a link names this setting, rather than leaving it to the viewer. */
 function linkNamesSetting(link, key) {
   return new URLSearchParams(link.replace(/^#/, "")).has(nameInLink(key));
@@ -246,9 +256,13 @@ export function rememberForReload(settings, {
 
 /** Keeps the address up to date, so that it can be copied at any time, and follows links opened while the page is. */
 export class SettingsLink {
-  /** `readContent` says what is on the sheet: a text, an example or a drawing, which no link can hold. */
-  constructor(settings, onOpen, readContent = () => ({})) {
+  /**
+   * `readContent` says what is on the sheet: a text, an example or a drawing, which no link can hold. `sketches` is the
+   * Sketch screen: `nameInLink` says what is open there, and `openLinked` opens or leaves it.
+   */
+  constructor(settings, onOpen, readContent = () => ({}), sketches = { nameInLink: () => null, openLinked() {} }) {
     this.settings = settings;
+    this.sketches = sketches;
     this.readContent = readContent;
     this.inFrame = window.top !== window;
     this.shown = this.describe();
@@ -259,17 +273,28 @@ export class SettingsLink {
     }
 
     window.addEventListener("hashchange", () => {
-      const chosen = chooseSettings({ ...settings, ...this.readContent() }, location.hash);
+      if (!location.hash || location.hash.slice(1) === this.shown) {
+        return;
+      }
 
-      // The address only follows what is on the sheet, unless it names something else.
-      if (location.hash && location.hash.slice(1) !== this.shown) {
+      const chosen = chooseSettings({ ...settings, ...this.readContent() }, location.hash), sketch = readSketch(location.hash);
+
+      // The address only follows what is on the sheet, unless it names something else. The Sketch screen leaves the sheet as it is.
+      if (sketch === null ? linkSketch(null, this.describePage()) !== location.hash.slice(1) : readLink(location.hash) && describeInLink(chosen) !== this.describePage()) {
         onOpen({ ...chosen, quality: settings.quality });
       }
+
+      sketches.openLinked(sketch);
+      this.update();
     });
   }
 
-  describe() {
+  describePage() {
     return describeInLink({ ...this.settings, ...this.readContent() });
+  }
+
+  describe() {
+    return linkSketch(this.sketches.nameInLink(), this.describePage());
   }
 
   /** The address of a page inside a frame is not one to share, so a link from there leads to the public page. */

@@ -45,7 +45,7 @@ import { DrawingFile, connectDrawings } from "./saved-drawings.js";
 import { connectSaving, saveDrawing } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
-import { SettingsLink, chooseSettings, rememberForReload } from "./settings-link.js";
+import { SettingsLink, chooseSettings, readSketch, rememberForReload } from "./settings-link.js";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
 import { connectSidePanels, connectTabs, loadPanels, savePanels } from "./side-panels.js";
 import { updateOlderView } from "./views.js";
@@ -3208,6 +3208,7 @@ function connectWorkbench(playground) {
   const minimise = byId("workbench-close");
   const tabs = [...document.querySelectorAll("[data-workbench-tab]")];
   const panels = [...workbench.querySelectorAll("[data-workbench-panel]")];
+  const home = workbench.parentElement;
   let active = null;
   let debugTimer = null;
   let chartColor = null;
@@ -3361,7 +3362,9 @@ function connectWorkbench(playground) {
   }
 
   function refreshDebug() {
-    const { simulation, history, historyState } = playground;
+    // The ink of the Sketch screen has a sheet of its own, and no undo.
+    const sketch = playground.sketchInk?.isActive ? playground.sketchInk : null;
+    const { simulation, history, historyState } = sketch ? { simulation: sketch.scene ? null : sketch.simulation } : playground;
     const undo = history?.undoEntries ?? [];
     const redo = history?.redoEntries ?? [];
     const entries = [...undo, ...redo];
@@ -3371,7 +3374,7 @@ function connectWorkbench(playground) {
     const now = performance.now();
     const frame = playground.frameIntervalMilliseconds;
     const cpu = playground.frameCpuMilliseconds;
-    const gpu = playground.timer?.gpuMilliseconds ?? null;
+    const gpu = sketch ? null : playground.timer?.gpuMilliseconds ?? null;
     const series = playground.frameHistory?.samples(now) ?? { times: [], values: [] };
     const summary = summarize(series.values);
     const ms = (value) => (value === null || value === undefined ? "–" : `${value.toFixed(1)}ms`);
@@ -3390,10 +3393,13 @@ function connectWorkbench(playground) {
     setText("debug-heap", memory
       ? `${formatShortBytes(memory.usedJSHeapSize)}/${formatShortBytes(memory.jsHeapSizeLimit)}${navigator.deviceMemory ? `·${navigator.deviceMemory}GB` : ""}`
       : "unavailable");
-    setText("debug-sheet", simulation
-      ? `${playground.drawnLines.length} lines/${simulation.wetAreas.length} wet`
-      : `${playground.drawnLines.length} lines`);
-    setText("debug-simulation", `${playground.playing ? "play" : "pause"} ${playground.time.toFixed(1)}/${playground.performance.duration.toFixed(1)}s·s${playground.seed}`);
+    const lines = `${sketch ? sketch.lineCount : playground.drawnLines.length} lines`;
+
+    setText("debug-sheet", simulation ? `${lines}/${simulation.wetAreas.length} wet` : lines);
+    const { time, performance: { duration } } = sketch ?? playground;
+    const isPlaying = sketch ? sketch.isDrawing && !sketch.paused : playground.playing;
+
+    setText("debug-simulation", `${isPlaying ? "play" : "pause"} ${time.toFixed(1)}/${duration.toFixed(1)}s·s${playground.seed}`);
     setText("debug-frame-mean", ms(summary?.mean));
     setText("debug-frame-p50", ms(summary?.p50));
     setText("debug-frame-p95", ms(summary?.p95));
@@ -3422,7 +3428,18 @@ function connectWorkbench(playground) {
     workbench.classList.toggle("compact", active === "debug");
   }
 
-  function show(name) {
+  /** The Sketch and Drawings screens lie over everything else on the page, so what should show there has to be inside them. */
+  function findPlace() {
+    const screen = [...document.querySelectorAll("dialog.drawings:modal")].at(-1);
+
+    // On the Sketch screen it goes over the code, clear of the preview and the sliders.
+    return screen?.querySelector(".plotter-source") ?? screen ?? home;
+  }
+
+  /** `focus` is false where it should stay where it is, as in the code of a sketch. */
+  function show(name, { focus = true } = {}) {
+    const focused = document.activeElement;
+
     active = name;
     refresh();
 
@@ -3430,8 +3447,18 @@ function connectWorkbench(playground) {
     debugTimer = null;
 
     if (name) {
+      const place = findPlace();
+
+      if (workbench.parentElement !== place) {
+        place.append(workbench);
+      }
+
       if (!workbench.open) {
         workbench.show();
+      }
+
+      if (!focus) {
+        focused?.focus({ preventScroll: true });
       }
     } else if (workbench.open) {
       workbench.close();
@@ -3456,8 +3483,10 @@ function connectWorkbench(playground) {
       return;
     }
 
+    const screen = workbench.closest("dialog.drawings");
+
     show(null);
-    byId("drawing-menu-button").focus();
+    (screen?.querySelector("textarea") ?? screen ?? byId("drawing-menu-button")).focus({ preventScroll: true });
   }
 
   minimise.addEventListener("click", minimisePanel);
@@ -3487,8 +3516,20 @@ function connectWorkbench(playground) {
     }
 
     event.preventDefault();
-    show(active === "debug" ? null : "debug");
+
+    const place = findPlace(), isShown = active === "debug" && workbench.parentElement === place;
+
+    show(isShown ? null : "debug", { focus: place === home });
   });
+
+  for (const screen of document.querySelectorAll("dialog.drawings")) {
+    screen.addEventListener("close", (event) => {
+      // Its own closing passes through here too.
+      if (event.target === screen && screen.contains(workbench)) {
+        home.append(workbench);
+      }
+    });
+  }
 
   refresh();
 
@@ -3617,6 +3658,8 @@ function connectDrawing(playground, { link, refreshAll }) {
     openCode: (id) => plotter.openSketches(id),
   });
   const plotter = connectPlotter(playground, { panel: byId("plotter"), openButton: byId("open-plotter"), onDraw: drawings.replaceSheet });
+
+  playground.plotter = plotter;
 
   playground.plotExample = plotter.plotExample;
 
@@ -3877,6 +3920,8 @@ async function start() {
     refreshAll();
   }
 
+  // Read first, as the address then changes to what is on screen.
+  const linkedSketch = readSketch(location.hash);
   const link = new SettingsLink(settings, async (linked) => {
     try {
       await file.makeWay();
@@ -3895,12 +3940,19 @@ async function start() {
     playground.useSettings({ ...linked, ownPen: {}, content: "freehand" });
     file.start();
     await openAsked(linked);
-  }, () => playground.sheetContent);
+  }, () => playground.sheetContent, {
+    nameInLink: () => playground.plotter?.nameInLink() ?? null,
+    openLinked: (sketch) => playground.plotter.openLinked(sketch),
+  });
   const file = connectDrawing(playground, { link, refreshAll });
 
   connectHistory(playground);
   connectWorkbench(playground);
   openAsked(asked).catch((error) => showProblem(error.message));
+
+  if (linkedSketch !== null) {
+    playground.plotter.openLinked(linkedSketch);
+  }
 
   let fitTimer = 0;
 

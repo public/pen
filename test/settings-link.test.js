@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { chooseSettings, rememberForReload } from "../src/playground/settings-link.js";
+import { chooseSettings, linkSketch, readLink, readSketch, rememberForReload } from "../src/playground/settings-link.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 
 function reload(settings) {
@@ -61,4 +61,22 @@ test("a link without a renderer leaves the viewer's own renderer alone", () => {
     assert.equal(chosen.renderer, renderer);
     assert.equal(chosen.text, "Hello");
   }
+});
+
+test("a link can open the Sketch screen, with or without a page behind it", () => {
+  assert.equal(readSketch("#sketch=flow-field"), "flow-field");
+  assert.equal(readSketch("#sketch"), "", "the last one");
+  assert.equal(readSketch("#write=Hello"), null);
+
+  assert.equal(readLink("#sketch=flow-field"), null, "it asks nothing of the page");
+  assert.equal(readLink("#sketch=flow-field&write=Hello").text, "Hello");
+
+  for (const sketch of ["flow-field", "", null]) {
+    const link = linkSketch(sketch, "write=Hello");
+
+    assert.equal(readSketch(link), sketch);
+    assert.equal(readLink(link).text, "Hello");
+  }
+
+  assert.equal(linkSketch("owl", ""), "sketch=owl");
 });

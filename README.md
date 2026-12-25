@@ -197,6 +197,7 @@ The address of the playground always describes what it shows, so it can be copie
 
 - [`#example=owl`](https://public.github.io/pen/#example=owl) opens an example.
 - [`#write=Hello+there`](https://public.github.io/pen/#write=Hello+there) writes a text. Write spaces as `+`.
+- [`#sketch=flow-field`](https://public.github.io/pen/#sketch=flow-field) opens the Sketch screen with an example, and `#sketch` with the sketch you had open last. The code of your own sketches is not part of the link.
 - [`#draw`](https://public.github.io/pen/#draw) opens an empty sheet to draw on. What you draw is not part of the link.
 
 Add a pen, a paper and any settings with `&`, as in [`#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20`](https://public.github.io/pen/#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20). Presets are named as in the panel, in lower case with hyphens. Whatever a link leaves out has its usual value, except quality, which stays as it is on each computer. **Copy link** gives the full link for what is on screen.

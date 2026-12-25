@@ -450,6 +450,27 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     }
   }
 
+  /**
+   * What a link calls what is open: an example by its id, and "" for a sketch of yours, which only this browser has and
+   * opens as the last one. Null when there is nothing to link to.
+   */
+  function nameInLink() {
+    if (!panel.open || source?.kind !== "sketch") {
+      return null;
+    }
+
+    return kept.find(source.id) ? "" : source.id;
+  }
+
+  /** Follows a link: to an example, to the last sketch, or with null away from here. */
+  function openLinked(name) {
+    if (name === null) {
+      panel.close();
+    } else if (name !== nameInLink()) {
+      openSketches(SKETCH_EXAMPLES.some(({ id }) => id === name) ? name : undefined);
+    }
+  }
+
   function openSketches(id = kept.last) {
     const isOpen = source?.kind === "sketch" && source.id === id;
 
@@ -652,6 +673,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
 
   return {
     openSketches,
+    openLinked,
+    nameInLink,
     openFile,
     /** A sketch that comes with Pen, as a plot ready to draw. */
     async plotExample({ sketch }, seedOfDrawing) {
