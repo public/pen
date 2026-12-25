@@ -40,8 +40,8 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
 .showing-own-tip #scene, .showing-own-tip #svg-scene { cursor: none; }
 .stage:not(.over-web-page) :is(#web-page, #light-layer) { display: none; }
 /* Data: dark on light, so the outline shows on any ink or paper. */
-#tip-outlines path { fill: none; stroke: #222; stroke-width: 1; }
-#tip-outlines .halo { stroke: #fff; stroke-width: 3; opacity: 0.7; }
+:is(#tip-outlines, #compiling) path { fill: none; stroke: #222; stroke-width: 1; }
+:is(#tip-outlines, #compiling) .halo { stroke: #fff; stroke-width: 3; opacity: 0.7; }
 #tip-outlines .guides { opacity: 0.6; }
 #tip-outlines .lifted { opacity: 0.4; }
 
@@ -66,49 +66,46 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
   max-inline-size: calc(var(--ma-lh) * 20); background: var(--ma-bg);
 }
 
-/* While the graphics card compiles what the ink needs: a scrap of paper whose words get highlighted.
-   In WebGPU the real highlighter does it on the canvas (highlighted-progress.js), and the drawn marker follows it.
-   In WebGL the marker goes over the words by itself, again and again. It lets the pen through, as a line can already
-   be drawn. The wait before it appears keeps it from flashing by when everything is still cached.
+/* While the graphics card compiles what the ink needs: a sticky note whose words get highlighted.
+   Its canvas shows the simulation's own paper (sticky-note.js), and until that is there it is plain yellow.
+   In WebGPU the real highlighter does it on the canvas (highlighted-progress.js), and the outline of its tip shows where it is.
+   WebGL cannot draw meanwhile, so there a picture of the finished line is uncovered, again and again. It lets the pen through, as a line can already
+   be drawn. The paper of the sheet itself only comes once the note goes.
    Only opacity and transforms move, so that it can go on while a script is busy. */
 #compiling {
-  position: absolute; z-index: 1; inset: calc(var(--ma-lh) * 10) 0 auto; inline-size: fit-content; margin-inline: auto; rotate: -1.5deg;
-  padding: var(--ma-r3) var(--ma-r4); white-space: nowrap;
-  background: #fbf6e9; color: #1d1b36; box-shadow: var(--pen-edge);
-  pointer-events: none; animation: compiling-appears 0.2s 0.4s both;
+  position: absolute; z-index: 1; inset: calc(var(--ma-lh) * 5) 0 auto; margin-inline: auto; rotate: -2deg;
+  inline-size: calc(var(--ma-lh) * 9); block-size: calc(var(--ma-lh) * 9); display: grid; place-content: center; white-space: nowrap;
+  background: #ffee7d; color: #1d1b36; box-shadow: 0 var(--ma-r1) var(--ma-r2) rgb(0 0 0 / 0.3); border-end-end-radius: var(--ma-r4) var(--ma-r1);
+  pointer-events: none; animation: compiling-appears 0.2s both;
 }
 #compiling[hidden] { display: none; }
+#scene, #svg-scene, #light-layer, #web-page, #tip-outlines, #scale-ruler { transition: opacity 0.4s; }
+.stage:has(#compiling:not([hidden])) :is(#scene, #svg-scene, #light-layer, #web-page, #tip-outlines, #scale-ruler) { opacity: 0; transition: none; }
 #compiling p { position: relative; margin: 0; }
 #compiling span { position: relative; }
-#compiling canvas {
-  --beyond: calc(-1 * var(--ma-r2)); position: absolute; inset: calc(-1 * var(--ma-r1)) var(--beyond);
-  inline-size: calc(100% - 2 * var(--beyond)); block-size: calc(100% + 2 * var(--ma-r1)); mix-blend-mode: multiply;
+#compiling canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; border-radius: inherit; }
+/* The window moves one way and the picture in it the other way, so the picture stays where it is. */
+#compiling .inked { position: absolute; inset: 0 var(--rest, 0) 0 0; overflow: hidden; visibility: hidden; }
+#compiling .inked canvas { inset: 0 auto auto 0; inline-size: calc(var(--ma-lh) * 9); block-size: calc(var(--ma-lh) * 9); border-end-end-radius: var(--ma-r4) var(--ma-r1); }
+#compiling.looping .inked { visibility: visible; animation: highlighter-window 1.6s infinite both; }
+#compiling.looping .inked canvas { animation: highlighter-picture 1.6s infinite both; }
+#compiling.looping { --swipe: cubic-bezier(0.45, 0.05, 0.4, 1); }
+#compiling svg {
+  position: absolute; inset: 0 calc(-1 * var(--beyond, var(--ma-r1))) 0 calc(-1 * var(--before, var(--ma-r1))); inline-size: calc(100% + var(--before, var(--ma-r1)) + var(--beyond, var(--ma-r1))); block-size: 100%; overflow: visible;
+  transform: translateX(calc(100% * var(--done, 0)));
 }
-#compiling i { --turn: 0s; --swipe: cubic-bezier(0.45, 0.05, 0.4, 1); --marker-size: calc(var(--ma-h) * 3); position: absolute; inset: 0 calc(-1 * var(--ma-r1)); opacity: 0; }
-#compiling i:first-of-type { opacity: 1; }
-#compiling.looping i { opacity: 0; animation: highlighter-turn 4.8s var(--turn) infinite; }
-#compiling i::before {
-  content: ""; position: absolute; inset: 0; background: var(--dye); border-radius: var(--ma-r1) var(--ma-r2);
-  transform: scaleX(0); transform-origin: left;
-}
-#compiling.looping i::before { animation: highlighter-ink 4.8s var(--turn) infinite both; }
-#compiling i::after {
-  content: ""; position: absolute; inset: auto calc(-1 * var(--marker-size)) var(--ma-r1) 0; block-size: var(--marker-size);
-  background: var(--marker) right / contain no-repeat; transform: translateX(calc((var(--marker-size) - 100%) * (1 - var(--done, 0))));
-}
-#compiling.looping i::after { animation: highlighter-pen 4.8s var(--turn) infinite both; }
-#compiling i:nth-of-type(1) { --dye: #ffe84a; --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 31l3-9 7 7z' fill='%23ffe84a'/%3E%3Cpath d='M3 22l4-5 8 8-5 4z' fill='%231d1b36'/%3E%3Cpath d='M7 17L22 2q2-2 4 0l4 4q2 2 0 4L15 25z' fill='%23ffe84a' stroke='%231d1b36' stroke-width='1.5'/%3E%3C/svg%3E"); }
-#compiling i:nth-of-type(2) { --turn: 1.6s; --dye: #ff9ec6; --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 31l3-9 7 7z' fill='%23ff9ec6'/%3E%3Cpath d='M3 22l4-5 8 8-5 4z' fill='%231d1b36'/%3E%3Cpath d='M7 17L22 2q2-2 4 0l4 4q2 2 0 4L15 25z' fill='%23ff9ec6' stroke='%231d1b36' stroke-width='1.5'/%3E%3C/svg%3E"); }
-#compiling i:nth-of-type(3) { --turn: 3.2s; --dye: #9df08b; --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 31l3-9 7 7z' fill='%239df08b'/%3E%3Cpath d='M3 22l4-5 8 8-5 4z' fill='%231d1b36'/%3E%3Cpath d='M7 17L22 2q2-2 4 0l4 4q2 2 0 4L15 25z' fill='%239df08b' stroke='%231d1b36' stroke-width='1.5'/%3E%3C/svg%3E"); }
+#compiling.looping svg { animation: highlighter-tip 1.6s infinite both; }
 @keyframes compiling-appears { from { opacity: 0; } }
-/* Each colour has a third of the time: a swipe, a moment to look at it, and a fade. */
-@keyframes highlighter-turn { from, 27% { opacity: 1; } 33%, to { opacity: 0; } }
-@keyframes highlighter-ink { from { transform: scaleX(0); animation-timing-function: var(--swipe); } 21%, to { transform: none; } }
-@keyframes highlighter-pen { from { transform: translateX(calc(var(--marker-size) - 100%)); animation-timing-function: var(--swipe); } 21%, to { transform: none; } }
+/* A swipe, a moment to look at it, and a fade. */
+@keyframes highlighter-window {
+  from { transform: translateX(calc(-1 * var(--line))); animation-timing-function: var(--swipe); } 63% { transform: none; }
+  90% { opacity: 1; } to { opacity: 0; transform: none; }
+}
+@keyframes highlighter-picture { from { transform: translateX(var(--line)); animation-timing-function: var(--swipe); } 63%, to { transform: none; } }
+@keyframes highlighter-tip { from { transform: none; animation-timing-function: var(--swipe); } 63%, to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) {
-  #compiling.looping i, #compiling.looping i::before { animation: none; transform: none; }
-  #compiling i::after { display: none; }
-  #compiling.looping i:first-of-type { opacity: 1; }
+  #compiling.looping .inked, #compiling.looping .inked canvas { animation: none; }
+  #compiling svg { display: none; }
 }
 @media (scripting: none) { #compiling { display: none; } }
 

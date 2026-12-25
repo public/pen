@@ -1,36 +1,32 @@
 /**
- * The progress bar while shaders compile: the real highlighter, going over the words on a small sheet of its own.
+ * The progress bar while shaders compile: the real highlighter, going over the words on a sticky note of real paper.
  *
  * All it needs of the simulation is compiled well before the shader that lights ink on the big sheet, which takes
  * longest. So its shaders go first, and it draws with a small shader made for it. How far the compiling is cannot be
  * told, as what is left by then is a single shader. So the pen slows down as it goes, and finishes the line once the
  * ink is ready.
  */
-import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
-import { PEN_PRESETS } from "../presets/pen-presets.js";
-import { deleteScratchSheet } from "../playground/rehearse-pens.js";
-import { describeInkPhysics } from "../simulation/ink-properties.js";
-import { InkSimulation } from "../simulation/ink-simulation.js";
-import { findFootprint, putPenDown } from "../simulation/pen-contact.js";
-import { PENS } from "../simulation/pens.js";
+import { NoteInk, describeNote } from "../playground/sticky-note.js";
+import { SURFACE_TILE_MM } from "../simulation/paper-surface.js";
 
-const HIGHLIGHTER = { ...DEFAULT_PARAMETERS, ...PEN_PRESETS.find(({ values }) => values.pen === "highlighter").values };
-const PRESSURE = 0.5;
-const FRAME_SECONDS = 1 / 60;
-const STEPS = 4;
-const DETAIL = 1024;
-/** How much of the bar's height the tip covers. */
-const TIP_SHARE = 0.72;
 /** The pen nears this share of the way, and is about two thirds there after this many seconds. */
 const WAITING_SHARE = 0.92;
-const SLOWING_SECONDS = 0.7;
-const FINISH_SECONDS = 0.35;
+const SLOWING_SECONDS = 1.1;
+const FINISH_SECONDS = 0.5;
+/** The line takes at least this long, also when everything was compiled on an earlier visit, or it would only flash by. */
+const LEAST_SECONDS = 2;
 
-// Follows the colours of the scene shader, on evenly lit paper: ink filters the light, fluorescent dye gives some back.
-const SHOW_INK = `
+// Follows the colours of the scene shader: ink filters the light, and fluorescent dye gives some back.
+const SHOW_NOTE = `
+struct Note { page: vec2f, pixel: f32, tile: f32, color: vec3f, mottle: f32, light: vec3f, zoom: f32 }
+
 @group(0) @binding(0) var transmission: texture_2d<f32>;
 @group(0) @binding(1) var extent: texture_2d<f32>;
-@group(0) @binding(2) var smoothly: sampler;
+@group(0) @binding(2) var paperSurface: texture_2d<f32>;
+@group(0) @binding(3) var smoothly: sampler;
+@group(0) @binding(4) var repeating: sampler;
+@group(0) @binding(5) var<uniform> note: Note;
+@group(0) @binding(6) var pile: texture_2d<f32>;
 
 struct Corner { @builtin(position) position: vec4f, @location(0) uv: vec2f }
 
@@ -40,54 +36,57 @@ struct Corner { @builtin(position) position: vec4f, @location(0) uv: vec2f }
 }
 
 @fragment fn show(in: Corner) -> @location(0) vec4f {
+  let texels = f32(textureDimensions(paperSurface).x) / note.tile;
+  let place = in.uv * note.page / note.zoom / note.tile;
+  let bumps = textureSampleLevel(paperSurface, repeating, place, log2(max(note.pixel / note.zoom * texels, 1.0)));
+  // Less light comes back where the pulp is thin.
+  let pulp = (textureSampleLevel(pile, repeating, place, log2(0.13 * texels)).r - textureSampleLevel(pile, repeating, place, log2(1.2 * texels)).r)
+    / textureSampleLevel(pile, repeating, vec2f(0.5), 20.0).r;
+  // The bottom edge has no glue, and lifts.
+  let loose = 1.0 - smoothstep(0.0, 0.5, in.uv.y);
+  let facing = normalize(vec3f(-bumps.y, -bumps.z + 0.1 * loose * loose, 1.0));
+  let lit = 0.4 + 0.6 * clamp(dot(facing, note.light) / note.light.z, 0.0, 1.6);
+
   let texel = 1.0 / vec2f(textureDimensions(transmission));
   let light = textureSampleLevel(transmission, smoothly, in.uv, 0.0);
   let inked = textureSampleLevel(extent, smoothly, in.uv, 0.0);
   let left = textureSampleLevel(transmission, smoothly, in.uv - vec2f(texel.x, 0.0), 0.0).a;
   let below = textureSampleLevel(transmission, smoothly, in.uv - vec2f(0.0, texel.y), 0.0).a;
+  // Ink runs off the high points of the paper and collects in the hollows.
+  let ink = pow(max(light.rgb, vec3f(1e-3)), vec3f(clamp(1.0 - bumps.x * 22.0, 0.35, 1.8)));
   let glow = inked.b / max(inked.r, 0.02);
-  let given = light.rgb * dot(1.0 - light.rgb, vec3f(0.1, 0.35, 0.55)) * glow * 0.95;
+  let given = ink * dot(1.0 - ink, vec3f(0.1, 0.35, 0.55)) * glow * 0.95;
   // Wet ink catches the light where its film slopes.
   let shine = clamp((light.a - left) - (light.a - below), 0.0, 0.2);
-  let color = clamp(light.rgb + given + shine, vec3f(0.0), vec3f(1.0));
+  let color = clamp(note.color * (1.0 + pulp * note.mottle) * (ink + given) * lit + shine, vec3f(0.0), vec3f(1.0));
   let shown = select(1.055 * pow(color, vec3f(1.0 / 2.4)) - 0.055, color * 12.92, color <= vec3f(0.0031308));
   return vec4f(shown, 1.0);
 }`;
 
 export class HighlightedProgress {
-  /** `element` holds the words and the canvas that goes behind them. */
-  constructor(gl, simulation, element) {
+  /** `element` is the note, with the words and the canvas that goes behind them. A `still` note gets no ink. */
+  constructor(gl, simulation, element, settings, { still = false } = {}) {
     this.gl = gl;
     this.element = element;
-    this.canvas = element.querySelector("canvas");
+    this.still = still;
+    this.note = describeNote(element, settings);
+    this.canvas = this.note.canvas;
+    this.page = this.note.page;
     this.done = 0;
     this.seconds = 0;
     this.finishing = null;
+    this.inkIsReady = false;
     this.stopped = false;
-
-    const width = this.canvas.clientWidth;
-    const height = this.canvas.clientHeight;
-    const sharpness = window.devicePixelRatio || 1;
-    const high = HIGHLIGHTER.nibWidth / TIP_SHARE;
-
-    this.canvas.width = Math.round(width * sharpness);
-    this.canvas.height = Math.round(height * sharpness);
-    this.page = { width: (high * width) / height, height: high };
-    this.sheet = new InkSimulation(gl);
-    this.sheet.setSheet(this.page, DETAIL);
-    // The paper is only looked at, and making another would take as long as the first.
-    this.sheet.paperSurface = simulation.paperSurface;
-    this.sheet.paperStrands = simulation.paperStrands;
-    this.physics = describeInkPhysics(HIGHLIGHTER);
-    this.delivery = PENS.highlighter.delivery(HIGHLIGHTER);
-    this.footprint = findFootprint(PENS.highlighter, HIGHLIGHTER, PRESSURE, 0);
+    this.writing = false;
+    this.ink = new NoteInk(gl, simulation, this.page);
+    this.sheet = this.ink.sheet;
     this.at = this.findPlace(0);
   }
 
   findPlace(done) {
-    const reach = this.page.width / 2 - this.footprint.along * 2;
+    const { from, to, y } = this.note.line;
 
-    return { x: reach * (done * 2 - 1), y: 0 };
+    return { x: from + (to - from) * done, y };
   }
 
   /** Asks for all the highlighter needs, and starts it once that is there. Settles then, whether or not it can draw. */
@@ -96,8 +95,8 @@ export class HighlightedProgress {
     let simulated = null;
 
     try {
-      simulated = this.gl.rehearse(() => this.moveInk(this.at, this.findPlace(0.05)));
-      const module = device.createShaderModule({ label: "highlighted-progress", code: SHOW_INK });
+      simulated = this.still ? null : this.gl.rehearse(() => this.moveInk(this.at, this.findPlace(0.05)));
+      const module = device.createShaderModule({ label: "highlighted-progress", code: SHOW_NOTE });
       const format = navigator.gpu.getPreferredCanvasFormat();
       const shown = device.createRenderPipelineAsync({
         label: "highlighted-progress",
@@ -106,10 +105,17 @@ export class HighlightedProgress {
         fragment: { module, entryPoint: "show", targets: [{ format }] },
         primitive: { topology: "triangle-list" },
       });
-      const [pipeline] = await Promise.all([shown, simulated]);
+      const pipeline = await shown;
 
+      // The paper is there first, and the ink follows.
       if (!this.stopped) {
-        this.start(pipeline, format);
+        this.layPaper(pipeline, format);
+      }
+
+      await simulated;
+
+      if (!this.stopped && !this.still) {
+        this.start();
       }
     } catch (error) {
       console.warn("The highlighter could not draw the progress bar.", error);
@@ -119,24 +125,24 @@ export class HighlightedProgress {
     }
   }
 
-  start(pipeline, format) {
-    const { gl, sheet } = this;
+  layPaper(pipeline, format) {
+    const { gl } = this;
+    const { page, pixel, zoom, mottle, color, light } = this.note;
 
     this.pipeline = pipeline;
     this.context = this.canvas.getContext("webgpu");
     this.context.configure({ device: gl.device, format, alphaMode: "opaque" });
-    this.sampler = gl.device.createSampler({ magFilter: "linear", minFilter: "linear" });
+    this.smoothly = gl.device.createSampler({ magFilter: "linear", minFilter: "linear" });
+    this.repeating = gl.device.createSampler({ magFilter: "linear", minFilter: "linear", mipmapFilter: "linear", addressModeU: "repeat", addressModeV: "repeat" });
+    this.values = gl.device.createBuffer({ size: 48, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    gl.device.queue.writeBuffer(this.values, 0, new Float32Array([page.width, page.height, pixel, SURFACE_TILE_MM, ...color, mottle, ...light, zoom]));
+    this.show();
+  }
+
+  start() {
+    this.writing = true;
     // The rehearsal only went through the motions, so the sheet starts clean.
-    sheet.clear();
-    sheet.drawGrid(sheet.paperProgram, sheet.paperTarget, null, {
-      u_page: [this.page.width, this.page.height],
-      u_fibres: HIGHLIGHTER.fibres,
-      u_laid: HIGHLIGHTER.laid,
-      u_paperSurface: sheet.paperSurface.texture,
-      u_strands: sheet.paperStrands.texture,
-      u_hasStrands: 0,
-      u_cell: sheet.cell,
-    });
+    this.ink.layPaper();
 
     let before = performance.now();
     const tick = (now) => {
@@ -160,17 +166,14 @@ export class HighlightedProgress {
   }
 
   moveInk(from, to) {
-    putPenDown(this.sheet, this.footprint, from, to, FRAME_SECONDS, PRESSURE);
-
-    const area = this.sheet.advance(FRAME_SECONDS, STEPS, this.physics, this.delivery);
-
-    this.sheet.updateOptics(area, HIGHLIGHTER);
+    this.ink.move(from, to);
   }
 
   frame(seconds) {
     this.seconds += seconds;
 
-    if (this.finishing) {
+    if (this.finishing || (this.inkIsReady && this.seconds >= LEAST_SECONDS - FINISH_SECONDS)) {
+      this.finishing ??= { from: this.done, seconds: 0 };
       this.finishing.seconds += seconds;
 
       const share = Math.min(1, this.finishing.seconds / FINISH_SECONDS);
@@ -211,7 +214,11 @@ export class HighlightedProgress {
       entries: [
         { binding: 0, resource: gl.getMeta(transmission).raw.createView() },
         { binding: 1, resource: gl.getMeta(extent).raw.createView() },
-        { binding: 2, resource: this.sampler },
+        { binding: 2, resource: gl.getMeta(sheet.paperSurface.texture).raw.createView() },
+        { binding: 3, resource: this.smoothly },
+        { binding: 4, resource: this.repeating },
+        { binding: 5, resource: { buffer: this.values } },
+        { binding: 6, resource: gl.getMeta(sheet.paperSurface.pile).raw.createView() },
       ],
     }));
     pass.draw(3);
@@ -221,13 +228,13 @@ export class HighlightedProgress {
 
   /** Draws the rest of the line, if there is one, and settles once it is there. */
   async finish() {
-    if (!this.stopped && this.context) {
-      this.finishing = { from: this.done, seconds: 0 };
+    if (!this.stopped && this.writing) {
+      this.inkIsReady = true;
 
       // A page in the background gets no frames, and must not keep the words on the paper.
       await new Promise((resolve) => {
         this.onStop = resolve;
-        setTimeout(resolve, FINISH_SECONDS * 3000);
+        setTimeout(resolve, (LEAST_SECONDS + FINISH_SECONDS) * 1000);
       });
     }
 
@@ -240,7 +247,8 @@ export class HighlightedProgress {
     }
 
     this.stopped = true;
-    deleteScratchSheet(this.gl, this.sheet);
+    this.values?.destroy();
+    this.ink.release();
     this.onStop?.();
   }
 }

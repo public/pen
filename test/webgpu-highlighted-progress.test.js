@@ -6,7 +6,7 @@ import { HighlightedProgress } from "../src/webgpu/highlighted-progress.js";
 function makeProgress(parts = {}) {
   const drawn = [];
   const progress = Object.assign(Object.create(HighlightedProgress.prototype), {
-    page: { width: 40, height: 7 }, footprint: { along: 0.5 }, done: 0, seconds: 0, finishing: null, stopped: false, context: {},
+    note: { line: { from: -15, to: 15, y: 0 } }, done: 0, seconds: 0, finishing: null, stopped: false, writing: true,
     element: { style: { setProperty: (name, value) => drawn.push(Number(value)) } },
     moveInk() {}, show() {},
     stop() { this.stopped = true; this.onStop?.(); },
@@ -32,15 +32,31 @@ test("the highlighter finishes its line once the ink is ready", async () => {
   progress.frame(0.3);
   const finished = progress.finish();
 
-  for (let frame = 0; frame < 60 && !progress.stopped; frame += 1) progress.frame(1 / 60);
+  for (let frame = 0; frame < 600 && !progress.stopped; frame += 1) progress.frame(1 / 60);
 
   await finished;
   assert.equal(drawn.at(-1), 1);
+  // Slow enough to be seen, even when the ink was ready at once.
+  assert.ok(progress.seconds >= 1.9 && progress.seconds < 2.2, `took ${progress.seconds} s`);
   assert.equal(progress.stopped, true);
 });
 
+test("a highlighter that has been going for a while finishes without waiting again", async () => {
+  const { progress } = makeProgress();
+
+  for (let frame = 0; frame < 300; frame += 1) progress.frame(1 / 60);
+
+  const before = progress.seconds;
+  const finished = progress.finish();
+
+  for (let frame = 0; frame < 600 && !progress.stopped; frame += 1) progress.frame(1 / 60);
+
+  await finished;
+  assert.ok(progress.seconds - before < 0.6);
+});
+
 test("a highlighter that never started does not hold anything up", async () => {
-  const { progress, drawn } = makeProgress({ context: undefined });
+  const { progress, drawn } = makeProgress({ writing: false });
 
   await progress.finish();
   assert.equal(progress.stopped, true);

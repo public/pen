@@ -70,6 +70,23 @@ function byId(id) {
   return document.getElementById(id);
 }
 
+/** How long the note stays once its line is finished. */
+const NOTE_LINGERS_MS = 200;
+/** In WebGL, how long the note shows at least, and the times of its swipes in style.css, so that it does not go halfway through one. */
+const LEAST_NOTE_MS = 1500;
+const TURN_MS = 1600;
+const SWIPE_MS = 1010;
+
+function wait(milliseconds) {
+  return new Promise((resolve) => { setTimeout(resolve, milliseconds); });
+}
+
+/** Lets the browser show what changed before a script keeps it busy. A page in the background gets no frames. */
+function waitForPaint() {
+  return Promise.race([new Promise((resolve) => { requestAnimationFrame(() => setTimeout(resolve)); }), wait(100)]);
+}
+
+/** Also brings out the paper, which style.css keeps back while the note is there. */
 function hideCompiling() {
   byId("compiling").hidden = true;
 }
@@ -720,29 +737,53 @@ export class Playground {
     } catch (error) {
       console.warn("The pens could not be rehearsed; the first line may lag.", error);
     } finally {
-      this.inkIsWaiting = false;
       await progress?.finish();
+      await wait(NOTE_LINGERS_MS);
+      // The writing starts once its paper can be seen.
+      this.inkIsWaiting = false;
       hideCompiling();
     }
   }
 
-  /** The highlighter that goes over the words while shaders compile. WebGL compiles in one go, so there it is only a drawing. */
+  /** The note with the highlighter, for while shaders compile. WebGL compiles in one go, so there the line is written before that, and only uncovered meanwhile. */
   async startProgress() {
     const element = byId("compiling");
 
     try {
-      if (this.gl.isWebGpu && !this.reducedMotion) {
+      if (this.gl.isWebGpu) {
         const { HighlightedProgress } = await import("../webgpu/highlighted-progress.js");
 
-        return new HighlightedProgress(this.gl, this.simulation, element);
+        return new HighlightedProgress(this.gl, this.simulation, element, this.settings, { still: this.reducedMotion });
       }
+
+      const { describeNote, drawInkedNote, drawNote } = await import("./sticky-note.js");
+      const note = describeNote(element, this.settings);
+
+      drawNote(this.gl, this.simulation, note);
+      await waitForPaint();
+      drawInkedNote(this.gl, this.simulation, note);
+      element.classList.add("looping");
+      await waitForPaint();
     } catch (error) {
       console.warn("The highlighter could not draw the progress bar.", error);
+    } finally {
+      if (!this.gl.isWebGpu) {
+        this.redrawAll = true;
+        this.draw();
+      }
     }
 
-    element.classList.add("looping");
+    const shown = performance.now();
 
-    return null;
+    return {
+      prepare: () => null,
+      finish() {
+        const passed = performance.now() - shown;
+        const turns = Math.ceil((Math.max(passed, LEAST_NOTE_MS) - SWIPE_MS) / TURN_MS);
+
+        return wait(turns * TURN_MS + SWIPE_MS - passed);
+      },
+    };
   }
 
   /** Keeps the view on the sheet. */
