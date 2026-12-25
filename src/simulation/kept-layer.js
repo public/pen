@@ -3,7 +3,7 @@ import { TOUCHING } from "./pen-contact.js";
 import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX } from "./wet-tiles.js";
 
-const WRITE_OVER_FRAGMENT = `#version 300 es
+export const WRITE_OVER_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_first;

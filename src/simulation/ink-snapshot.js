@@ -514,6 +514,10 @@ export function stepGpuSnapshot(job, milliseconds = 2) {
   const deadline = performance.now() + milliseconds;
   let processed = false;
 
+  const gl = job.simulation.gl;
+  const batched = Boolean(gl?.isWebGpu && gl.beginBatch);
+  if (batched) gl.beginBatch();
+
   try {
     while (job.cursor < job.indices.length && (!processed || performance.now() < deadline)) {
       captureSnapshotTile(job, job.indices[job.cursor]);
@@ -529,6 +533,8 @@ export function stepGpuSnapshot(job, milliseconds = 2) {
   } catch (error) {
     cancelGpuSnapshot(job);
     throw error;
+  } finally {
+    if (batched) gl.endBatch();
   }
 
   job.done = true;
@@ -540,6 +546,10 @@ export function finishGpuSnapshot(job) {
     return job.ink;
   }
 
+  const gl = job.simulation.gl;
+  const batched = Boolean(gl?.isWebGpu && gl.beginBatch);
+  if (batched) gl.beginBatch();
+
   try {
     while (job.cursor < job.indices.length) {
       captureSnapshotTile(job, job.indices[job.cursor]);
@@ -550,6 +560,8 @@ export function finishGpuSnapshot(job) {
   } catch (error) {
     cancelGpuSnapshot(job);
     throw error;
+  } finally {
+    if (batched) gl.endBatch();
   }
 
   job.done = true;
@@ -635,6 +647,11 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
     fromInk.hasDents === ink.hasDents,
   );
 
+  const restoreGl = simulation.gl;
+  const restoreBatch = Boolean(restoreGl?.isWebGpu && restoreGl.beginBatch);
+  if (restoreBatch) restoreGl.beginBatch();
+
+  try {
   const changed = new Set();
 
   if (structuralSame) {
@@ -810,7 +827,11 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
     simulation.inkedTiles.mark({ left: left + 0.01, right: right - 0.01, bottom: bottom + 0.01, top: top - 0.01 });
   }
 
+  simulation.opticsNeedsFullRedraw = true;
   return true;
+  } finally {
+    if (restoreBatch) restoreGl.endBatch();
+  }
 }
 
 export function putGpuInkBack(simulation, ink, fromInk = null) {
@@ -862,6 +883,52 @@ export function takeInk(simulation) {
     hasKeptDrying: drying.hasKept,
     layers,
   };
+}
+
+/** The WebGPU form of takeInk: copies all layer textures in one batch, then packs them exactly as WebGL does. */
+export async function takeInkAsync(simulation) {
+  if (!simulation.gl?.isWebGpu) return takeInk(simulation);
+
+  // snapshotMeta clones the live metadata before the first await, so later simulation steps cannot change it.
+  const meta = snapshotMeta(simulation);
+  const plans = [];
+  const requests = [];
+
+  for (const { name, targets, grid = simulation } of listLayers(simulation)) {
+    const target = targets[0];
+    const region = activeRegion(simulation, grid);
+    const plan = { name, target, grid, region, start: requests.length };
+
+    if (region) {
+      const regionWidth = region.x1 - region.x0;
+      const regionHeight = region.y1 - region.y0;
+
+      for (const texture of target.textures) {
+        requests.push({ texture, x: region.x0, y: region.y0, width: regionWidth, height: regionHeight });
+      }
+    }
+
+    plans.push(plan);
+  }
+
+  const copied = requests.length > 0 ? simulation.gl.readTexturesAsync(requests) : [];
+  const images = await copied;
+  const layers = {};
+
+  for (const { name, target, grid, region, start } of plans) {
+    if (!region) {
+      layers[name] = target.textures.map(() => ({ blocks: new Uint32Array(0), values: new Float32Array(0) }));
+      continue;
+    }
+
+    layers[name] = [];
+
+    for (let index = 0; index < target.textures.length; index += 1) {
+      layers[name].push(packTexture(images[start + index], grid.width, grid.height, region));
+    }
+  }
+
+  return { ...meta, layers };
 }
 
 export function putInkBack(simulation, ink) {
@@ -916,4 +983,6 @@ export function putInkBack(simulation, ink) {
     // Ends just inside the last tile, so that the next one is not marked too.
     simulation.inkedTiles.mark({ left: left + 0.01, right: right - 0.01, bottom: bottom + 0.01, top: top - 0.01 });
   }
+
+  simulation.opticsNeedsFullRedraw = true;
 }

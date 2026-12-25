@@ -1,6 +1,7 @@
 import { QUALITY_LEVELS } from "../presets/quality-levels.js";
 import { openDialog } from "./dialogs.js";
 import { FinerSheet } from "./finer-sheet.js";
+import { takeInkAsync } from "../simulation/ink-snapshot.js";
 import { drawPreview, keepDrawing } from "./saved-drawings.js";
 import { SVG_FILE_NAME, drawingSvg } from "./svg-export.js";
 import { drawPicture, pictureBlob } from "./svg-picture.js";
@@ -36,9 +37,22 @@ function measurePicture({ canvas }, scale) {
 }
 
 /** Takes the sheet as it is now, and calls `use` with a copy of it in the wanted quality. */
+/** Takes a drawing, including WebGPU ink when it is wanted, after the GPU has finished copying it. */
+async function captureDrawing(playground, withInk) {
+  if (!withInk || !playground.simulation || !playground.simulation.gl?.isWebGpu) {
+    return playground.takeDrawing({ withInk });
+  }
+
+  const drawing = playground.takeDrawing({ withInk: false });
+
+  drawing.ink = await takeInkAsync(playground.simulation);
+
+  return drawing;
+}
+
 async function withCopy(playground, qualityName, onProgress, use, options) {
   const asDrawn = qualityName === playground.qualityName;
-  const drawing = playground.takeDrawing({ withInk: asDrawn || !playground.simulation.recording.complete });
+  const drawing = await captureDrawing(playground, asDrawn || !playground.simulation.recording.complete);
   const sheet = new FinerSheet(drawing, QUALITY_LEVELS[qualityName], options);
 
   try {
@@ -91,13 +105,13 @@ async function saveDrawing(playground, qualityName, onProgress) {
   }
 
   if (qualityName === playground.qualityName) {
-    const drawing = playground.takeDrawing({ withInk: true });
+    const drawing = await captureDrawing(playground, true);
 
     await keepDrawing(drawing, await drawingPreview);
     return;
   }
 
-  const finer = await withCopy(playground, qualityName, onProgress, (sheet, drawing) => ({ ...drawing, quality: qualityName, ink: sheet.takeInk() }));
+  const finer = await withCopy(playground, qualityName, onProgress, async (sheet, drawing) => ({ ...drawing, quality: qualityName, ink: await sheet.takeInk() }));
 
   await keepDrawing(finer, await drawingPreview);
 }

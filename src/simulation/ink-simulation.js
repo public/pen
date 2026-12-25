@@ -29,7 +29,7 @@ export const LAID_RELIEF_MM = 0.063;
 
 const A6_WIDTH_MM = 148;
 
-const PAPER_FRAGMENT = `#version 300 es
+export const PAPER_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 o_paper;
@@ -109,7 +109,7 @@ void main() {
   o_paper = vec4(height, permeability, resistance, clumps);
 }`;
 
-const STAMP_VERTEX = `#version 300 es
+export const STAMP_VERTEX = `#version 300 es
 layout(location = 0) in vec4 a_placement;
 layout(location = 1) in vec3 a_contact;
 uniform vec2 u_page;
@@ -130,7 +130,7 @@ void main() {
   gl_Position = vec4(position / (u_page * 0.5), 0.0, 1.0);
 }`;
 
-const STAMP_FRAGMENT = `#version 300 es
+export const STAMP_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_offset;
 in vec2 v_point;
@@ -206,7 +206,7 @@ float wettedShare(vec4 water, float inked) {
  * Ink that was itself drawn in does not count, or a small loop would close bit by bit from its ends.
  * Nor does dry ink, or a pen would run all over old highlighter. Needs WETTED_SHARE, u_cell, u_dents, u_water and u_mobile.
  */
-const DRAWN_IN = `
+export const DRAWN_IN = `
 // Matched to the gaps left between strokes in scans of real ink on cream paper.
 const float FILL_REACH_MM = 0.29;
 const float FILLS_FROM = 0.6;
@@ -245,7 +245,7 @@ float drawnIn(ivec2 here) {
  * The last channel is -1 at a weak spot, where the pen landed or pressed lightest, and reaches 1 where the film has let go.
  * A weak spot lets go once it is thin enough. The edge then slows as it deepens the ink ahead of it, and waits while that ink is steep enough to hold on.
  */
-const SHAPE_FRAGMENT = `#version 300 es
+export const SHAPE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_shape;
@@ -478,7 +478,7 @@ float soakedFlow(float saturation, float otherSaturation, vec4 paper, vec4 other
   return min(0.2, 0.5 * (ink.spread + otherInk.spread) * (u_dt / (u_cell * u_cell)) * channel) * (otherSaturation - saturation) * open;
 }`;
 
-const STEP_FRAGMENT = `#version 300 es
+export const STEP_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_water;
@@ -766,8 +766,8 @@ void main() {
       float carried = carriedBy(u_carried, onTip.x);
       vec3 shares = liftedShares(suspended.rgb, mobile.rgb, fixedDye, dosesPerDye, u_inkHues, carried, contact.x * u_lifting, onTip.x);
       vec2 letGo = 1.0 - keptInTip(contact.x * pooling, u_releasing);
-      vec4 left = texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25)) * letGo.x;
-      left += texture(u_carried, vec2(0.5 * onTip.x + 0.5, 0.75)) * letGo.y;
+      vec4 left = textureLod(u_carried, vec2(0.5 * onTip.x + 0.5, 0.25), 0.0) * letGo.x;
+      left += textureLod(u_carried, vec2(0.5 * onTip.x + 0.5, 0.75), 0.0) * letGo.y;
 
       if (u_scrubbing == 0.0) {
         // A bare tip moves the liquid along with its dye. Felt is always wet.
@@ -833,7 +833,7 @@ void main() {
   o_fixed = fixedDye;
 }`;
 
-const OPTICS_FRAGMENT = `#version 300 es
+export const OPTICS_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_transmission;
@@ -943,7 +943,7 @@ void main() {
 }`;
 
 // Fibres crush under the nib and stay crushed, whether or not any ink comes out. Kept apart from the ink, because only the nib changes them.
-const DENT_FRAGMENT = `#version 300 es
+export const DENT_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 out vec4 o_dent;
@@ -982,7 +982,7 @@ void main() {
 // Pigment that hides what is under it: its colour, then its opacity with the doses and glowing doses that were here when it went on, then the hues that were here.
 // Ink that comes later is the difference, and tints it.
 // Each is mixed in by the share of the cell the pen touched, which is the alpha.
-const COVER_FRAGMENT = `#version 300 es
+export const COVER_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_color;
@@ -1019,7 +1019,7 @@ void main() {
   o_below = vec4(hues, 1.0) * touched;
 }`;
 
-const COPY_FRAGMENT = `#version 300 es
+export const COPY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 in vec2 v_uv;
@@ -1050,7 +1050,7 @@ void main() {
   }
 }`;
 
-const WET_TOOL_FRAGMENT = `#version 300 es
+export const WET_TOOL_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_water;
@@ -1235,6 +1235,8 @@ export class InkSimulation {
     this.clock = 0;
     this.width = 0;
     this.height = 0;
+    /** Set when a restore replaced ink outside the remaining bounds, so optics need one full redraw. */
+    this.opticsNeedsFullRedraw = false;
   }
 
   /**
@@ -1302,7 +1304,14 @@ export class InkSimulation {
       formats.push(gl.RGBA16F);
     }
 
-    return createTarget(gl, formats.map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
+    const target = createTarget(gl, formats.map((format) => createTexture(gl, width, height, format, { filter: gl.LINEAR, mipmaps: true })));
+
+    if (gl.isWebGpu) {
+      // Blank cells have white transmission and zero surface/extent/cover; WebGPU textures start at zero.
+      gl.clearTargetColors(target, formats.map((_, index) => index === 0 ? [1, 1, 1, 0] : [0, 0, 0, 0]));
+    }
+
+    return target;
   }
 
   /** Takes up to four textures. Those from a sheet of another size, `from`, go in the middle. `grid` is the size of the target. */
@@ -1318,6 +1327,10 @@ export class InkSimulation {
   /** Copies a same-size part of one target into another, adding an offset to the destination coordinates. */
   copySubrect([first, second = first, third = first, fourth = first], target, offsetX, offsetY, viewport) {
     const { gl } = this;
+
+    if (gl.isWebGpu && gl.copySubrectTextures([first, second, third, fourth], target, offsetX, offsetY, viewport)) {
+      return;
+    }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
     gl.viewport(...viewport);
@@ -1354,6 +1367,53 @@ export class InkSimulation {
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(area.x, area.y, area.width, area.height);
     this.wetTiles.draw(program, area);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** Bounding box in cells around all tiles that hold ink, with a margin for filtering. */
+  inkedBounds(margin = 8) {
+    const { columns, rows, inked } = this.inkedTiles;
+    let minColumn = columns, maxColumn = -1, minRow = rows, maxRow = -1;
+
+    for (let row = 0; row < rows; row += 1) {
+      const start = row * columns;
+      for (let column = 0; column < columns; column += 1) {
+        if (inked[start + column]) {
+          if (column < minColumn) minColumn = column;
+          if (column > maxColumn) maxColumn = column;
+          if (row < minRow) minRow = row;
+          if (row > maxRow) maxRow = row;
+        }
+      }
+    }
+
+    if (maxColumn < 0) return null;
+
+    const tile = this.inkedTiles.tileMm ?? 2;
+    const left = minColumn * tile - this.page.width / 2;
+    const right = (maxColumn + 1) * tile - this.page.width / 2;
+    const bottom = minRow * tile - this.page.height / 2;
+    const top = (maxRow + 1) * tile - this.page.height / 2;
+    const x = Math.max(0, Math.floor((left + this.page.width / 2) / this.cell) - margin);
+    const y = Math.max(0, Math.floor((bottom + this.page.height / 2) / this.cell) - margin);
+    const endX = Math.min(this.width, Math.ceil((right + this.page.width / 2) / this.cell) + margin);
+    const endY = Math.min(this.height, Math.ceil((top + this.page.height / 2) / this.cell) + margin);
+
+    return endX > x && endY > y ? { x, y, width: endX - x, height: endY - y } : null;
+  }
+
+  /** Draws a full-screen pass clipped to a cell rectangle, including dry tiles inside it. */
+  drawGridRect(program, target, area, uniforms) {
+    const { gl } = this;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, this.width, this.height);
+    gl.useProgram(program.program);
+    setUniforms(gl, program, { ...uniforms, ...this.wetTiles.describe(), u_skipDry: false });
+    gl.bindVertexArray(this.emptyArray);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(area.x, area.y, area.width, area.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
   }
 
@@ -2039,14 +2099,23 @@ export class InkSimulation {
     const [water, suspended, mobile, fixed] = this.state.textures;
     const showsCover = this.opticsTarget.textures.length === 4;
     let changed = area;
+    let rectDraw = false;
 
     if (showsCover !== this.hasCover) {
       deleteTarget(gl, this.opticsTarget);
       this.opticsTarget = this.createOpticsTarget();
       changed = null;
+      this.opticsNeedsFullRedraw = false;
+    } else if (gl.isWebGpu && area === null) {
+      const bounds = this.opticsNeedsFullRedraw ? null : this.inkedBounds();
+      this.opticsNeedsFullRedraw = false;
+      if (bounds) {
+        changed = bounds;
+        rectDraw = true;
+      }
     }
 
-    this.drawGrid(this.opticsProgram, this.opticsTarget, changed, {
+    const opticsUniforms = {
       u_water: water,
       u_suspended: suspended,
       u_mobile: mobile,
@@ -2058,11 +2127,27 @@ export class InkSimulation {
       u_hasCover: this.hasCover,
       u_cell: this.cell,
       ...this.finish.describeThickInk(settings),
-    });
+    };
 
-    for (const texture of this.opticsTarget.textures) {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.generateMipmap(gl.TEXTURE_2D);
+    if (rectDraw) {
+      this.drawGridRect(this.opticsProgram, this.opticsTarget, changed, opticsUniforms);
+    } else {
+      this.drawGrid(this.opticsProgram, this.opticsTarget, changed, opticsUniforms);
+    }
+
+    const batched = Boolean(gl.beginBatch);
+    if (batched) gl.beginBatch();
+    try {
+      for (const texture of this.opticsTarget.textures) {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        if (gl.isWebGpu && changed) {
+          gl.generateMipmap(gl.TEXTURE_2D, changed);
+        } else {
+          gl.generateMipmap(gl.TEXTURE_2D);
+        }
+      }
+    } finally {
+      if (batched) gl.endBatch();
     }
   }
 

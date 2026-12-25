@@ -7,7 +7,7 @@ import { NEAR_WET_TILE } from "../simulation/wet-tiles.js";
 import { SHARPEST_ROUGHNESS, ReflectedRoom } from "./reflected-room.js";
 
 /** Rows of tiles, in mm from the middle of the sheet. */
-const TILES_VERTEX = `#version 300 es
+export const TILES_VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -32,7 +32,7 @@ void main() {
  * Paper without ink nearby gives the same picture with most of the work left out.
  * `normals` gives the way a surface faces in place of its colour: "paper" for what light falls on, "shine" for what reflects it.
  */
-function writeSceneFragment(inked, normals = null) {
+export function writeSceneFragment(inked, normals = null) {
   return `#version 300 es
 precision highp float;
 const bool INKED = ${inked};

@@ -5,7 +5,7 @@ import { SAMPLES_PER_SECOND } from "../src/hand/pen-motion.js";
 import { CONTROL_GROUPS } from "../src/playground/control-groups.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
-import { chooseRenderer, isSoftwareRenderer } from "../src/playground/renderer-choice.js";
+import { chooseRenderer, isSoftwareRenderer, usableWebGpuAdapter } from "../src/playground/renderer-choice.js";
 import { drawnSoFar, inkLite, SETTLE } from "../src/renderer/svg/lite.js";
 import { fillIn, markPicture, rgbOf, toLin, toSrgb } from "../src/renderer/svg/lite-svg.js";
 import { createPenRecorder, findPenWidth, findPixelsPerMillimetre, isDarkSurface, markFromPenStroke, pageToPixels, planPenStrokes, surfaceOf } from "../src/renderer/svg/pen-mark.js";
@@ -57,6 +57,15 @@ test("the backend is WebGL when it can be, and SVG when WebGL2 is missing or sof
   // an explicit WebGL choice cannot be honoured without WebGL2
   assert.equal(chooseRenderer("webgl", { webgl2: false }), "svg");
   assert.equal(chooseRenderer("svg", { webgl2: true }), "svg");
+  assert.equal(chooseRenderer("auto", { webgl2: true, webgpu: true }), "webgl");
+  assert.equal(chooseRenderer("webgpu", { webgl2: true, webgpu: true }), "webgpu");
+  assert.equal(chooseRenderer("webgpu", { webgl2: true, webgpu: false }), "webgl");
+  assert.equal(chooseRenderer("webgpu", { webgl2: true, webgpu: false, software: true }), "svg");
+  assert.equal(chooseRenderer("webgpu", { webgl2: false, webgpu: false }), "svg");
+  assert.equal(usableWebGpuAdapter({ info: { isFallbackAdapter: false } }), true);
+  assert.equal(usableWebGpuAdapter({ info: { isFallbackAdapter: true } }), false);
+  assert.equal(usableWebGpuAdapter({ isFallbackAdapter: true }), false);
+  assert.equal(usableWebGpuAdapter(null), false);
 
   assert.equal(isSoftwareRenderer("Google SwiftShader"), true);
   assert.equal(isSoftwareRenderer("Mesa/X.org llvmpipe (LLVM 15.0.7)"), true);
@@ -298,7 +307,7 @@ test("the playground has a renderer setting next to the others, defaulting to au
   const control = CONTROL_GROUPS.flatMap((group) => group.controls).find(({ key }) => key === "renderer");
   const values = control.options.map(([value]) => value);
 
-  assert.deepEqual(values, ["auto", "webgl", "svg"]);
+  assert.deepEqual(values, ["auto", "webgpu", "webgl", "svg"]);
   assert.ok(values.includes(DEFAULT_SETTINGS.renderer));
 });
 

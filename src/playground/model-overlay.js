@@ -78,7 +78,7 @@ export function readScale({ from, to, stretched }, share) {
 const VIEWS = new Map(OVERLAY_GROUPS.flatMap((group) => group.views).map((view) => [view.id, view]));
 
 /** Red and green hold the value times the share of the cell that has one, and alpha that share, so that averages leave out empty cells. */
-function writeMeasureFragment({ kind, measure, shown }) {
+export function writeMeasureFragment({ kind, measure, shown }) {
   const type = kind === "flow" ? "vec2" : "float";
 
   return `#version 300 es
@@ -171,7 +171,7 @@ function writeColor(hex) {
   return `vec3(${[1, 3, 5].map((start) => (parseInt(hex.slice(start, start + 2), 16) / 255).toFixed(4)).join(", ")})`;
 }
 
-const OVERLAY_FRAGMENT = `#version 300 es
+export const OVERLAY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 out vec4 o_color;
@@ -400,6 +400,33 @@ export class ModelOverlay {
 
     sources.push([simulation.paperTarget, 0, here], [simulation.dents, 0, here], [simulation.shape, 0, here]);
     sources.push([this.measured.target, 0, this.findMeasuredPlace(page, point, here)]);
+    const readingBase = {
+      cell: here,
+      point: { x: (x + 0.5) * cell - page.width / 2, y: (y + 0.5) * cell - page.height / 2 },
+      view: this.view,
+      count: sources.length * FLOATS_PER_TEXTURE,
+    };
+
+    if (gl.isWebGpu) {
+      const reading = { ...readingBase, pending: true, numbers: null };
+
+      this.reading = reading;
+      gl.readTexturesAsync(
+        sources.map(([target, attachment, place]) => ({ texture: target.textures[attachment], x: place.x, y: place.y, width: 1, height: 1 })),
+      ).then((pixels) => {
+        if (this.reading !== reading) return;
+        const numbers = new Float32Array(reading.count);
+        for (let index = 0; index < pixels.length; index += 1) {
+          numbers.set(pixels[index], index * FLOATS_PER_TEXTURE);
+        }
+        reading.numbers = numbers;
+        reading.pending = false;
+      }, () => {
+        if (this.reading === reading) this.reading = null;
+      });
+      return;
+    }
+
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readBuffer);
     gl.bufferData(gl.PIXEL_PACK_BUFFER, sources.length * FLOATS_PER_TEXTURE * 4, gl.STREAM_READ);
 
@@ -413,13 +440,7 @@ export class ModelOverlay {
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
 
-    this.reading = {
-      fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0),
-      cell: here,
-      point: { x: (x + 0.5) * cell - page.width / 2, y: (y + 0.5) * cell - page.height / 2 },
-      view: this.view,
-      count: sources.length * FLOATS_PER_TEXTURE,
-    };
+    this.reading = { ...readingBase, fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) };
     gl.flush();
   }
 
@@ -427,17 +448,30 @@ export class ModelOverlay {
   collect() {
     const { gl, reading } = this;
 
-    if (!reading || gl.getSyncParameter(reading.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
-      return null;
+    if (!reading) return null;
+
+    let numbers;
+
+    if (gl.isWebGpu) {
+      if (reading.pending) return null;
+      if (!reading.numbers) {
+        this.reading = null;
+        return null;
+      }
+      numbers = reading.numbers;
+      this.reading = null;
+    } else {
+      if (gl.getSyncParameter(reading.fence, gl.SYNC_STATUS) !== gl.SIGNALED) {
+        return null;
+      }
+
+      numbers = new Float32Array(reading.count);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readBuffer);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, numbers);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      gl.deleteSync(reading.fence);
+      this.reading = null;
     }
-
-    const numbers = new Float32Array(reading.count);
-
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.readBuffer);
-    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, numbers);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    gl.deleteSync(reading.fence);
-    this.reading = null;
 
     const [water, suspended, mobile, fixed, paper, dents, shape, measured] = Array.from({ length: reading.count / FLOATS_PER_TEXTURE }, (_, index) =>
       numbers.subarray(index * FLOATS_PER_TEXTURE, (index + 1) * FLOATS_PER_TEXTURE),
@@ -448,7 +482,10 @@ export class ModelOverlay {
     }
 
     return {
-      ...reading,
+      cell: reading.cell,
+      point: reading.point,
+      view: reading.view,
+      count: reading.count,
       film: water[0] * MICRONS,
       soaked: water[1] * 100,
       floatingDye: countDoses(suspended),

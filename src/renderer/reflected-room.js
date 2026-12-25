@@ -16,7 +16,7 @@ const BLUR_LEVELS = 7;
 /** Roughness held by the sharpest blurred copy. Each further copy doubles it. */
 export const SHARPEST_ROUGHNESS = 0.015;
 
-const FACE_DIRECTION = `
+export const FACE_DIRECTION = `
 uniform int u_face;
 
 vec3 faceDirection(vec2 uv) {
@@ -30,7 +30,7 @@ vec3 faceDirection(vec2 uv) {
   return normalize(vec3(-p.x, -p.y, -1.0));
 }`;
 
-const CAMERA = `
+export const CAMERA = `
 // Seen from straight above, a level film reflects the dark camera that is looking at it,
 // which also hides part of a light close behind it.
 float besideCamera(vec3 direction) {
@@ -38,7 +38,7 @@ float besideCamera(vec3 direction) {
   return direction.z > 0.0 ? mix(0.12, 1.0, smoothstep(0.10, 0.2, offAxis)) : 1.0;
 }`;
 
-const ROOM_FRAGMENT = `#version 300 es
+export const ROOM_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 o_color;
@@ -93,7 +93,7 @@ void main() {
   o_color = vec4(color * besideCamera(direction), 1.0);
 }`;
 
-const PHOTO_FRAGMENT = `#version 300 es
+export const PHOTO_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 o_color;
@@ -143,7 +143,7 @@ void main() {
   o_color = vec4(color * besideCamera(direction), 1.0);
 }`;
 
-const BLUR_FRAGMENT = `#version 300 es
+export const BLUR_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_uv;
 out vec4 o_color;

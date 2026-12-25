@@ -68,7 +68,7 @@ vec2 keptInTip(float seconds, float releasing) {
   return exp(-seconds * releasing * vec2(CLINGING_LETS_GO, 1.0));
 }`;
 
-const CARRY_FRAGMENT = `#version 300 es
+export const CARRY_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_carried;

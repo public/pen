@@ -40,7 +40,7 @@ ThickInk thickInkAt(ivec2 here) {
   return ThickInk(strength.x, strength.y, strength.z, lean);
 }`;
 
-const KEEP_FRAGMENT = `#version 300 es
+export const KEEP_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_sheenColor;
@@ -70,7 +70,7 @@ void main() {
 }`;
 
 // Weighted by the share of the cell with ink, so that bare paper beside a line does not change its looks from further away.
-const SHOW_FRAGMENT = `#version 300 es
+export const SHOW_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 layout(location = 0) out vec4 o_sheenColor;
@@ -168,9 +168,19 @@ export class InkFinish {
       ...describeShine(settings),
     });
 
-    for (const texture of this.shown.textures) {
-      gl.bindTexture(gl.TEXTURE_2D, texture);
-      gl.generateMipmap(gl.TEXTURE_2D);
+    const batched = Boolean(gl.beginBatch);
+    if (batched) gl.beginBatch();
+    try {
+      for (const texture of this.shown.textures) {
+        gl.bindTexture(gl.TEXTURE_2D, texture);
+        if (gl.isWebGpu && shownArea) {
+          gl.generateMipmap(gl.TEXTURE_2D, shownArea);
+        } else {
+          gl.generateMipmap(gl.TEXTURE_2D);
+        }
+      }
+    } finally {
+      if (batched) gl.endBatch();
     }
   }
 }

@@ -31,7 +31,7 @@ const STRETCH_RESISTANCE = 0.08;
 const BALL_SHARE = 0.4;
 
 /** Everything in mm. */
-const SPRINGINESS = `
+export const SPRINGINESS = `
 // Of what went past the elastic limit, the share that stays. A guess.
 const float STAYS = 0.7;
 
@@ -66,7 +66,7 @@ float springingDip(vec2 point) {
   return pressed - staysBent(pressed, u_elasticLimit);
 }`;
 
-const BEND_VERTEX = `#version 300 es
+export const BEND_VERTEX = `#version 300 es
 layout(location = 0) in vec4 a_press;
 uniform vec2 u_page;
 out vec2 v_offset;
@@ -80,7 +80,7 @@ void main() {
   gl_Position = vec4((a_press.xy + v_offset) / (u_page * 0.5), 0.0, 1.0);
 }`;
 
-const BEND_FRAGMENT = `#version 300 es
+export const BEND_FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 v_offset;
 flat in vec2 v_dip;
@@ -92,7 +92,7 @@ void main() {
   o_bend = vec4(staysBent(v_dip.x * dipShape(length(v_offset), v_dip.y), u_elasticLimit));
 }`;
 
-const ROUND_FRAGMENT = `#version 300 es
+export const ROUND_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D u_pressed;
@@ -119,7 +119,7 @@ void main() {
 
 // The depth under every ink cell, and how much it changes from one cell to the next. Ink gathers in the slightest crease, so this is a smooth curve through the coarser grid, with exact weights:
 // the graphics card's own are too rough.
-const DEPTH_FRAGMENT = `#version 300 es
+export const DEPTH_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
 uniform sampler2D u_bent;

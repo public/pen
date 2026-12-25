@@ -23,6 +23,10 @@ const programs = new WeakMap();
 
 /** Simulations on the same canvas share their programs, as compiling takes far longer than anything else. */
 export function createProgram(gl, vertexSource, fragmentSource) {
+  if (gl?.isWebGpu) {
+    return { program: gl.createGpuProgram(vertexSource, fragmentSource), uniforms: null };
+  }
+
   const known = programs.get(gl) ?? new Map();
   const source = vertexSource + fragmentSource;
 
@@ -57,7 +61,13 @@ function compileProgram(gl, vertexSource, fragmentSource) {
 }
 
 /** Sets uniforms by name. Textures are passed as WebGLTexture and get units in order. */
-export function setUniforms(gl, { uniforms }, values) {
+export function setUniforms(gl, program, values) {
+  if (gl?.isWebGpu) {
+    gl.setUniforms(program.program, values);
+    return;
+  }
+
+  const { uniforms } = program;
   let unit = 0;
 
   for (const [name, value] of Object.entries(values)) {

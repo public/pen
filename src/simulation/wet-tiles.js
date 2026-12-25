@@ -11,7 +11,7 @@ const TILE_CELLS = 16;
 const OPTICS_REACH = 2;
 
 /** Whether a tile was wet in this frame or the last. The frame after a tile dries, its last values settle in every texture. */
-const TILE_IS_WET = `
+export const TILE_IS_WET = `
 uniform sampler2D u_wetNow;
 uniform sampler2D u_wetBefore;
 
@@ -71,7 +71,7 @@ bool nearWetTile(vec2 start, vec2 end) {
 }`;
 
 // Covers each tile that has to be searched. Only tiles close to one that was wet in the last frame, or under the pen, can be wet now.
-const SEARCH_VERTEX = `#version 300 es
+export const SEARCH_VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -107,7 +107,7 @@ void main() {
   gl_Position = vec4(place * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const BLOCK_FRAGMENT = `#version 300 es
+export const BLOCK_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -140,7 +140,7 @@ void main() {
   o_wet = vec4(wettest > DRY ? 1.0 : 0.0);
 }`;
 
-const TILE_FRAGMENT = `#version 300 es
+export const TILE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;

@@ -369,7 +369,7 @@ export class Playground {
       return;
     }
 
-    const budget = deadline ? Math.max(1, Math.min(4, deadline.timeRemaining())) : 3;
+    const budget = deadline ? Math.max(1, Math.min(4, deadline.timeRemaining())) : this.simulation?.gl?.isWebGpu ? 1.5 : 3;
     let done = false;
 
     try {
@@ -565,6 +565,20 @@ export class Playground {
       return;
     }
 
+    if (coalesce && this.simulation.gl?.isWebGpu) {
+      // A blank sheet is cheap to snapshot synchronously; larger sheets let the stroke finish and schedule a
+      // background snapshot instead, so pointerdown does not stall allocating hundreds of tile textures.
+      const blank = !this.simulation.inkedTiles.inked.some((value) => value !== 0);
+      if (blank) {
+        const fresh = this.takeHistoryState();
+        if (fresh) {
+          this.history.remember("Stroke", fresh);
+          this.updateHistoryButtons();
+        }
+      }
+      return;
+    }
+
     const fresh = this.takeHistoryState();
 
     if (fresh) {
@@ -672,6 +686,7 @@ export class Playground {
     this.page = page;
     this.applyQuality();
     this.restart({ fade: false });
+    if (this.gl?.isWebGpu && this.renderer) this.draw();
   }
 
   /** Keeps the view on the sheet. */
@@ -715,6 +730,7 @@ export class Playground {
         deleteGpuInk(this.simulation, cached.ink);
       }
       this.resetHistoryTiles({ dropCache: false });
+      this.historyScheduled = false;
       this.updateHistoryButtons();
     }
   }
@@ -875,6 +891,16 @@ export class Playground {
       this.resetHistoryTiles();
       this.redrawAll = true;
       this.needsDrawing = true;
+
+      // A blank sheet's GPU snapshot is instant and has no tiles. Cache it now so the first stroke
+      // on a new sheet gets its own undo step even if drawn before the fade finishes.
+      if (!this.svg && this.simulation && this.history) {
+        const fresh = this.takeHistoryState();
+        if (fresh) {
+          this.historyState = fresh;
+          this.historyScheduled = true;
+        }
+      }
     }
   }
 
@@ -914,7 +940,9 @@ export class Playground {
       // drawing kept without ink can still be opened.
       performance,
       recording: simulation?.recording.complete ? simulation.recording.take() : null,
-      ink: !withInk || !simulation ? null : takeInk(simulation),
+      webGpu: Boolean(simulation?.gl?.isWebGpu),
+      // WebGPU ink is read back asynchronously by the save path; this synchronous copy is for WebGL.
+      ink: !withInk || !simulation || simulation.gl?.isWebGpu ? null : takeInk(simulation),
     });
   }
 
@@ -966,6 +994,9 @@ export class Playground {
     // A performance rebuilt from an exported file is already laid out on its own page, so it keeps its time.
     this.time = samePage || useSavedPerformance ? time : Infinity;
 
+    if (settings.quality === "auto") {
+      this.automaticQuality = new AutomaticQuality();
+    }
     this.applyQuality();
     this.redrawAll = true;
     this.needsDrawing = true;
@@ -982,6 +1013,10 @@ export class Playground {
     }
 
     saveSettings(this.settings);
+
+    if (this.gl?.isWebGpu && this.renderer) {
+      this.draw();
+    }
   }
 
   /** Gives a calligraphy piece the nib it needs, and gives you your own back afterwards. */
@@ -1118,6 +1153,10 @@ export class Playground {
 
     this.needsDrawing = true;
     saveSettings(this.settings);
+
+    if (key === "quality" && this.gl?.isWebGpu && this.renderer && this.performance) {
+      this.draw();
+    }
   }
 
   /** Swaps every setting at once and starts on a clean sheet. */
@@ -1626,20 +1665,24 @@ export class Playground {
     if (this.overWebPage) {
       this.webPage.follow(this.shownView, this.page);
       this.renderer.draw(this.simulation, scene, "light", changed);
+      this.gl?.flushBatch?.();
       this.webPage.keepLight(this.canvas);
       this.renderer.draw(this.simulation, scene, "ink", changed);
     } else {
       this.renderer.draw(this.simulation, scene, "everything", changed);
     }
 
-    this.overlay.draw(this.simulation, this.renderer, scene);
+    this.overlay?.draw(this.simulation, this.renderer, scene);
     this.needsDrawing = false;
   }
 
   frame(seconds) {
     this.resizeCanvas();
     this.moveCamera(seconds);
-    this.timer?.begin();
+    const measuring = this.timer && (this.playing || this.needsDrawing);
+    if (measuring) {
+      this.timer.begin();
+    }
 
     if (this.playing) {
       this.advance(seconds);
@@ -1651,10 +1694,14 @@ export class Playground {
       this.draw();
     }
 
-    this.timer?.end();
+    if (measuring) {
+      this.timer.end();
+    }
 
     if (!this.svg && drew && this.settings.quality === "auto" && this.automaticQuality.update(this.timer, seconds)) {
       this.applyQuality();
+      // Resizing a WebGPU canvas clears it until the next draw; draw in the same frame so it never flashes.
+      if (this.renderer) this.draw();
     }
 
     if (!this.historyScheduled && !this.svg && this.history) {
@@ -1890,7 +1937,11 @@ function connectPointer(playground, transport, viewControls) {
   function beginLine(event) {
     const point = pagePoint(event);
 
+    // Once the person starts drawing, automatic quality keeps the current level: changing level mid-drawing
+    // would resize the canvas and ink grid and throw away undo history.
+    playground.automaticQuality?.lock();
     playground.finishFreehandLine();
+    playground.layFreshSheet();
     playground.rememberHistory();
 
     if (settings.content !== "freehand" || playground.blank) {
@@ -1900,7 +1951,6 @@ function connectPointer(playground, transport, viewControls) {
       transport.refresh();
     }
 
-    playground.layFreshSheet();
     playground.playing = true;
     playground.medium = PENS[settings.pen];
     playground.tool = null;
@@ -2283,7 +2333,7 @@ function connectWorkbench(playground) {
     const summary = summarize(series.values);
     const ms = (value) => (value === null || value === undefined ? "–" : `${value.toFixed(1)}ms`);
 
-    setText("debug-quality", `${playground.svg ? "SVG" : "WebGL2"} · ${playground.quality.label}${playground.settings.quality === "auto" ? " auto" : ""}`);
+    setText("debug-quality", `${playground.svg ? "SVG" : playground.gl?.isWebGpu ? "WebGPU" : "WebGL2"} · ${playground.quality.label}${playground.settings.quality === "auto" ? " auto" : ""}`);
     setText("debug-frame", `${(1000 / Math.max(frame, 0.1)).toFixed(0)}fps ${frame.toFixed(1)}ms`);
     setText("debug-cpu", `${cpu.toFixed(1)}ms`);
     setText("debug-gpu", gpu === null ? "n/a" : `${gpu.toFixed(1)}ms`);
@@ -2315,6 +2365,7 @@ function connectWorkbench(playground) {
   }
 
   function measureTransport() {
+    if (!active) return;
     document.documentElement.style.setProperty("--pen-transport-height", `${Math.ceil(transport.getBoundingClientRect().height)}px`);
   }
 
@@ -2414,8 +2465,7 @@ function connectWorkbench(playground) {
     show(active === "debug" ? null : "debug");
   });
 
-  new ResizeObserver(measureTransport).observe(transport);
-  measureTransport();
+  new ResizeObserver(() => { if (active) measureTransport(); }).observe(transport);
   refresh();
 
   return { show, close: () => show(null) };
@@ -2466,14 +2516,21 @@ function connectQuality(playground) {
     }
 
     const { quality, simulation, timer, canvas, gpuHistoryBudget } = playground;
+    const backend = playground.gl?.isWebGpu ? "WebGPU" : "WebGL2";
     const gpu = timer.gpuMilliseconds === null ? "not available" : `${timer.gpuMilliseconds.toFixed(1)} ms`;
     const undo = playground.history?.undoEntries.length ?? 0;
     const redo = playground.history?.redoEntries.length ?? 0;
+    const insecure = typeof window !== "undefined" && window.isSecureContext === false;
+    const fallback = !playground.gl?.isWebGpu && playground.settings.renderer === "webgpu"
+      ? insecure
+        ? " WebGPU needs a secure page: open this over https:// (or http://localhost), then choose WebGPU again."
+        : " WebGPU was requested but did not start in this browser, so WebGL2 is drawing."
+      : "";
 
     byId("quality-report").textContent =
-      `${quality.label}: ${simulation.width} × ${simulation.height} ink cells, ` +
+      `${backend} · ${quality.label}: ${simulation.width} × ${simulation.height} ink cells, ` +
       `${canvas.width} × ${canvas.height} pixels. GPU time per frame: ${gpu}. ` +
-      `Undo: ${undo} undo / ${redo} redo · buffer ${formatBuffer(gpuHistoryBudget)}.`;
+      `Undo: ${undo} undo / ${redo} redo · buffer ${formatBuffer(gpuHistoryBudget)}.${fallback}`;
   }
 
   function refresh() {
@@ -2518,34 +2575,97 @@ function setText(id, text) {
   }
 }
 
-function start() {
-  const webglCanvas = byId("scene");
+async function start() {
+  let sceneCanvas = byId("scene");
   const svgCanvas = byId("svg-scene");
   const settings = chooseSettings(loadSettings(), location.hash);
   let gl = null;
+  let mode = null;
 
-  if (settings.renderer !== "svg") {
+  const openWebGl2 = () => {
     try {
-      gl = webglCanvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
+      return sceneCanvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
     } catch {
+      return null;
+    }
+  };
+  const freshSceneCanvas = () => {
+    // A canvas that has handed out a WebGPU context can never give a WebGL2 one.
+    const fresh = sceneCanvas.cloneNode(false);
+    sceneCanvas.replaceWith(fresh);
+    sceneCanvas = fresh;
+  };
+
+  if (settings.renderer === "webgpu") {
+    try {
+      const { createWebGpuContext } = await import("../webgpu/context.js");
+      gl = await createWebGpuContext(sceneCanvas, { onProblem: (message) => showProblem(message) });
+      if (gl) mode = "webgpu";
+    } catch (error) {
+      console.warn("WebGPU could not start; trying WebGL2 on a fresh canvas.", error);
       gl = null;
     }
+    if (!mode) {
+      gl?.device?.destroy?.();
+      gl = null;
+      freshSceneCanvas();
+      gl = openWebGl2();
+    }
+  } else if (settings.renderer !== "svg") {
+    gl = openWebGl2();
   }
 
-  const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
-  const mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), software });
-  const canvas = mode === "svg" ? svgCanvas : webglCanvas;
+  if (!mode) {
+    const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
+    mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), webgpu: false, software });
+    if (mode === "svg") gl = null;
+  }
 
-  webglCanvas.hidden = mode === "svg";
-  svgCanvas.hidden = mode !== "svg";
+  let canvas = mode === "svg" ? svgCanvas : sceneCanvas;
+  const showCanvas = () => {
+    sceneCanvas.hidden = mode === "svg";
+    svgCanvas.hidden = mode !== "svg";
+  };
+  showCanvas();
+
+  const buildPlayground = async () => {
+    const built = new Playground(mode === "svg" ? null : gl, canvas, settings, mode);
+    // Put the first sheet on the canvas before the browser paints an empty canvas.
+    if (built.simulation) built.draw();
+    return built;
+  };
+
+  let playground;
+  if (mode === "webgpu") {
+    try {
+      playground = await buildPlayground();
+    } catch (error) {
+      console.warn("WebGPU could not start drawing; falling back to WebGL2.", error);
+      gl?.device?.destroy?.();
+      gl = null;
+      freshSceneCanvas();
+      gl = openWebGl2();
+      const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
+      mode = chooseRenderer("webgpu", { webgl2: Boolean(gl), webgpu: false, software });
+      if (mode === "svg") gl = null;
+      canvas = mode === "svg" ? svgCanvas : sceneCanvas;
+      showCanvas();
+      playground = await buildPlayground();
+    }
+  } else {
+    playground = await buildPlayground();
+  }
 
   if (mode === "webgl") {
-    webglCanvas.addEventListener("webglcontextlost", () => {
+    sceneCanvas.addEventListener("webglcontextlost", () => {
       showProblem("The graphics card reset. Reload the page, and pick a lower quality if it happens again.");
+    });
+  } else if (mode === "webgpu") {
+    gl.device.lost.then((info) => {
+      showProblem(`The graphics device was lost (${info.reason}). Reload the page, and pick a lower quality if it happens again.`);
     });
   }
 
-  const playground = new Playground(mode === "webgl" ? gl : null, canvas, settings, mode);
   const transport = connectTransport(playground, () => panel.refresh());
   const quality = connectQuality(playground);
 
@@ -2666,19 +2786,22 @@ function start() {
 
     const { line, penHeight } = playground;
 
-    // The scrolling graphs are a slow readout; a third of a second is plenty, and drawing them every
-    // frame competes with the ink for the same main thread.
-    if (now - graphAt >= 33) {
-      playground.graph.draw();
-      playground.lineGraph.draw();
-      graphAt = now;
-    }
+    // The scrolling graphs and pen readouts are only visible in the pen workbench tab; hidden tabs do
+    // not need drawing or DOM writes every frame.
+    const penPanel = byId("workbench-pen");
+    if (penPanel && !penPanel.hidden) {
+      if (now - graphAt >= 33) {
+        playground.graph.draw();
+        playground.lineGraph.draw();
+        graphAt = now;
+      }
 
-    setText("width-now", line ? `${line.width.toFixed(2)} mm` : "–");
-    setText("ink-now", line ? `${Math.round(line.ink)} µm` : "–");
-    setText("height-now", penHeight === null ? "–" : `${penHeight.toFixed(1)} mm`);
-    setText("speed-now", `${Math.round(playground.penSpeed)} mm/s`);
-    setText("pressure-now", `${Math.round(playground.penPressure * 100)}%`);
+      setText("width-now", line ? `${line.width.toFixed(2)} mm` : "–");
+      setText("ink-now", line ? `${Math.round(line.ink)} µm` : "–");
+      setText("height-now", penHeight === null ? "–" : `${penHeight.toFixed(1)} mm`);
+      setText("speed-now", `${Math.round(playground.penSpeed)} mm/s`);
+      setText("pressure-now", `${Math.round(playground.penPressure * 100)}%`);
+    }
 
     if (now - reportedAt > 500) {
       quality.report();
@@ -2712,10 +2835,8 @@ function start() {
 }
 
 if (typeof document !== "undefined") {
-  try {
-    start();
-  } catch (error) {
+  start().catch((error) => {
     showProblem(error.message);
     throw error;
-  }
+  });
 }
