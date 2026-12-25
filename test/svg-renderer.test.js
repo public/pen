@@ -7,11 +7,12 @@ import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 import { chooseRenderer, isSoftwareRenderer, usableWebGpuAdapter } from "../src/playground/renderer-choice.js";
 import { drawnSoFar, inkLite, SETTLE } from "../src/renderer/svg/lite.js";
-import { fillIn, markPicture, markSvg, rgbOf, toLin, toSrgb } from "../src/renderer/svg/lite-svg.js";
+import { fillIn, markPicture, markSvg, steadyLine, rgbOf, toLin, toSrgb } from "../src/renderer/svg/lite-svg.js";
 import { createPenRecorder, findPenWidth, findPixelsPerMillimetre, isDarkSurface, markFromPenStroke, pageToPixels, planPenStrokes, surfaceOf } from "../src/renderer/svg/pen-mark.js";
 import { SvgScene, strokesReached } from "../src/renderer/svg/svg-scene.js";
 import { fountainPen } from "../src/simulation/fountain-pen.js";
 import { highlighter } from "../src/simulation/highlighter.js";
+import { PENS } from "../src/simulation/pens.js";
 import { sweptMask } from "../src/renderer/svg/ink-drying.js";
 import { GrowingSweep, sweepNib } from "../src/renderer/svg/swept-nib.js";
 import { rollerball } from "../src/simulation/ball-pens.js";
@@ -984,4 +985,28 @@ test("a sweep that grows covers the same as one made at once", () => {
 
     findExtent(settled + newest).forEach((edge, index) => assert.ok(Math.abs(edge - whole[index]) < .15));
   }
+});
+
+test("a pen that rests halfway keeps its line's direction and width", () => {
+  const flat = settings({ pen: "felt-tip", nibWidth: 3, tipThickness: .2, nibAngle: 0, corners: 0, stub: 0 });
+  // straight up, along the edge of the nib, with a rest halfway
+  const rests = [...Array.from({ length: 20 }, (_, index) => [0, index * .2, .5]), ...Array.from({ length: 10 }, () => [0, 3.8, .5]), ...Array.from({ length: 20 }, (_, index) => [0, 4 + index * .2, .5])];
+  const [planned] = planPenStrokes(performanceOf([rests]), flat);
+  const recorder = createPenRecorder();
+
+  rests.slice(1).forEach(([x, y, pressure], index) => {
+    recorder.penDown({ x: rests[index][0], y: rests[index][1] }, { x, y }, .01, pressure, flat, PENS["felt-tip"]);
+    recorder.advance(.01);
+  });
+  recorder.finish();
+
+  for (const { points } of [planned, recorder.strokes[0]]) {
+    const widths = points.map((point) => point.w);
+
+    assert.ok(Math.max(...widths) - Math.min(...widths) < 1e-6, "no width of its own where it rests");
+  }
+
+  const line = steadyLine(fillIn(rests.map(([x, y], index) => ({ x: x * 8, y: y * 8, t: index * .01, v: 10, p: .5 })), .6), 1.8);
+
+  assert.ok(line.every(({ nx, ny }) => Math.abs(Math.abs(nx) - 1) < 1e-6 && Math.abs(ny) < 1e-6), "streaks stay at their distance from the middle");
 });

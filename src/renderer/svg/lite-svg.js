@@ -316,11 +316,28 @@ export function runs(n, value) {
   return out;
 }
 
-/** Path data along points a to b, taking every `step`th and always the last. */
-const poly = (q, a, b, off = () => [0, 0], step = 1) => {
+/** The same line without the places where the pen hardly moved: its points at least `apart` from each other, and the way across the line at each. */
+export function steadyLine(q, apart) {
+  const kept = [q[0]];
+
+  for (const p of q) {
+    if (Math.hypot(p.x - kept.at(-1).x, p.y - kept.at(-1).y) >= apart) {
+      kept.push(p);
+    }
+  }
+
+  return kept.map((p, i) => {
+    const a = kept[Math.max(0, i - 1)], b = kept[Math.min(kept.length - 1, i + 1)], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+
+    return { ...p, nx: -(b.y - a.y) / l, ny: (b.x - a.x) / l };
+  });
+}
+
+/** Path data along points a to b. */
+const poly = (q, a, b, off = () => [0, 0]) => {
   let d = "";
 
-  for (let i = a; i <= b; i = i < b ? Math.min(b, i + step) : b + 1) {
+  for (let i = a; i <= b; i++) {
     const [ox, oy] = off(i);
 
     d += (i === a ? "M" : "L") + f2(q[i].x + ox) + " " + f2(q[i].y + oy);
@@ -547,11 +564,13 @@ export function markPicture(mark) {
       paint += `<path fill="${colourAt(dq)}" d="${sweep(a, Math.min(last, b + 1), dev * 2)}"/>`;
     }
 
-    // the worn felt's streaks run along the line, closer together and fainter where it is narrower
+    // the worn felt's streaks run along the line, closer together and fainter where it is narrower. Where the pen rests
+    // the line has no direction of its own, and they would run to its middle and back
+    const track = steadyLine(q, 1.8);
     const halfLane = Math.min(st.width / 2, Math.max(.35 * PX_PER_MM, dev / .36));
     const lanes = st.width <= 2 * halfLane ? 1 : Math.ceil((st.width - 2 * halfLane) / (1.7 * halfLane)) + 1;
     const spacing = lanes > 1 ? (st.width - 2 * halfLane) / (lanes - 1) : 0;
-    const share = (i) => Math.max(.25, Math.min(1, Math.round((q[i].w ?? st.width) / st.width * 4) / 4));
+    const share = (i) => Math.max(.25, Math.min(1, Math.round((track[i].w ?? st.width) / st.width * 4) / 4));
 
     streakBlur = Math.max(dev * .6, spacing * .3);
 
@@ -562,8 +581,8 @@ export function markPicture(mark) {
         continue;
       }
 
-      for (const [a, b, narrowed] of runs(q.length, share)) {
-        streaks += `<path fill="none" stroke="${colourAt(.4)}" stroke-opacity="${f2(short * 2.2 * narrowed)}" stroke-width="${f2(halfLane * 1.4 * narrowed)}" d="${poly(q, a, b, (i) => [q[i].nx * off * narrowed, q[i].ny * off * narrowed], 3)}"/>`;
+      for (const [a, b, narrowed] of runs(track.length, share)) {
+        streaks += `<path fill="none" stroke="${colourAt(.4)}" stroke-opacity="${f2(short * 2.2 * narrowed)}" stroke-width="${f2(halfLane * 1.4 * narrowed)}" d="${poly(track, a, b, (i) => [track[i].nx * off * narrowed, track[i].ny * off * narrowed])}"/>`;
       }
     }
 

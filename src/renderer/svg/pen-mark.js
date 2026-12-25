@@ -97,6 +97,16 @@ export function findPenWidth(medium, settings, pressure, direction, turn = 0) {
   return width;
 }
 
+/** A move shorter than this, in mm, says nothing about where the pen is going. */
+const SHORTEST_MOVE_MM = 1e-3;
+
+/** The way the pen moves. While it rests it keeps the way it went before, or a flat nib's line would change width there. */
+function findDirection(dx, dy, before) {
+  const length = Math.hypot(dx, dy);
+
+  return length > SHORTEST_MOVE_MM ? { x: dx / length, y: dy / length } : before ?? { x: 1, y: 0 };
+}
+
 /** The nib's shape on the paper, in mm, or null for a pen whose line is the same as one with round ends. */
 export function findTip(medium, settings, pressure, turn = 0) {
   const { across, along, angle, corners } = findFootprint(medium, settings, pressure, turn);
@@ -142,6 +152,7 @@ export function planPenStrokes(performance, settings) {
   const surface = surfaceOf(settings);
   const strokes = [];
   let open = null;
+  let heading = null;
 
   function finish() {
     if (!open) {
@@ -171,10 +182,12 @@ export function planPenStrokes(performance, settings) {
 
     const dx = x[index + 1] - x[index], dy = y[index + 1] - y[index];
     const length = Math.hypot(dx, dy);
-    const direction = length > 1e-9 ? { x: dx / length, y: dy / length } : { x: 1, y: 0 };
+    const direction = findDirection(dx, dy, open?.key === style.key ? heading : null);
     const speed = length * SAMPLES_PER_SECOND;
     const penPressure = Math.max(0, Math.min(1, pressure[index]));
     const nib = describeNib(style.medium, style.toolSettings, penPressure, direction, turn?.[index] ?? 0);
+
+    heading = direction;
 
     if (!open || open.key !== style.key) {
       finish();
@@ -245,6 +258,7 @@ export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed
 export function createPenRecorder() {
   let clock = 0;
   let open = null;
+  let heading = null;
   const strokes = [];
 
   function finish() {
@@ -265,12 +279,14 @@ export function createPenRecorder() {
 
     const dx = to.x - from.x, dy = to.y - from.y;
     const length = Math.hypot(dx, dy);
-    const direction = length > 1e-9 ? { x: dx / length, y: dy / length } : { x: 1, y: 0 };
+    const direction = findDirection(dx, dy, open ? heading : null);
     const pressure = Math.max(0, Math.min(1, penPressure));
     const kind = isBandPen(medium) ? "band" : "stroke";
     const ink = inkColourOf(medium, toolSettings);
     const key = [medium.id, kind, ink, toolSettings.nibWidth, toolSettings.flex, toolSettings.stub, toolSettings.nibAngle, toolSettings.tipThickness, toolSettings.corners, toolSettings[widthKeyOf(medium)]].join("|");
     const nib = describeNib(medium, toolSettings, pressure, direction, turn);
+
+    heading = direction;
     const speed = length / seconds;
     const apart = open ? Math.hypot(open.points.at(-1).x - from.x, open.points.at(-1).y - from.y) : Infinity;
 
