@@ -52,7 +52,13 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
 /* A small warning on undo, once the next stroke would drop its oldest step. */
 #undo { position: relative; }
 .undo-warning { position: absolute; inset: auto 8% 8% auto; inline-size: 42%; aspect-ratio: 1; stroke: #221a00; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; fill: #ffc53d; }
-#undo:not(.nearly-full) .undo-warning { display: none; }
+#undo:not(.nearly-full) .undo-warning, .undo-tip { display: none; }
+.undo-tip {
+  position: absolute; z-index: 5; inset: calc(100% + var(--ma-r1)) 0 auto auto; inline-size: calc(var(--ma-lh) * 8); gap: var(--ma-r1); padding: var(--ma-r2); pointer-events: none;
+  background: var(--ma-raised); color: var(--ma-fg); border-radius: var(--ma-r1); box-shadow: var(--pen-edge); font: var(--ma-weight) var(--ma-size-small) / 1.35 var(--ma-sans); text-align: start; white-space: normal;
+}
+#undo.nearly-full:focus-visible .undo-tip { display: grid; }
+@media (hover: hover) { #undo.nearly-full:hover .undo-tip { display: grid; } }
 .bar-button > .icon + span { margin-inline-start: var(--ma-r1); }
 
 .menu {

@@ -3160,8 +3160,9 @@ function connectHistory(playground) {
 
     undo.classList.toggle("nearly-full", isNearlyFull);
     undo.setAttribute("aria-label", isNearlyFull ? "Undo. Its memory is nearly full" : "Undo");
-    undo.title = !playground.history?.canUndo ? "Nothing to undo" : !isNearlyFull ? "Undo (Ctrl+Z)"
-      : `Undo (Ctrl+Z)\n\nUndo memory is nearly full. Your next stroke will probably drop the oldest of the ${steps} steps you can undo. Your drawing itself is safe.\n\nTo keep more steps, open the menu at the drawing's name, choose Renderer and quality, and pick a larger Undo buffer.`;
+    // The warning has a tooltip of its own, as those of the browser can be as wide as the window.
+    undo.title = !playground.history?.canUndo ? "Nothing to undo" : isNearlyFull ? "" : "Undo (Ctrl+Z)";
+    byId("undo-steps").textContent = steps;
     redo.title = playground.history?.canRedo ? "Redo (Ctrl+Shift+Z)" : "Nothing to redo";
   }
 
