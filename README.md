@@ -209,7 +209,7 @@ There is nothing to install or build. Serve the folder and open it in a browser:
 python3 -m http.server 4747
 ```
 
-Then go to <http://localhost:4747>. Pick a tool on the left and draw with a mouse, finger or stylus. Handwriting writes your words with the simulated hand, and **Drawings** holds your own drawings and the examples. Both sidebars slide away with `Ctrl+\`. WebGPU is used when the browser has it, and WebGL2 otherwise. Without either, or on a software renderer, the page falls back to the SVG preview (`Draw with`, under Renderer and quality in the menu of the drawing), which draws the same strokes with filters and a canvas instead of the simulation.
+Then go to <http://localhost:4747>. Pick a tool on the left and draw with a mouse, finger or stylus. Handwriting writes your words with the simulated hand, and **Drawings** holds your own drawings and the examples. **Sketch** draws with code, as people do for pen plotters: see [the words you can use](docs/sketches.md). It also plots SVG files from other programs. Both sidebars slide away with `Ctrl+\`. WebGPU is used when the browser has it, and WebGL2 otherwise. Without either, or on a software renderer, the page falls back to the SVG preview (`Draw with`, under Renderer and quality in the menu of the drawing), which draws the same strokes with filters and a canvas instead of the simulation.
 
 ## Tests
 
@@ -229,7 +229,9 @@ What needs a browser, such as SVG filters and the playground itself, is checked 
 |---|---|---|
 | [`src/simulation`](src/simulation) | Ink, paper and pens: what happens on the sheet | |
 | [`src/renderer`](src/renderer) | Light, reflections and the picture; the SVG preview is in [`svg`](src/renderer/svg) | simulation |
-| [`src/hand`](src/hand) | Movement, handwriting and the example drawings | |
+| [`src/hand`](src/hand) | Movement, handwriting and the example drawings | plotter, sketches |
+| [`src/plotter`](src/plotter) | The pen plotter: its motion, the SVG reader, and the [sketch language](docs/sketches.md) with its sandbox | hand |
+| [`src/sketches`](src/sketches) | The sketches that come with Pen, as text | |
 | [`src/presets`](src/presets) | Plain values: default parameters, pens, papers and quality levels | |
 | [`src/export`](src/export) | The SVG export and its reader, [described here](docs/svg-export.md) | hand, simulation, presets |
 | [`src/playground`](src/playground) | The page: controls, saving and the frame loop | all of the above |
@@ -240,7 +242,7 @@ The simulation, renderer and hand take their parameters as arguments. None of th
 
 Wet Ink is under the [MIT licence](LICENSE). It installs as a package (`npm install github:public/pen`) whose exports are its SVG renderer (`wet-ink/svg`) and its simulation, renderer, presets and hand modules.
 
-Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/hand/pengpt/LICENSE)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
+Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/hand/pengpt/LICENSE)). The sketches Fracture, Hyphae, One breath and Drifting rings are after algorithms by [Anders Hoff](https://github.com/inconvergent) (MIT, [licence](src/sketches/LICENSE-inconvergent)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
 
 ## References
 

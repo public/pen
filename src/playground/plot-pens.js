@@ -1,0 +1,88 @@
+/** What a plot leaves out about its pens: a plotter starts each kind from one of Pen's presets, and holds it steadily. */
+import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
+import { checkPlot } from "../plotter/plot.js";
+import { readColour } from "../plotter/svg-lines.js";
+import { DEFAULT_SETTINGS } from "./settings.js";
+
+const STARTS = {
+  "fountain-pen": "Royal blue", rollerball: "Rollerball, black", gel: "Gel, pink", "felt-tip": "Felt tip, green", highlighter: "Highlighter, yellow", "embossing-tool": "Embossing tool",
+};
+/** The width of each kind of pen for a file, which only says how wide a line looks. */
+export const PEN_CHOICES = [
+  { id: "rollerball", label: "Rollerball", width: 0.5 },
+  { id: "fountain-pen", label: "Fountain pen", width: 0.4 },
+  { id: "gel", label: "Gel pen", width: 0.45 },
+  { id: "felt-tip", label: "Felt tip", width: 0.6 },
+  { id: "highlighter", label: "Highlighter", width: 3 },
+  { id: "embossing-tool", label: "Embossing tool", width: 1 },
+];
+const STEADY = { stub: 0, flex: 0, skipping: 0, pressureVariation: 0, downstrokes: 0, sheen: 0, shimmer: 0, smearing: 0 };
+
+export function dressPen(pen) {
+  const preset = PEN_PRESETS.find(({ name }) => name === STARTS[pen.pen]);
+  const values = Object.fromEntries(PEN_PRESET_KEYS.map((key) => [key, preset.values[key] ?? DEFAULT_SETTINGS[key]]));
+  const dressed = { ...values, ...STEADY, ...pen, highlightWords: false };
+
+  if (pen.pen === "highlighter") {
+    dressed.highlightWidth = dressed.nibWidth;
+    dressed.highlightColor = dressed.inkColor;
+  }
+
+  return dressed;
+}
+
+/** Any colour a browser knows, as #rrggbb. */
+export function createColourFinder(context = document.createElement("canvas").getContext("2d")) {
+  return (name) => {
+    const [one, other] = ["#000000", "#ffffff"].map((before) => {
+      context.fillStyle = before;
+      context.fillStyle = String(name);
+      return context.fillStyle;
+    });
+
+    // A name it does not know changes nothing.
+    return one === other ? readColour(one) ?? undefined : undefined;
+  };
+}
+
+/** Checks what a sketch or a file gave, and gives its pens all their settings. */
+export function preparePlot(raw, findColour = createColourFinder()) {
+  const pens = Array.isArray(raw?.pens) ? raw.pens : [];
+  const readable = pens.map((pen) => {
+    const copy = { ...pen };
+
+    for (const key of ["inkColor", "sheenColor"]) {
+      if (typeof copy[key] === "string") {
+        const colour = readColour(copy[key]) ?? findColour(copy[key].slice(0, 80));
+
+        if (!colour) {
+          throw new Error(`there is no colour called "${copy[key].slice(0, 80)}"`);
+        }
+
+        copy[key] = colour;
+      }
+    }
+
+    return copy;
+  });
+  const plot = checkPlot({ ...raw, pens: readable });
+
+  return { ...plot, pens: plot.pens.map(dressPen) };
+}
+
+/** A file as a plot, with the pens chosen for its layers. A layer whose pen is off is left out. */
+export function plotFromLayers({ width, height, layers }, choices) {
+  const pens = [];
+  const lines = [];
+
+  layers.forEach((layer, index) => {
+    const { on, ...pen } = choices[index];
+
+    if (on) {
+      pens.push(pen);
+      layer.lines.forEach((line) => lines.push({ ...line, pen: pens.length - 1 }));
+    }
+  });
+
+  return { width, height, pens, lines };
+}

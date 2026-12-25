@@ -66,6 +66,11 @@ function sampleTrace(samples, position) {
   };
 }
 
+/** Whether Pen exported this file, with the movements of the pen in it. */
+export function isPenSvg(text) {
+  return String(text ?? "").includes("<pen:drawing");
+}
+
 /**
  * Rebuilds a drawing the playground can open from an SVG exported by this playground. The exported file holds
  * the pen traces and tool settings but no ink, so the drawing is a performance for the simulation to run again
@@ -74,7 +79,7 @@ function sampleTrace(samples, position) {
 export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
   const text = String(svgText ?? "");
 
-  if (!text.includes("<pen:drawing")) {
+  if (!isPenSvg(text)) {
     throw new Error("That file is not a pen SVG exported from this playground.");
   }
 

@@ -17,6 +17,8 @@
     "./presets/*": "./src/presets/*",
     "./hand/*": "./src/hand/*",
     "./export/*": "./src/export/*",
+    "./plotter/*": "./src/plotter/*",
+    "./sketches/*": "./src/sketches/*",
     "./random.js": "./src/random.js",
     "./rooms/*": "./rooms/*"
   },

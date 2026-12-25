@@ -17,6 +17,13 @@
   --pen-edge-inset: inset 0 0 0 1px var(--ma-rule);
   --pen-rule-above: inset 0 1px var(--ma-rule);
   --pen-rule-below: inset 0 -1px var(--ma-rule);
+  /* The colours of code, and of what is wrong with it, mixed into the colour of the words so that they stay readable. */
+  --pen-code-mix: 45%;
+  --pen-problem: color-mix(in oklab, var(--ma-fg) var(--pen-code-mix), #ff5a5a);
+  --pen-code-string: color-mix(in oklab, var(--ma-fg) var(--pen-code-mix), #58c98b);
+  --pen-code-number: color-mix(in oklab, var(--ma-fg) var(--pen-code-mix), #f0a04b);
+  --pen-code-word: color-mix(in oklab, var(--ma-fg) var(--pen-code-mix), #d583e8);
+  --pen-code-known: color-mix(in oklab, var(--ma-fg) var(--pen-code-mix), #5aa9f5);
   --pen-lift: 0 calc(var(--ma-r1) / 2) var(--ma-r2) rgb(0 0 0 / 0.22);
 }
 
@@ -498,6 +505,45 @@ html:has(#workbench[open]) { overflow: visible; }
 .drawing-actions { display: flex; flex-wrap: wrap; gap: var(--ma-r1); padding: 0 var(--ma-r2) var(--ma-r2); }
 .drawing-actions button { flex: 1 1 auto; padding-inline: var(--ma-r2); }
 
+/* The plotter: what is drawn on the left, a sketch or the pens of a file, and its lines on the right. */
+#plotter .drawings-page { max-inline-size: calc(var(--ma-lh) * 72); }
+#plotter:not([data-kind="sketch"]) [data-for="sketch"], #plotter:not([data-kind="file"]) [data-for="file"], #plotter[data-kind="sketch"] [data-plotter="to-sketches"] { display: none; }
+.plotter-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: var(--ma-r3); align-items: start; }
+.plotter-source, .plotter-result { display: grid; gap: var(--ma-h); min-inline-size: 0; }
+.plotter-row { display: flex; flex-wrap: wrap; align-items: end; gap: var(--ma-r2); }
+.plotter-row label { flex: 1 1 calc(var(--ma-lh) * 7); }
+.plotter-row :is(select, input) { inline-size: 100%; }
+.plotter-result canvas { inline-size: 100%; border-radius: var(--ma-r1); box-shadow: var(--pen-edge); }
+.plotter-sliders { display: grid; gap: var(--ma-h); }
+.plotter-sliders:empty { display: none; }
+.plotter-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; font: var(--ma-weight-strong) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); }
+.plotter-result label:has([type="checkbox"]) { font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); }
+.plotter-slider[hidden] { display: none; }
+.plotter-slider input { grid-column: 1 / -1; inline-size: 100%; }
+.plotter-slider output { font-variant-numeric: tabular-nums; color: var(--ma-fg-2); }
+.plotter-message { white-space: pre-wrap; overflow-wrap: anywhere; max-block-size: calc(var(--ma-lh) * 6); overflow-y: auto; font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono); }
+.plotter-message.problem { color: var(--pen-problem); }
+.plotter-pens { display: grid; gap: var(--ma-r2); }
+.plotter-pen { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-r2); margin: 0; padding: var(--ma-r1) 0; border: 0; box-shadow: var(--pen-rule-below); }
+.plotter-pen select { flex: 1; }
+.plotter-pen input[type="number"] { inline-size: calc(var(--ma-lh) * 3.5); }
+.code-editor {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); block-size: 20lh; overflow: auto; background: var(--ma-raised); box-shadow: var(--pen-edge); border-radius: var(--ma-r1);
+  font: var(--ma-weight) var(--ma-size-small) / var(--ma-lh) var(--ma-mono); tab-size: 2;
+}
+.code-editor:focus-within { outline: calc(var(--ma-r1) / 4) solid var(--ma-fg); }
+.code-numbers { position: sticky; left: 0; z-index: 1; display: grid; align-content: start; padding: var(--ma-r1); background: var(--ma-raised); color: var(--ma-fg-2); text-align: end; user-select: none; }
+.code-numbers .problem { color: var(--pen-problem); font-weight: var(--ma-weight-strong); }
+.code-text { display: grid; min-inline-size: max-content; }
+.code-text > * { grid-area: 1 / 1; margin: 0; padding: var(--ma-r1); border: 0; font: inherit; letter-spacing: normal; white-space: pre; tab-size: inherit; }
+.code-text pre { background: none; overflow: visible; }
+.code-text textarea { inline-size: 100%; block-size: 100%; max-inline-size: none; background: none; color: transparent; caret-color: var(--ma-fg); box-shadow: none; outline: 0; resize: none; overflow: hidden; }
+.code-text [data-kind="comment"] { color: var(--ma-fg-2); }
+.code-text [data-kind="string"] { color: var(--pen-code-string); }
+.code-text [data-kind="number"] { color: var(--pen-code-number); }
+.code-text [data-kind="word"] { color: var(--pen-code-word); }
+.code-text [data-kind="known"] { color: var(--pen-code-known); }
+
 /* The graphs: what the pen is doing, pulled straight. */
 .graph { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--ma-lh) * 10), 1fr)); gap: var(--ma-h) var(--ma-r3); }
 .trace { display: grid; grid-template-columns: 1fr; gap: var(--ma-h); align-items: start; min-inline-size: 0; }
@@ -545,6 +591,8 @@ html:has(#workbench[open]) { overflow: visible; }
   .panel { inset: auto 0 0; grid-area: 1 / 1; inline-size: 100%; max-block-size: 72%; border-radius: var(--ma-r3) var(--ma-r3) 0 0; }
   .panel.away { transform: translateY(105%); }
   .drawings-page { padding: var(--ma-r3) var(--ma-r2) var(--ma-r5); }
+  .plotter-columns { grid-template-columns: minmax(0, 1fr); }
+  .code-editor { block-size: 13lh; }
   .drawing-list { grid-template-columns: repeat(auto-fill, minmax(calc(var(--ma-lh) * 6), 1fr)); gap: var(--ma-r2); }
   #model-card { top: var(--ma-r2); right: var(--ma-r2); inline-size: calc(var(--ma-lh) * 8); padding: var(--ma-h) var(--ma-r2); }
   #model-card :is(dl, .note, label) { display: none; }

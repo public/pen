@@ -27,6 +27,10 @@ import { FrameHistory, summarize } from "./frame-history.js";
 import { nextView } from "./follow-camera.js";
 import { HistoryStack } from "./history.js";
 import { keepPen } from "./kept-pen.js";
+import { connectPlotter } from "./plotter-screen.js";
+import { placePlot } from "../plotter/plot.js";
+import { performPlot } from "../plotter/plotter-motion.js";
+import { cutPerformance } from "../plotter/cut-performance.js";
 import { followPerformance, namePens } from "./named-pens.js";
 import { recordFrame, stepFrameInk, stepInk } from "./ink-step.js";
 import { connectLightPad } from "./light-pad.js";
@@ -90,6 +94,8 @@ function movePaths(paths, x, y) {
 /** How much smaller an example may be drawn. Its lines keep their width, so much smaller ones would run together. */
 const LEAST_SCALE = 0.5;
 const AREA_MARGIN_MM = 4;
+/** Between the paper of a plot and the edge of what shows. The plot has margins of its own. */
+const PLOT_MARGIN_MM = 1;
 
 /** Puts these paths in the middle of an area of the sheet, smaller if they would not fit. */
 function fitPaths(paths, { left, right, top, bottom }) {
@@ -1213,15 +1219,47 @@ export class Playground {
   /** Lays an example on a clean sheet, finished or drawn from its first line. `pen` is for examples that ask for none of their own. */
   async openExample(id, { replays = false, pen = DEFAULT_SETTINGS } = {}) {
     const { settings } = this;
-    const hand = { ...settings, ...keepPen(pen), ...findExample(id).pen, highlightWords: false };
+    const example = findExample(id);
+
+    if (example.sketch) {
+      await this.openPlanned(this.planPlot(await this.plotExample(example, this.seed)), { replays });
+      this.sheetContent = { content: "sketch", sketch: id };
+      return;
+    }
+
+    const hand = { ...settings, ...keepPen(pen), ...example.pen, highlightWords: false };
     const paths = fitPaths(layOutExample(id, this.seed), this.findOpenArea({ whole: true }));
     const planned = joinPerformances(performPaths(paths, hand, this.page, this.seed), performPaths([], hand, this.page, this.seed + 1));
 
-    this.basis = namePens(planned, hand);
+    await this.openPlanned(namePens(planned, hand), { replays });
+    this.sheetContent = { content: "sketch", sketch: id };
+  }
+
+  findPlotArea() {
+    const { left, right, top, bottom } = this.findOpenArea({ whole: true });
+
+    return { left: left + PLOT_MARGIN_MM, right: right - PLOT_MARGIN_MM, top: top - PLOT_MARGIN_MM, bottom: bottom + PLOT_MARGIN_MM };
+  }
+
+  /** How much smaller this plot is drawn, so that its paper fits the part of the sheet that shows. */
+  measurePlot(plot) {
+    const { left, right, top, bottom } = this.findPlotArea();
+
+    return { scale: Math.min(1, (right - left) / plot.width, (top - bottom) / plot.height) };
+  }
+
+  /** Everything the pen will do for this plot. Throws if that would take too long, before anything on the sheet changes. */
+  planPlot(plot, { speed } = {}) {
+    return namePens(performPlot(placePlot(plot, this.findPlotArea()), this.page, { speed }), { ...this.settings, ...keepPen(DEFAULT_SETTINGS), highlightWords: false });
+  }
+
+  /** Puts a planned drawing on a new sheet, finished, or for the pen to draw now. */
+  async openPlanned(performance, { replays = false } = {}) {
+    this.basis = performance;
     this.drawnLines = [];
     this.blank = false;
-    this.sheetContent = { content: "sketch", sketch: id };
-    settings.content = "freehand";
+    this.sheetContent = { content: "freehand" };
+    this.settings.content = "freehand";
     this.restart({ fade: false });
     this.forgetHistory();
     this.edits = 0;
@@ -1229,6 +1267,30 @@ export class Playground {
     if (!replays) {
       await this.showFinished();
     }
+  }
+
+  /** Whether the pen that draws by itself can be stopped where it is. The words you write come whole. */
+  get canStop() {
+    return this.isPerforming && !this.freehand;
+  }
+
+  /** Lifts the pen for good. What it has drawn is the drawing. */
+  stopPerforming() {
+    if (!this.canStop) {
+      return;
+    }
+
+    const { time } = this;
+
+    this.basis = cutPerformance(this.performance, time);
+    this.usePerformance(this.basis);
+    this.time = this.playedDuration;
+    this.paused = false;
+    this.svgScene?.seek(Infinity);
+    this.edits += 1;
+    this.sheetContent = { content: "freehand" };
+    this.scheduleHistorySnapshot();
+    this.needsDrawing = true;
   }
 
   /** Puts all the ink of the planned performance on the sheet at once. */
@@ -1259,6 +1321,8 @@ export class Playground {
 
   /** Draws at once all that is left of a replay or of writing. */
   finishPerforming() {
+    this.paused = false;
+
     if (!this.isPerforming) {
       return;
     }
@@ -1328,6 +1392,7 @@ export class Playground {
     this.svgScene?.reset();
     this.planPerformance();
     this.toolSettings = this.settings;
+    this.paused = false;
     this.time = 0;
     this.finishedFor = 0;
     this.playing = true;
@@ -2109,7 +2174,11 @@ export class Playground {
       return;
     }
 
-    if (this.freehand) {
+    if (this.paused && this.isPerforming) {
+      // The pen waits where it is, and the ink goes on.
+      this.penSpeed = 0;
+      this.needsDrawing = true;
+    } else if (this.freehand) {
       if (this.freehand.writing) {
         this.moveWritingPen(scaled);
       } else if (this.freehand.calligraphy) {
@@ -3351,7 +3420,12 @@ function connectDrawing(playground, { link, refreshAll }) {
     panel: byId("saved-drawings"),
     onOpen: refreshAll,
     onProblem: showPassingProblem,
+    openForeignFile: (name, text) => plotter.openFile(name, text),
+    openCode: (id) => plotter.openSketches(id),
   });
+  const plotter = connectPlotter(playground, { panel: byId("plotter"), openButton: byId("open-plotter"), onDraw: drawings.replaceSheet });
+
+  playground.plotExample = plotter.plotExample;
 
   async function keep() {
     if (playground.busy || (playground.blank && !file.id)) {
@@ -3406,6 +3480,8 @@ function connectDrawing(playground, { link, refreshAll }) {
     refreshAll();
   });
   byId("skip").addEventListener("click", () => playground.finishPerforming());
+  byId("pause").addEventListener("click", () => (playground.paused = !playground.paused));
+  byId("stop").addEventListener("click", () => playground.stopPerforming());
   connectCopying(byId("copy-link"), () => link.address);
   connectSaving(playground, byId("save"), byId("save-panel"), { keep: (quality, onProgress) => file.keep(quality, onProgress) });
 
@@ -3678,7 +3754,14 @@ async function start() {
 
     if (skipButton.hidden === isPerforming) {
       skipButton.hidden = !isPerforming;
+      byId("pause").hidden = !isPerforming;
     }
+
+    if (byId("stop").hidden === playground.canStop) {
+      byId("stop").hidden = !playground.canStop;
+    }
+
+    setText("pause", playground.paused ? "Go on" : "Pause");
 
     setText("write", playground.waitingText ? "Getting the hand ready…" : "Write it in the middle");
     modelReadout?.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));

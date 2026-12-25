@@ -1,0 +1,88 @@
+# Sketches
+
+A sketch is a short program that draws, as people write for pen plotters. Press **Sketch** at the top of the page, and change the code: the preview follows as you type. **Plot** (`Ctrl+Enter`) draws it in ink while you watch, and **Draw at once** gives the finished sheet. **Another one** runs it again with other random numbers.
+
+Sketches are plain JavaScript with some words added. Sizes are in mm, from the top left of the paper, with y going down.
+
+```js
+paper("A6");
+
+const gap = slider("Gap", 3, 1.5, 8);
+
+pen("felt-tip", { color: "teal", width: 0.5 });
+
+for (let y = 12; y < height - 10; y += gap) {
+  line(x => [x, y + noise(x / 20, y / 40) * 9], 10, width - 10);
+}
+```
+
+What you write is kept in this browser. Changing one of the examples makes a copy, so the example stays as it was.
+
+## Paper and pens
+
+| Word | What it does |
+|---|---|
+| `paper("A5")`, `paper("A5", "portrait")`, `paper(120, 84)` | Chooses the paper, before anything is drawn. A3 to A7, Letter, Legal and Postcard lie on their side unless you say `"portrait"`. Without it the paper is A6. Lines end at its edge. |
+| `width`, `height` | The size of the paper |
+| `pen(kind, options)` | Takes up a pen: `"fountain"`, `"rollerball"`, `"gel"`, `"felt-tip"`, `"highlighter"` or `"embossing"` |
+| `speed(60)` | How fast the pen moves, in mm per second. A slow pen leaves more ink. Without it, the slider beside the preview sets the speed. |
+| `pressure(0.5)` | How hard it presses, from 0.05 to 1 |
+| `wait(1.5)` | Rests with the pen down for so many seconds, where the last line ended or where `moveTo` went. The ink spreads into a blot. |
+
+A pen can have a `color` (any CSS colour), a `width` in mm, and `flow`, `flex`, `stub`, `angle`, `sheen`, `sheenColor`, `shimmer`, `strength`, `opacity` and `glow`, which mean the same as in the settings of the page. `speed` and `pressure` count from the next line on.
+
+`pen` also gives you the pen, and drawing with that takes it up again:
+
+```js
+const blue = pen("fountain", { color: "navy" });
+const red = pen("gel", { color: "crimson" });
+
+blue.circle(40, 40, 20);
+red.circle(60, 40, 20);
+```
+
+A large paper is drawn smaller, with finer pens, so that it fits the sheet on the page.
+
+## Drawing
+
+| Word | What it draws |
+|---|---|
+| `moveTo(x, y)`, `lineTo(x, y)` | Lifts the pen and goes there, and draws on from where the pen is |
+| `line(x1, y1, x2, y2)` | A straight line |
+| `line(t => [x, y], from, to, steps)` | The curve that a function gives. `steps` is 400 unless you say otherwise. |
+| `polyline(points)`, `polygon(points)` | Straight lines through points, and closed ones |
+| `curve(points)`, `curve(points, true)` | A smooth line through points, and a closed one |
+| `rect(x, y, width, height)`, `circle(x, y, radius)`, `ellipse(x, y, rx, ry)` | Outlines |
+| `arc(x, y, radius, from, to)` | Part of a circle, between two angles in degrees |
+| `dot(x, y)` | Touches the paper once |
+
+A point is `[x, y]` or `{ x, y }`.
+
+## Moving everything
+
+`translate(x, y)`, `rotate(degrees)` and `scale(x, y)` move, turn and stretch everything drawn after them. `push()` remembers how things are, and `pop()` goes back to that.
+
+## Chance, sliders and helpers
+
+| Word | What it gives |
+|---|---|
+| `random()`, `random(10)`, `random(5, 10)`, `random(list)` | A number between 0 and 1, up to 10, or between 5 and 10, or something from a list |
+| `gaussian()` | A number around 0, seldom beyond 2 |
+| `noise(x, y)` | Smooth hills and valleys between -1 and 1, about one for each unit of x and y |
+| `seed` | The number that all of the chance above comes from. **Another one** adds 1. |
+| `slider(name, usual, least, most, step)` | The number on a slider, which appears beside the preview |
+| `smooth(points, closed)` | The points along a smooth curve through others |
+| `nearby(reach)` | Remembers points and finds near ones quickly, with `add(point)`, `near(x, y)` and `isFree(x, y, distance)` |
+| `print(...)` | Shows something under the code |
+
+Use `random` rather than `Math.random`, so that the same seed gives the same drawing.
+
+## What a sketch cannot do
+
+A sketch runs in a sandbox: it cannot see the page, your drawings or the network. It is stopped after 6 seconds. A plot can have 60,000 lines and 3 million points, and may take an hour to draw.
+
+## SVG files
+
+**Open SVG file** plots a file from another program, such as Inkscape, vsketch or vpype. Pen draws the outline of every shape at its real size, or smaller if it does not fit. Each layer and each colour gets a pen that you choose. As with an AxiDraw, layers whose names start with `%` are left out. Text has to be turned into paths first, and filled areas give their outline only.
+
+**Change the order of the lines to travel less** goes to the nearest line each time, and draws lines from either end. It keeps the order of the pens.

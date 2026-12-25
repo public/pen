@@ -4,9 +4,19 @@ import { drawAmpersand, drawBlackletter, drawCopperplate, drawEnso, drawItalic, 
 import { drawHatchingSampler, drawKnot, drawWaves } from "./examples/patterns.js";
 import { drawColouredPelicanOnBicycle, drawPelicanOnBicycle } from "./examples/pelican-on-bicycle.js";
 import { drawCanalHouses, drawFace, drawLighthouse, drawNautilus, drawSailingBoat, drawTeacup } from "./examples/places-and-things.js";
-import { drawFlowField, drawGrowingLine, drawHarmonograph } from "./examples/plotter-art.js";
 import { drawDandelion, drawFern, drawStippledPear, drawWinterTree } from "./examples/plants.js";
 import { drawMountains, drawRosette, drawSphere, drawSprig } from "./sketches.js";
+import { createPenPath } from "./pen-path.js";
+import { checkPlot } from "../plotter/plot.js";
+import { runTrustedSketch } from "../plotter/sketch-language.js";
+import breathLines from "../sketches/breath-lines.js";
+import driftingRings from "../sketches/drifting-rings.js";
+import firstSketch from "../sketches/first-sketch.js";
+import flowField from "../sketches/flow-field.js";
+import fracture from "../sketches/fracture.js";
+import growingLine from "../sketches/growing-line.js";
+import harmonograph from "../sketches/harmonograph.js";
+import hyphae from "../sketches/hyphae.js";
 
 /** For drawings with lines too close together for a wider nib. */
 const FINE_PEN = { pen: "fountain-pen", nibWidth: 0.3, stub: 0, flex: 0.3 };
@@ -30,12 +40,6 @@ const BROAD_EDGE = {
 const BRUSH = {
   ...PRACTISED_HAND,
   pen: "fountain-pen", nibWidth: 3, stub: 0, flex: 0.9, skipping: 0.4, pressure: 0.5, pressureVariation: 0.8, drawingDownstrokes: 0.8, pace: 0.6,
-};
-
-/** A machine holds the pen: every line at one pressure, exactly where it should be. */
-const PLOTTER = {
-  ...PRACTISED_HAND,
-  pen: "fountain-pen", nibWidth: 0.35, stub: 0, flex: 0, skipping: 0, pressure: 0.5, pressureVariation: 0, drawingDownstrokes: 0, pace: 1.6,
 };
 
 /** `pen` is the nib and hand a piece needs. Pieces without one use whatever pen is set. */
@@ -83,10 +87,15 @@ export const EXAMPLE_GROUPS = [
   },
   {
     label: "Plotter art",
+    // These are sketches: the text that the sketch editor opens, which a plotter draws.
     examples: [
-      { id: "flow-field", label: "Flow field", draw: drawFlowField, pen: { ...PLOTTER, pen: "felt-tip" } },
-      { id: "harmonograph", label: "Harmonograph", draw: drawHarmonograph, pen: { ...PLOTTER, inkColor: "#5a2d8c", shimmer: 0.7 } },
-      { id: "growing-line", label: "Growing line", draw: drawGrowingLine, pen: { ...PLOTTER, nibWidth: 0.5, inkColor: "#0f6f7c", sheen: 0.5 } },
+      { id: "flow-field", label: "Flow field", sketch: flowField },
+      { id: "harmonograph", label: "Harmonograph", sketch: harmonograph },
+      { id: "growing-line", label: "Growing line", sketch: growingLine },
+      { id: "fracture", label: "Fracture", sketch: fracture },
+      { id: "hyphae", label: "Hyphae", sketch: hyphae },
+      { id: "breath-lines", label: "One breath", sketch: breathLines },
+      { id: "drifting-rings", label: "Drifting rings", sketch: driftingRings },
     ],
   },
   {
@@ -107,6 +116,23 @@ export const EXAMPLE_GROUPS = [
   },
 ];
 
+/** What the sketch editor offers to start from. */
+export const SKETCH_EXAMPLES = [
+  { id: "first-sketch", label: "First sketch", sketch: firstSketch },
+  ...EXAMPLE_GROUPS.flatMap(({ examples }) => examples).filter(({ sketch }) => sketch),
+];
+
+/** A sketch as lines for the drawing hand, for where nothing plots it. */
+function layOutSketch(code, seed) {
+  const { width, height, pens, lines } = checkPlot(runTrustedSketch(code, { seed }));
+
+  return lines.map(({ xs, ys, corners, pen }, index) => {
+    const sharp = new Set(corners);
+
+    return createPenPath(xs.map((x, at) => ({ x: x - width / 2, y: height / 2 - ys[at], corner: sharp.has(at) })), { pressureSeed: index, detail: 30, tool: pens[pen] });
+  });
+}
+
 /** Saved settings can name an example this version does not have, so anything unknown gives the first one. */
 export function findExample(id) {
   for (const { examples } of EXAMPLE_GROUPS) {
@@ -121,7 +147,8 @@ export function findExample(id) {
 }
 
 export function layOutExample(id, seed) {
-  const paths = findExample(id).draw(createRandom(seed), seed);
+  const { draw, sketch } = findExample(id);
+  const paths = sketch ? layOutSketch(sketch, seed) : draw(createRandom(seed), seed);
 
   for (const path of paths) {
     path.isDrawing = true;

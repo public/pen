@@ -20,8 +20,11 @@
       <button type="button" id="toggle-tools" class="bar-button bar-icon" aria-label="Show or hide tools" title="Show or hide tools" aria-controls="tool-rail" aria-expanded="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14" /></svg></button>
       <h1 class="playground-title">Pen</h1>
       <button type="button" id="open" class="bar-button" title="Your drawings and the examples"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg><span class="bar-word">Drawings</span></button>
+      <button type="button" id="open-plotter" class="bar-button" title="Draw with code, or plot a file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg><span class="bar-word">Sketch</span></button>
       <button type="button" id="drawing-menu-button" class="bar-button" popovertarget="drawing-menu" title="This drawing"><span id="drawing-name">Untitled</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
       <span class="bar-space"></span>
+      <button type="button" id="pause" class="bar-button" title="The pen waits where it is, and the ink goes on" hidden>Pause</button>
+      <button type="button" id="stop" class="bar-button" title="Keeps what is drawn so far" hidden>Stop</button>
       <button type="button" id="skip" class="bar-button" title="Draws the rest at once" hidden>Skip to the end</button>
       <button type="button" id="undo" class="bar-button bar-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9" /></svg></button>
       <button type="button" id="redo" class="bar-button bar-icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h5" /></svg></button>
@@ -271,6 +274,51 @@
         <h2>Examples</h2>
         <p class="note">Opening one makes a copy you can draw on.</p>
         <ul class="drawing-list" data-examples></ul>
+      </div>
+    </dialog>
+    <dialog id="plotter" class="drawings" aria-labelledby="plotter-title" data-kind="sketch">
+      <div class="drawings-page">
+        <header>
+          <h1 id="plotter-title" data-plotter="title">Sketch</h1>
+          <button type="button" class="ma-quiet" data-plotter="to-sketches">Write a sketch</button>
+          <button type="button" class="ma-quiet" data-plotter="open-file">Open SVG file</button>
+          <input type="file" data-plotter="file" accept=".svg,image/svg+xml" hidden>
+          <form method="dialog"><button type="submit" class="ma-quiet">Back to the page</button></form>
+        </header>
+        <div class="plotter-columns">
+          <section class="plotter-source" aria-label="What is drawn">
+            <div class="plotter-row" data-for="sketch">
+              <label class="ma-label">Open <select data-plotter="choice"></select></label>
+              <label class="ma-label" hidden>Name <input type="text" data-plotter="name" maxlength="80" autocomplete="off"></label>
+              <button type="button" class="ma-quiet" data-plotter="new">New</button>
+              <button type="button" class="ma-quiet" data-plotter="remove" hidden>Delete</button>
+            </div>
+            <div class="code-editor" data-for="sketch" data-plotter="editor">
+              <div class="code-numbers" data-numbers aria-hidden="true"></div>
+              <div class="code-text">
+                <pre data-colours aria-hidden="true"></pre>
+                <textarea aria-label="Code of the sketch. Tab indents, and Shift+Tab leaves." spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+              </div>
+            </div>
+            <div class="plotter-pens" data-for="file" data-plotter="pens"></div>
+            <p class="note" data-for="file" data-plotter="notes"></p>
+            <p class="plotter-message" data-plotter="message" role="status"></p>
+            <p class="note" data-for="sketch">Sizes are in mm. Ctrl+Enter plots it. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
+          </section>
+          <section class="plotter-result" aria-label="Preview">
+            <canvas data-plotter="preview" role="img" aria-label="The lines that will be drawn"></canvas>
+            <p class="note" data-plotter="facts"></p>
+            <div class="ma-form-actions">
+              <button type="button" data-plotter="plot">Plot</button>
+              <button type="button" class="ma-quiet" data-plotter="finish">Draw at once</button>
+              <button type="button" class="ma-quiet" data-for="sketch" data-plotter="another" title="The same sketch with other random numbers">Another one</button>
+            </div>
+            <div class="plotter-sliders" data-for="sketch" data-plotter="sliders"></div>
+            <label class="plotter-slider"><span>Speed of the pen</span><output data-plotter="speed-now"></output><input type="range" min="5" max="200" step="5" data-plotter="speed"></label>
+            <label><input type="checkbox" data-plotter="route"> Change the order of the lines to travel less</label>
+            <label><input type="checkbox" data-plotter="travel"> Show where the pen travels in the air</label>
+          </section>
+        </div>
       </div>
     </dialog>
     <script type="module" src="src/playground/main.js"></script>

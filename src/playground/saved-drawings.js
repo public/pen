@@ -1,6 +1,6 @@
 /** The Drawings screen: the drawings kept in this browser, and the examples that come with the page. */
 import { EXAMPLE_GROUPS } from "../hand/examples.js";
-import { drawingFromPenSvg } from "./svg-import.js";
+import { drawingFromPenSvg, isPenSvg } from "./svg-import.js";
 
 const DATABASE = "pen-playground";
 const DRAWINGS = "drawings";
@@ -229,7 +229,7 @@ export class DrawingFile {
   }
 }
 
-export function connectDrawings(playground, { file, openButton, panel, onOpen, onProblem }) {
+export function connectDrawings(playground, { file, openButton, panel, onOpen, onProblem, openForeignFile, openCode }) {
   const list = panel.querySelector("[data-yours]");
   const examples = panel.querySelector("[data-examples]");
   const note = panel.querySelector('[role="status"]');
@@ -335,12 +335,22 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
         const picture = createPicture(`assets/examples/${example.id}.jpg`);
 
         picture.loading = "lazy";
-        examples.append(createCard({
+
+        const { card, actions } = createCard({
           name: example.label,
           picture,
           onOpen: () => openExample(example, false),
           onReplay: () => openExample(example, true),
-        }).card);
+        });
+
+        if (example.sketch) {
+          const code = createButton("Code", "ma-quiet", () => openCode(example.id));
+
+          code.setAttribute("aria-label", `Code of ${example.label}`);
+          actions.append(code);
+        }
+
+        examples.append(card);
       }
     }
   }
@@ -374,17 +384,36 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
     openFileInput.value = "";
 
     if (chosen) {
-      replaceSheet(async () => {
-        const drawing = drawingFromPenSvg(await chosen.text(), playground.settings);
-
-        await playground.openDrawing(drawing);
-        playground.forgetHistory();
-        playground.keepAsDrawing();
-
-        return { name: chosen.name.replace(/\.svg$/i, "") };
-      });
+      openFile(chosen);
     }
   });
 
-  return { show, startNew };
+  async function openFile(chosen) {
+    const name = chosen.name.replace(/\.svg$/i, "");
+    const text = await chosen.text();
+
+    if (!isPenSvg(text)) {
+      // Some other program made it, so it goes to the plotter, which asks for pens.
+      try {
+        openForeignFile(name, text);
+        note.textContent = "";
+      } catch (error) {
+        note.textContent = `Not opened: ${error.message}.`;
+      }
+
+      return;
+    }
+
+    await replaceSheet(async () => {
+      const drawing = drawingFromPenSvg(text, playground.settings);
+
+      await playground.openDrawing(drawing);
+      playground.forgetHistory();
+      playground.keepAsDrawing();
+
+      return { name };
+    });
+  }
+
+  return { show, startNew, replaceSheet };
 }
