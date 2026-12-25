@@ -197,6 +197,9 @@ function noise1(rand, period) {
   };
 }
 
+/** How far apart a line's points are, in CSS px: as usual, but further where the line is wide as it is seen from close by. Its curves are wider then too. */
+export const sampleStep = (width, usual) => Math.max(usual, (width - 25) * .04);
+
 /** the centreline filled in along a Catmull-Rom curve every `step` CSS px, with time, speed, pressure, arc length and normal */
 export function fillIn(points, step) {
   if (points.length === 0) {
@@ -237,7 +240,7 @@ export function fillIn(points, step) {
  * @param {Point[]} q
  * @param {{width: number, min: number}} st
  */
-export function densities(q, st, { gamma, ends, cross, base = 1, startPool = 1, most = 1.25, least = .36, uneven = 0, rand = Math.random }) {
+export function densities(q, st, { gamma, ends, cross, base = 1, startPool = 1, most = 1.25, least = .36, uneven = 0, rand = Math.random, coarser = 1 }) {
   // speed relative to the stroke's own median: shading follows how the hand slows, whatever its pace
   const vs = q.map((p) => Math.max(p.v, 0)).sort((a, b) => a - b), med = Math.max(vs[vs.length >> 1], 1);
   const L = q[q.length - 1].s || 1, w = st.width;
@@ -253,7 +256,7 @@ export function densities(q, st, { gamma, ends, cross, base = 1, startPool = 1, 
     return base * (lift * slow + (1 - lift) * Math.min(slow, .75)) * (1 + .12 * (p.p - .6)) + ends * endPool;
   });
   // smooth over about a width, so the shading flows
-  const k = Math.max(1, Math.round(w / .5));
+  const k = Math.max(1, Math.round(w / .5 / coarser));
   const sm = d.map((_, i) => {
     let a = 0, n = 0;
 
@@ -443,13 +446,14 @@ export function markParts(mark) {
   function drawStroke(st) {
     widest = Math.max(widest, st.width);
 
-    const q = fillIn(st.points, band ? .6 : .3);
+    const usual = band ? .6 : .3, step = sampleStep(st.width, usual), every = step > usual ? 1 : PATH_STEP;
+    const q = fillIn(st.points, step);
     const n1 = noise1(rand, band ? 9 : 6), n2 = noise1(rand, 1.6);
 
     const tipped = q.every((p) => p.tip);
 
     if (band && tipped) {
-      drawFeltBand(st, q);
+      drawFeltBand(st, q, step / usual);
 
       return;
     }
@@ -519,9 +523,9 @@ export function markParts(mark) {
     }
 
     // A pen: a fountain pen for coachmarks (shading, pooled ends, a dried ring where it lifts), a rollerball for progress (even, pooled ends).
-    const d = densities(q, st, progress ? { gamma: .12, ends: .3, cross: 0, base: dark ? 1 : 1.2 }
-      : dark ? { gamma: .25, ends: .2, cross: .2, startPool: .2, uneven: .06, rand }
-        : { gamma: .58, ends: .22, cross: .45, base: .84, startPool: .9, least: .4, uneven: .12, rand });
+    const d = densities(q, st, progress ? { gamma: .12, ends: .3, cross: 0, base: dark ? 1 : 1.2, coarser: step / usual }
+      : dark ? { gamma: .25, ends: .2, cross: .2, startPool: .2, uneven: .06, rand, coarser: step / usual }
+        : { gamma: .58, ends: .22, cross: .45, base: .84, startPool: .9, least: .4, uneven: .12, rand, coarser: step / usual });
     // does the pen flick off at the end (fast: the line thins out) or stop?
     const L = q[q.length - 1].s || 1, vSorted = q.map((p) => Math.max(p.v, 0)).sort((a, b) => a - b), vMed = Math.max(vSorted[vSorted.length >> 1], 1);
     const tailPts = q.filter((p) => L - p.s < st.width * 4 && L - p.s > st.width * .5);
@@ -543,7 +547,7 @@ export function markParts(mark) {
 
     // every third point (about a CSS px apart) is enough for the wet ink
     lines.push(q.flatMap((p, i) => {
-      if (i % 3 !== 0 && i !== q.length - 1) {
+      if (i % every !== 0 && i !== q.length - 1) {
         return [];
       }
 
@@ -555,7 +559,7 @@ export function markParts(mark) {
       cov += `<path stroke="none" d="${sweepNib(q, 0, q.length - 1, { scales, least: dev * .6 })}"/>`;
     } else {
       for (const [a, b, w] of runs(q.length, (i) => Math.round(ws[i] / (dev * .12)) * dev * .12)) {
-        cov += `<path fill="none" stroke-width="${f2(w)}" d="${poly(q, a, b, undefined, PATH_STEP)}"/>`;
+        cov += `<path fill="none" stroke-width="${f2(w)}" d="${poly(q, a, b, undefined, every)}"/>`;
       }
     }
 
@@ -566,7 +570,7 @@ export function markParts(mark) {
         continue;
       }
 
-      paint += `<path stroke="${colourAt(dq)}" stroke-width="${f2(Math.max(...ws.slice(a, b + 1)) + dev * 2.5)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), undefined, PATH_STEP)}"/>`;
+      paint += `<path stroke="${colourAt(dq)}" stroke-width="${f2(Math.max(...ws.slice(a, b + 1)) + dev * 2.5)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), undefined, every)}"/>`;
     }
 
     // the ink's texture runs along the stroke: a few channels across the nib, each broken and uneven along its length
@@ -581,7 +585,7 @@ export function markParts(mark) {
           continue;
         }
 
-        channels += `<path stroke="${deep ? colourAt(1.35) : colourAt(.6)}" stroke-opacity="${f2((dark ? .08 : .11) * o)}" stroke-width="${f2(ws[a] / lanes * .9)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), (i) => [q[i].nx * ws[i] * .5 * f, q[i].ny * ws[i] * .5 * f], PATH_STEP)}"/>`;
+        channels += `<path stroke="${deep ? colourAt(1.35) : colourAt(.6)}" stroke-opacity="${f2((dark ? .08 : .11) * o)}" stroke-width="${f2(ws[a] / lanes * .9)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), (i) => [q[i].nx * ws[i] * .5 * f, q[i].ny * ws[i] * .5 * f], every)}"/>`;
       }
     }
 
@@ -602,8 +606,8 @@ export function markParts(mark) {
   }
 
   /** A highlighter with the shape of its felt: the same coat, streaks and seeping ends as the band above, wherever the tip has been. */
-  function drawFeltBand(st, q) {
-    const d = densities(q, st, { gamma: .16, ends: .2, cross: 0, base: dark ? .9 : 1.3, most: 2.1 });
+  function drawFeltBand(st, q, coarser) {
+    const d = densities(q, st, { gamma: .16, ends: .2, cross: 0, base: dark ? .9 : 1.3, most: 2.1, coarser });
     const scales = q.map(() => 1), last = q.length - 1;
     const sweep = (from, to, grow = 0) => sweepNib(q, from, to, { scales, grow, least: dev * .6 });
 

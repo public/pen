@@ -1,4 +1,4 @@
-import { clamp, fillIn } from "./lite-svg.js";
+import { clamp, fillIn, sampleStep } from "./lite-svg.js";
 import { GrowingSweep } from "./swept-nib.js";
 
 /* The timing of light ink's wet stage, shared by the page's canvas renderer and the worker compositor:
@@ -70,7 +70,7 @@ export function sweptMask(entry, mark, k, local) {
 
   const kept = (entry.swept ??= [])[k] ??= {
     // A highlighter has no line of wet ink. Its points can be far apart, and straight pieces between them would cut off a curve.
-    line: entry.lines[k]?.length ? entry.lines[k] : fillIn(stroke.points, 1.5),
+    line: entry.lines[k]?.length ? entry.lines[k] : fillIn(stroke.points, sampleStep(stroke.width, 1.5)),
     sweep: new GrowingSweep({ grow: 1 / mark.dpr, least: .6 / mark.dpr }),
   };
   const drawn = drawnSoFar(kept.line, local);

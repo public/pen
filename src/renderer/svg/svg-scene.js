@@ -2,7 +2,7 @@ import { inkLite, SETTLE } from "./lite.js";
 import { rgbOf, transmittance } from "./lite-svg.js";
 import { markBitmaps } from "./bitmap-pictures.js";
 import { SvgCompositorClient, supportsCompositor } from "./svg-compositor-client.js";
-import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, pageToPixels, planPenStrokes } from "./pen-mark.js";
+import { coversView, createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, pageToPixels, planPenStrokes } from "./pen-mark.js";
 import { scaleTip } from "./swept-nib.js";
 
 /*
@@ -14,6 +14,15 @@ import { scaleTip } from "./swept-nib.js";
 
 /** A live stroke is rebuilt after a pan this large, rather than sliding its antialiased picture; small moves translate. */
 const PAN_REBUILD_PIXELS = 40;
+
+/** A view that moves faster than this many of its widths a second would leave a picture of what is seen behind before it is made. */
+const TOO_FAST = .2;
+
+/** How many pictures are made at once for the worker. Most of that is waiting for the browser, which does several side by side. */
+const BUILDS_AT_ONCE = 3;
+
+/** An old picture shown this much larger than it was made looks blurred, and gets sharp edges until the new one is there. */
+const BLURRED = 1.1;
 
 /** After a picture of a line that is still being drawn, the next one waits as long as it took, up to this many ms. */
 const LONGEST_REST_MS = 150;
@@ -60,7 +69,7 @@ export class SvgScene {
     this.settledView = null;
     this.baked = new WeakSet();
     this.buildQueue = [];
-    this.building = false;
+    this.building = 0;
     this.buildsLeft = 1;
     this.surfaceKey = "";
     this.stableKey = "";
@@ -120,6 +129,7 @@ export class SvgScene {
     this.buildQueue = [];
     clearTimeout(this.refineTimer);
     clearTimeout(this.rebuildTimer);
+    clearTimeout(this.restTimer);
     this.refineTimer = 0;
     this.rebuildTimer = 0;
     this.surfaceKey = "";
@@ -364,14 +374,20 @@ export class SvgScene {
     // Build at most one new picture this frame, as on the page's own path.
     this.buildsLeft = 1;
 
-    const environment = { page, view, width, height, dpr, seed };
-
-    this.environment = environment;
-
+    const environment = { page, view, width, height, dpr, seed }, before = this.drawnView ?? view, now = performance.now();
     const reached = strokesReached(this.strokes, this.clock);
     const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
+    const moved = Math.hypot(view.x - before.x, view.y - before.y) * pixelsPerMillimetre;
 
-    if (this.standIn && this.stableKey !== this.surfaceKey) {
+    this.isRushing = moved * 1000 / Math.max(1, now - (this.drawnAt ?? 0)) > width * TOO_FAST;
+    this.drawnAt = now;
+    this.drawnView = { x: view.x, y: view.y };
+    this.environment = environment;
+
+    // Zooming out shows more than there was in the last frame. The strokes' own pictures have what is around it.
+    const showsMore = this.standIn && pixelsPerMillimetre < this.standIn.pixelsPerMillimetre;
+
+    if (this.standIn && this.stableKey !== this.surfaceKey && !showsMore) {
       // A zoom in progress: the worker scales its last finished frame, and the strokes still being written
       // or drying are drawn over it so the writing does not freeze until the view settles.
       const items = [];
@@ -498,7 +514,40 @@ export class SvgScene {
       // A picture made for an older view is drawn into where that view now sits, not at its old origin.
       ...(drawn?.from && { target: this.targetOf(drawn.from, environment) }),
       ...(tail && { tail }),
+      ...(drawn?.from && !tail && this.crispFor(stroke, mark, drawn.from, environment)),
     };
+  }
+
+  /** Has the worker make a sharp stand-in for a dry stroke's picture, once, and says where it goes. Null when the old picture will do. */
+  crispFor(stroke, mark, from, environment) {
+    const entry = this.marks.get(stroke);
+    const isWaiting = entry.mark === mark && entry !== from && entry.key === this.surfaceKey;
+
+    if (!isWaiting || this.clock < stroke.start + stroke.duration + SETTLE.seconds) {
+      return null;
+    }
+
+    if (!entry.crisp) {
+      if (entry.pixelsPerMillimetre < from.pixelsPerMillimetre * BLURRED && !from.mark.whole) {
+        return null;
+      }
+
+      const { kind, colour, surface, theme, dpr, width, height, origin } = mark, newest = this.shownEntry(entry);
+      const pictures = (newest === from ? [from] : [from, newest]).map((one) => {
+        const { x, y, ...size } = this.targetOf(one, environment);
+
+        return { picture: one.picture, at: { x: x - origin.x * dpr, y: y - origin.y * dpr, ...size } };
+      });
+
+      entry.crisp = true;
+      this.compositor.crisp({
+        id: this.idFor(stroke), picture: entry.picture, key: this.surfaceKey, from: pictures,
+        points: mark.strokes[0].points, ink: { kind, colour, surface, theme }, usual: this.usualSpeedOf(mark),
+        width, height, dpr,
+      });
+    }
+
+    return { crisp: { picture: entry.picture, origin: { ...mark.origin } } };
   }
 
   /** The part of a stroke that the pen has drawn but the picture shown does not have yet, or null. */
@@ -564,22 +613,67 @@ export class SvgScene {
     return null;
   }
 
+  /** The newest ready picture that has all of its stroke. */
+  wholeEntry(entry) {
+    let known = entry;
+
+    while (known && !(known.mark && !known.mark.whole && this.ready.has(known.mark))) {
+      known = known.fallback;
+    }
+
+    return known ?? null;
+  }
+
+  /** What to show of an older picture: it, or one with all of the stroke if this view shows more than it has. */
+  standInFor(entry, environment) {
+    const from = this.shownEntry(entry);
+
+    return from?.mark.whole && !this.covers(from, environment) ? this.wholeEntry(from) ?? from : from;
+  }
+
+  /** A new picture is ready, so the older ones can go. One of only a part of the stroke keeps the last one of all of it. */
+  dropOlder(entry) {
+    entry.fallback = entry.mark.whole ? this.wholeEntry(entry.fallback) : null;
+  }
+
+  /** An older picture's mark, as it is in this view. */
+  scaledMark(from, environment) {
+    const { x, y, width, height } = this.targetOf(from, environment), { dpr } = environment, { mark } = from;
+    const scale = width / dpr / mark.width;
+    const whole = mark.whole && Object.fromEntries(Object.entries(mark.whole).map(([side, value]) => [side, value * scale]));
+
+    return { origin: { x: x / dpr, y: y / dpr }, width: width / dpr, height: height / dpr, whole };
+  }
+
+  covers(from, environment) {
+    return coversView(this.scaledMark(from, environment), environment);
+  }
+
   /** The mark version that would be shown for a stroke, without making its reveal pixels. */
   displayForWorker(stroke, mark, environment) {
     const entry = this.marks.get(stroke);
 
     if (this.ready.has(mark)) {
       // A ready picture made for an older view is still shown, scaled, until the rebuilt one is ready.
-      return entry.key !== this.surfaceKey ? { mark, picture: entry.picture, from: entry } : { mark, picture: entry.picture };
+      if (entry.key === this.surfaceKey) {
+        return { mark, picture: entry.picture };
+      }
+
+      const from = this.standInFor(entry, environment);
+
+      return { mark: from.mark, picture: from.picture, from };
     }
 
     const standIn = entry && entry.mark === mark && entry.key !== this.surfaceKey;
 
-    if (!standIn) {
+    if (!standIn && mark.whole && this.isRushing) {
+      clearTimeout(this.restTimer);
+      this.restTimer = setTimeout(() => this.onReady(), 100);
+    } else if (!standIn) {
       this.warm(stroke, mark, environment);
     }
 
-    const from = this.shownEntry(entry);
+    const from = this.standInFor(entry, environment);
 
     if (!from) {
       return null;
@@ -628,6 +722,8 @@ export class SvgScene {
       return false;
     }
 
+    this.dropOlder(entry);
+    this.ready.add(mark);
     this.compositor.pictures({
       id: this.idFor(stroke),
       picture: entry.picture,
@@ -636,6 +732,7 @@ export class SvgScene {
       transmittance: mark.theme === "dark" ? null : transmittance(rgbOf(mark.surface), rgbOf(mark.colour)),
       whole,
       strokes,
+      ...(entry.fallback && { keep: entry.fallback.picture }),
     });
 
     return true;
@@ -693,9 +790,9 @@ export class SvgScene {
   }
 
   onScreen(from, environment) {
-    const target = this.targetOf(from, environment);
+    const { origin, width, height, whole = { left: 0, top: 0, right: width, bottom: height } } = this.scaledMark(from, environment);
 
-    return target.x < environment.width * environment.dpr && target.y < environment.height * environment.dpr && target.x + target.width > 0 && target.y + target.height > 0;
+    return origin.x + whole.left < environment.width && origin.y + whole.top < environment.height && origin.x + whole.right > 0 && origin.y + whole.bottom > 0;
   }
 
   /** Replace one stroke's old picture with one for the settled view, a task at a time. */
@@ -850,7 +947,7 @@ export class SvgScene {
       }
 
       this.onReady();
-    }, 120);
+    }, 70);
   }
 
   /** One stroke as a light-ink mark for the view shown now. */
@@ -888,11 +985,14 @@ export class SvgScene {
       // pen does not rebuild pictures every frame.
       const dry = this.clock >= stroke.start + stroke.duration + SETTLE.seconds;
       const moved = Math.hypot(known.view.x - environment.view.x, known.view.y - environment.view.y) * pixelsPerMillimetre;
-      if (!this.baked.has(stroke) && !dry && moved > PAN_REBUILD_PIXELS) {
-        // Keep the old picture in its new place while the rebuilt one is being made.
-        known.mark.origin.x += (known.view.x - environment.view.x) * pixelsPerMillimetre;
-        known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
 
+      // the same picture, moved by the pan since it was made
+      known.mark.origin.x += (known.view.x - environment.view.x) * pixelsPerMillimetre;
+      known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
+      known.view = view;
+
+      if (!this.baked.has(stroke) && ((!dry && moved > PAN_REBUILD_PIXELS) || !coversView(known.mark, environment))) {
+        // The old picture stays in its place while the rebuilt one is being made.
         const mark = markFromPenStroke(stroke, environment);
         const entry = { version, picture: this.nextPicture++, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, points: stroke.points.length, fallback: known };
 
@@ -900,11 +1000,6 @@ export class SvgScene {
 
         return mark;
       }
-
-      // the same picture, moved by the pan since it was made
-      known.mark.origin.x += (known.view.x - environment.view.x) * pixelsPerMillimetre;
-      known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
-      known.view = view;
 
       return known.mark;
     }
@@ -935,7 +1030,7 @@ export class SvgScene {
         this.warm(stroke, mark, environment);
       }
 
-      from = this.shownEntry(entry);
+      from = this.standInFor(entry, environment);
 
       if (!from) {
         return null;
@@ -995,7 +1090,7 @@ export class SvgScene {
    * comes. Each completed build also asks for a redraw, which bakes the newly ready strokes.
    */
   startBuild(chained = false) {
-    while (!this.building && this.buildQueue.length) {
+    while (this.building < (this.compositor ? BUILDS_AT_ONCE : 1) && this.buildQueue.length) {
       if (!chained && this.buildsLeft <= 0) {
         return;
       }
@@ -1010,7 +1105,7 @@ export class SvgScene {
         this.buildsLeft -= 1;
       }
 
-      this.building = true;
+      this.building += 1;
 
       const scratch = this.scratchFor(mark);
       const frame = {
@@ -1025,7 +1120,7 @@ export class SvgScene {
       // frame's drawing and motion graphs as well. A new view or sheet drops the work before it starts.
       setTimeout(() => {
         const done = () => {
-          this.building = false;
+          this.building -= 1;
           this.startBuild(true);
           this.onReady();
         };
@@ -1042,7 +1137,6 @@ export class SvgScene {
             if (built) {
               const now = performance.now();
 
-              this.ready.add(mark);
               stroke.restUntil = now + Math.min(now - began, LONGEST_REST_MS);
 
               if (stroke.warming === mark) {
@@ -1069,6 +1163,7 @@ export class SvgScene {
         if (picture && typeof picture.then === "function") {
           picture.then(() => {
             this.ready.add(mark);
+            this.dropOlder(entry);
 
             if (stroke.warming === mark) {
               stroke.warming = null;
@@ -1084,6 +1179,7 @@ export class SvgScene {
           });
         } else {
           this.ready.add(mark);
+          this.dropOlder(entry);
           stroke.warming = null;
           done();
         }

@@ -51,10 +51,15 @@ export class SvgCompositorClient {
   }
 
   /** A mark's decoded pictures and the centreline the wet stage reads. */
-  pictures({ id, picture, mark, lines, transmittance, whole, strokes }) {
+  pictures({ id, picture, mark, lines, transmittance, whole, strokes, keep }) {
     // the frame that waits still shows the picture this one replaces
     this.post();
-    this.worker.postMessage({ type: "pictures", id, picture, mark, lines, transmittance, whole, strokes }, [whole, ...strokes]);
+    this.worker.postMessage({ type: "pictures", id, picture, mark, lines, transmittance, whole, strokes, keep }, [whole, ...strokes]);
+  }
+
+  /** What a sharp stand-in for a picture is made from. */
+  crisp(stroke) {
+    this.worker.postMessage({ type: "crisp", ...stroke });
   }
 
   /** One frame's inputs. */

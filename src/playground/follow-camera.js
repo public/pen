@@ -279,6 +279,16 @@ function findTarget(view, performance, time, page, zoom, options) {
   return { target: limitCentre(kept, page, zoom), holding: samePlace(target, view) };
 }
 
+/** This close to its goal, a zoom is there. It would creep on for a second, and what is drawn sharp once it stops would wait. */
+const ZOOM_IS_THERE = 0.004;
+
+/** A zoom, a share of the way to another. */
+export function easeZoom(from, to, share) {
+  const zoom = from * Math.pow(to / from, share);
+
+  return Math.abs(zoom / to - 1) < ZOOM_IS_THERE ? to : zoom;
+}
+
 /**
  * The camera's next view. `view` holds x, y and zoom (and, after its first step, its velocity and the last
  * target it was given). `page` is the sheet's size in millimetres; `zoom` is the zoom asked for. The view's
@@ -287,7 +297,7 @@ function findTarget(view, performance, time, page, zoom, options) {
 export function nextView(view, performance, time, page, zoom, seconds, options = {}) {
   const reducedMotion = options.reducedMotion === true;
   const fromZoom = view.zoom ?? zoom;
-  const shownZoom = reducedMotion ? zoom : fromZoom * Math.pow(zoom / fromZoom, 1 - Math.exp(-seconds / ZOOM_SECONDS));
+  const shownZoom = reducedMotion ? zoom : easeZoom(fromZoom, zoom, 1 - Math.exp(-seconds / ZOOM_SECONDS));
   const state = { ...view, x: view.x ?? 0, y: view.y ?? 0, zoom: shownZoom };
   const width = page.width / shownZoom;
   const height = page.height / shownZoom;

@@ -1,5 +1,5 @@
 import { SETTLE } from "./ink-drying.js";
-import { drawTail, newCanvas, reveal } from "./ink-render.js";
+import { drawCrisp, drawTail, newCanvas, reveal } from "./ink-render.js";
 
 /*
    The worker's half of the SVG scene: the settled layer and its moves, each reached stroke's reveal through
@@ -12,6 +12,7 @@ export class SvgCompositor {
     this.context = canvas.getContext("2d");
     this.canvasFactory = canvasFactory;
     this.entries = new Map();
+    this.crisps = new Map();
     this.baked = new Set();
     this.key = null;
     this.width = 0;
@@ -32,17 +33,29 @@ export class SvgCompositor {
       this.pictures(message);
     } else if (message.type === "frame") {
       this.frame(message);
+    } else if (message.type === "crisp") {
+      this.crisp(message);
     } else if (message.type === "reset") {
       this.reset();
     }
   }
 
-  pictures({ id, picture, mark, lines, transmittance, whole, strokes }) {
+  pictures({ id, picture, mark, lines, transmittance, whole, strokes, keep }) {
     const key = `${id}:${picture}`;
 
-    // The page only wants the newest picture for a stroke once it is ready; older ones were its fallbacks.
+    // Several are made at once, so one can come after the one that replaces it.
+    if ([...this.entries.keys()].some((known) => known.startsWith(`${id}:`) && Number(known.split(":")[1]) > picture)) {
+      return;
+    }
+
+    if ((this.crisps.get(id)?.picture ?? Infinity) <= picture) {
+      this.crisps.delete(id);
+    }
+
+    // The page only wants the newest picture for a stroke once it is ready; older ones were its fallbacks. One that
+    // shows only a part of the stroke leaves the last picture of all of it (`keep`), for when the view moves on.
     for (const known of this.entries.keys()) {
-      if (known !== key && known.startsWith(`${id}:`)) {
+      if (known !== key && known !== `${id}:${keep}` && known.startsWith(`${id}:`)) {
         this.entries.delete(known);
       }
     }
@@ -55,8 +68,21 @@ export class SvgCompositor {
     });
   }
 
+  /** Makes a sharp stand-in for a picture that is on its way, from those that a stroke has. */
+  crisp({ id, picture, key, from, width, height, ...stroke }) {
+    const pictures = from.map((one) => ({ picture: this.entry(id, one.picture)?.canvas, at: one.at })).filter((one) => one.picture);
+
+    if (pictures.length) {
+      const canvas = this.canvasFactory(Math.ceil(width * stroke.dpr), Math.ceil(height * stroke.dpr));
+
+      drawCrisp(canvas, stroke, pictures);
+      this.crisps.set(id, { picture, key, canvas });
+    }
+  }
+
   reset() {
     this.entries.clear();
+    this.crisps.clear();
     this.baked.clear();
     this.key = null;
     this.settled = null;
@@ -185,6 +211,14 @@ export class SvgCompositor {
 
   /** One stroke that is not in the settled layer yet: its picture as far as the pen has got, and the ink that is newer than that. */
   drawItem(context, item, time) {
+    const crisp = item.crisp && this.crisps.get(item.id);
+
+    if (crisp && crisp.picture === item.crisp.picture) {
+      this.place(context, crisp.canvas, { dpr: this.dpr }, item.kind, item.crisp.origin);
+
+      return;
+    }
+
     const entry = this.entry(item.id, item.picture);
     const picture = this.picture(item, time);
     const place = (onto, kind) => entry && picture && this.place(onto, picture, entry.mark, kind, item.origin, { x: 0, y: 0 }, item.target);
@@ -245,6 +279,12 @@ export class SvgCompositor {
       this.settled = null;
       this.settledView = null;
       this.baked.clear();
+
+      for (const [id, crisp] of this.crisps) {
+        if (crisp.key !== key) {
+          this.crisps.delete(id);
+        }
+      }
     }
 
     const context = this.context;

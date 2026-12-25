@@ -211,6 +211,42 @@ export function planPenStrokes(performance, settings) {
   return strokes;
 }
 
+/** A picture may be this many times the size of the view before it is cut down to what is seen. */
+const LARGEST_SHARE = 1.5;
+/** How much more than what is seen it then has on each side, as a share of the view, so that a small move needs no new one. */
+const SPARE_SHARE = .2;
+
+/** The part of a stroke from `low` to `high` that gets a picture, in a view from 0 to `size`. */
+function cut(low, high, size) {
+  if (high - low <= size * LARGEST_SHARE) {
+    return [low, high];
+  }
+
+  const from = Math.max(low, -size * SPARE_SHARE), to = Math.min(high, size * (1 + SPARE_SHARE));
+
+  if (to - from >= 1) {
+    return [from, to];
+  }
+
+  // none of it is near the view
+  return low > 0 ? [low, low + 1] : [high - 1, high];
+}
+
+/** Whether a mark's picture has all of its stroke that a view shows. One that was cut down may not, once the view moves. */
+export function coversView({ whole, origin, width, height }, view) {
+  if (!whole) {
+    return true;
+  }
+
+  const seen = {
+    left: Math.max(0, origin.x + whole.left), right: Math.min(view.width, origin.x + whole.right),
+    top: Math.max(0, origin.y + whole.top), bottom: Math.min(view.height, origin.y + whole.bottom),
+  };
+
+  return seen.left >= seen.right || seen.top >= seen.bottom
+    || (seen.left >= origin.x - .01 && seen.right <= origin.x + width + .01 && seen.top >= origin.y - .01 && seen.bottom <= origin.y + height + .01);
+}
+
 /**
  * One pen stroke as a light-ink mark: the stroke's own cropped picture, in CSS and device pixels, with its
  * `origin` on the canvas so the caller can put it back. `view` is pen's {x, y} in mm from the middle of the
@@ -231,8 +267,11 @@ export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed
   // would cost more memory than the drawing is worth.
   const reach = Math.max(0, ...places.map((p) => (p.tip ? findNibReach(p.tip) : 0)));
   const pad = Math.max(widest * .6, reach * 1.1, 4) + 2;
-  const left = Math.min(...places.map((p) => p.x)) - pad, right = Math.max(...places.map((p) => p.x)) + pad;
-  const top = Math.min(...places.map((p) => p.y)) - pad, bottom = Math.max(...places.map((p) => p.y)) + pad;
+  const first = Math.min(...places.map((p) => p.x)) - pad, last = Math.max(...places.map((p) => p.x)) + pad;
+  const highest = Math.min(...places.map((p) => p.y)) - pad, lowest = Math.max(...places.map((p) => p.y)) + pad;
+  // From close by, a stroke is many times the size of the view, and a picture of all of it would take seconds.
+  const [left, right] = cut(first, last, width), [top, bottom] = cut(highest, lowest, height);
+  const isCut = left > first || right < last || top > highest || bottom < lowest;
   const points = places.map((p) => ({ x: p.x - left, y: p.y - top, t: p.t, v: p.v, p: p.p, w: p.w * pixelsPerMillimetre, ...(p.tip && { tip: p.tip }) }));
   const markSeed = (Math.imul((seed ^ 0x9e3779b9) >>> 0, 2654435761) + Math.imul((stroke.index ?? 0) + 1, 40503)) >>> 0;
 
@@ -245,6 +284,7 @@ export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed
     width: right - left,
     height: bottom - top,
     origin: { x: left, y: top },
+    ...(isCut && { whole: { left: first - left, right: last - left, top: highest - top, bottom: lowest - top } }),
     dpr,
     theme: isDarkSurface(stroke.surface) ? "dark" : "light",
     seed: markSeed,

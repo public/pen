@@ -353,3 +353,56 @@ test("paths are drawn as the SVG says, and take from their group what they leave
   drawPaths(context, '<path stroke="#123456" stroke-opacity=".5" stroke-width="2.5" d="M1 2"/><path fill="none" stroke-width="3" d="M3 4"/><path stroke="none" d="M5 6Z"/>', { fill: "#fff", stroke: "#eee" }, (d) => d);
   assert.deepEqual(seen, [["fill", "#fff", 1, null, "M1 2"], ["stroke", "#123456", .5, 2.5, "M1 2"], ["stroke", "#eee", 1, 3, "M3 4"], ["fill", "#fff", 1, null, "M5 6Z"]]);
 });
+
+test("from close by, only what is seen of a stroke gets a picture, and the last one of all of it is kept", async () => {
+  const { SvgScene } = await import("../src/renderer/svg/svg-scene.js");
+  const { coversView, markFromPenStroke } = await import("../src/renderer/svg/pen-mark.js");
+  const scene = Object.create(SvgScene.prototype);
+  const points = Array.from({ length: 50 }, (_, index) => ({ x: index - 25, y: 0, t: index / 50, v: 50, p: .5, w: .5 }));
+  const stroke = { kind: "stroke", colour: "#203060", points, start: 0, duration: 1, seed: 1 };
+  const at = (zoom, x = 0) => ({ page: { width: 100, height: 50 }, view: { x, y: 0, zoom }, width: 800, height: 400, dpr: 1, seed: 1, surface: "#fafaf7", theme: "light", settings: {} });
+  const entryAt = (picture, environment, fallback) => ({ picture, mark: markFromPenStroke(stroke, environment), view: environment.view, pixelsPerMillimetre: 8 * environment.view.zoom, width: 800, height: 400, fallback });
+
+  scene.ready = new WeakSet();
+
+  const far = entryAt(1, at(1), null), near = entryAt(2, at(16), far);
+
+  assert.equal(far.mark.whole, undefined);
+  assert.ok(near.mark.width <= 800 * 1.4 + 1, "not sixteen times as wide");
+  assert.ok(coversView(near.mark, at(16)));
+
+  scene.ready.add(far.mark);
+  scene.dropOlder(far);
+  assert.equal(scene.standInFor(near, at(16)), far, "until its own is ready");
+  scene.ready.add(near.mark);
+  scene.dropOlder(near);
+  assert.equal(near.fallback, far);
+  assert.equal(scene.standInFor(near, at(16)), near);
+  assert.equal(scene.standInFor(near, at(4)), far, "zooming out shows more than the newest has");
+
+  // the view moves to another part of the stroke
+  assert.equal(scene.standInFor(near, at(16, 15)), far);
+  assert.ok(scene.onScreen(near, at(16, 15)), "it is there, though its picture is not");
+  assert.ok(!scene.onScreen(near, at(16, 45)));
+
+  const next = entryAt(3, at(16, 15), near);
+
+  scene.ready.add(next.mark);
+  scene.dropOlder(next);
+  assert.equal(next.fallback, far, "one of the whole stroke, and not every part of it there has been");
+});
+
+test("the worker keeps the picture that the page keeps, and drops one that comes too late", () => {
+  const compositor = new SvgCompositor({ width: 10, height: 10, getContext: () => ({}) }, { canvasFactory: () => ({}) });
+  const add = (picture, keep) => compositor.pictures({ id: 7, picture, mark: {}, lines: [], whole: {}, strokes: [], keep });
+  const held = () => [...compositor.entries.keys()].join(" ");
+
+  add(1);
+  add(2, 1);
+  assert.equal(held(), "7:1 7:2");
+  add(4, 1);
+  add(3, 1);
+  assert.equal(held(), "7:1 7:4");
+  add(5);
+  assert.equal(held(), "7:5");
+});

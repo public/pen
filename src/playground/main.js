@@ -25,7 +25,7 @@ import { createControlPanel } from "./control-panel.js";
 import { applyPagePalette, watchPagePalette } from "./page-background.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { FrameHistory, summarize } from "./frame-history.js";
-import { nextView } from "./follow-camera.js";
+import { easeZoom, nextView } from "./follow-camera.js";
 import { FEWEST_KEPT, HistoryStack } from "./history.js";
 import { keepPen } from "./kept-pen.js";
 import { connectPlotter } from "./plotter-screen.js";
@@ -2415,11 +2415,10 @@ export class Playground {
     } else {
       const goal = this.limitView(view, settings.zoom);
       const pull = 1 - Math.exp(-seconds / 0.07);
-      const quick = 1 - Math.exp(-seconds / 0.1);
 
       shownView.x += (goal.x - shownView.x) * pull;
       shownView.y += (goal.y - shownView.y) * pull;
-      shownView.zoom *= Math.pow(settings.zoom / shownView.zoom, quick);
+      shownView.zoom = easeZoom(shownView.zoom, settings.zoom, pull);
       shownView.vx = 0;
       shownView.vy = 0;
       shownView.targetVx = 0;

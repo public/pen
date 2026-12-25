@@ -531,3 +531,17 @@ test("old view names in settings and links still open the view they meant", () =
   assert.equal(chosen.zoom, 2);
   assert.equal(chosen.follow, false);
 });
+
+test("a zoom gets there, and does not creep on", async () => {
+  const { easeZoom } = await import("../src/playground/follow-camera.js");
+  let zoom = 1, steps = 0;
+
+  while (zoom !== 16 && steps < 1000) {
+    zoom = easeZoom(zoom, 16, .2);
+    steps += 1;
+  }
+
+  assert.equal(zoom, 16);
+  assert.ok(steps < 40, `${steps} steps`);
+  assert.equal(easeZoom(4, 1, 0), 4);
+});

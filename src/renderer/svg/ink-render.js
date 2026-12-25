@@ -1,5 +1,5 @@
 import { drawnSoFar, dryingTime, afterLift, maskWidth, sweptMask, SETTLE, WET } from "./ink-drying.js";
-import { fillIn, hex, plainInk, runs, toSrgb } from "./lite-svg.js";
+import { fillIn, hex, plainInk, runs, sampleStep, toSrgb } from "./lite-svg.js";
 import { sweepNib } from "./swept-nib.js";
 
 /*
@@ -58,7 +58,7 @@ const WET_SHADES = 6;
  * without the texture. Its points are in CSS px of the canvas, and `local` is the time in the stroke.
  */
 export function drawTail(context, { points, ink, usual, local, dpr }) {
-  const line = fillIn(points, 1.5), last = line.length - 1, tipped = line.every((p) => p.tip);
+  const line = fillIn(points, sampleStep(points[0].w, 1.5)), last = line.length - 1, tipped = line.every((p) => p.tip);
   const colourAt = plainInk(ink, usual), wets = ink.kind !== "band" && ink.theme !== "dark";
   // a hand's speed jumps from one point to the next, and the ink does not
   let speed = line[0].v;
@@ -108,6 +108,23 @@ export function drawTail(context, { points, ink, usual, local, dpr }) {
   }
 
   context.setTransform(1, 0, 0, 1, 0, 0);
+}
+
+/**
+ * A finished stroke with sharp edges, for the moment until its picture for a new zoom is there: plain ink in its exact
+ * shape, and over that the texture of the pictures it has. `at` is where each goes on the canvas, in device px.
+ */
+export function drawCrisp(canvas, { points, ink, usual, dpr }, pictures) {
+  const context = canvas.getContext("2d");
+
+  drawTail(context, { points: points.map((p) => ({ ...p, v: usual })), ink, usual, local: Infinity, dpr });
+  context.globalCompositeOperation = "source-atop";
+
+  for (const { picture, at } of pictures) {
+    context.drawImage(picture, at.x, at.y, at.width, at.height);
+  }
+
+  context.globalCompositeOperation = "source-over";
 }
 
 /** What the wet ink looks like at f.t, as the levels the wet stage would paint: equal levels mean an identical frame. Null once the ink is dry and there is no wet stage at all. */
