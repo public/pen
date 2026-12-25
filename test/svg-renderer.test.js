@@ -49,7 +49,7 @@ function ramp({ length = 41, across = .1 } = {}) {
   return Array.from({ length }, (_, index) => [index * across, 0, index / (length - 1)]);
 }
 
-test("the backend is WebGL when it can be, and SVG when WebGL2 is missing or software", () => {
+test("the backend is WebGPU when it can be, then WebGL, and SVG when WebGL2 is missing or software", () => {
   assert.equal(chooseRenderer("auto", { webgl2: true, software: false }), "webgl");
   assert.equal(chooseRenderer("auto", { webgl2: true, software: true }), "svg");
   assert.equal(chooseRenderer("auto", { webgl2: false }), "svg");
@@ -57,7 +57,12 @@ test("the backend is WebGL when it can be, and SVG when WebGL2 is missing or sof
   // an explicit WebGL choice cannot be honoured without WebGL2
   assert.equal(chooseRenderer("webgl", { webgl2: false }), "svg");
   assert.equal(chooseRenderer("svg", { webgl2: true }), "svg");
-  assert.equal(chooseRenderer("auto", { webgl2: true, webgpu: true }), "webgl");
+  assert.equal(chooseRenderer("auto", { webgl2: true, webgpu: true }), "webgpu");
+  assert.equal(chooseRenderer("auto", { webgl2: true, webgpu: true, software: true }), "webgpu");
+  assert.equal(chooseRenderer("auto", { webgl2: false, webgpu: true }), "webgpu");
+  // an explicit WebGL choice never turns into WebGPU
+  assert.equal(chooseRenderer("webgl", { webgl2: true, webgpu: true, software: true }), "webgl");
+  assert.equal(chooseRenderer("webgl", { webgl2: false, webgpu: true }), "svg");
   assert.equal(chooseRenderer("webgpu", { webgl2: true, webgpu: true }), "webgpu");
   assert.equal(chooseRenderer("webgpu", { webgl2: true, webgpu: false }), "webgl");
   assert.equal(chooseRenderer("webgpu", { webgl2: true, webgpu: false, software: true }), "svg");

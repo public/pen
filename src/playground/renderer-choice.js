@@ -1,9 +1,11 @@
 /*
    Which picture backend the page uses.
 
-   WebGL simulates the ink and is the reference. The SVG backend costs less and needs no WebGL2, but it is a
-   preview. "auto" takes WebGL when the card has it, and SVG when WebGL2 cannot be made or is only software,
-   where the simulation would be a still picture that costs more than it shows.
+   WebGPU and WebGL both simulate the ink, and WebGL is the reference. The SVG backend costs less and needs neither,
+   but it is a preview. "auto" takes the first the browser has: WebGPU, then WebGL on a real graphics card, then SVG,
+   as in software the simulation would be a still picture that costs more than it shows.
+   WebGPU compiles its shaders without stopping the page. WebGL took less time for each frame on the one card where
+   both were measured (0.6 ms against 1.3 ms at high quality on a Radeon, December 2026).
 */
 
 /** Browser renderers that draw WebGL2 on the processor: SwiftShader (Chrome's fallback), llvmpipe and softpipe (Mesa), and Apple's software renderer. */
@@ -21,7 +23,7 @@ export function usableWebGpuAdapter(adapter) {
   return !(info.isFallbackAdapter ?? adapter.isFallbackAdapter ?? false);
 }
 
-/** The backend to use: "webgpu", "webgl" or "svg". Automatic keeps WebGL2/SVG; WebGPU is opt-in. */
+/** The backend to use: "webgpu", "webgl" or "svg". `webgpu` and `webgl2` say what could be started. */
 export function chooseRenderer(choice, { webgl2, webgpu = false, software = false }) {
   if (choice === "svg") {
     return "svg";
@@ -30,6 +32,10 @@ export function chooseRenderer(choice, { webgl2, webgpu = false, software = fals
   if (choice === "webgpu") {
     if (webgpu) return "webgpu";
     return webgl2 && !software ? "webgl" : "svg";
+  }
+
+  if (choice === "auto" && webgpu) {
+    return "webgpu";
   }
 
   if (!webgl2) {

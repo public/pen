@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS = {
   quality: "auto",
   // Undo history budget in GB, or "auto" to follow the quality level's graphics memory estimate.
   undoBuffer: "auto",
-  // Which backend draws the ink: "webgl", "svg", or "auto" (WebGL, or SVG when the graphics card cannot).
+  // Which backend draws the ink: "webgl", "webgpu", "svg", or "auto" (the first of WebGPU, WebGL and SVG that works).
   renderer: "auto",
 };
 

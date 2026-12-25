@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { stepInk } from "../src/playground/ink-step.js";
 import { PENS } from "../src/simulation/pens.js";
 import { WebGpuContext } from "../src/webgpu/context.js";
-import { listKindsOfPen } from "../src/webgpu/rehearse-pens.js";
+import { listKindsOfPen } from "../src/playground/rehearse-pens.js";
 
 function rehearsingContext(device = {}) {
   const context = Object.create(WebGpuContext.prototype);

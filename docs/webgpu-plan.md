@@ -27,7 +27,8 @@ with the missing program label if a translation is stale. Add any new shader pai
 
 ## Status
 
-- WebGPU is an opt-in experimental backend (`Draw with: WebGPU`). Automatic keeps WebGL2/SVG, and any
+- Automatic takes WebGPU first, then WebGL2 on a graphics card, then SVG. On a Radeon WebGL2 still took about half the
+time per frame (0.6 ms against 1.3 ms at high), so closing that gap is open work. Any
 WebGPU startup failure falls back to WebGL2 on a fresh canvas (or SVG when WebGL2 is unavailable/software).
 - `src/webgpu/` has the WebGPU backend: context/command facade, compute solver (fused shape+step for desktop limits,
 split shape/step for 4-storage-texture mobile limits, render-pass fallback), dirty-region mipmaps and scoped optics

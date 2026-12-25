@@ -209,7 +209,7 @@ There is nothing to install or build. Serve the folder and open it in a browser:
 python3 -m http.server 4747
 ```
 
-Then go to <http://localhost:4747>. Draw on the page with a mouse or stylus, or pick something for the simulated hand to draw. WebGL2 is used when the browser has it. Without it, or on a software renderer, the page falls back to the SVG preview (`Draw with` under Renderer), which draws the same strokes with filters and a canvas instead of the simulation.
+Then go to <http://localhost:4747>. Draw on the page with a mouse or stylus, or pick something for the simulated hand to draw. WebGPU is used when the browser has it, and WebGL2 otherwise. Without either, or on a software renderer, the page falls back to the SVG preview (`Draw with` under Renderer), which draws the same strokes with filters and a canvas instead of the simulation.
 
 ## Tests
 

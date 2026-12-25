@@ -7,7 +7,7 @@ export const CONTROL_GROUPS = [
         label: "Draw with",
         type: "choice",
         options: [["auto", "Automatic"], ["webgpu", "WebGPU"], ["webgl", "WebGL"], ["svg", "SVG"]],
-        hint: "WebGPU is experimental and opt-in: it runs the ink simulation as WGSL shaders where the browser has it. Automatic uses WebGL2, the reference backend. SVG draws the same strokes with filters and a canvas, which is quicker and works without a GPU",
+        hint: "Automatic takes the first your browser has of WebGPU, WebGL and SVG. WebGPU and WebGL both simulate the ink; WebGPU is newer. SVG draws the same strokes with filters and a canvas, which is quicker and works without a GPU",
       },
     ],
   },

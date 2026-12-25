@@ -66,6 +66,43 @@ body { display: grid; grid-template-columns: minmax(0, 1fr) var(--pen-panel); gr
   max-inline-size: calc(var(--ma-lh) * 20); background: var(--ma-bg);
 }
 
+/* While the graphics card compiles what the ink needs: a scrap of paper whose words get highlighted, over and over.
+   How far the compiling is cannot be told, as most shaders finish together at the end. It lets the pen through, as
+   a line can already be drawn. The wait before it appears keeps it from flashing by when everything is still cached.
+   Only opacity and transforms move, so that it can go on while a script is busy. */
+#compiling {
+  position: absolute; z-index: 1; inset: calc(var(--ma-lh) * 10) 0 auto; inline-size: fit-content; margin-inline: auto; rotate: -1.5deg;
+  padding: var(--ma-r3) var(--ma-r4); white-space: nowrap;
+  background: #fbf6e9; color: #1d1b36; box-shadow: var(--pen-edge);
+  pointer-events: none; animation: compiling-appears 0.2s 0.4s both;
+}
+#compiling[hidden] { display: none; }
+#compiling p { position: relative; margin: 0; }
+#compiling span { position: relative; }
+#compiling i { --turn: 0s; --swipe: cubic-bezier(0.45, 0.05, 0.4, 1); --marker-size: calc(var(--ma-h) * 3); position: absolute; inset: 0 calc(-1 * var(--ma-r1)); opacity: 0; animation: highlighter-turn 4.8s var(--turn) infinite; }
+#compiling i::before {
+  content: ""; position: absolute; inset: 0; background: var(--dye); border-radius: var(--ma-r1) var(--ma-r2);
+  transform-origin: left; animation: highlighter-ink 4.8s var(--turn) infinite both;
+}
+#compiling i::after {
+  content: ""; position: absolute; inset: auto calc(-1 * var(--marker-size)) var(--ma-r1) 0; block-size: var(--marker-size);
+  background: var(--marker) right / contain no-repeat; animation: highlighter-pen 4.8s var(--turn) infinite both;
+}
+#compiling i:nth-child(1) { --dye: #ffe84a; --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 31l3-9 7 7z' fill='%23ffe84a'/%3E%3Cpath d='M3 22l4-5 8 8-5 4z' fill='%231d1b36'/%3E%3Cpath d='M7 17L22 2q2-2 4 0l4 4q2 2 0 4L15 25z' fill='%23ffe84a' stroke='%231d1b36' stroke-width='1.5'/%3E%3C/svg%3E"); }
+#compiling i:nth-child(2) { --turn: 1.6s; --dye: #ff9ec6; --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 31l3-9 7 7z' fill='%23ff9ec6'/%3E%3Cpath d='M3 22l4-5 8 8-5 4z' fill='%231d1b36'/%3E%3Cpath d='M7 17L22 2q2-2 4 0l4 4q2 2 0 4L15 25z' fill='%23ff9ec6' stroke='%231d1b36' stroke-width='1.5'/%3E%3C/svg%3E"); }
+#compiling i:nth-child(3) { --turn: 3.2s; --dye: #9df08b; --marker: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M0 31l3-9 7 7z' fill='%239df08b'/%3E%3Cpath d='M3 22l4-5 8 8-5 4z' fill='%231d1b36'/%3E%3Cpath d='M7 17L22 2q2-2 4 0l4 4q2 2 0 4L15 25z' fill='%239df08b' stroke='%231d1b36' stroke-width='1.5'/%3E%3C/svg%3E"); }
+@keyframes compiling-appears { from { opacity: 0; } }
+/* Each colour has a third of the time: a swipe, a moment to look at it, and a fade. */
+@keyframes highlighter-turn { from, 27% { opacity: 1; } 33%, to { opacity: 0; } }
+@keyframes highlighter-ink { from { transform: scaleX(0); animation-timing-function: var(--swipe); } 21%, to { transform: none; } }
+@keyframes highlighter-pen { from { transform: translateX(calc(var(--marker-size) - 100%)); animation-timing-function: var(--swipe); } 21%, to { transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #compiling i, #compiling i::before { animation: none; }
+  #compiling i::after { display: none; }
+  #compiling i:first-child { opacity: 1; }
+}
+@media (scripting: none) { #compiling { display: none; } }
+
 /* The light: a disc seen from above, the dot where the light is. */
 .light {
   position: absolute; z-index: 1; top: var(--ma-r3); right: var(--ma-r3);

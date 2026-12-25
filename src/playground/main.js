@@ -70,7 +70,12 @@ function byId(id) {
   return document.getElementById(id);
 }
 
+function hideCompiling() {
+  byId("compiling").hidden = true;
+}
+
 function showProblem(message) {
+  hideCompiling();
   byId("problem").hidden = false;
   byId("problem-text").textContent = message;
 }
@@ -171,7 +176,7 @@ export class Playground {
     this.line = null;
     this.redrawAll = true;
     this.needsDrawing = true;
-    /** True while WebGPU still compiles what the first ink needs. */
+    /** True while the graphics card still compiles what the first ink needs. */
     this.inkIsWaiting = false;
 
     this.applyQuality();
@@ -697,12 +702,12 @@ export class Playground {
     if (this.gl?.isWebGpu && this.renderer) this.draw();
   }
 
-  /** Compiles in the background what the pens need, so that the first line does not stop the page. WebGPU only. */
+  /** Compiles what the pens need ahead of time, so that the first line does not stop the page. */
   async rehearsePens() {
     this.inkIsWaiting = true;
 
     try {
-      const { rehearsePens } = await import("../webgpu/rehearse-pens.js");
+      const { rehearsePens } = await import("./rehearse-pens.js");
       const { gl, simulation, renderer, settings } = this;
       const { ready, finished } = rehearsePens({ gl, simulation, renderer, settings, describeScene: () => this.describeScene() });
 
@@ -712,6 +717,7 @@ export class Playground {
       console.warn("The pens could not be rehearsed; the first line may lag.", error);
     } finally {
       this.inkIsWaiting = false;
+      hideCompiling();
     }
   }
 
@@ -2623,7 +2629,7 @@ async function start() {
     sceneCanvas = fresh;
   };
 
-  if (settings.renderer === "webgpu") {
+  const openWebGpu = async () => {
     try {
       const { createWebGpuContext } = await import("../webgpu/context.js");
       gl = await createWebGpuContext(sceneCanvas, { onProblem: (message) => showProblem(message) });
@@ -2638,6 +2644,11 @@ async function start() {
       freshSceneCanvas();
       gl = openWebGl2();
     }
+  };
+
+  // Without navigator.gpu there is no use in loading the WebGPU code.
+  if (settings.renderer === "webgpu" || (settings.renderer === "auto" && navigator.gpu)) {
+    await openWebGpu();
   } else if (settings.renderer !== "svg") {
     gl = openWebGl2();
   }
@@ -2659,7 +2670,8 @@ async function start() {
     const built = new Playground(mode === "svg" ? null : gl, canvas, settings, mode);
     // Put the first sheet on the canvas before the browser paints an empty canvas.
     if (built.simulation) built.draw();
-    if (mode === "webgpu") built.rehearsePens();
+    if (mode === "svg") hideCompiling();
+    else built.rehearsePens();
     return built;
   };
 
@@ -2674,7 +2686,7 @@ async function start() {
       freshSceneCanvas();
       gl = openWebGl2();
       const software = gl ? isSoftwareRenderer(findRendererName(gl)) : false;
-      mode = chooseRenderer("webgpu", { webgl2: Boolean(gl), webgpu: false, software });
+      mode = chooseRenderer(settings.renderer, { webgl2: Boolean(gl), webgpu: false, software });
       if (mode === "svg") gl = null;
       canvas = mode === "svg" ? svgCanvas : sceneCanvas;
       showCanvas();
@@ -2846,6 +2858,8 @@ async function start() {
   window.penPlayground = {
     playground,
     jumpTo(seconds) {
+      playground.inkIsWaiting = false;
+      hideCompiling();
       playground.restart({ fade: false });
       playground.playing = false;
 

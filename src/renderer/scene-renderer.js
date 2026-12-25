@@ -915,13 +915,14 @@ export class SceneRenderer {
     };
   }
 
-  /** Only for a context that is rehearsing: asks for what drawing this ink will need. */
+  /** Draws this ink into a picture of a single pixel, so that the shader is ready for the real one. */
   rehearseInk(simulation, scene) {
     const { gl } = this;
     const { width, height } = simulation.page;
-    const picture = this.findPicture("everything", gl.drawingBufferWidth, gl.drawingBufferHeight);
+    const picture = this.findPicture("rehearsal", 1, 1);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, picture.target.framebuffer);
+    gl.viewport(0, 0, 1, 1);
     this.drawTiles(this.inkedProgram, [-width / 2, width / 2, -height / 2, height / 2], this.listValues(simulation, scene, "everything"));
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
