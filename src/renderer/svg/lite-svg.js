@@ -474,16 +474,16 @@ export function markPicture(mark) {
       return Math.max(dev * 1.2, width * lift * (1 + .008 * n1(p.s) + .004 * n2(p.s)));
     });
 
+    const scales = tipped ? q.map((p, i) => ws[i] / Math.max(p.w ?? ws[i], dev * 1.2)) : [];
+
     // every third point (about a CSS px apart) is enough for the wet ink
     lines.push(q.filter((_, i) => i % 3 === 0 || i === q.length - 1).map((p, index, kept) => {
       const i = q.indexOf(p);
 
-      return { x: p.x, y: p.y, t: p.t, w: ws[i], rel: d[i] / dMed, speed: Math.max(p.v, 0) };
+      return { x: p.x, y: p.y, t: p.t, w: ws[i], rel: d[i] / dMed, speed: Math.max(p.v, 0), ...(tipped && { tip: { ...p.tip, across: p.tip.across * scales[i], along: p.tip.along * scales[i] } }) };
     }));
 
     // the shape: runs of near-equal width, round caps and joins
-    const scales = tipped ? q.map((p, i) => ws[i] / Math.max(p.w ?? ws[i], dev * 1.2)) : [];
-
     if (tipped) {
       cov += `<path stroke="none" d="${sweepNib(q, 0, q.length - 1, { scales, least: dev * .6 })}"/>`;
     } else {

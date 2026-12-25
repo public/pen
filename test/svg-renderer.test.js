@@ -12,7 +12,8 @@ import { createPenRecorder, findPenWidth, findPixelsPerMillimetre, isDarkSurface
 import { SvgScene, strokesReached } from "../src/renderer/svg/svg-scene.js";
 import { fountainPen } from "../src/simulation/fountain-pen.js";
 import { highlighter } from "../src/simulation/highlighter.js";
-import { sweepNib } from "../src/renderer/svg/swept-nib.js";
+import { sweptMask } from "../src/renderer/svg/ink-drying.js";
+import { GrowingSweep, sweepNib } from "../src/renderer/svg/swept-nib.js";
 import { rollerball } from "../src/simulation/ball-pens.js";
 
 /* The SVG backend's mapping from pen's millimetres and time to light ink's pixels, colours and reveals.
@@ -945,4 +946,42 @@ test("tip thickness and corners reach the picture, and a round pen is drawn as b
   [...highlighters, markSvg(markOf({ pen: "felt-tip" })), markSvg(markOf({ pen: "felt-tip", corners: 1 }))].forEach((svg) => {
     assert.ok(!svg.includes("NaN") && !/<\w+(?=[^>]*\s(\w+)="[^>]*\s\1=")/.test(svg.replace(/\w+-\w+/g, "")));
   });
+});
+
+test("the end that is still moving has the shape of the nib", () => {
+  const all = settings({ pen: "highlighter", nibWidth: 5, highlightWidth: 5, tipThickness: .22, nibAngle: 0, corners: 0, stub: 0 });
+  const [stroke] = planPenStrokes(performanceOf([ramp({ length: 61, across: .5 })]), all);
+  const mark = markFromPenStroke(stroke, { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1, seed: 1 });
+  const entry = { lines: markPicture(mark).lines };
+  const { points } = mark.strokes[0];
+  const reachAt = (local) => {
+    const { settled, newest } = sweptMask(entry, mark, 0, local);
+
+    return findExtent(settled + newest);
+  };
+
+  // forwards, and back again as when a replay is moved
+  for (const share of [.2, .5, .9, .3]) {
+    const local = share * mark.duration, pen = drawnSoFar(points, local).at(-1).x;
+    const [, ahead, top, bottom] = reachAt(local);
+
+    assert.ok(Math.abs(ahead - pen - 5 * .22 * 4 - 1) < .3, "only half the tip's thickness and a pixel ahead of the pen");
+    assert.ok(Math.abs(bottom - top - 5 * 8 - 2) < .1, "and as wide as its edge is long");
+  }
+
+  assert.equal(sweptMask(entry, mark, 0, -1), null);
+  assert.equal(sweptMask({ lines: [] }, { dpr: 1, strokes: [{ points, width: 3 }] }, 0, 1), null, "a round pen's mask is a line");
+});
+
+test("a sweep that grows covers the same as one made at once", () => {
+  const tip = { across: 8, along: 2, angle: .4, corners: 0 };
+  const line = Array.from({ length: 130 }, (_, index) => ({ x: index, y: 12 * Math.sin(index / 15), tip }));
+  const growing = new GrowingSweep({ grow: 1 });
+
+  for (const length of [1, 2, 30, 130, 60]) {
+    const part = line.slice(0, length), { settled, newest } = growing.reach(part);
+    const whole = findExtent(sweepNib(part, 0, length - 1, { scales: part.map(() => 1), grow: 1 }));
+
+    findExtent(settled + newest).forEach((edge, index) => assert.ok(Math.abs(edge - whole[index]) < .15));
+  }
 });

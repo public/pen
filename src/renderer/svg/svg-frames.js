@@ -1,4 +1,4 @@
-import { drawnSoFar, dryingTime, afterLift, maskWidth, WET } from "./ink-drying.js";
+import { drawnSoFar, dryingTime, afterLift, maskWidth, sweptMask, WET } from "./ink-drying.js";
 import { hex, markPicture, rgbOf, toSrgb, transmittance } from "./lite-svg.js";
 
 /*
@@ -207,6 +207,14 @@ export function svgFrame(mark, frame, entry) {
   const region = `maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"`;
   const line = (d, width, colour = "#fff") => d ? `<path d="${d}" stroke="${colour}" stroke-width="${n3(width)}"/>` : "";
   const pen = 'fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  // the part of a stroke the pen has reached: the shape of its nib wherever it has been, or a line for a round pen
+  const reached = (st, k) => {
+    const local = frame.t - st.start, swept = sweptMask(entry, mark, k, local);
+
+    return swept
+      ? `<path d="${swept.settled}${swept.newest}" fill="#fff"/>`
+      : line(pathOf(drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, local)), maskWidth(st.width, mark.dpr));
+  };
   let body;
 
   if (frame.final || mark.reducedMotion) {
@@ -220,15 +228,15 @@ export function svgFrame(mark, frame, entry) {
       // each stroke from its own picture, through its own mask, laid in stroke order: where a later stroke
       // starts on an earlier one, its ink shows only once its own pen gets there
       shown = mark.strokes.map((st, k) => {
-        const d = pathOf(drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start));
+        const shape = reached(st, k);
 
-        return d && k < entry.strokes
-          ? `<mask id="${id}r${k}" ${region}><g ${pen}>${line(d, maskWidth(st, mark.dpr))}</g></mask><use href="#${id}p${k + 1}" mask="url(#${id}r${k})"/>`
+        return shape && k < entry.strokes
+          ? `<mask id="${id}r${k}" ${region}><g ${pen}>${shape}</g></mask><use href="#${id}p${k + 1}" mask="url(#${id}r${k})"/>`
           : "";
       }).join("");
     } else {
       // one mask for every stroke the pen has reached
-      const paths = mark.strokes.map((st, k) => line(pathOf(drawnSoFar(entry.lines[k]?.length ? entry.lines[k] : st.points, frame.t - st.start)), maskWidth(st, mark.dpr))).join("");
+      const paths = mark.strokes.map(reached).join("");
 
       shown = `<mask id="${id}r" ${region}><g ${pen}>${paths}</g></mask><use href="#${id}p0" mask="url(#${id}r)"/>`;
     }

@@ -1,4 +1,4 @@
-import { drawnSoFar, dryingTime, afterLift, maskWidth, SETTLE, WET } from "./ink-drying.js";
+import { drawnSoFar, dryingTime, afterLift, maskWidth, sweptMask, SETTLE, WET } from "./ink-drying.js";
 import { hex, toSrgb } from "./lite-svg.js";
 
 /*
@@ -70,6 +70,28 @@ function wetKeyOf(mark, frame, entry) {
   return key;
 }
 
+/** Fills the part of a stroke that a nib with a shape of its own has reached. False for a round pen, whose mask is a line. */
+function fillSweptMask(m, mark, k, local, entry) {
+  const swept = sweptMask(entry, mark, k, local);
+
+  if (!swept) {
+    return false;
+  }
+
+  const kept = entry.swept[k];
+
+  if (kept.settled !== swept.settled) {
+    kept.settled = swept.settled;
+    kept.path = new Path2D(swept.settled);
+  }
+
+  m.fillStyle = "#000";
+  m.fill(kept.path);
+  m.fill(new Path2D(swept.newest));
+
+  return true;
+}
+
 /** The finished picture masked to the part of each stroke the pen has reached by f.t, the newest ink wet. */
 export function reveal(mark, frame, picture, entry) {
   if (frame.t >= mark.duration) {
@@ -126,10 +148,14 @@ export function reveal(mark, frame, picture, entry) {
       m.lineCap = "round";
       m.lineJoin = "round";
       m.strokeStyle = "#000";
-      m.lineWidth = maskWidth(st, mark.dpr);
-      m.beginPath();
-      pts.forEach((p, i) => (i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)));
-      m.stroke();
+
+      if (!fillSweptMask(m, mark, k, frame.t - st.start, entry)) {
+        m.lineWidth = maskWidth(st.width, mark.dpr);
+        m.beginPath();
+        pts.forEach((p, i) => (i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)));
+        m.stroke();
+      }
+
       o.globalCompositeOperation = "source-over";
       o.clearRect(0, 0, one.width, one.height);
       o.drawImage(entry.strokes[k], 0, 0, one.width, one.height);
@@ -163,7 +189,11 @@ export function reveal(mark, frame, picture, entry) {
       return;
     }
 
-    m.lineWidth = maskWidth(st, mark.dpr);
+    if (fillSweptMask(m, mark, k, frame.t - st.start, entry)) {
+      return;
+    }
+
+    m.lineWidth = maskWidth(st.width, mark.dpr);
     m.beginPath();
     pts.forEach((p, i) => (i ? m.lineTo(p.x, p.y) : m.moveTo(p.x, p.y)));
     m.stroke();

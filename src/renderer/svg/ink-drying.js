@@ -1,4 +1,5 @@
-import { clamp } from "./lite-svg.js";
+import { clamp, fillIn } from "./lite-svg.js";
+import { GrowingSweep } from "./swept-nib.js";
 
 /* The timing of light ink's wet stage, shared by the page's canvas renderer and the worker compositor:
    how long ink stays wet, how it dries after the lift, and which part of a stroke has been drawn. */
@@ -10,12 +11,6 @@ import { clamp } from "./lite-svg.js";
  * (faster than about 600 CSS px/s) dries within a few tenths of a second behind it, ink laid slower stays wet.
  * Ink that covers (dark surfaces) shows no change wet.
  */
-/**
- * How wide the mask over a stroke's reveal is: the line's own width, or the nib's where it has a shape of its own, and two
- * device pixels. Any wider, and where a stroke passes near its start the finished end would show before the pen gets there.
- */
-export const maskWidth = ({ width, reach = 0 }, dpr) => Math.max(width * 1.08, reach * 2) + 2 / dpr;
-
 export const WET = { extra: .55, levels: 10 };
 
 /** drying time, s, of ink laid at `speed` CSS px/s */
@@ -43,7 +38,7 @@ export function drawnSoFar(points, local) {
       if (a) {
         const u = (local - a.t) / Math.max(p.t - a.t, 1e-6);
 
-        out.push({ x: a.x + (p.x - a.x) * u, y: a.y + (p.y - a.y) * u, t: local, ...(p.w !== undefined && { w: p.w }), ...(p.speed !== undefined && { speed: p.speed }), ...(p.rel !== undefined && { rel: p.rel }) });
+        out.push({ x: a.x + (p.x - a.x) * u, y: a.y + (p.y - a.y) * u, t: local, ...(p.w !== undefined && { w: p.w }), ...(p.speed !== undefined && { speed: p.speed }), ...(p.rel !== undefined && { rel: p.rel }), ...(p.tip && { tip: p.tip }) });
       }
 
       break;
@@ -53,4 +48,32 @@ export function drawnSoFar(points, local) {
   }
 
   return out;
+}
+
+/**
+ * How wide the mask over a stroke's reveal is: the line's own width and two device pixels. Any wider, and where a
+ * stroke passes near its start the finished end would show before the pen gets there.
+ */
+export const maskWidth = (width, dpr) => width * 1.08 + 2 / dpr;
+
+/**
+ * The mask for a nib with a shape of its own, as path data to fill: that shape and a device pixel all round, wherever it
+ * has been by the stroke's local time. Null for a round pen, whose mask is a line, and before the pen lands.
+ * `entry` keeps what is swept already, for the next frame.
+ */
+export function sweptMask(entry, mark, k, local) {
+  const stroke = mark.strokes[k];
+
+  if (!stroke.reach) {
+    return null;
+  }
+
+  const kept = (entry.swept ??= [])[k] ??= {
+    // A highlighter has no line of wet ink. Its points can be far apart, and straight pieces between them would cut off a curve.
+    line: entry.lines[k]?.length ? entry.lines[k] : fillIn(stroke.points, 1.5),
+    sweep: new GrowingSweep({ grow: 1 / mark.dpr, least: .6 / mark.dpr }),
+  };
+  const drawn = drawnSoFar(kept.line, local);
+
+  return drawn.length ? kept.sweep.reach(drawn) : null;
 }

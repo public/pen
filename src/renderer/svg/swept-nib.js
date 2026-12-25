@@ -80,6 +80,38 @@ function isPlain(line, from, to, scales) {
   return true;
 }
 
+/** Points of a line that are swept together for good once the pen is past them. */
+const SETTLED_PIECE = 24;
+
+/** The same swept shape while the line grows, so that each frame only sweeps the newest piece. The line may also get shorter again. */
+export class GrowingSweep {
+  constructor(options) {
+    this.options = options;
+    this.restart();
+  }
+
+  restart() {
+    this.settled = "";
+    this.from = 0;
+  }
+
+  /** Path data for the piece that stays, and for the newest one, whose last point still moves. */
+  reach(line) {
+    const last = line.length - 1, options = { ...this.options, scales: line.map(() => 1) };
+
+    if (last <= this.from) {
+      this.restart();
+    }
+
+    while (last - 1 - this.from >= SETTLED_PIECE) {
+      this.settled += sweepNib(line, this.from, this.from + SETTLED_PIECE, options);
+      this.from += SETTLED_PIECE;
+    }
+
+    return { settled: this.settled, newest: sweepNib(line, this.from, last, options) };
+  }
+}
+
 /**
  * Path data for the nib swept over points `from` to `to` of a line whose points have tips. `scales` thins the tip at each
  * point, `grow` widens it all round, and no side gets thinner than `least`, all in CSS px.
