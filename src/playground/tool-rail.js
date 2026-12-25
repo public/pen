@@ -14,7 +14,7 @@ function paint(sample, values, seed) {
 }
 
 /** `chips` also show the line of the tool in use: the tab that stands in for the rail while it is away, and the one of a phone. */
-export function createToolRail({ element, chips, memory, settings, onPick }) {
+export function createToolRail({ element, chips, memory, settings, fan, hasPresets, onPick }) {
   const buttons = new Map();
   let current = null;
   let timer = 0;
@@ -28,19 +28,18 @@ export function createToolRail({ element, chips, memory, settings, onPick }) {
     return sample;
   }
 
-  for (const [index, { id, label }] of TOOLS.entries()) {
+  for (const [index, { id, label, title }] of TOOLS.entries()) {
     const button = document.createElement("button");
     const sample = createSample(id);
     const name = document.createElement("span");
 
     button.type = "button";
     button.className = "tool";
-    button.title = label;
     name.textContent = label;
     button.append(sample, name);
-    button.addEventListener("click", () => onPick(id));
+    fan.connect(button, id, { onClick: () => onPick(id, button) });
     element.append(button);
-    buttons.set(id, { button, sample, seed: index + 1 });
+    buttons.set(id, { button, title, sample, seed: index + 1 });
 
     if (id !== "handwriting") {
       paint(sample, memory.recall(id), index + 1);
@@ -71,6 +70,14 @@ export function createToolRail({ element, chips, memory, settings, onPick }) {
   return {
     /** Shows which tool is in use, with the line it makes now. */
     refresh(id) {
+      for (const [other, { button, title }] of buttons) {
+        const more = hasPresets(other);
+
+        button.classList.toggle("has-presets", more);
+        button.title = more ? `${title}. Hold for presets` : title;
+        button.setAttribute("aria-haspopup", more ? "menu" : "false");
+      }
+
       if (id !== current) {
         buttons.get(current)?.button.setAttribute("aria-pressed", "false");
         current = id;

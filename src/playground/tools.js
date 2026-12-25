@@ -9,7 +9,7 @@ export const TOOLS = [
   { id: "fountain-pen", label: "Fountain", title: "Fountain pen", starts: "Royal blue", main: ["nibWidth", "flex", "flow", "inkColor"] },
   { id: "rollerball", label: "Rollerball", title: "Rollerball", starts: "Rollerball, black", main: ["nibWidth", "flow", "inkColor"] },
   { id: "gel", label: "Gel pen", title: "Gel pen", starts: "Gel, pink", main: ["nibWidth", "opacity", "inkColor"] },
-  { id: "highlighter", label: "Highlighter", title: "Highlighter", starts: "Highlighter, yellow", main: ["nibWidth", "fluorescence", "inkColor"] },
+  { id: "felt-tip", label: "Felt tip", title: "Felt tip", starts: "Felt tip, green", main: ["nibWidth", "fluorescence", "inkColor"] },
   { id: "embossing-tool", label: "Embossing", title: "Embossing tool", starts: "Embossing tool", main: ["nibWidth", "impression"], note: "Presses a groove without ink. Low light shows it best." },
   { id: "handwriting", label: "Handwriting", title: "Handwriting", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },
   { id: "water", label: "Water brush", title: "Water brush", starts: "Water brush", main: ["wetRadius", "wetStrength"], wet: true, note: "Wets the paper and loosens the ink already there." },
@@ -23,6 +23,11 @@ export function findToolById(id) {
 
 /** Which tool these settings are. Handwriting has no pen of its own, so it is never the answer. */
 export function toolIdOf({ pen, wetTool }) {
+  if (pen === "highlighter" && wetTool !== "water" && wetTool !== "blow") {
+    // A broad felt tip with ink that glows.
+    return "felt-tip";
+  }
+
   return wetTool === "water" || wetTool === "blow" ? wetTool : findToolById(pen).id;
 }
 
@@ -40,7 +45,8 @@ export class ToolMemory {
       const kept = JSON.parse(storage?.getItem(STORAGE_KEY) ?? "{}");
 
       for (const { id } of TOOLS) {
-        const values = kept?.[id];
+        // The felt tip used to be only a highlighter, and was kept under that name.
+        const values = kept?.[id] ?? (id === "felt-tip" ? kept?.highlighter : undefined);
 
         if (values && typeof values === "object") {
           this.kept[id] = Object.fromEntries(PEN_PRESET_KEYS.filter((key) => typeof values[key] === typeof DEFAULT_SETTINGS[key]).map((key) => [key, values[key]]));

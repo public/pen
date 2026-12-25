@@ -45,7 +45,9 @@ import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
 import { connectSidePanels, connectTabs, loadPanels, savePanels } from "./side-panels.js";
 import { updateOlderView } from "./views.js";
 import { SpringyPen } from "./springy-pen.js";
+import { TextPlacer, findBox } from "./text-placer.js";
 import { TipOutlines } from "./tip-outline.js";
+import { createPresetFan } from "./preset-fan.js";
 import { createToolRail } from "./tool-rail.js";
 import { ToolMemory, findToolById, toolIdOf } from "./tools.js";
 import { WebPage } from "./web-page.js";
@@ -126,6 +128,8 @@ function byId(id) {
 const NOTE_LINGERS_MS = 200;
 /** In WebGL, how long the note shows at least, and the times of its swipes in style.css, so that it does not go halfway through one. */
 const LEAST_NOTE_MS = 1500;
+/** As long as note-leaves in style.css. */
+const NOTE_FADES_MS = 1100;
 const TURN_MS = 1600;
 const SWIPE_MS = 1010;
 
@@ -141,6 +145,20 @@ function waitForPaint() {
 /** Also brings out the paper, which style.css keeps back while the note is there. */
 function hideCompiling() {
   byId("compiling").hidden = true;
+}
+
+/** The note says one more thing. Its line stays as long as it was, or the highlighter's stroke would no longer fit it. */
+function sayHaveFun() {
+  const line = byId("compiling").querySelector("p");
+
+  line.style.inlineSize = `${line.offsetWidth}px`;
+  line.querySelector("span").textContent = "Have fun!";
+}
+
+/** Fades the note out over the paper, which is there to be drawn on already. */
+function letNoteGo() {
+  byId("compiling").classList.add("leaving");
+  setTimeout(hideCompiling, NOTE_FADES_MS);
 }
 
 function showProblem(message) {
@@ -211,9 +229,12 @@ export class Playground {
     this.automaticQuality = new AutomaticQuality();
     this.graph = new MotionGraph(byId("motion-graph"));
     this.lineGraph = new LineGraph(byId("line-graph"));
+    this.placer = new TextPlacer(this, byId("placed-words"));
     this.learnedHandwriting = new LearnedHandwriting(() => {
+      this.placer.forget();
+
       if (this.waitingText) {
-        this.writeOnPage(this.waitingText);
+        this.writeOnPage(this.waitingText, this.waitingPlace);
         return;
       }
 
@@ -872,10 +893,11 @@ export class Playground {
       console.warn("The pens could not be rehearsed; the first line may lag.", error);
     } finally {
       await progress?.finish();
+      sayHaveFun();
       await wait(NOTE_LINGERS_MS);
       // The writing starts once its paper can be seen.
       this.inkIsWaiting = false;
-      hideCompiling();
+      letNoteGo();
     }
   }
 
@@ -1033,6 +1055,30 @@ export class Playground {
     return movePaths(this.writeText(size), (area.left + area.right) / 2, (area.top + area.bottom) / 2);
   }
 
+  /** The words as they would be written now. Until a learned hand is ready, built-in letters show about how big they will be. */
+  planText() {
+    const paths = this.writeInArea(this.findOpenArea(), 0);
+
+    if (paths.length > 0 || this.settings.letters === "own" || !this.settings.text.trim()) {
+      return { paths, ready: true };
+    }
+
+    const { left, right, top, bottom } = this.findOpenArea();
+
+    return {
+      paths: layOutHandwriting(this.settings.text, { ...this.settings, letters: "own" }, { width: right - left, height: top - bottom }, this.seed),
+      ready: false,
+    };
+  }
+
+  /** The words with their middle at a place on the sheet. */
+  writeAround({ x, y }) {
+    const paths = this.writeInArea(this.findOpenArea(), 0);
+    const box = findBox(paths);
+
+    return box ? movePaths(paths, x - (box.left + box.right) / 2, y - (box.bottom + box.top) / 2) : paths;
+  }
+
   writeInNoteArea() {
     return this.writeInArea(this.webPage.findNoteArea(this.page));
   }
@@ -1115,8 +1161,11 @@ export class Playground {
     this.freehandRun = null;
   }
 
-  /** Writes a text on the sheet with the pen in use, after whatever is there already. It can be undone like a line. */
-  writeOnPage(text) {
+  /**
+   * Writes a text on the sheet with the pen in use, after whatever is there already. It can be undone like a line.
+   * `place` is where its middle goes, or else it fills the part of the sheet in view.
+   */
+  writeOnPage(text, place = null) {
     const { settings } = this;
 
     this.waitingText = null;
@@ -1127,11 +1176,12 @@ export class Playground {
     this.layFreshSheet();
 
     const onNote = this.overWebPage;
-    const paths = onNote ? this.writeInNoteArea() : this.writeInArea(this.findOpenArea(), 0);
+    const paths = onNote ? this.writeInNoteArea() : place ? this.writeAround(place) : this.writeInArea(this.findOpenArea(), 0);
 
     if (paths.length === 0) {
       // Its hand is still loading, or there is nothing to write.
       this.waitingText = text.trim() && settings.letters !== "own" ? text : null;
+      this.waitingPlace = place;
       return;
     }
 
@@ -2284,7 +2334,16 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     },
   });
 
-  const rail = createToolRail({ element: byId("tool-rail"), chips: [byId("tool-chip"), byId("quick-tool")], memory, settings, onPick: pickTool });
+  const fan = createPresetFan({ narrow, listPresets, onPick: pickPreset });
+  const rail = createToolRail({
+    element: byId("tool-rail"),
+    chips: [byId("tool-chip"), byId("quick-tool")],
+    memory,
+    settings,
+    fan,
+    hasPresets: (id) => listPresets(id).length > 1,
+    onPick: pickTool,
+  });
   const panel = createControlPanel({
     elements: {
       penPresets: byId("pen-presets"),
@@ -2358,6 +2417,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
       playground.change(key === "inkColor" ? "highlightColor" : "highlightWidth", value);
     }
 
+    playground.placer.forget();
     panel.refreshOne(key);
     lightPad.refresh();
     memory.keep(toolId, settings);
@@ -2366,20 +2426,35 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     refreshWrittenWith();
   }
 
-  function pickTool(id) {
-    if (id === toolId) {
-      if (narrow.matches) {
-        showSheet("tool");
-      }
+  function listPresets(id) {
+    return panel.listPens()
+      .map(({ name, short, values }) => ({ name, short, values: { ...DEFAULT_SETTINGS, ...values } }))
+      .filter(({ values }) => toolIdOf(values) === id)
+      .map((preset) => ({ ...preset, inUse: toolId === id && PEN_PRESET_KEYS.every((key) => settings[key] === preset.values[key]) }));
+  }
 
-      return;
+  /** The tool in use has nothing left to pick, so there a click brings out its presets, or on a phone its settings. */
+  function pickTool(id, button) {
+    if (id !== toolId) {
+      useTool(id, memory.recall(id));
+    } else if (narrow.matches) {
+      showSheet("tool");
+    } else {
+      fan.show(button, id);
     }
+  }
 
+  function pickPreset(id, { values }) {
+    useTool(id, values);
+    memory.keep(id, settings);
+  }
+
+  function useTool(id, values) {
     memory.keep(toolId, settings);
     toolId = id;
     panels.handwriting = id === "handwriting";
     savePanels(panels);
-    playground.applyPen({ values: memory.recall(id) });
+    playground.applyPen({ values });
     tabs.show("tool");
     refresh();
   }
@@ -2431,6 +2506,9 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     const tool = findToolById(toolId);
     const writes = toolId === "handwriting";
 
+    playground.placer.enabled = writes;
+    playground.placer.forget();
+
     if (toolId !== shownTool) {
       panel.showTool(tool);
       shownTool = toolId;
@@ -2441,6 +2519,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     byId("handwriting").hidden = !writes;
     byId("highlighting").hidden = !writes;
     byId("write").hidden = !writes;
+    byId("place-hint").hidden = !playground.placer.isActive;
     byId("writing-details").hidden = !writes;
     byId("pen-details").hidden = Boolean(tool.wet);
     byId("calligraphy-row").hidden = Boolean(tool.wet);
@@ -2584,6 +2663,8 @@ function connectPointer(playground, viewControls) {
   const { canvas, settings } = playground;
   const touches = new Map();
   let panFrom = null;
+  /** The pointer that holds the words, which are written where it lets go. */
+  let placing = null;
 
   function pagePoint(event) {
     return findPagePoint(playground, event);
@@ -2683,10 +2764,21 @@ function connectPointer(playground, viewControls) {
         playground.freehand.down = false;
       }
 
+      placing = null;
+      playground.placer.leave();
       settings.follow = false;
       playground.view = { x: playground.shownView.x, y: playground.shownView.y };
       viewControls.refresh();
       panFrom = pagePoint(event);
+    } else if (playground.placer.isActive) {
+      if (settings.text.trim()) {
+        placing = event.pointerId;
+        playground.placer.follow(pagePoint(event), event);
+      } else {
+        // Without words there is nothing to place yet.
+        event.preventDefault();
+        byId("text").focus();
+      }
     } else {
       beginLine(event);
     }
@@ -2716,6 +2808,11 @@ function connectPointer(playground, viewControls) {
       playground.shownView.x = playground.view.x;
       playground.shownView.y = playground.view.y;
       playground.needsDrawing = true;
+      return;
+    }
+
+    if (playground.placer.isActive) {
+      playground.placer.follow(pagePoint(event), event);
       return;
     }
 
@@ -2762,11 +2859,28 @@ function connectPointer(playground, viewControls) {
   function release(event) {
     touches.delete(event.pointerId);
     panFrom = null;
+
+    if (placing === event.pointerId) {
+      placing = null;
+
+      if (event.type === "pointerup" && !playground.busy) {
+        playground.placer.write(event);
+      }
+
+      // A finger is gone once it lets go, and has nothing to follow.
+      if (event.pointerType === "touch") {
+        playground.placer.leave();
+      }
+
+      return;
+    }
+
     playground.finishFreehandLine();
   }
 
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
+  canvas.addEventListener("pointerleave", () => playground.placer.leave());
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
 
   canvas.addEventListener(
@@ -3040,6 +3154,10 @@ function connectWorkbench(playground) {
     for (const panel of panels) {
       panel.hidden = panel.dataset.workbenchPanel !== active;
     }
+
+    // What the pen is doing is for watching while you draw, so it is a small island and not a panel.
+    workbench.classList.toggle("island", active === "pen");
+    workbench.classList.toggle("compact", active === "debug");
   }
 
   function show(name) {
@@ -3562,7 +3680,7 @@ async function start() {
       skipButton.hidden = !isPerforming;
     }
 
-    setText("write", playground.waitingText ? "Getting the hand ready…" : "Write it on the page");
+    setText("write", playground.waitingText ? "Getting the hand ready…" : "Write it in the middle");
     modelReadout?.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
 
     const { line, penHeight } = playground;

@@ -71,6 +71,7 @@
       <canvas id="svg-scene" aria-label="Ink lines being drawn" hidden></canvas>
       <canvas id="light-layer" aria-hidden="true"></canvas>
       <svg id="tip-outlines" aria-hidden="true">
+        <g id="placed-words" class="placed" display="none"><path class="halo" /><path /></g>
         <g class="guides"><path class="halo" /><path /></g>
         <g class="played" display="none"><path class="halo" /><path /></g>
         <g class="own" display="none"><path class="halo" /><path /></g>
@@ -122,7 +123,8 @@
           <label id="highlight-words-label" class="switch"><input id="highlightWords" type="checkbox" /> Highlight a few words</label>
           <label id="highlight-color-label" class="switch">Colour <input id="highlightColor" type="color" aria-label="Highlight colour" /></label>
         </div>
-        <button type="button" id="write" hidden>Write it on the page</button>
+        <p id="place-hint" class="note" hidden>Click on the paper to write the words there.</p>
+        <button type="button" id="write" hidden>Write it in the middle</button>
         <details id="writing-details" class="more" hidden>
           <summary>Pace, looseness and spacing</summary>
           <div id="writing-settings"></div>
@@ -182,17 +184,17 @@
             </dl>
           </div>
           <dl class="ma-facts debug-facts">
-            <div><dt>Quality</dt><dd class="ma-exact" id="debug-quality">–</dd></div>
-            <div><dt>Grid</dt><dd class="ma-exact" id="debug-grid">–</dd></div>
+            <div class="wide"><dt>Quality</dt><dd class="ma-exact" id="debug-quality">–</dd></div>
+            <div class="wide"><dt>Grid</dt><dd class="ma-exact" id="debug-grid">–</dd></div>
             <div><dt>CPU</dt><dd class="ma-exact" id="debug-cpu">–</dd></div>
             <div><dt>GPU</dt><dd class="ma-exact" id="debug-gpu">–</dd></div>
             <div><dt>Depth</dt><dd class="ma-exact" id="debug-history-depth">–</dd></div>
             <div><dt>Cache</dt><dd class="ma-exact" id="debug-history-cache">–</dd></div>
-            <div><dt>GPU hist</dt><dd class="ma-exact" id="debug-history-gpu">–</dd></div>
+            <div class="wide"><dt>GPU hist</dt><dd class="ma-exact" id="debug-history-gpu">–</dd></div>
             <div><dt>Snapshot</dt><dd class="ma-exact" id="debug-snapshot">–</dd></div>
-            <div><dt>Heap</dt><dd class="ma-exact" id="debug-heap">–</dd></div>
-            <div><dt>Sheet</dt><dd class="ma-exact" id="debug-sheet">–</dd></div>
-            <div><dt>Sim</dt><dd class="ma-exact" id="debug-simulation">–</dd></div>
+            <div class="wide"><dt>Heap</dt><dd class="ma-exact" id="debug-heap">–</dd></div>
+            <div class="wide"><dt>Sheet</dt><dd class="ma-exact" id="debug-sheet">–</dd></div>
+            <div class="wide"><dt>Sim</dt><dd class="ma-exact" id="debug-simulation">–</dd></div>
           </dl>
           <div class="workbench-field" id="model-view-field">
             <label class="ma-label" for="model-view">Model view</label>

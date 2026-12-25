@@ -15,7 +15,7 @@ export const CONTROL_GROUPS = [
     title: "Nib",
     pen: true,
     controls: [
-      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A highlighter draws a broad, even band. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
+      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["felt-tip", "Felt tip"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A felt tip gives a little when pressed, and leaves darker dots where it rests. A highlighter is a broad felt tip that draws an even band. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
       { key: "nibWidth", label: "Width", min: 0.15, max: 3, bandMax: 10, step: 0.05, unit: "mm", hint: "How wide a line the pen draws at medium pressure. A highlighter's tip is the same width whatever the pressure" },
       { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Fountain pen only. Flattens a round nib into a broad edge, so lines are wide in one direction and thin in the other" },
       { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°", hint: "Fountain pen only. 0° stands the edge upright; -90° and 90° lay it flat, and angles between turn it. Needs some stub" },
@@ -24,7 +24,7 @@ export const CONTROL_GROUPS = [
       { key: "feedSpeed", label: "Feed speed", min: 0.5, max: 10, step: 0.1, hint: "A slow feed leaves pale ink where the pen is fast and dark ink where it slows" },
       { key: "pressureFlow", label: "Ink from pressure", min: 0, max: 1.5, step: 0.01, hint: "How much more ink flows when the pen is pressed" },
       { key: "impression", label: "Dent depth", min: 0, max: 3, step: 0.05, unit: "×", hint: "Fountain pen and embossing tool only. How deeply the point presses into the paper. Low light shows it best" },
-      { key: "smearing", label: "Felt smear", min: 0, max: 1, step: 0.01, hint: "How easily a wet felt tip lifts dried ink and carries it along. Highlighter only" },
+      { key: "smearing", label: "Felt smear", min: 0, max: 1, step: 0.01, hint: "How easily a wet felt tip lifts dried ink and carries it along. Felt tips and highlighters only, and highlighters most" },
       { key: "skipping", label: "Skipping", min: 0, max: 1, step: 0.01, hint: "Misses hollows in rough paper when light or fast" },
     ],
   },
@@ -108,7 +108,7 @@ export const CONTROL_GROUPS = [
   {
     title: "Text",
     controls: [
-      { key: "letters", label: "Letters", type: "choice", options: [["own", "Built in"], ["sam", "Learned 1"], ["6djta", "Learned 2"], ["26h2y", "Learned 3"], ["p8m7r", "Learned 4"], ["v9xbz", "Learned 5"], ["j323n", "Learned 6"]], hint: "Built-in letters are put together one by one. Learned hands copy how real people write whole words, with built-in accents and symbols" },
+      { key: "letters", label: "Letters", type: "choice", options: [["own", "Built in"], ["sam", "Learned 1"], ["6djta", "Learned 2"], ["26h2y", "Learned 3"], ["p8m7r", "Learned 4"], ["v9xbz", "Learned 5"], ["j323n", "Learned 6"]], hint: "Built-in letters are put together one by one. Learned hands copy how real people write whole words, with built-in accents and symbols. They come from PenGPT, a small handwriting model by Sam Greydanus: github.com/greydanus/pengpt" },
       { key: "pace", label: "Pace", min: 0.3, max: 3, step: 0.01, unit: "×", hint: "How fast the hand moves. Faster strokes leave less ink if the feed is slow" },
       { key: "fluency", label: "Fluency", min: 0, max: 0.65, step: 0.01, hint: "How much each stroke overlaps the next. Low stops between strokes, high flows through them" },
       { key: "cornerCutting", label: "Corner rounding", min: 0, max: 40, step: 1, unit: "ms", hint: "How much quick turns are rounded off. At 0 corners stay sharp" },

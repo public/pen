@@ -25,7 +25,7 @@ A pen line looks simple and is not. It is darker where the pen slowed down, dark
 We simulate the causes instead. The user sets properties of a pen, an ink, a sheet and a light, and the appearance follows. The design has three constraints:
 
 - **Real units.** Lengths are in millimetres and times in seconds, so that a setting can be compared with a measurement.
-- **One model for every pen.** Fountain pens, rollerballs, gel pens and highlighters share a simulation and differ in their parameters and in how they touch the sheet.
+- **One model for every pen.** Fountain pens, rollerballs, gel pens, felt tips and highlighters share a simulation and differ in their parameters and in how they touch the sheet.
 - **Real time, in a browser tab.** Everything must keep up with a hand that is drawing now.
 
 Our contributions are a film model that keeps pen lines arched and their edges pinned at little cost (§3.2), a two-part rule for mixing inks (§3.4), and a hand whose errors follow statistics measured from people (§3.6).

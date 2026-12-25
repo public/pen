@@ -76,6 +76,48 @@ test("the sidebars and the outline of the tip are painted apart, or every frame 
   assert.match(styles, /\.tool-rail, \.panel, #tool-chip, #tip-outlines \{ will-change: transform; \}/);
 });
 
+test("the highlighters are presets of the felt tip, which also takes over how a highlighter was left", () => {
+  assert.equal(toolIdOf({ pen: "highlighter", wetTool: "none" }), "felt-tip");
+  assert.equal(toolIdOf({ pen: "felt-tip", wetTool: "none" }), "felt-tip");
+  assert.equal(toolIdOf({ pen: "highlighter", wetTool: "water" }), "water", "a wet tool comes before the pen under it");
+  assert.equal(TOOLS.some(({ id }) => id === "highlighter"), false);
+
+  const { values } = PEN_PRESETS.find(({ name }) => name === "Highlighter, pink");
+  const storage = createStorage();
+
+  storage.setItem("pen-playground-tools", JSON.stringify({ highlighter: { ...DEFAULT_SETTINGS, ...values, nibWidth: 7 } }));
+
+  const kept = new ToolMemory(storage).recall("felt-tip");
+
+  assert.equal(kept.pen, "highlighter");
+  assert.equal(kept.nibWidth, 7);
+  assert.equal(new ToolMemory(createStorage()).recall("felt-tip").pen, "felt-tip", "it starts as a plain felt tip");
+});
+
+test("the help for handwriting styles credits PenGPT", async () => {
+  const groups = await readFile(new URL("../src/playground/control-groups.js", import.meta.url), "utf8");
+
+  assert.match(groups, /key: "letters".*PenGPT.*github\.com\/greydanus\/pengpt/);
+});
+
+test("what the pen is doing is a small island at the bottom of the paper, between the sidebars", () => {
+  const [, island] = styles.match(/#workbench\.island \{([^}]*)\}/);
+
+  assert.match(island, /inset: auto calc\(var\(--covered-right\)[^;]*\) var\(--ma-r3\) calc\(var\(--covered-left\)/);
+  assert.match(island, /margin-inline: auto/);
+  assert.match(island, /will-change: transform/, "or its numbers would paint the sidebars again");
+});
+
+test("the note says to have fun as it fades out, over paper that is there already", async () => {
+  const main = await readFile(new URL("../src/playground/main.js", import.meta.url), "utf8");
+  const [, seconds] = styles.match(/#compiling\.leaving \{ animation: note-leaves ([\d.]+)s both; \}/);
+  const [, milliseconds] = main.match(/const NOTE_FADES_MS = (\d+);/);
+
+  assert.equal(Number(seconds) * 1000, Number(milliseconds), "it goes when the fade is over");
+  assert.match(main, /finish\(\);\s*sayHaveFun\(\);\s*await wait\(NOTE_LINGERS_MS\);[^}]*letNoteGo\(\);/);
+  assert.match(styles, /#compiling:not\(\[hidden\], \.leaving\)/, "the paper comes as the note goes");
+});
+
 test("the shortcut hides whatever is out, or brings both back, and the page remembers", () => {
   assert.deepEqual(flipBoth({ tools: true, settings: true }), { tools: false, settings: false });
   assert.deepEqual(flipBoth({ tools: false, settings: true }), { tools: false, settings: false });

@@ -125,17 +125,19 @@ export class TipOutlines {
       this.hover = null;
     }
 
+    playground.placer.update(bounds, pixels);
     this.showOwn(playground, bounds, pixels);
     this.showPlayed(playground, bounds, pixels);
     this.guides.update(playground, bounds, pixels);
   }
 
-  showOwn({ settings, freehand, shownView, page, tip, medium: activeMedium, toolSettings, penTurn }, bounds, pixels) {
+  showOwn({ placer, settings, freehand, shownView, page, tip, medium: activeMedium, toolSettings, penTurn }, bounds, pixels) {
     const { canvas, own, pointer } = this;
 
     canvas.parentElement.classList.toggle("showing-own-tip", pointer !== null);
 
-    if (!pointer) {
+    // The words themselves show where the pointer is.
+    if (!pointer || placer.isActive) {
       own.hide();
       return;
     }
