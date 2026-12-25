@@ -2,7 +2,8 @@ import { inkLite, SETTLE } from "./lite.js";
 import { rgbOf, transmittance } from "./lite-svg.js";
 import { markBitmaps } from "./bitmap-pictures.js";
 import { SvgCompositorClient, supportsCompositor } from "./svg-compositor-client.js";
-import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, planPenStrokes } from "./pen-mark.js";
+import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, pageToPixels, planPenStrokes } from "./pen-mark.js";
+import { scaleTip } from "./swept-nib.js";
 
 /*
    The playground's SVG backend: it draws the same pen-down strokes as the WebGL renderer, at the same times,
@@ -14,6 +15,11 @@ import { createPenRecorder, findPixelsPerMillimetre, markFromPenStroke, planPenS
 /** A live stroke is rebuilt after a pan this large, rather than sliding its antialiased picture; small moves translate. */
 const PAN_REBUILD_PIXELS = 40;
 
+/** After a picture of a line that is still being drawn, the next one waits as long as it took, up to this many ms. */
+const LONGEST_REST_MS = 150;
+
+/** How far the plain new ink goes back over the end of the picture, in line widths, to hide the ink that pools there. */
+const TAIL_OVERLAP = 1.5;
 
 /** The strokes whose pen has landed by `time`: only these are revealed, in the order they were drawn. */
 export function strokesReached(strokes, time) {
@@ -41,6 +47,7 @@ export class SvgScene {
     this.context = this.workerCapable ? null : canvas.getContext("2d");
     this.strokeIds = new WeakMap();
     this.nextStrokeId = 1;
+    this.usualSpeeds = new WeakMap();
     this.nextPicture = 1;
     this.ink = inkLite();
     this.recorder = createPenRecorder();
@@ -380,22 +387,9 @@ export class SvgScene {
           continue;
         }
 
-        const drawn = this.displayForWorker(stroke, mark, environment);
+        const item = this.itemFor(stroke, mark, environment);
 
-        if (drawn) {
-          const item = {
-            id: this.idFor(stroke),
-            picture: drawn.picture,
-            start: stroke.start,
-            duration: stroke.duration,
-            kind: stroke.kind,
-            origin: { ...drawn.mark.origin },
-          };
-
-          if (drawn.from) {
-            item.target = this.targetOf(drawn.from, environment);
-          }
-
+        if (item) {
           items.push(item);
         }
       }
@@ -451,6 +445,7 @@ export class SvgScene {
         origin: { ...drawn.mark.origin },
         moved,
         kind: stroke.kind,
+        view: { x: view.x, y: view.y },
       });
       this.baked.add(stroke);
     }
@@ -468,23 +463,9 @@ export class SvgScene {
         continue;
       }
 
-      const drawn = this.displayForWorker(stroke, mark, environment);
+      const item = this.itemFor(stroke, mark, environment);
 
-      if (drawn) {
-        const item = {
-          id: this.idFor(stroke),
-          picture: drawn.picture,
-          start: stroke.start,
-          duration: stroke.duration,
-          kind: stroke.kind,
-          origin: { ...drawn.mark.origin },
-        };
-
-        // A picture made for an older view is drawn into where that view now sits, not at its old origin.
-        if (drawn.from) {
-          item.target = this.targetOf(drawn.from, environment);
-        }
-
+      if (item) {
         items.push(item);
       }
     }
@@ -496,6 +477,80 @@ export class SvgScene {
 
     this.startBuild();
     this.shown = { view: { ...view }, width, height, dpr, key, page, pixelsPerMillimetre };
+  }
+
+  /** What the worker needs to draw a stroke that is not settled: its newest picture, and the ink that is newer than that. */
+  itemFor(stroke, mark, environment) {
+    const drawn = this.displayForWorker(stroke, mark, environment);
+    const tail = this.tailFor(stroke, mark, drawn && (drawn.from ?? this.marks.get(stroke)), environment);
+
+    if (!drawn && !tail) {
+      return null;
+    }
+
+    return {
+      id: this.idFor(stroke),
+      picture: drawn?.picture ?? null,
+      start: stroke.start,
+      duration: stroke.duration,
+      kind: stroke.kind,
+      origin: drawn ? { ...drawn.mark.origin } : null,
+      // A picture made for an older view is drawn into where that view now sits, not at its old origin.
+      ...(drawn?.from && { target: this.targetOf(drawn.from, environment) }),
+      ...(tail && { tail }),
+    };
+  }
+
+  /** The part of a stroke that the pen has drawn but the picture shown does not have yet, or null. */
+  tailFor(stroke, mark, shown, environment) {
+    const local = this.clock - stroke.start, { points } = stroke, has = shown?.points ?? 0;
+
+    // a drawing that is opened finished comes picture by picture, but a line seen being drawn must not go away
+    if (has >= points.length || (!stroke.hadTail && local >= stroke.duration + SETTLE.seconds)) {
+      return null;
+    }
+
+    let from = Math.max(0, has - 1);
+
+    for (let back = 0; from > 0 && back < points[from].w * TAIL_OVERLAP; from -= 1) {
+      back += Math.hypot(points[from].x - points[from - 1].x, points[from].y - points[from - 1].y);
+    }
+
+    const { view, width, height, dpr, page } = environment;
+    const pixelsPerMillimetre = findPixelsPerMillimetre(page.width, width, view.zoom);
+    const newest = [];
+
+    for (let index = from; index < points.length && points[index].t <= local; index += 1) {
+      const { t, v, p, w, tip, ...place } = points[index];
+
+      newest.push({ ...pageToPixels(place, view, width, height, pixelsPerMillimetre), t, v: v * pixelsPerMillimetre, p, w: w * pixelsPerMillimetre, ...(tip && { tip: scaleTip(tip, pixelsPerMillimetre) }) });
+    }
+
+    if (!newest.length) {
+      return null;
+    }
+
+    stroke.hadTail = true;
+
+    const { kind, colour, surface, theme } = mark;
+
+    return { points: newest, ink: { kind, colour, surface, theme }, usual: this.usualSpeedOf(mark), local, dpr };
+  }
+
+  /** How fast the pen mostly goes in a mark, in CSS px a second. */
+  usualSpeedOf(mark) {
+    if (!this.usualSpeeds.has(mark)) {
+      const speeds = mark.strokes[0].points.map((p) => Math.max(p.v, 0)).sort((a, b) => a - b);
+
+      this.usualSpeeds.set(mark, Math.max(speeds[speeds.length >> 1], 1));
+    }
+
+    return this.usualSpeeds.get(mark);
+  }
+
+  /** Whether a line that has grown keeps the mark it has: while the picture of that is made, and for a rest after it. */
+  keepsMark(stroke, known) {
+    return known.key === this.surfaceKey && (stroke.warming === known.mark || (stroke === this.recorder.current && performance.now() < (stroke.restUntil ?? 0)));
   }
 
   /** The newest ready picture in a mark entry's chain of stand-ins, if there is one. */
@@ -696,6 +751,7 @@ export class SvgScene {
         pixelsPerMillimetre: findPixelsPerMillimetre(environment.page.width, environment.width, environment.view.zoom),
         width: environment.width,
         height: environment.height,
+        points: stroke.points.length,
         fallback: known,
       };
 
@@ -804,7 +860,7 @@ export class SvgScene {
     const pixelsPerMillimetre = findPixelsPerMillimetre(environment.page.width, environment.width, environment.view.zoom);
     const view = { x: environment.view.x, y: environment.view.y };
 
-    if (known && known.version === version) {
+    if (known && (known.version === version || (this.compositor && known.mark && this.keepsMark(stroke, known)))) {
       if (!known.mark) {
         return null;
       }
@@ -838,7 +894,7 @@ export class SvgScene {
         known.mark.origin.y += (environment.view.y - known.view.y) * pixelsPerMillimetre;
 
         const mark = markFromPenStroke(stroke, environment);
-        const entry = { version, picture: this.nextPicture++, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, fallback: known };
+        const entry = { version, picture: this.nextPicture++, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, points: stroke.points.length, fallback: known };
 
         this.marks.set(stroke, entry);
 
@@ -854,7 +910,7 @@ export class SvgScene {
     }
 
     const mark = markFromPenStroke(stroke, environment);
-    const entry = { version, picture: this.nextPicture++, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, fallback: known?.mark ? known : null };
+    const entry = { version, picture: this.nextPicture++, mark, view, key: this.surfaceKey, pixelsPerMillimetre, width: environment.width, height: environment.height, points: stroke.points.length, fallback: known?.mark ? known : null };
 
     this.marks.set(stroke, entry);
 
@@ -980,9 +1036,14 @@ export class SvgScene {
         }
 
         if (this.compositor) {
+          const began = performance.now();
+
           this.buildInWorker(stroke, mark, entry, generation).then((built) => {
             if (built) {
+              const now = performance.now();
+
               this.ready.add(mark);
+              stroke.restUntil = now + Math.min(now - began, LONGEST_REST_MS);
 
               if (stroke.warming === mark) {
                 stroke.warming = null;

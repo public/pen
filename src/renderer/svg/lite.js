@@ -30,7 +30,8 @@ function pictureFields(mark) {
   return { kind, colour, surface, strokes, duration, width, height, dpr, theme, seed };
 }
 
-export function markPictureInWorker(mark) {
+/** `flat` asks for a long line's paths as images, for browsers that show images inside an SVG. */
+export function markPictureInWorker(mark, { flat = false } = {}) {
   if (typeof Worker === "undefined" || noWorker) {
     return Promise.resolve(markPicture(mark));
   }
@@ -77,7 +78,7 @@ export function markPictureInWorker(mark) {
     const id = ++pictureId;
 
     pictureWaiters.set(id, { resolve, reject, mark });
-    pictureWorker.postMessage({ id, mark: pictureFields(mark) });
+    pictureWorker.postMessage({ id, mark: pictureFields(mark), flat });
   });
 }
 

@@ -1,6 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
+import { SETTLE } from "../src/renderer/svg/ink-drying.js";
+import { PENS } from "../src/simulation/pens.js";
+import { drawPaths, markFlatPicture } from "../src/renderer/svg/flat-picture.js";
+import { markParts, markPicture } from "../src/renderer/svg/lite-svg.js";
 import { SvgScene } from "../src/renderer/svg/svg-scene.js";
 import { SvgCompositor } from "../src/renderer/svg/svg-compositor.js";
 import { SvgCompositorClient, supportsCompositor } from "../src/renderer/svg/svg-compositor-client.js";
@@ -45,7 +50,7 @@ test("the compositor is used only when the canvas can be transferred and the bro
   assert.equal(supportsCompositor(canvas, { ...env, createImageBitmap: undefined }), false);
 });
 
-test("the client transfers the canvas once, pictures once, and can wait for a frame's acknowledgement", () => {
+test("the client transfers the canvas once, pictures once, and only the newest frame waits for the worker", () => {
   const posted = [];
   const worker = {
     postMessage(message, transfer) { posted.push({ message, transfer }); },
@@ -70,15 +75,29 @@ test("the client transfers the canvas once, pictures once, and can wait for a fr
   client.frame({ key: "a", time: 1 });
   assert.equal(posted[2].message.type, "frame");
   assert.equal(posted[2].message.seq, 1);
-  assert.equal(posted[2].message.ack, false);
 
-  client.ack = true;
-  client.frame({ key: "a", time: 2 });
-  assert.equal(posted[3].message.seq, 2);
-  assert.equal(posted[3].message.ack, true);
+  // the worker is still drawing the first one
+  client.frame({ key: "a", time: 2, bakes: ["early"] });
+  client.frame({ key: "a", time: 3, bakes: ["late"] });
+  assert.equal(posted.length, 3);
 
-  worker.onmessage({ data: { type: "drawn", seq: 2 } });
-  assert.equal(client.drawn, 2);
+  worker.onmessage({ data: { type: "drawn", seq: 1 } });
+  assert.equal(client.drawn, 1);
+  assert.equal(posted.length, 4);
+  assert.equal(posted[3].message.time, 3, "a frame that is out of date is never drawn");
+  assert.deepEqual(posted[3].message.bakes, ["early", "late"], "but what it settled is");
+  assert.ok(!posted[3].message.changed);
+
+  // to another view and back, before the worker saw either
+  client.frame({ key: "b", time: 4, bakes: ["lost"] });
+  client.frame({ key: "a", time: 5, bakes: ["again"] });
+  worker.onmessage({ data: { type: "error" } });
+  assert.deepEqual([posted[4].message.time, posted[4].message.changed, posted[4].message.bakes], [5, true, ["again"]], "a failed frame does not stop the next");
+
+  // the frame that waits needs the picture that a new one replaces
+  client.frame({ key: "a", time: 6 });
+  client.pictures({ id: 3, picture: 10, mark: { duration: 1 }, lines: [[]], transmittance: null, whole, strokes: [] });
+  assert.deepEqual(posted.slice(5).map(({ message }) => message.type), ["frame", "pictures"]);
 });
 
 test("the worker composes bakes, the settled layer, and one stroke picture from the frame inputs", () => {
@@ -239,4 +258,98 @@ test("a zoom's worker stand-in draws the strokes still being written over the ol
 
   assert.ok(visible.context.drawn.length > drawn, "the wet stroke is drawn too");
   assert.deepEqual(visible.context.drawn.at(-1).args, [10, 20, 30, 40], "at its scaled target over the stand-in");
+});
+
+test("a line that is still being drawn is prepared once per picture, and has plain ink up to the pen", () => {
+  const scene = new SvgScene({ width: 800, height: 400, getContext: () => new Context() }, () => {});
+  const environment = { page: { width: 100, height: 50 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1, seed: 1 };
+  const draw = (count) => {
+    for (let index = 0; index < count; index += 1) {
+      const x = scene.time * 100;
+
+      scene.advance(.004);
+      scene.penDown({ x, y: 0 }, { x: scene.time * 100, y: 0 }, .004, .5, DEFAULT_PARAMETERS, PENS["fountain-pen"]);
+    }
+
+    return scene.recorder.current;
+  };
+  const penAt = (stroke) => 400 + stroke.points.at(-1).x * 8;
+
+  scene.compositor = { pictures() {} };
+  // no picture gets made here, so the first one stays on its way
+  scene.startBuild = () => {};
+
+  const stroke = draw(20), first = scene.markFor(stroke, environment);
+  const before = scene.itemFor(stroke, first, environment);
+
+  assert.equal(before.picture, null);
+  assert.ok(Math.abs(before.tail.points.at(-1).x - penAt(stroke)) < 1e-6, "there is ink before there is a picture");
+  assert.equal(before.tail.points.length, stroke.points.length);
+
+  draw(20);
+  assert.equal(scene.markFor(stroke, environment), first, "a newer mark would only be thrown away");
+
+  // the picture arrives, and the line goes on
+  scene.ready.add(first);
+  stroke.warming = null;
+  stroke.restUntil = Infinity;
+  draw(20);
+  assert.equal(scene.markFor(stroke, environment), first, "a rest between pictures");
+
+  const { picture, tail } = scene.itemFor(stroke, first, environment);
+
+  assert.ok(picture);
+  assert.ok(tail.points.length > 40 && tail.points.length < 50, "only what the picture lacks, and a little overlap");
+  assert.ok(Math.abs(tail.points.at(-1).x - penAt(stroke)) < 1e-6);
+
+  // the pen lifts: no more rest, and no gap until the last picture is there
+  scene.recorder.finish();
+  scene.advance(SETTLE.seconds * 2);
+
+  const last = scene.markFor(stroke, environment);
+
+  assert.notEqual(last, first);
+  assert.ok(scene.itemFor(stroke, last, environment).tail);
+  scene.ready.add(last);
+  assert.equal(scene.itemFor(stroke, last, environment).tail, undefined);
+});
+
+test("a long line's paths are drawn in the worker, so that its SVG stays short", async () => {
+  const points = Array.from({ length: 900 }, (_, index) => ({ x: 200 + 190 * Math.sin(index / 9), y: 10 + index / 4, t: index / 250, v: 300 + index % 90, p: .5, w: 3 }));
+  const markOf = (count) => ({ kind: "stroke", colour: "#203060", surface: "#fafaf7", strokes: [{ points: points.slice(0, count), start: 0, duration: 4, width: 3, min: 3 }], duration: 4, width: 400, height: 260, dpr: 1, theme: "light", seed: 1 });
+  const saved = [globalThis.OffscreenCanvas, globalThis.Path2D, globalThis.FileReader];
+  const drawn = { fills: 0, strokes: 0 };
+
+  globalThis.Path2D = class {};
+  globalThis.OffscreenCanvas = class {
+    getContext() { return { setTransform() {}, fill() { drawn.fills += 1; }, stroke() { drawn.strokes += 1; } }; }
+    async convertToBlob() { return "blob"; }
+  };
+  globalThis.FileReader = class { readAsDataURL() { this.result = "data:image/png;base64,AAAA"; queueMicrotask(() => this.onload()); } };
+
+  try {
+    const short = markOf(8), long = markOf(900);
+
+    assert.equal((await markFlatPicture(short)).svg, markPicture(short).svg, "a short one is left as it is");
+
+    const whole = markPicture(long), flat = await markFlatPicture(long), { cov, paint, channels } = markParts(long).parts;
+
+    assert.ok(flat.svg.length < whole.svg.length / 10);
+    assert.equal(flat.svg.match(/<image /g).length, 3, "one image for each layer it has");
+    assert.equal(flat.svg.match(/<filter /g).length, whole.svg.match(/<filter /g).length);
+    assert.deepEqual(flat.lines, whole.lines);
+    assert.equal(drawn.strokes, (cov + paint + channels).match(/<path /g).length, "with every path in them");
+    assert.equal(drawn.fills, 0);
+  } finally {
+    [globalThis.OffscreenCanvas, globalThis.Path2D, globalThis.FileReader] = saved;
+  }
+});
+
+test("paths are drawn as the SVG says, and take from their group what they leave out", () => {
+  const seen = [];
+  const note = (what, colour) => function draw(path) { seen.push([what, this[colour], this.globalAlpha, what === "stroke" ? this.lineWidth : null, path]); };
+  const context = { fill: note("fill", "fillStyle"), stroke: note("stroke", "strokeStyle") };
+
+  drawPaths(context, '<path stroke="#123456" stroke-opacity=".5" stroke-width="2.5" d="M1 2"/><path fill="none" stroke-width="3" d="M3 4"/><path stroke="none" d="M5 6Z"/>', { fill: "#fff", stroke: "#eee" }, (d) => d);
+  assert.deepEqual(seen, [["fill", "#fff", 1, null, "M1 2"], ["stroke", "#123456", .5, 2.5, "M1 2"], ["stroke", "#eee", 1, 3, "M3 4"], ["fill", "#fff", 1, null, "M5 6Z"]]);
 });

@@ -1,5 +1,6 @@
 import { drawnSoFar, dryingTime, afterLift, maskWidth, sweptMask, SETTLE, WET } from "./ink-drying.js";
-import { hex, toSrgb } from "./lite-svg.js";
+import { fillIn, hex, plainInk, runs, toSrgb } from "./lite-svg.js";
+import { sweepNib } from "./swept-nib.js";
 
 /*
    The per-frame pixels of a light-ink mark: its finished picture masked to the part of each stroke the pen
@@ -45,13 +46,77 @@ function spare(entry, name, of) {
   return [canvas, context];
 }
 
+/** When the pen lifts, which is later than the picture ends if the line has gone on since that was made. */
+const liftOf = (mark, frame) => Math.max(mark.duration, frame.lift ?? 0);
+
+/** The shades that the newest ink is drawn in: this many for its speed, and for how wet it still is. */
+const SPEED_SHADES = 6;
+const WET_SHADES = 6;
+
+/**
+ * The newest ink of a line, from where its picture ends up to the pen, until there is a picture of it: the same ink
+ * without the texture. Its points are in CSS px of the canvas, and `local` is the time in the stroke.
+ */
+export function drawTail(context, { points, ink, usual, local, dpr }) {
+  const line = fillIn(points, 1.5), last = line.length - 1, tipped = line.every((p) => p.tip);
+  const colourAt = plainInk(ink, usual), wets = ink.kind !== "band" && ink.theme !== "dark";
+  // a hand's speed jumps from one point to the next, and the ink does not
+  let speed = line[0].v;
+  const shades = line.map((p) => {
+    speed += (Math.max(p.v, 0) - speed) * .15;
+
+    const wet = wets ? WET.extra * Math.exp(-Math.max(0, local - p.t) / dryingTime(speed)) : 0;
+
+    return { speed: usual * 2 ** (Math.round(Math.log2(Math.max(speed / usual, .1)) * SPEED_SHADES / 2) * 2 / SPEED_SHADES), wet: Math.round(wet * WET_SHADES / WET.extra) * WET.extra / WET_SHADES };
+  });
+
+  const draw = (from, to, colour, share) => {
+    if (tipped) {
+      context.fillStyle = colour;
+      context.fill(new Path2D(sweepNib(line, from, to, { scales: line.map(() => share), least: .6 / dpr })));
+
+      return;
+    }
+
+    context.strokeStyle = colour;
+
+    for (let i = from; i < Math.max(to, from + 1); i += 1) {
+      const a = line[i], b = line[i + 1] ?? { ...a, x: a.x + .01 };
+
+      context.lineWidth = Math.max(((a.w + b.w) / 2) * share, 1.2 / dpr);
+      context.beginPath();
+      context.moveTo(a.x, a.y);
+      context.lineTo(b.x, b.y);
+      context.stroke();
+    }
+  };
+
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  context.globalCompositeOperation = "source-over";
+  context.lineCap = "round";
+  context.lineJoin = "round";
+
+  for (const [a, b] of runs(line.length, (i) => shades[i].speed)) {
+    draw(a, b, colourAt(shades[a].speed), 1);
+  }
+
+  // as in the wet stage, only the line's core is deeper
+  for (const [a, b] of runs(line.length, (i) => shades[i].wet + shades[i].speed * 8)) {
+    if (shades[a].wet > 0) {
+      draw(a, b, colourAt(shades[a].speed, shades[a].wet), .7);
+    }
+  }
+
+  context.setTransform(1, 0, 0, 1, 0, 0);
+}
+
 /** What the wet ink looks like at f.t, as the levels the wet stage would paint: equal levels mean an identical frame. Null once the ink is dry and there is no wet stage at all. */
 function wetKeyOf(mark, frame, entry) {
-  if (!entry.transmittance || frame.t >= mark.duration + SETTLE.dry) {
+  if (!entry.transmittance || frame.t >= liftOf(mark, frame) + SETTLE.dry) {
     return null;
   }
 
-  const lifted = afterLift(frame.t - mark.duration);
+  const lifted = afterLift(frame.t - liftOf(mark, frame));
   let key = "";
 
   // by this point the pen has finished every stroke of the mark, so every point counts
@@ -217,7 +282,7 @@ export function reveal(mark, frame, picture, entry) {
 /** The wet ink over a reveal frame: runs of the line drawn so far at one wetness each, multiplied into the frame's colour as more of the same dye. */
 function wetStage(mark, frame, entry) {
   // after the lift the ink is dry by SETTLE.dry; past it there is no wet layer to make at all
-  if (frame.t >= mark.duration + SETTLE.dry) {
+  if (frame.t >= liftOf(mark, frame) + SETTLE.dry) {
     return;
   }
 
@@ -260,7 +325,7 @@ function wetStage(mark, frame, entry) {
 
     // each point deeper by WET.extra of its own density, fading with its age over its drying time, and all of
     // it drying once the pen has lifted
-    const lifted = afterLift(frame.t - mark.duration);
+    const lifted = afterLift(frame.t - liftOf(mark, frame));
     const extra = pts.map((p) => WET.extra * p.rel * Math.exp(-(local - p.t) / dryingTime(p.speed)) * lifted);
     const level = extra.map((x) => Math.round(x / (WET.extra * 1.5) * WET.levels));
 

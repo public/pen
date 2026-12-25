@@ -1,5 +1,5 @@
 import { SETTLE } from "./ink-drying.js";
-import { newCanvas, reveal } from "./ink-render.js";
+import { drawTail, newCanvas, reveal } from "./ink-render.js";
 
 /*
    The worker's half of the SVG scene: the settled layer and its moves, each reached stroke's reveal through
@@ -127,7 +127,7 @@ export class SvgCompositor {
   }
 
   /** Add a finished, dry stroke to the settled layer. The page has already checked that it fits. */
-  bake({ id, picture, origin, moved, kind }, { view, settings }) {
+  bake({ id, picture, origin, moved, kind, view }, { settings }) {
     const entry = this.entry(id, picture);
 
     if (!entry) {
@@ -170,9 +170,11 @@ export class SvgCompositor {
       entry.frameContext = entry.frame.getContext("2d");
     }
 
+    const lift = Math.max(mark.duration, item.duration);
     const frame = {
-      t: Math.min(local, mark.duration + SETTLE.seconds),
-      final: local >= mark.duration + SETTLE.seconds,
+      t: Math.min(local, lift + SETTLE.seconds),
+      final: local >= lift + SETTLE.seconds,
+      lift,
       canvas: entry.frame,
       context: entry.frameContext,
       signal: new AbortController().signal,
@@ -181,14 +183,50 @@ export class SvgCompositor {
     return reveal(mark, frame, entry.canvas, entry);
   }
 
+  /** One stroke that is not in the settled layer yet: its picture as far as the pen has got, and the ink that is newer than that. */
+  drawItem(context, item, time) {
+    const entry = this.entry(item.id, item.picture);
+    const picture = this.picture(item, time);
+    const place = (onto, kind) => entry && picture && this.place(onto, picture, entry.mark, kind, item.origin, { x: 0, y: 0 }, item.target);
+
+    if (!item.tail) {
+      place(context, item.kind);
+
+      return;
+    }
+
+    if (item.kind !== "band") {
+      place(context, item.kind);
+      drawTail(context, item.tail);
+
+      return;
+    }
+
+    // a highlighter darkens what is under it, but not its own line where the two pieces meet
+    const { width, height } = this.canvas;
+
+    if (this.layer?.width !== width || this.layer?.height !== height) {
+      this.layer = this.canvasFactory(width, height);
+    }
+
+    const layer = this.layer.getContext("2d");
+
+    layer.setTransform(1, 0, 0, 1, 0, 0);
+    layer.clearRect(0, 0, width, height);
+    place(layer, "stroke");
+    drawTail(layer, item.tail);
+    context.globalCompositeOperation = "multiply";
+    context.drawImage(this.layer, 0, 0);
+  }
+
   frame(message) {
     if (!this.canvas) {
       this.fail();
     }
 
-    const { key, time, page, view, width, height, dpr, settings, standIn, bakes = [], items = [] } = message;
+    const { key, time, page, view, width, height, dpr, settings, standIn, bakes = [], items = [], changed = false } = message;
 
-    if (key !== this.key) {
+    if (key !== this.key || changed) {
       const sameCanvas = this.key !== null && this.width === width && this.height === height && this.dpr === dpr;
 
       if (sameCanvas) {
@@ -223,12 +261,7 @@ export class SvgCompositor {
           continue;
         }
 
-        const entry = this.entry(item.id, item.picture);
-        const picture = this.picture(item, time);
-
-        if (entry && picture) {
-          this.place(context, picture, entry.mark, item.kind, item.origin, { x: 0, y: 0 }, item.target);
-        }
+        this.drawItem(context, item, time);
       }
 
       this.last = { view: { ...view }, width, height, dpr, page, pixelsPerMillimetre: width * view.zoom / page.width };
@@ -243,7 +276,7 @@ export class SvgCompositor {
 
     // The page has already decided which dry strokes fit and should bake; do that before this frame's blit.
     for (const bake of bakes) {
-      this.bake(bake, { view, settings });
+      this.bake({ view, ...bake }, { settings });
     }
 
     context.clearRect(0, 0, this.canvas.width, this.canvas.height);
@@ -266,14 +299,7 @@ export class SvgCompositor {
         continue;
       }
 
-      const entry = this.entry(item.id, item.picture);
-      const picture = this.picture(item, time);
-
-      if (!entry || !picture) {
-        continue;
-      }
-
-      this.place(context, picture, entry.mark, item.kind, item.origin, { x: 0, y: 0 }, item.target);
+      this.drawItem(context, item, time);
     }
 
     context.globalCompositeOperation = "source-over";

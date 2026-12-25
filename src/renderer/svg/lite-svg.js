@@ -126,6 +126,22 @@ export const hex = (rgb) => "#" + rgb.map((c) => Math.round(clamp(c) * 255).toSt
 /** a dye's transmittance per channel: the role colour over the surface, in linear light, never quite nothing (dye scatters a little) */
 export const transmittance = (S, C) => C.map((c, i) => clamp(toLin(c) / Math.max(toLin(S[i]), 1e-3), .03, 1));
 
+/**
+ * The colour of a mark's ink without its texture, for a pen that goes at `speed` where it mostly goes at `usual`, and
+ * deeper by `wet` of its own density. A highlighter's is the same everywhere.
+ */
+export function plainInk(mark, usual) {
+  const band = mark.kind === "band", dark = mark.theme === "dark";
+  const colourAt = inkColours(mark, band ? .55 : .8, band ? 0 : .6), T = transmittance(rgbOf(mark.surface), rgbOf(mark.colour));
+
+  return (speed, wet = 0) => {
+    // as in densities: a slow pen leaves more ink
+    const colour = colourAt(band ? 1.1 : dark ? 1 : clamp(.84 * ((speed + .08 * usual) / usual) ** -.58, .4, 1.25));
+
+    return wet > 0 ? hex(rgbOf(colour).map((c, i) => c * toSrgb(T[i] ** wet))) : colour;
+  };
+}
+
 /** The seen colour of ink at density d (1: the role's colour), over the surface. */
 function inkColours(mark, covering, dull) {
   const S = rgbOf(mark.surface), C = rgbOf(mark.colour);
@@ -267,28 +283,47 @@ export function densities(q, st, { gamma, ends, cross, base = 1, startPool = 1, 
       }
     });
 
-    q.forEach((p, i) => {
-      const cx = Math.floor(p.x / cell), cy = Math.floor(p.y / cell);
+    // Every point against all those near it: millions of pairs in a scribble. So the numbers are in plain arrays, the
+    // cheapest test comes first, and points in the same cell share their list.
+    const column = (name) => Float64Array.from(q, (p) => p[name]);
+    const xs = column("x"), ys = column("y"), ss = column("s"), nxs = column("nx"), nys = column("ny");
+    const radius = w * .65, apart = w * 3, around = new Map();
+
+    const near = (cx, cy) => {
+      const kk = `${cx},${cy}`;
+      let list = around.get(kk);
+
+      if (!list) {
+        list = [];
+
+        for (let dx = -1; dx <= 1; dx++) {
+          for (let dy = -1; dy <= 1; dy++) {
+            list.push(grid.get(`${cx + dx},${cy + dy}`) ?? []);
+          }
+        }
+
+        list = Int32Array.from(list.flat());
+        around.set(kk, list);
+      }
+
+      return list;
+    };
+
+    for (let i = 0; i < q.length; i++) {
+      const x = xs[i], y = ys[i], s = ss[i], nx = nxs[i], ny = nys[i];
+      const list = near(Math.floor(x / cell), Math.floor(y / cell));
       let over = 0;
 
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dy = -1; dy <= 1; dy++) {
-          for (const j of grid.get(`${cx + dx},${cy + dy}`) ?? []) {
-            if (Math.abs(q[j].s - p.s) < w * 3) {
-              continue;
-            }
+      for (let at = 0; at < list.length; at++) {
+        const j = list[at], dx = (xs[j] - x) / radius, dy = (ys[j] - y) / radius, rr = dx * dx + dy * dy;
 
-            const r = Math.hypot(q[j].x - p.x, q[j].y - p.y) / (w * .65), sin = Math.abs(p.nx * q[j].ny - p.ny * q[j].nx);
-
-            if (r < 1) {
-              over = Math.max(over, (1 - r * r) * clamp(sin * 1.6));
-            }
-          }
+        if (rr < 1 && Math.abs(ss[j] - s) >= apart) {
+          over = Math.max(over, (1 - rr) * clamp(Math.abs(nx * nys[j] - ny * nxs[j]) * 1.6));
         }
       }
 
       out[i] = Math.min(out[i] + cross * over, 2);
-    });
+    }
   }
 
   return out;
@@ -333,11 +368,14 @@ export function steadyLine(q, apart) {
   });
 }
 
-/** Path data along points a to b. */
-const poly = (q, a, b, off = () => [0, 0]) => {
+/** A pen's line has a point every 0.3 CSS px. Its paths only need every third: the curve between those is flatter than a pixel shows. */
+const PATH_STEP = 3;
+
+/** Path data along points a to b, taking every `step`th and always the last. */
+const poly = (q, a, b, off = () => [0, 0], step = 1) => {
   let d = "";
 
-  for (let i = a; i <= b; i++) {
+  for (let i = a; i <= b; i = i < b ? Math.min(b, i + step) : b + 1) {
     const [ox, oy] = off(i);
 
     d += (i === a ? "M" : "L") + f2(q[i].x + ox) + " " + f2(q[i].y + oy);
@@ -364,6 +402,16 @@ export const markSvg = (mark) => markPicture(mark).svg;
  * that starts on an earlier one doesn't show before the pen reaches it.
  */
 export function markPicture(mark) {
+  const { svg, lines, strokeSvgs } = markParts(mark);
+
+  return { svg, lines, strokeSvgs };
+}
+
+/**
+ * The same, with what the SVG is put together from: `parts` are its paths by layer, and `assemble` makes the document
+ * from others in their place, in a view box of its own.
+ */
+export function markParts(mark) {
   const lines = [];
   const own = [];
   const { width: W, height: H, dpr } = mark;
@@ -494,8 +542,10 @@ export function markPicture(mark) {
     const scales = tipped ? q.map((p, i) => ws[i] / Math.max(p.w ?? ws[i], dev * 1.2)) : [];
 
     // every third point (about a CSS px apart) is enough for the wet ink
-    lines.push(q.filter((_, i) => i % 3 === 0 || i === q.length - 1).map((p, index, kept) => {
-      const i = q.indexOf(p);
+    lines.push(q.flatMap((p, i) => {
+      if (i % 3 !== 0 && i !== q.length - 1) {
+        return [];
+      }
 
       return { x: p.x, y: p.y, t: p.t, w: ws[i], rel: d[i] / dMed, speed: Math.max(p.v, 0), ...(tipped && { tip: { ...p.tip, across: p.tip.across * scales[i], along: p.tip.along * scales[i] } }) };
     }));
@@ -505,7 +555,7 @@ export function markPicture(mark) {
       cov += `<path stroke="none" d="${sweepNib(q, 0, q.length - 1, { scales, least: dev * .6 })}"/>`;
     } else {
       for (const [a, b, w] of runs(q.length, (i) => Math.round(ws[i] / (dev * .12)) * dev * .12)) {
-        cov += `<path fill="none" stroke-width="${f2(w)}" d="${poly(q, a, b)}"/>`;
+        cov += `<path fill="none" stroke-width="${f2(w)}" d="${poly(q, a, b, undefined, PATH_STEP)}"/>`;
       }
     }
 
@@ -516,7 +566,7 @@ export function markPicture(mark) {
         continue;
       }
 
-      paint += `<path stroke="${colourAt(dq)}" stroke-width="${f2(Math.max(...ws.slice(a, b + 1)) + dev * 2.5)}" d="${poly(q, a, Math.min(q.length - 1, b + 1))}"/>`;
+      paint += `<path stroke="${colourAt(dq)}" stroke-width="${f2(Math.max(...ws.slice(a, b + 1)) + dev * 2.5)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), undefined, PATH_STEP)}"/>`;
     }
 
     // the ink's texture runs along the stroke: a few channels across the nib, each broken and uneven along its length
@@ -531,7 +581,7 @@ export function markPicture(mark) {
           continue;
         }
 
-        channels += `<path stroke="${deep ? colourAt(1.35) : colourAt(.6)}" stroke-opacity="${f2((dark ? .08 : .11) * o)}" stroke-width="${f2(ws[a] / lanes * .9)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), (i) => [q[i].nx * ws[i] * .5 * f, q[i].ny * ws[i] * .5 * f])}"/>`;
+        channels += `<path stroke="${deep ? colourAt(1.35) : colourAt(.6)}" stroke-opacity="${f2((dark ? .08 : .11) * o)}" stroke-width="${f2(ws[a] / lanes * .9)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), (i) => [q[i].nx * ws[i] * .5 * f, q[i].ny * ws[i] * .5 * f], PATH_STEP)}"/>`;
       }
     }
 
@@ -637,9 +687,15 @@ export function markPicture(mark) {
 <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="${f2(W)}" height="${f2(H)}"><use href="#cov" filter="url(#edge)"/></mask>
 </defs>`;
   const body = (paint, streaks, channels, marks) => `<use href="#cov" filter="url(#halo)"/><g mask="url(#m)"><g filter="url(#tex)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">${paint}${streaks ? `<g filter="url(#soft)">${streaks}</g>` : ""}${channels ? `<g filter="url(#chan)">${channels}</g>` : ""}${marks}</g>${band ? `<rect width="${f2(W)}" height="${f2(H)}" fill="#fff" filter="url(#speck)"/>` : ""}</g><use href="#cov" filter="url(#rim)"/></g>`;
-  const svgOf = (cv, pt, sk, ch, mk) =>
-    `<svg xmlns="${NS}" width="${Math.ceil(W * dpr)}" height="${Math.ceil(H * dpr)}" viewBox="0 0 ${f2(W)} ${f2(H)}">${defs(cv)}${body(pt, sk, ch, mk)}</svg>`;
+  const svgOf = (cv, pt, sk, ch, mk, box = [W, H]) =>
+    `<svg xmlns="${NS}" width="${Math.ceil(W * dpr)}" height="${Math.ceil(H * dpr)}" viewBox="0 0 ${box.map(f2).join(" ")}">${defs(cv)}${body(pt, sk, ch, mk)}</svg>`;
   const strokeSvgs = mark.kind === "stroke" && own.length > 1 ? own.map((o) => svgOf(o.cov, o.paint, "", o.channels, o.marks)) : [];
 
-  return { svg: svgOf(cov, paint, streaks, channels, marks), lines, strokeSvgs };
+  return {
+    svg: svgOf(cov, paint, streaks, channels, marks),
+    lines,
+    strokeSvgs,
+    parts: { cov, paint, streaks, channels },
+    assemble: (parts, box) => svgOf(parts.cov, parts.paint, parts.streaks, parts.channels, marks, box),
+  };
 }

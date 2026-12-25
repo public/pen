@@ -11,7 +11,7 @@ self.onmessage = ({ data }) => {
     } else {
       compositor?.handle(data);
 
-      if (data.type === "frame" && data.ack) {
+      if (data.type === "frame") {
         self.postMessage({ type: "drawn", seq: data.seq });
       }
     }

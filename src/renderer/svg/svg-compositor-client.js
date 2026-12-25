@@ -2,6 +2,9 @@
    The page side of the SVG compositor worker. The visible canvas is transferred once; after that the worker
    owns its pixels. Here the page sends only frame inputs (time, view, reached strokes and their state) and
    the pictures, decoded once and transferred as ImageBitmaps.
+
+   The worker gets one frame at a time. The page can make them faster than it draws them, and in a queue the ink
+   would fall further and further behind the pen, so only the newest one waits.
 */
 
 /** Whether this canvas and browser can hand the SVG compositor's canvas to a worker. */
@@ -22,12 +25,18 @@ export class SvgCompositorClient {
       : new Worker(new URL("./svg-compositor-worker.js", import.meta.url), { type: "module" });
     this.sent = 0;
     this.drawn = 0;
-    // Off by default: the page does not need an answer to every frame. Tools and tests turn it on to wait
-    // until the pixels they are about to look at are the frame they asked for.
-    this.ack = false;
+    this.posted = 0;
+    this.waiting = null;
     this.worker.onmessage = ({ data }) => {
       if (data?.type === "drawn") {
         this.drawn = data.seq;
+      } else if (data?.type === "error") {
+        // that frame is lost, but the ones after it must go on
+        this.drawn = this.posted;
+      }
+
+      if (this.drawn >= this.posted) {
+        this.post();
       }
     };
     this.worker.onerror = (event) => {
@@ -43,16 +52,44 @@ export class SvgCompositorClient {
 
   /** A mark's decoded pictures and the centreline the wet stage reads. */
   pictures({ id, picture, mark, lines, transmittance, whole, strokes }) {
+    // the frame that waits still shows the picture this one replaces
+    this.post();
     this.worker.postMessage({ type: "pictures", id, picture, mark, lines, transmittance, whole, strokes }, [whole, ...strokes]);
   }
 
   /** One frame's inputs. */
   frame(frame) {
     this.sent += 1;
-    this.worker.postMessage({ type: "frame", ...frame, seq: this.sent, ack: this.ack });
+
+    const message = { type: "frame", ...frame, seq: this.sent }, skipped = this.waiting;
+
+    if (skipped && skipped.key === frame.key) {
+      // what a skipped frame would have settled still has to be
+      message.bakes = [...(skipped.bakes ?? []), ...(frame.bakes ?? [])];
+      message.changed = skipped.changed;
+    } else if (skipped) {
+      // the view changed in between, and perhaps back again
+      message.changed = true;
+    }
+
+    this.waiting = message;
+
+    if (this.drawn >= this.posted) {
+      this.post();
+    }
+  }
+
+  /** Sends the frame that waits, if there is one. */
+  post() {
+    if (this.waiting) {
+      this.posted = this.waiting.seq;
+      this.worker.postMessage(this.waiting);
+      this.waiting = null;
+    }
   }
 
   reset() {
+    this.waiting = null;
     this.worker.postMessage({ type: "reset" });
   }
 }
