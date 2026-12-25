@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { findPlace, layoutFan } from "../src/playground/preset-fan.js";
+import { findPlace, HEXAGON_HEIGHT, layoutFan, measureHexagon } from "../src/playground/preset-fan.js";
 
-const size = { width: 120, height: 60 };
+const size = { width: 120, height: 120 * HEXAGON_HEIGHT };
 const desktop = { left: 100, right: 1900, top: 60, bottom: 1000 };
 
 function checkFan(places, bounds) {
@@ -12,7 +12,7 @@ function checkFan(places, bounds) {
     assert.ok(y - size.height / 2 >= bounds.top && y + size.height / 2 <= bounds.bottom, "inside from top to bottom");
 
     for (const other of places.slice(index + 1)) {
-      assert.ok(Math.abs(other.x - x) >= size.width || Math.abs(other.y - y) >= size.height, "none covers another");
+      assert.ok(measureHexagon(other.x - x, other.y - y) >= size.height - 1e-6, "none covers another");
     }
   }
 }
@@ -46,8 +46,8 @@ test("on a phone they fan out above the tools, also from either end of the strip
 });
 
 test("where there is no room, those that fit are shown and none is put outside", () => {
-  const bounds = { left: 100, right: 400, top: 0, bottom: 150 };
-  const places = layoutFan({ anchor: { x: 50, y: 75 }, bounds, side: "right", size, count: 30 });
+  const bounds = { left: 100, right: 400, top: 0, bottom: 230 };
+  const places = layoutFan({ anchor: { x: 50, y: 60 }, bounds, side: "right", size, count: 30 });
 
   assert.ok(places.length > 0 && places.length < 30);
   checkFan(places, bounds);
@@ -55,11 +55,11 @@ test("where there is no room, those that fit are shown and none is put outside",
 });
 
 test("letting go picks the preset under the pointer or just beside it, and nothing further off", () => {
-  const places = [{ x: 200, y: 100 }, { x: 200, y: 168 }];
+  const places = [{ x: 200, y: 100 }, { x: 200, y: 210 }];
 
   assert.equal(findPlace(places, size, { x: 210, y: 105 }), 0);
-  assert.equal(findPlace(places, size, { x: 210, y: 160 }), 1);
-  assert.equal(findPlace(places, size, { x: 270, y: 168 }), 1, "a little past it");
-  assert.equal(findPlace(places, size, { x: 200, y: 133 }), 0, "between two, the nearer");
+  assert.equal(findPlace(places, size, { x: 210, y: 190 }), 1);
+  assert.equal(findPlace(places, size, { x: 275, y: 210 }), 1, "a little past it");
+  assert.equal(findPlace(places, size, { x: 200, y: 153 }), 0, "between two, the nearer");
   assert.equal(findPlace(places, size, { x: 60, y: 100 }), -1, "still on the tool");
 });

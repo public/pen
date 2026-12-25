@@ -1,5 +1,6 @@
 /** A sketch, as the text that the editor opens. */
-export default String.raw`// Lines follow a current and keep an even distance. A few warm ones cross the stream.
+export default String.raw`// Lines follow a current and keep an even distance. A few warm ones cross the
+// stream.
 paper(120, 84);
 speed(120);
 
@@ -7,26 +8,33 @@ const spacing = slider("Spacing", 2.1, 1.2, 5);
 const swirl = slider("Swirl", 2.3, 0, 5);
 const heading = random(-0.5, 0.5);
 const current = (x, y) => heading + noise(x / 34 + 9, y / 34 + 9) * swirl;
-const isInside = ({ x, y }) => x > 4 && x < width - 4 && y > 4 && y < height - 4;
+const isInside = ({ x, y }) =>
+  x > 4 && x < width - 4 && y > 4 && y < height - 4;
 
 function follow(findAngle, gap, shortest) {
   const step = 0.6;
   const taken = nearby(gap);
   const lines = [];
 
-  // Goes along the field one way, until it gets too near to a line, or to itself.
+  // Goes along the field one way, until it gets too near to a line, or to
+  // itself.
   function trace(from, way) {
     const points = [];
     let { x, y } = from;
 
     for (let i = 0; i < 260; i++) {
       const half = findAngle(x, y);
-      const angle = findAngle(x + Math.cos(half) * step * way / 2, y + Math.sin(half) * step * way / 2);
+      const angle = findAngle(
+        x + Math.cos(half) * step * way / 2,
+        y + Math.sin(half) * step * way / 2,
+      );
       x += Math.cos(angle) * step * way;
       y += Math.sin(angle) * step * way;
 
-      const meetsItself = points.some((p, at) => at < points.length - 12 && Math.hypot(p.x - x, p.y - y) < gap * 0.6);
-      if (!isInside({ x, y }) || !taken.isFree(x, y, gap * 0.62) || meetsItself) break;
+      const meetsItself = points.some((p, at) =>
+        at < points.length - 12 && Math.hypot(p.x - x, p.y - y) < gap * 0.6);
+      const isFree = taken.isFree(x, y, gap * 0.62);
+      if (!isInside({ x, y }) || !isFree || meetsItself) break;
       points.push({ x, y });
     }
 
@@ -52,7 +60,10 @@ function follow(findAngle, gap, shortest) {
       const across = findAngle(x, y) + Math.PI / 2;
 
       for (const side of [-gap, gap]) {
-        tryFrom({ x: x + Math.cos(across) * side, y: y + Math.sin(across) * side });
+        tryFrom({
+          x: x + Math.cos(across) * side,
+          y: y + Math.sin(across) * side,
+        });
       }
     }
   }

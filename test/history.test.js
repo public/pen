@@ -22,6 +22,25 @@ test("history remembers states, undoes, redoes and drops a stale redo branch", (
   assert.equal(history.canRedo, false);
 });
 
+test("undo warns once another step like the last ones would push the oldest out", () => {
+  const history = new HistoryStack({ limit: 5 });
+
+  history.remember("a", {});
+  history.measureStep(10);
+  assert.equal(history.isNearlyFull(95, 100), false, "the first few are always kept");
+  history.remember("b", {});
+  history.remember("c", {});
+  assert.equal(history.isNearlyFull(80, 100), false);
+  assert.equal(history.isNearlyFull(95, 100), true);
+  history.undo({});
+  assert.equal(history.isNearlyFull(95, 100), false, "a new stroke drops what could be redone");
+  history.redo({});
+  history.remember("d", {});
+  assert.equal(history.isNearlyFull(0, 100), false);
+  history.remember("e", {});
+  assert.equal(history.isNearlyFull(0, 100), true, "there is a most number of steps too");
+});
+
 test("history trims by snapshot count", () => {
   const history = new HistoryStack({ limit: 2 });
 

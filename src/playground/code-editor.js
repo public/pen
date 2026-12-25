@@ -75,6 +75,22 @@ export class CodeEditor {
     }
   }
 
+  /** Changes one part, which Ctrl+Z also takes back. */
+  replace(start, end, text) {
+    const { scrollTop, scrollLeft } = this.field.closest(".code-editor");
+    const active = document.activeElement;
+
+    this.field.focus({ preventScroll: true });
+    this.field.setSelectionRange(start, end);
+    this.type(text);
+    this.field.closest(".code-editor").scrollTo(scrollLeft, scrollTop);
+
+    // Such as the colour that is being chosen.
+    if (active !== this.field) {
+      active?.focus({ preventScroll: true });
+    }
+  }
+
   get value() {
     return this.field.value;
   }

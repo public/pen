@@ -1,7 +1,8 @@
 /**
- * The presets of a tool, fanned out around its button, so that picking one takes a short move and not a trip to the panel
+ * The presets of a tool, in a honeycomb beside its button, so that picking one takes a short move and not a trip to the panel
  * on the other side. Hold a tool and slide to a preset, or let go and pick it with a click.
  */
+import { isDarkSurface } from "../renderer/svg/pen-mark.js";
 import { drawPenPresetPreview } from "./pen-preset-preview.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
@@ -10,56 +11,63 @@ const HOLD_MS = 280;
 const SLOP = 9;
 /** How far beside a preset still picks it, as a quick slide often stops short or goes past. */
 const REACH = 26;
-const GAP = 8;
-const ANGLE_STEP = Math.PI / 90;
+const GAP = 5;
+/** A hexagon with a flat top, as wide as its box. */
+const HEXAGON = "polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%)";
+/** How high such a hexagon is for its width. */
+export const HEXAGON_HEIGHT = Math.sqrt(3) / 2;
+
+/** How far a point is from the middle of a hexagon, counted so that all of its edge is at half its height. */
+export function measureHexagon(x, y) {
+  return Math.max(Math.abs(y), Math.abs(x) * HEXAGON_HEIGHT + Math.abs(y) / 2);
+}
 
 /**
- * Finds a place for each preset, on arcs around `anchor`, the nearest first. `side` is where the paper lies: "right" of the
- * tools, or "up" from them on a phone. `bounds` is the room there is. Returns the middle of each, as many as fit, arc by arc.
+ * Finds a place for each preset, in a honeycomb that starts beside `anchor`: the cells nearest to it are used. `side` is where the
+ * paper lies: "right" of the tools, or "up" from them on a phone. `bounds` is the room there is. Returns the middle of each, as
+ * many as fit, column by column or row by row.
  */
 export function layoutFan({ anchor, bounds, side, size, count, gap = GAP }) {
-  const outward = side === "up" ? -Math.PI / 2 : 0;
   const half = { x: size.width / 2, y: size.height / 2 };
   const low = { x: bounds.left + half.x, y: bounds.top + half.y };
   const high = { x: bounds.right - half.x, y: bounds.bottom - half.y };
-  const places = [];
 
   if (low.x > high.x || low.y > high.y) {
-    return places;
+    return [];
   }
 
-  const nearest = side === "up" ? anchor.y - high.y : low.x - anchor.x;
-  const farthest = Math.hypot(bounds.right - bounds.left, bounds.bottom - bounds.top) + nearest;
-  const between = (side === "up" ? size.height : size.width) + gap;
+  const up = side === "up";
+  const step = { x: size.width * 0.75 + gap * HEXAGON_HEIGHT, y: size.height + gap };
+  const start = { x: up ? Math.min(high.x, Math.max(low.x, anchor.x)) : low.x, y: up ? high.y : Math.min(high.y, Math.max(low.y, anchor.y)) };
+  const columns = Math.ceil((high.x - low.x) / step.x);
+  const rows = Math.ceil((high.y - low.y) / step.y) + 1;
+  const cells = [];
 
-  // The first arc stands off a little, or its ends would have no room to curve back.
-  for (let radius = nearest + between * 0.3, ring = 0; radius < farthest && places.length < count; radius += between, ring += 1) {
-    for (let turn = 0; turn <= Math.PI / 2 && places.length < count; turn += ANGLE_STEP) {
-      for (const angle of turn === 0 ? [outward] : [outward - turn, outward + turn]) {
-        const x = anchor.x + Math.cos(angle) * radius;
-        const y = anchor.y + Math.sin(angle) * radius;
-        const fits = x >= low.x && x <= high.x && y >= low.y && y <= high.y;
-        const free = places.every((place) => Math.abs(place.x - x) >= size.width + gap || Math.abs(place.y - y) >= size.height + gap);
+  for (let column = -columns; column <= columns; column += 1) {
+    for (let row = -rows; row <= rows; row += 1) {
+      const x = start.x + column * step.x;
+      const y = start.y + (row - Math.abs(column % 2) / 2) * step.y;
 
-        if (fits && free && places.length < count) {
-          places.push({ x, y, ring });
-        }
+      if (x >= low.x && x <= high.x && y >= low.y && y <= high.y) {
+        cells.push({ x, y, away: Math.hypot(x - anchor.x, y - anchor.y) });
       }
     }
   }
 
-  const along = side === "up" ? "x" : "y";
-
-  return places.sort((a, b) => a.ring - b.ring || a[along] - b[along]).map(({ x, y }) => ({ x, y }));
+  return cells
+    .sort((a, b) => a.away - b.away || a.y - b.y)
+    .slice(0, count)
+    .sort((a, b) => (up ? b.y - a.y || a.x - b.x : a.x - b.x || a.y - b.y))
+    .map(({ x, y }) => ({ x, y }));
 }
 
 /** The preset under a point, or the nearest within reach. -1 when there is none. */
 export function findPlace(places, size, { x, y }, reach = REACH) {
   let best = -1;
-  let closest = reach;
+  let closest = size.height / 2 + reach;
 
   for (const [index, place] of places.entries()) {
-    const away = Math.hypot(Math.max(0, Math.abs(place.x - x) - size.width / 2), Math.max(0, Math.abs(place.y - y) - size.height / 2));
+    const away = measureHexagon(place.x - x, place.y - y);
 
     if (away < closest) {
       best = index;
@@ -80,6 +88,7 @@ export function createPresetFan({ narrow, listPresets, onPick }) {
 
   element.className = "preset-fan";
   element.popover = "manual";
+  element.style.setProperty("--hexagon", HEXAGON);
   element.setAttribute("role", "menu");
   document.body.append(element);
 
@@ -133,7 +142,8 @@ export function createPresetFan({ narrow, listPresets, onPick }) {
 
   function createItem(preset, index) {
     const item = document.createElement("button");
-    const sample = document.createElement("i");
+    const cell = document.createElement("i");
+    const sample = document.createElement("b");
     const name = document.createElement("span");
     const { surface, dataUrl } = drawPenPresetPreview({ ...DEFAULT_SETTINGS, ...preset.values }, index + 1);
 
@@ -142,11 +152,13 @@ export function createPresetFan({ narrow, listPresets, onPick }) {
     item.tabIndex = -1;
     item.setAttribute("role", "menuitemradio");
     item.setAttribute("aria-checked", String(preset.inUse));
-    sample.style.backgroundColor = surface;
+    cell.style.backgroundColor = surface;
+    cell.classList.toggle("dark", isDarkSurface(surface));
     sample.style.backgroundImage = `url("${dataUrl}")`;
     name.textContent = preset.short ?? preset.name;
     item.setAttribute("aria-label", preset.name);
-    item.append(sample, name);
+    cell.append(sample, name);
+    item.append(cell);
     item.addEventListener("click", () => open && pick(index));
 
     return item;

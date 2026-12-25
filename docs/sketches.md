@@ -1,6 +1,6 @@
 # Sketches
 
-A sketch is a short program that draws, as people write for pen plotters. Press **Sketch** at the top of the page, and change the code: the preview follows as you type. **Plot** (`Ctrl+Enter`) draws it in ink while you watch, and **Draw at once** gives the finished sheet. **Another one** runs it again with other random numbers.
+A sketch is a short program that draws, as people write for pen plotters. Press **Sketch** at the top of the page, and change the code: the preview follows as you type. **Plot here** (`Ctrl+Enter`) draws it in real ink right there, on a sheet of its own, and the page stays as it is. **Plot on the page** draws it on the page while you watch, and **Put on the page** gives the finished drawing at once. Then it is a drawing like any other: draw on it by hand, undo, save or export it. If there is a drawing already, a plot can also go on top of it. **Another one** runs it again with other random numbers.
 
 Sketches are plain JavaScript with some words added. Sizes are in mm, from the top left of the paper, with y going down.
 
@@ -16,7 +16,9 @@ for (let y = 12; y < height - 10; y += gap) {
 }
 ```
 
-What you write is kept in this browser. Changing one of the examples makes a copy, so the example stays as it was.
+Click a `pen(…)` in the code to see a line drawn with it, try the other kinds of pen, or choose its colour. In the preview, the wheel or two fingers zoom, and dragging moves it.
+
+What you write is kept in this browser. Changing one of the examples makes a copy, so the example stays as it was. **Export code** saves a sketch as a `.js` file, and **Import code** opens one that you wrote elsewhere. A version is kept each time you plot, or when you press **Keep version**, up to the last 30. Opening an older one keeps the present one first.
 
 ## Paper and pens
 
@@ -83,6 +85,6 @@ A sketch runs in a sandbox: it cannot see the page, your drawings or the network
 
 ## SVG files
 
-**Open SVG file** plots a file from another program, such as Inkscape, vsketch or vpype. Pen draws the outline of every shape at its real size, or smaller if it does not fit. Each layer and each colour gets a pen that you choose. As with an AxiDraw, layers whose names start with `%` are left out. Text has to be turned into paths first, and filled areas give their outline only.
+**Open SVG file**, on the Drawings screen, plots a file from another program, such as Inkscape, vsketch or vpype. Pen draws the outline of every shape at its real size, or smaller if it does not fit. Each layer and each colour gets a pen that you choose. As with an AxiDraw, layers whose names start with `%` are left out. Text has to be turned into paths first, and filled areas give their outline only.
 
 **Change the order of the lines to travel less** goes to the nearest line each time, and draws lines from either end. It keeps the order of the pens.

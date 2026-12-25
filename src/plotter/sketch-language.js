@@ -19,6 +19,8 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const sliders = [];
   const printed = [];
   const kept = [];
+  const penCalls = [];
+  const MOST_PEN_CALLS = 2000;
   let matrix = [1, 0, 0, 1, 0, 0];
   let penNow = -1;
   let speedNow = null;
@@ -277,6 +279,12 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
       const same = pens.findIndex((other) => JSON.stringify(other) === JSON.stringify(pen));
 
       penNow = same >= 0 ? same : pens.push(pen) - 1;
+
+      // For the editor, which shows the pen where it is taken up.
+      if (penCalls.length < MOST_PEN_CALLS) {
+        penCalls.push({ pen: penNow, stack: String(new Error().stack) });
+      }
+
       open = null;
       return withPen(penNow);
     },
@@ -421,7 +429,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     height: { get: () => paper.height, enumerable: true, configurable: true },
   });
 
-  return { language, finish: () => ({ ...paper, pens, lines, sliders, printed }) };
+  return { language, finish: () => ({ ...paper, pens, lines, sliders, printed, penCalls }) };
 }
 
 /** The sketch as the body of a function that sees the words above. The sketch itself starts on a line of its own. */

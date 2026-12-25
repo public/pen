@@ -1,5 +1,6 @@
 /** A sketch, as the text that the editor opens. */
-export default String.raw`// Two pendulums each way that slowly run down, with a pen between them. One line from start to end.
+export default String.raw`// Two pendulums each way that slowly run down, with a pen between them. One
+// line from start to end.
 paper(120, 84);
 speed(150);
 
@@ -15,15 +16,19 @@ function swing(t) {
   const second = Math.exp(-friction * 1.7 * t);
 
   return [
-    34 * Math.sin(across * angle + phases[0]) * first + 15 * Math.sin((up + drift) * angle + phases[1]) * second,
-    27 * Math.sin((up + drift) * angle + phases[2]) * first + 9 * Math.sin((across - drift) * angle) * second,
+    34 * Math.sin(across * angle + phases[0]) * first
+      + 15 * Math.sin((up + drift) * angle + phases[1]) * second,
+    27 * Math.sin((up + drift) * angle + phases[2]) * first
+      + 9 * Math.sin((across - drift) * angle) * second,
   ];
 }
 
-// How far it swings depends on how it was let go, so measure it, and fill the paper.
+// How far it swings depends on how it was let go, so measure it, and fill the
+// paper.
 const places = Array.from({ length: 1500 }, (_, i) => swing(i / 1499));
 const [xs, ys] = [0, 1].map(axis => places.map(place => place[axis]));
-const [left, right, top, bottom] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+const [left, right] = [Math.min(...xs), Math.max(...xs)];
+const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
 const roomX = 100 / (right - left);
 const roomY = 74 / (bottom - top);
 const least = Math.min(roomX, roomY) * 1.25;

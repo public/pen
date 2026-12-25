@@ -20,13 +20,13 @@
       <button type="button" id="toggle-tools" class="bar-button bar-icon" aria-label="Show or hide tools" title="Show or hide tools" aria-controls="tool-rail" aria-expanded="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9.5 5v14" /></svg></button>
       <h1 class="playground-title">Pen</h1>
       <button type="button" id="open" class="bar-button" title="Your drawings and the examples"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" /></svg><span class="bar-word">Drawings</span></button>
-      <button type="button" id="open-plotter" class="bar-button" title="Draw with code, or plot a file"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg><span class="bar-word">Sketch</span></button>
+      <button type="button" id="open-plotter" class="bar-button" title="Draw with code"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg><span class="bar-word">Sketch</span></button>
       <button type="button" id="drawing-menu-button" class="bar-button" popovertarget="drawing-menu" title="This drawing"><span id="drawing-name">Untitled</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg></button>
       <span class="bar-space"></span>
       <button type="button" id="pause" class="bar-button" title="The pen waits where it is, and the ink goes on" hidden>Pause</button>
       <button type="button" id="stop" class="bar-button" title="Keeps what is drawn so far" hidden>Stop</button>
       <button type="button" id="skip" class="bar-button" title="Draws the rest at once" hidden>Skip to the end</button>
-      <button type="button" id="undo" class="bar-button bar-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9" /></svg></button>
+      <button type="button" id="undo" class="bar-button bar-icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9" /></svg><svg class="undo-warning" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 21H2Z" /><path d="M12 10v5M12 18v.01" /></svg></button>
       <button type="button" id="redo" class="bar-button bar-icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h5" /></svg></button>
       <button type="button" id="zoom-button" class="bar-button" popovertarget="zoom-menu" title="Zoom">100%</button>
       <button type="button" id="save">Export</button>
@@ -75,6 +75,7 @@
       <canvas id="light-layer" aria-hidden="true"></canvas>
       <svg id="tip-outlines" aria-hidden="true">
         <g id="placed-words" class="placed" display="none"><path class="halo" /><path /></g>
+        <path id="waiting-words" class="waiting" />
         <g class="guides"><path class="halo" /><path /></g>
         <g class="played" display="none"><path class="halo" /><path /></g>
         <g class="own" display="none"><path class="halo" /><path /></g>
@@ -280,9 +281,6 @@
       <div class="drawings-page">
         <header>
           <h1 id="plotter-title" data-plotter="title">Sketch</h1>
-          <button type="button" class="ma-quiet" data-plotter="to-sketches">Write a sketch</button>
-          <button type="button" class="ma-quiet" data-plotter="open-file">Open SVG file</button>
-          <input type="file" data-plotter="file" accept=".svg,image/svg+xml" hidden>
           <form method="dialog"><button type="submit" class="ma-quiet">Back to the page</button></form>
         </header>
         <div class="plotter-columns">
@@ -292,6 +290,13 @@
               <label class="ma-label" hidden>Name <input type="text" data-plotter="name" maxlength="80" autocomplete="off"></label>
               <button type="button" class="ma-quiet" data-plotter="new">New</button>
               <button type="button" class="ma-quiet" data-plotter="remove" hidden>Delete</button>
+            </div>
+            <div class="plotter-row plotter-files" data-for="sketch">
+              <button type="button" class="ma-quiet" data-plotter="open-file" title="Opens a .js file from your computer as a sketch of yours">Import code</button>
+              <input type="file" data-plotter="file" accept=".js,.mjs,.txt,text/javascript" hidden>
+              <button type="button" class="ma-quiet" data-plotter="save-file" title="Saves the code as a .js file">Export code</button>
+              <button type="button" class="ma-quiet" data-plotter="keep-version" title="A version is also kept each time you plot" hidden>Keep version</button>
+              <label class="ma-label" hidden>Versions <select data-plotter="versions"></select></label>
             </div>
             <div class="code-editor" data-for="sketch" data-plotter="editor">
               <div class="code-numbers" data-numbers aria-hidden="true"></div>
@@ -303,14 +308,30 @@
             <div class="plotter-pens" data-for="file" data-plotter="pens"></div>
             <p class="note" data-for="file" data-plotter="notes"></p>
             <p class="plotter-message" data-plotter="message" role="status"></p>
-            <p class="note" data-for="sketch">Sizes are in mm. Ctrl+Enter plots it. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
+            <p class="note" data-for="sketch">Click a <code>pen(…)</code> to try other pens. Ctrl+Enter plots it here. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
           </section>
           <section class="plotter-result" aria-label="Preview">
-            <canvas data-plotter="preview" role="img" aria-label="The lines that will be drawn"></canvas>
+            <div class="plotter-preview">
+              <canvas data-plotter="preview" role="img" tabindex="0" aria-label="The lines that will be drawn. Plus and minus zoom, arrows move, and 0 shows all."></canvas>
+              <canvas class="plotter-ink" data-plotter="ink" aria-hidden="true" hidden></canvas>
+              <div class="plotter-zoom plotter-ink-bar" data-plotter="ink-bar" hidden>
+                <button type="button" class="ma-quiet" data-plotter="ink-pause">Pause</button>
+                <button type="button" class="ma-quiet" data-plotter="ink-skip" title="Draws the rest at once">Skip</button>
+                <button type="button" class="ma-quiet" data-plotter="ink-close" title="Back to the plain lines">Show lines</button>
+                <output data-plotter="ink-done"></output>
+              </div>
+              <div class="plotter-zoom">
+                <button type="button" class="ma-quiet" data-plotter="zoom-out" aria-label="Zoom out" disabled>−</button>
+                <button type="button" class="ma-quiet" data-plotter="zoom-fit" title="Shows all of it">100%</button>
+                <button type="button" class="ma-quiet" data-plotter="zoom-in" aria-label="Zoom in">+</button>
+              </div>
+            </div>
             <p class="note" data-plotter="facts"></p>
+            <label class="ma-label" hidden>Draw on <select data-plotter="sheet"><option value="new">A new sheet</option><option value="this">Top of the drawing on the page</option></select></label>
             <div class="ma-form-actions">
-              <button type="button" data-plotter="plot">Plot</button>
-              <button type="button" class="ma-quiet" data-plotter="finish">Draw at once</button>
+              <button type="button" data-plotter="plot-here" title="Draws it in real ink in this preview, and leaves the page as it is">Plot here</button>
+              <button type="button" class="ma-quiet" data-plotter="plot" title="The pen draws it while you watch">Plot on the page</button>
+              <button type="button" class="ma-quiet" data-plotter="finish" title="All of it at once, to draw on">Put on the page</button>
               <button type="button" class="ma-quiet" data-for="sketch" data-plotter="another" title="The same sketch with other random numbers">Another one</button>
             </div>
             <div class="plotter-sliders" data-for="sketch" data-plotter="sliders"></div>
@@ -319,6 +340,11 @@
             <label><input type="checkbox" data-plotter="travel"> Show where the pen travels in the air</label>
           </section>
         </div>
+      </div>
+      <div class="menu pen-tooltip" data-plotter="pen-tooltip" popover role="dialog" aria-label="This pen">
+        <div class="pen-tooltip-samples" data-samples></div>
+        <div class="pen-tooltip-kinds" data-kinds></div>
+        <label class="ma-label">Colour <input type="color"></label>
       </div>
     </dialog>
     <script type="module" src="src/playground/main.js"></script>

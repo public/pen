@@ -4,11 +4,16 @@ import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 
 import { SKETCH_EXAMPLES } from "../src/hand/examples.js";
+import { findPenCallAt, findPenCalls, listPensOf } from "../src/playground/pen-calls.js";
+import { penOfWord } from "../src/playground/pen-tooltip.js";
+import { MOST_ZOOM, PreviewPlace } from "../src/playground/preview-view.js";
 import { colourCode, findIndent } from "../src/playground/code-editor.js";
 import { KeptSketches } from "../src/playground/kept-sketches.js";
 import { describePaperSize, describeTime } from "../src/playground/plotter-screen.js";
 import { createSketchLanguage, runTrustedSketch } from "../src/plotter/sketch-language.js";
-import { buildSketchProgram } from "../src/plotter/sketch-runner.js";
+import { buildSketchProgram, readPenCalls } from "../src/plotter/sketch-runner.js";
+import { findSheetView, planSheet } from "../src/playground/sketch-ink.js";
+import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 
 const run = (code, options) => runTrustedSketch(code, options);
 const round = (values) => Array.from(values, (value) => Math.round(value * 100) / 100);
@@ -124,10 +129,18 @@ test("the sketches that come with Pen run, and credit whose idea they are", asyn
   }
 
   for (const id of ["fracture", "hyphae", "breath-lines", "drifting-rings"]) {
-    assert.match(SKETCH_EXAMPLES.find((example) => example.id === id).sketch, /by Anders Hoff, https:\/\/github\.com\/inconvergent\/[\w-]+ \(MIT licence\)/);
+    assert.match(SKETCH_EXAMPLES.find((example) => example.id === id).sketch.replaceAll("\n// ", " "), /by Anders Hoff, https:\/\/github\.com\/inconvergent\/[\w-]+ \(MIT licence\)/);
   }
 
   assert.match(await readFile(new URL("../src/sketches/LICENSE-inconvergent", import.meta.url), "utf8"), /Anders Hoff/);
+});
+
+test("the code of the examples fits in 80 columns", () => {
+  for (const { id, sketch } of SKETCH_EXAMPLES) {
+    for (const [index, line] of sketch.split("\n").entries()) {
+      assert.ok(line.length <= 80, `${id}, line ${index + 1} has ${line.length}`);
+    }
+  }
 });
 
 test("the guide has every word of the language", async () => {
@@ -163,7 +176,7 @@ test("your sketches are kept, each with a name of its own, and broken storage is
 
   const again = new KeptSketches(storage);
 
-  assert.deepEqual(again.sketches, [{ id: one.id, name: "My sketch", code: "c" }, { id: other.id, name: "My sketch 2", code: "b" }]);
+  assert.deepEqual(again.sketches, [{ id: one.id, name: "My sketch", code: "c", versions: [] }, { id: other.id, name: "My sketch 2", code: "b", versions: [] }]);
   assert.equal(again.last, other.id);
   again.remove(one.id);
   assert.notEqual(again.add("New", "").id, other.id);
@@ -171,8 +184,92 @@ test("your sketches are kept, each with a name of its own, and broken storage is
   assert.deepEqual(new KeptSketches({ getItem: () => '{"sketches":[{"id":1},null]}' }).sketches, []);
 });
 
+test("versions are kept once each, the oldest make way, and a full browser loses nothing", () => {
+  const stored = new Map();
+  let isFull = false;
+  const storage = { getItem: (key) => stored.get(key) ?? null, setItem(key, value) { if (isFull) { throw new Error("full"); } stored.set(key, value); } };
+  const kept = new KeptSketches(storage);
+  const { id } = kept.add("My sketch", "0");
+
+  assert.equal(kept.keepVersion(id, 1), true);
+  assert.equal(kept.keepVersion(id, 2), false, "nothing has changed");
+
+  for (let count = 1; count <= 40; count += 1) {
+    kept.change(id, { code: String(count) });
+    kept.keepVersion(id, count + 1);
+  }
+
+  const { versions } = new KeptSketches(storage).find(id);
+
+  assert.deepEqual([versions.length, versions[0].code, versions.at(-1)], [30, "11", { at: 41, code: "40" }]);
+  kept.find(id).code = "more";
+  isFull = true;
+  assert.throws(() => kept.keepVersion(id), /full/);
+  assert.equal(kept.find(id).versions.length, 30);
+  assert.equal(kept.keepVersion("fracture"), false, "the examples have no versions");
+});
+
+test("a pen in the code is found where it is written, not in words or comments", () => {
+  const code = 'pen("gel");\n// pen("no")\nprint("pen(");\nconst a = pen(\n  kinds[(i)], { color: "teal" });\nmy.pen("no"); open();';
+  const calls = findPenCalls(code);
+
+  assert.deepEqual(calls.map(({ line, column, kind, color }) => [line, column, kind?.text, color?.text]), [[1, 1, "gel", undefined], [4, 11, undefined, "teal"]]);
+  assert.equal(code.slice(calls[1].start, calls[1].end), 'pen(\n  kinds[(i)], { color: "teal" })');
+  assert.equal(code.slice(calls[1].color.start, calls[1].color.end), "teal");
+  assert.equal(findPenCallAt(code, code.indexOf("teal"))?.line, 4);
+  assert.equal(findPenCallAt(code, code.indexOf("print")), null);
+  assert.doesNotThrow(() => findPenCalls("pen(((("));
+  assert.deepEqual(["fountain", "gel", "embossing", "crayon"].map(penOfWord), ["fountain-pen", "gel", "embossing-tool", null]);
+});
+
+test("each pen is known by the place in the sketch that took it up, also in a loop", () => {
+  const code = '\nfor (const color of ["red", "blue"]) pen("gel", { color });\nconst take = () =>\n  pen("fountain");\ntake();\nline(1, 1, 5, 5);';
+  const { program, firstLine } = buildSketchProgram(code, { seed: 1 });
+  let result = null;
+
+  vm.runInNewContext(program, { postMessage: (value) => { result = value; } }, { filename: "blob:null/sketch" });
+
+  const taken = readPenCalls(result.penCalls, firstLine, code.split("\n").length);
+  const [loop, inside] = findPenCalls(code);
+
+  assert.deepEqual(listPensOf(loop, taken).map((pen) => result.pens[pen].inkColor), ["red", "blue"]);
+  assert.deepEqual(listPensOf(inside, taken).map((pen) => result.pens[pen].pen), ["fountain-pen"]);
+  assert.deepEqual(readPenCalls("nonsense", 1, 5), []);
+  assert.deepEqual(readPenCalls([{ stack: null }, undefined], 1, 5), []);
+});
+
+test("the preview zooms on the point under the pointer, and never leaves the paper", () => {
+  const place = new PreviewPlace();
+  const at = (x, y) => [place.x + (x - 0.5) / place.zoom, place.y + (y - 0.5) / place.zoom].map((value) => Math.round(value * 1e6) / 1e6);
+  const before = at(0.7, 0.3);
+
+  place.zoomAt(5, 0.7, 0.3);
+  assert.deepEqual(at(0.7, 0.3), before);
+  place.moveBy(-9, 9);
+  assert.deepEqual([at(1, 1)[0], at(0, 0)[1]], [1, 0]);
+  place.zoomAt(1e9, 0.5, 0.5);
+  assert.equal(place.zoom, MOST_ZOOM);
+  place.zoomAt(1e-9, 0, 0);
+  assert.deepEqual([place.zoom, place.x, place.y], [1, 0.5, 0.5]);
+});
+
 test("times and papers are told as people say them", () => {
   assert.deepEqual([0.2, 59, 61, 3700].map(describeTime), ["1 s", "59 s", "1 min 1 s", "1 h 2 min"]);
   assert.equal(describePaperSize({ width: 297, height: 210 }), "A4 paper");
   assert.equal(describePaperSize({ width: 120, height: 84 }), "120 × 84 mm paper");
+});
+
+test("ink in the preview goes on a sheet the size of the paper, and shows the same part as the lines", () => {
+  const plot = { width: 100, height: 50, pens: [{ pen: "gel-pen", inkColor: "#112233", nibWidth: 0.5 }], lines: [{ pen: 0, corners: [], rests: [], xs: Float32Array.of(0, 100), ys: Float32Array.of(0, 50) }] };
+  const { page, performance } = planSheet(plot, { scale: 0.5, speed: 60, settings: DEFAULT_SETTINGS });
+  const drawn = [...performance.x.keys()].filter((index) => performance.height[index] === 0);
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 0.01, `${actual} is not ${expected}`);
+
+  assert.deepEqual(page, { width: 50, height: 25 });
+  near(performance.x[drawn[0]], -25);
+  near(performance.y[drawn[0]], 12.5);
+  near(performance.x[drawn.at(-1)], 25);
+  near(performance.y[drawn.at(-1)], -12.5);
+  assert.deepEqual(findSheetView({ x: 0.5, y: 0.5, zoom: 1 }, page), { x: 0, y: 0, zoom: 1 });
+  assert.deepEqual(findSheetView({ x: 0.75, y: 0.25, zoom: 2 }, page), { x: 12.5, y: 6.25, zoom: 2 });
 });

@@ -17,6 +17,7 @@ function createPlacer({ ready = true, overWebPage = false } = {}) {
     overWebPage,
     seed: 1,
     shownView: { x: 0, y: 0, zoom: 1 },
+    findOpenArea: () => ({ left: 0, right: 200, top: 100, bottom: 0 }),
     settings: { ...DEFAULT_SETTINGS, text: "hi" },
     planText() {
       plans += 1;
@@ -32,7 +33,7 @@ function createPlacer({ ready = true, overWebPage = false } = {}) {
   return { placer, playground, written, attributes, countPlans: () => plans };
 }
 
-const bounds = { width: 800, height: 400 };
+const bounds = { left: 0, top: 0, width: 800, height: 400 };
 const at = (clientX, clientY) => ({ clientX, clientY });
 
 test("the preview is the path of the pen around its own middle", () => {
@@ -78,6 +79,25 @@ test("a click writes the words there, and the next preview waits until the point
   assert.equal(placer.isShown, false);
   placer.follow({ x: 20, y: 5 }, at(480, 180));
   assert.equal(placer.isShown, true);
+});
+
+test("words that wait for the pen stay outlined where they were placed, until it starts on them", () => {
+  const { playground } = createPlacer();
+  const outline = {};
+  const placer = new TextPlacer(playground, null, { setAttribute: (name, value) => (outline[name] = value) });
+  const entry = { text: "hi", seed: 1, place: { x: 10, y: 5 }, performance: {}, paths: [{ xs: [10, 20], ys: [5, 0] }] };
+
+  playground.waitingWriting = [entry];
+  placer.showWaiting(bounds, 4);
+  assert.equal(outline.d, "M440.0,180.0L480.0,200.0");
+
+  playground.shownView = { x: 10, y: 5, zoom: 1 };
+  placer.showWaiting(bounds, 4);
+  assert.equal(outline.d, "M400.0,200.0L440.0,220.0", "they move with the paper");
+
+  entry.started = true;
+  placer.showWaiting(bounds, 4);
+  assert.equal(outline.d, "");
 });
 
 test("a hand that is still loading shows as a box, and a web page keeps its own place to write", () => {

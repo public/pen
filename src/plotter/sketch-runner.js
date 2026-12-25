@@ -31,6 +31,21 @@ export function buildSketchProgram(code, options) {
   return { program: `${before}${code}${AFTER_SKETCH}\npostMessage(finish());`, firstLine: before.split("\n").length };
 }
 
+/** On which line and column of the sketch each pen was taken up. Browsers write a stack each in their own way, but all end a place with :line:column. */
+export function readPenCalls(calls, firstLine, lineCount) {
+  return (Array.isArray(calls) ? calls : []).flatMap(({ pen, stack } = {}) => {
+    for (const [, line, column] of String(stack).slice(0, 4000).matchAll(/:(\d+):(\d+)/g)) {
+      const at = Number(line) - firstLine + 1;
+
+      if (at >= 1 && at <= lineCount) {
+        return [{ pen, line: at, column: Number(column) }];
+      }
+    }
+
+    return [];
+  });
+}
+
 export class SketchProblem extends Error {
   constructor(message, line = null) {
     super(message);
@@ -114,7 +129,7 @@ export class SketchRunner {
           end();
 
           if (problem === undefined) {
-            resolve(result);
+            resolve({ ...result, penCalls: readPenCalls(result?.penCalls, firstLine, lineCount) });
             return;
           }
 

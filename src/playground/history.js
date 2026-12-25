@@ -1,3 +1,8 @@
+/** How many of the last steps say how large the next will be. */
+const REMEMBERED_STEPS = 4;
+/** Fewer steps than this are kept whatever they take. */
+export const FEWEST_KEPT = 3;
+
 /** Undo/redo stack for GPU sheet snapshots, bounded by snapshot count. */
 export class HistoryStack {
   constructor({ limit = 256, dispose = null } = {}) {
@@ -5,6 +10,26 @@ export class HistoryStack {
     this.dispose = dispose;
     this.undoEntries = [];
     this.redoEntries = [];
+    /** What the last few steps took, in bytes. */
+    this.stepBytes = [];
+  }
+
+  /** Another step was kept, and took this much. */
+  measureStep(bytes) {
+    if (bytes > 0) {
+      this.stepBytes = [...this.stepBytes, bytes].slice(-REMEMBERED_STEPS);
+    }
+  }
+
+  /** Whether another step, as large as the recent ones, would push the oldest out. `used` and `budget` are in bytes. */
+  isNearlyFull(used, budget) {
+    // Another stroke makes room first, by dropping what could be redone.
+    if (this.redoEntries.length > 0) {
+      return false;
+    }
+
+    return this.undoEntries.length >= this.limit
+      || (this.undoEntries.length >= FEWEST_KEPT && used + Math.max(0, ...this.stepBytes) > budget);
   }
 
   clear() {

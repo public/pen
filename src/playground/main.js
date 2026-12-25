@@ -25,7 +25,7 @@ import { applyPagePalette, watchPagePalette } from "./page-background.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { FrameHistory, summarize } from "./frame-history.js";
 import { nextView } from "./follow-camera.js";
-import { HistoryStack } from "./history.js";
+import { FEWEST_KEPT, HistoryStack } from "./history.js";
 import { keepPen } from "./kept-pen.js";
 import { connectPlotter } from "./plotter-screen.js";
 import { placePlot } from "../plotter/plot.js";
@@ -190,6 +190,16 @@ function listLinePoints({ points }) {
   return points.length === 1 ? [first, { x: first.x + DOT_MM, y: first.y }] : points;
 }
 
+/** Moves paths so that the middle of them all is at a place. */
+function centrePaths(paths, { x, y }) {
+  const box = findBox(paths);
+
+  return box ? movePaths(paths, x - (box.left + box.right) / 2, y - (box.bottom + box.top) / 2) : paths;
+}
+
+/** A hand that made way for your own line goes on this long after it. */
+const RESUME_AFTER_MS = 900;
+
 export class Playground {
   constructor(gl, canvas, settings = chooseSettings(loadSettings(), location.hash), mode = gl ? "webgl" : "svg") {
     this.gl = gl;
@@ -235,12 +245,12 @@ export class Playground {
     this.automaticQuality = new AutomaticQuality();
     this.graph = new MotionGraph(byId("motion-graph"));
     this.lineGraph = new LineGraph(byId("line-graph"));
-    this.placer = new TextPlacer(this, byId("placed-words"));
+    this.placer = new TextPlacer(this, byId("placed-words"), byId("waiting-words"));
     this.learnedHandwriting = new LearnedHandwriting(() => {
       this.placer.forget();
 
-      if (this.waitingText) {
-        this.writeOnPage(this.waitingText, this.waitingPlace);
+      if (this.waitingWriting.length > 0) {
+        this.planWaitingWriting();
         return;
       }
 
@@ -280,8 +290,8 @@ export class Playground {
     this.edits = 0;
     /** True while the ink of a whole drawing is made or moved, when nothing else may touch the sheet. */
     this.busy = false;
-    /** Text that waits for its learned hand to load. */
-    this.waitingText = null;
+    /** Texts and drawings that wait for the pen, or for their learned hand to load. One that has `started` goes on where it was. */
+    this.waitingWriting = [];
     /** What the panels cover of the paper, in CSS pixels, set by the page. */
     this.covered = () => ({ left: 0, right: 0, top: 0, bottom: 0 });
     /** True on a new sheet for your own lines. The last ones are kept until you draw, so that they can still be replayed. */
@@ -301,6 +311,10 @@ export class Playground {
     this.needsDrawing = true;
     /** True while the graphics card still compiles what the first ink needs. */
     this.inkIsWaiting = false;
+    /** True while the canvas shows the ink of the Sketch screen. */
+    this.lent = false;
+    /** That ink, once there is some. */
+    this.sketchInk = null;
 
     this.applyQuality();
     this.applySurface();
@@ -321,6 +335,8 @@ export class Playground {
     this.historyJobIdle = null;
     this.historyJobCancel = null;
     this.gpuHistoryBudget = 0;
+    /** The size of undo after the last step was kept. */
+    this.historyBytesBefore = 0;
     this.updateHistoryBudget();
     this.onHistoryChange = null;
     this.updateHistoryButtons();
@@ -347,6 +363,7 @@ export class Playground {
       ? overrideBytes
       : Math.max(vramGb * 1024 * mb * 0.15, estimate * 4.25);
     this.history.limit = 256;
+    this.updateHistoryButtons();
   }
 
   disposeHistoryState(state) {
@@ -548,11 +565,20 @@ export class Playground {
 
     const gpuEntries = [...this.history.undoEntries, ...this.history.redoEntries].filter((entry) => entry.state?.gpu);
 
-    while (gpuEntries.length > 3 && this.simulation.historyBytes > this.gpuHistoryBudget) {
+    this.history.measureStep(this.simulation.historyBytes - this.historyBytesBefore);
+
+    while (gpuEntries.length > FEWEST_KEPT && this.simulation.historyBytes > this.gpuHistoryBudget) {
       this.history.remove(gpuEntries.shift());
     }
 
     this.history.trim();
+    this.historyBytesBefore = this.simulation.historyBytes;
+    this.updateHistoryButtons();
+  }
+
+  /** Whether the next stroke will probably push the oldest step out of undo. */
+  get isUndoNearlyFull() {
+    return Boolean(this.history && this.simulation) && this.history.isNearlyFull(this.simulation.historyBytes, this.gpuHistoryBudget);
   }
 
   scheduleHistorySnapshot(delay = HISTORY_PAUSE_MS) {
@@ -741,6 +767,7 @@ export class Playground {
 
     Object.assign(this, state.sheet, { drawnLines: structuredClone(state.sheet.drawnLines), freehandStrokes: [...state.sheet.freehandStrokes] });
     this.freehand = null;
+    this.waitingWriting = this.waitingWriting.filter(({ started }) => !started);
     this.freehandRun = null;
     // Neither a replay nor writing goes on over what came back.
     this.time = this.playedDuration;
@@ -760,6 +787,12 @@ export class Playground {
   }
 
   undo() {
+    // What has yet to be written is the last thing you did.
+    if (this.waitingWriting.at(-1)?.started === undefined && this.waitingWriting.length > 0) {
+      this.waitingWriting.pop();
+      return true;
+    }
+
     if (this.svg || !this.simulation || !this.history?.canUndo) {
       return false;
     }
@@ -840,6 +873,7 @@ export class Playground {
       return;
     }
 
+    this.setWritingAside();
     this.finishPerforming();
     this.writeWaitingLines();
     this.layFreshSheet();
@@ -1028,6 +1062,32 @@ export class Playground {
     return this.settings.surface === "web";
   }
 
+  /** Lets another sheet draw on the canvas of the page. Says whether anything else was on it. */
+  lendCanvas(width, height) {
+    const { canvas } = this;
+    const isNew = !this.lent || canvas.width !== width || canvas.height !== height;
+
+    this.lent = true;
+
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    return isNew;
+  }
+
+  takeCanvasBack() {
+    if (!this.lent) {
+      return;
+    }
+
+    this.lent = false;
+    this.resizeCanvas();
+    this.redrawAll = true;
+    this.draw();
+  }
+
   applySurface() {
     this.webPage.show(this.overWebPage);
     applyPagePalette(this.settings);
@@ -1039,54 +1099,48 @@ export class Playground {
   }
 
   /** Writes the text in the chosen hand. The sheet stays empty until a learned hand is ready. */
-  writeText(page) {
-    const { settings } = this;
-
+  writeText(page, { settings, seed } = this) {
     if (settings.letters === "own") {
-      return layOutHandwriting(settings.text, settings, page, this.seed);
+      return layOutHandwriting(settings.text, settings, page, seed);
     }
 
     const learnedWords = this.learnedHandwriting.find(settings.text, settings.letters);
 
-    return learnedWords ? layOutHandwriting(settings.text, settings, page, this.seed, learnedWords) : [];
+    return learnedWords ? layOutHandwriting(settings.text, settings, page, seed, learnedWords) : [];
   }
 
   /** Writes in one part of the page, given in mm from its middle. */
-  writeInArea(area, margin = HANDWRITING_MARGIN_MM) {
+  writeInArea(area, margin = HANDWRITING_MARGIN_MM, writing = this) {
     const size = {
       width: area.right - area.left + margin * 2,
       height: area.top - area.bottom + margin * 2,
     };
 
-    return movePaths(this.writeText(size), (area.left + area.right) / 2, (area.top + area.bottom) / 2);
+    return movePaths(this.writeText(size, writing), (area.left + area.right) / 2, (area.top + area.bottom) / 2);
   }
 
   /** The words as they would be written now. Until a learned hand is ready, built-in letters show about how big they will be. */
   planText() {
-    const paths = this.writeInArea(this.findOpenArea(), 0);
+    const { settings } = this;
+    // Only one text can be learned at a time, and those that were placed go first.
+    const waiting = this.waitingWriting.find(({ performance }) => !performance);
+    const mayAsk = !waiting || (waiting.settings.text === settings.text && waiting.settings.letters === settings.letters);
+    const paths = mayAsk || settings.letters === "own" ? this.writeInArea(this.findOpenArea(), 0) : [];
 
-    if (paths.length > 0 || this.settings.letters === "own" || !this.settings.text.trim()) {
+    if (paths.length > 0 || settings.letters === "own" || !settings.text.trim()) {
       return { paths, ready: true };
     }
 
-    const { left, right, top, bottom } = this.findOpenArea();
-
-    return {
-      paths: layOutHandwriting(this.settings.text, { ...this.settings, letters: "own" }, { width: right - left, height: top - bottom }, this.seed),
-      ready: false,
-    };
+    return { paths: this.guessPaths(this), ready: false };
   }
 
-  /** The words with their middle at a place on the sheet. */
-  writeAround({ x, y }) {
-    const paths = this.writeInArea(this.findOpenArea(), 0);
-    const box = findBox(paths);
-
-    return box ? movePaths(paths, x - (box.left + box.right) / 2, y - (box.bottom + box.top) / 2) : paths;
+  /** About as much room as the words will take, while their hand still loads. */
+  guessPaths({ settings, seed, area = this.findOpenArea() }) {
+    return this.writeInArea(area, 0, { settings: { ...settings, letters: "own" }, seed });
   }
 
-  writeInNoteArea() {
-    return this.writeInArea(this.webPage.findNoteArea(this.page));
+  writeInNoteArea(writing = this) {
+    return this.writeInArea(this.webPage.findNoteArea(this.page), HANDWRITING_MARGIN_MM, writing);
   }
 
   /** The part of the sheet that shows between the panels, in mm from its middle. `whole` is for a view of the whole sheet. */
@@ -1169,51 +1223,138 @@ export class Playground {
 
   /**
    * Writes a text on the sheet with the pen in use, after whatever is there already. It can be undone like a line.
-   * `place` is where its middle goes, or else it fills the part of the sheet in view.
+   * `place` is where its middle goes, or else it fills the part of the sheet in view. It waits for its turn if the pen
+   * is busy, or its hand still loads.
    */
   writeOnPage(text, place = null) {
-    const { settings } = this;
+    const { settings, seed } = this;
 
-    this.waitingText = null;
     settings.text = text;
-    this.finishPerforming();
+    saveSettings(settings);
+
+    if (text.trim()) {
+      // What was shown under the pointer is what gets written, whatever is chosen or moved before its turn.
+      this.waitingWriting.push({ text, place, seed, settings: { ...settings }, area: this.findOpenArea(), onNote: this.overWebPage, performance: null, time: 0, onPaper: false });
+      this.seed += 1;
+      this.playing = true;
+      this.planWaitingWriting();
+      this.startWaitingWriting();
+    }
+  }
+
+  /** Plans the texts whose hand has loaded, in their order. */
+  planWaitingWriting() {
+    for (const entry of this.waitingWriting) {
+      if (!entry.performance && !this.planEntry(entry)) {
+        break;
+      }
+    }
+
+    this.waitingWriting = this.waitingWriting.filter(({ performance }) => performance === null || performance.duration > 0);
+  }
+
+  /** Says whether its hand was ready. */
+  planEntry(entry) {
+    const { place, settings, seed, area, onNote } = entry;
+
+    if (!this.isHandReady(settings)) {
+      return false;
+    }
+
+    let paths = onNote ? this.writeInNoteArea(entry) : this.writeInArea(area, 0, entry);
+
+    if (place && !onNote) {
+      paths = centrePaths(paths, place);
+    }
+
+    const sweeps = settings.highlightWords ? layOutHighlights(listWords(paths), settings, seed) : [];
+    const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
+    const planned = joinPerformances(
+      performPaths(paths, settings, this.page, seed, { calligraphic: settings.calligraphy }),
+      performPaths(sweeps, steadyHand, this.page, seed + 1),
+    );
+
+    entry.paths = paths;
+    entry.performance = paths.length > 0 ? namePens(planned, settings, { highlights: settings.highlightWords }) : { duration: 0 };
+
+    return true;
+  }
+
+  isHandReady(settings) {
+    return settings.letters === "own" || this.learnedHandwriting.find(settings.text, settings.letters) !== null;
+  }
+
+  /** Whether the pen has something to do now, or your own line still goes on. */
+  get isHandBusy() {
+    const { freehand } = this;
+
+    return this.isPerforming || Boolean(freehand?.down) || (freehand?.calligraphy?.waiting.length ?? 0) > 0;
+  }
+
+  /** The next text or drawing that waits, once the pen is free. Gives back whether it started. */
+  startWaitingWriting({ atOnce = false } = {}) {
+    const [entry] = this.waitingWriting;
+
+    if (!entry?.performance || this.busy || this.isHandBusy) {
+      return false;
+    }
+
+    // Between two of your own lines the hand keeps out of the way.
+    if (entry.started && !atOnce && performance.now() - this.lastStrokeEndedAt < RESUME_AFTER_MS) {
+      return false;
+    }
+
+    this.waitingWriting.shift();
+
+    if (!entry.started) {
+      this.beginPlanned(entry.performance, entry.text);
+      entry.started = true;
+    }
+
+    this.finishFreehandLine();
+    this.writeWaitingLines();
+    this.playing = true;
+    this.finishedFor = 0;
+    this.time = this.performance.duration;
+    this.freehand = { writing: entry, down: false };
+
+    return true;
+  }
+
+  /** Makes a performance part of the drawing, as one step to undo. The pen has yet to draw it. */
+  beginPlanned(planned, text = null) {
     this.finishFreehandLine();
     this.writeWaitingLines();
     this.layFreshSheet();
 
-    const onNote = this.overWebPage;
-    const paths = onNote ? this.writeInNoteArea() : place ? this.writeAround(place) : this.writeInArea(this.findOpenArea(), 0);
-
-    if (paths.length === 0) {
-      // Its hand is still loading, or there is nothing to write.
-      this.waitingText = text.trim() && settings.letters !== "own" ? text : null;
-      this.waitingPlace = place;
-      return;
-    }
-
-    const words = listWords(paths);
-    const sweeps = settings.highlightWords ? layOutHighlights(words, settings, this.seed) : [];
-    const steadyHand = { ...settings, pace: settings.pace * 0.6, pressureVariation: 0, looseness: 0 };
-    const planned = joinPerformances(
-      performPaths(paths, settings, this.page, this.seed, { calligraphic: settings.calligraphy }),
-      performPaths(sweeps, steadyHand, this.page, this.seed + 1),
-    );
-    const performance = namePens(planned, settings, { highlights: settings.highlightWords });
     const wasBlank = this.blank;
 
     this.rememberHistory({ coalesce: false });
     this.putPenAway();
-    this.basis = wasBlank ? performance : followPerformance(this.planDrawing(), performance);
+    this.basis = wasBlank ? planned : followPerformance(this.planDrawing(), planned);
     this.drawnLines = [];
     this.blank = false;
-    this.sheetContent = wasBlank ? { content: "text", text } : { content: "freehand" };
+    this.sheetContent = wasBlank && text !== null ? { content: "text", text } : { content: "freehand" };
     this.edits += 1;
-    this.seed += 1;
-    this.playing = true;
-    this.finishedFor = 0;
-    this.time = this.performance.duration;
-    this.freehand = { writing: { performance, time: 0, onPaper: false }, down: false };
-    saveSettings(settings);
+  }
+
+  /** The hand lifts its pen so that you can draw, and goes on from there afterwards. */
+  setWritingAside() {
+    const writing = this.freehand?.writing;
+
+    if (writing) {
+      writing.onPaper = false;
+      this.endFreehandStroke();
+      this.freehand = null;
+      this.waitingWriting.unshift(writing);
+    }
+  }
+
+  /** Draws all there is to draw at once, with what waits for its turn. */
+  finishEverything() {
+    do {
+      this.finishPerforming();
+    } while (this.startWaitingWriting({ atOnce: true }));
   }
 
   /** Lays an example on a clean sheet, finished or drawn from its first line. `pen` is for examples that ask for none of their own. */
@@ -1267,6 +1408,25 @@ export class Playground {
     if (!replays) {
       await this.showFinished();
     }
+  }
+
+  /** Draws a planned drawing on top of the one that is there, as one step to undo. It has a clean sheet's first line if that is empty. */
+  addPlanned(performance, { replays = false } = {}) {
+    if (replays) {
+      this.waitingWriting.push({ performance, paths: null, text: null, time: 0, onPaper: false });
+      this.playing = true;
+      this.startWaitingWriting();
+      return;
+    }
+
+    this.setWritingAside();
+    this.finishPerforming();
+    this.beginPlanned(performance);
+    this.playing = true;
+    this.finishedFor = 0;
+    this.time = this.performance.duration;
+    this.freehand = { writing: { performance, time: 0, onPaper: false, started: true }, down: false };
+    this.finishPerforming();
   }
 
   /** Whether the pen that draws by itself can be stopped where it is. The words you write come whole. */
@@ -1389,6 +1549,7 @@ export class Playground {
     }
 
     clearTimeout(this.replanTimer);
+    this.waitingWriting = [];
     this.svgScene?.reset();
     this.planPerformance();
     this.toolSettings = this.settings;
@@ -1434,7 +1595,7 @@ export class Playground {
 
   startNewSheet() {
     this.rememberHistory({ coalesce: false });
-    this.waitingText = null;
+    this.waitingWriting = [];
     this.basis = null;
     this.drawnLines = [];
     this.sheetContent = { content: "freehand" };
@@ -1452,7 +1613,7 @@ export class Playground {
 
   /** Draws everything on the sheet again from the first line. Undo brings back the sheet as it was. */
   replayLines() {
-    this.finishPerforming();
+    this.finishEverything();
     this.putPenAway();
     this.rememberHistory({ coalesce: false });
     this.blank = false;
@@ -1462,7 +1623,7 @@ export class Playground {
   /** A copy of everything needed to carry on with this sheet later, or to make it again. The ink itself is slow to copy. */
   takeDrawing({ withInk }) {
     this.layFreshSheet();
-    this.finishPerforming();
+    this.finishEverything();
     this.writeWaitingLines();
 
     const { basis, sheetContent, settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation, performance } = this;
@@ -1510,7 +1671,7 @@ export class Playground {
     this.drawnLines = drawnLines;
     this.basis = useSavedPerformance ? performance : basis ?? null;
     this.sheetContent = sheetContent ?? { content: "freehand" };
-    this.waitingText = null;
+    this.waitingWriting = [];
     this.edits = 0;
     this.blank = false;
     this.tool = tool;
@@ -2174,6 +2335,8 @@ export class Playground {
       return;
     }
 
+    this.startWaitingWriting();
+
     if (this.paused && this.isPerforming) {
       // The pen waits where it is, and the ink goes on.
       this.penSpeed = 0;
@@ -2578,6 +2741,11 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     playground.placer.enabled = writes;
     playground.placer.forget();
 
+    if (playground.placer.isActive && toolId !== shownTool && settings.text.trim()) {
+      // The hand starts to load now, rather than at the first click.
+      playground.isHandReady(settings);
+    }
+
     if (toolId !== shownTool) {
       panel.showTool(tool);
       shownTool = toolId;
@@ -2757,13 +2925,13 @@ function connectPointer(playground, viewControls) {
     // Once the person starts drawing, automatic quality keeps the current level: changing level mid-drawing
     // would resize the canvas and ink grid and throw away undo history.
     playground.automaticQuality?.lock();
+    playground.setWritingAside();
     playground.finishPerforming();
     playground.finishFreehandLine();
     playground.layFreshSheet();
     playground.rememberHistory();
 
     playground.blank = false;
-    playground.waitingText = null;
     playground.sheetContent = { content: "freehand" };
     playground.edits += 1;
 
@@ -2842,6 +3010,10 @@ function connectPointer(playground, viewControls) {
     } else if (playground.placer.isActive) {
       if (settings.text.trim()) {
         placing = event.pointerId;
+        // A view that follows the pen would carry the page away from where you point.
+        settings.follow = false;
+        playground.view = { x: playground.shownView.x, y: playground.shownView.y };
+        viewControls.refresh();
         playground.placer.follow(pagePoint(event), event);
       } else {
         // Without words there is nothing to place yet.
@@ -2933,6 +3105,7 @@ function connectPointer(playground, viewControls) {
       placing = null;
 
       if (event.type === "pointerup" && !playground.busy) {
+        playground.placer.follow(pagePoint(event), event);
         playground.placer.write(event);
       }
 
@@ -2982,7 +3155,13 @@ function connectHistory(playground) {
   function refresh() {
     undo.disabled = !playground.history?.canUndo;
     redo.disabled = !playground.history?.canRedo;
-    undo.title = playground.history?.canUndo ? "Undo (Ctrl+Z)" : "Nothing to undo";
+    const isNearlyFull = Boolean(playground.history?.canUndo) && playground.isUndoNearlyFull;
+    const steps = playground.history?.undoEntries.length ?? 0;
+
+    undo.classList.toggle("nearly-full", isNearlyFull);
+    undo.setAttribute("aria-label", isNearlyFull ? "Undo. Its memory is nearly full" : "Undo");
+    undo.title = !playground.history?.canUndo ? "Nothing to undo" : !isNearlyFull ? "Undo (Ctrl+Z)"
+      : `Undo (Ctrl+Z)\n\nUndo memory is nearly full. Your next stroke will probably drop the oldest of the ${steps} steps you can undo. Your drawing itself is safe.\n\nTo keep more steps, open the menu at the drawing's name, choose Renderer and quality, and pick a larger Undo buffer.`;
     redo.title = playground.history?.canRedo ? "Redo (Ctrl+Shift+Z)" : "Nothing to redo";
   }
 
@@ -3479,7 +3658,7 @@ function connectDrawing(playground, { link, refreshAll }) {
     playground.useSettings({ ...DEFAULT_SETTINGS, renderer: playground.settings.renderer }, { restarts: false });
     refreshAll();
   });
-  byId("skip").addEventListener("click", () => playground.finishPerforming());
+  byId("skip").addEventListener("click", () => playground.finishEverything());
   byId("pause").addEventListener("click", () => (playground.paused = !playground.paused));
   byId("stop").addEventListener("click", () => playground.stopPerforming());
   connectCopying(byId("copy-link"), () => link.address);
@@ -3730,7 +3909,16 @@ async function start() {
 
     try {
       const started = performance.now();
-      const drew = playground.frame(Math.min(elapsed / 1000, 0.05));
+      const seconds = Math.min(elapsed / 1000, 0.05);
+      let drew = false;
+
+      // The Sketch screen covers the page, which waits while there is ink on the other.
+      if (playground.sketchInk?.isActive) {
+        playground.sketchInk.frame(seconds);
+      } else {
+        drew = playground.frame(seconds);
+      }
+
       const cpu = performance.now() - started;
 
       playground.frameCpuMilliseconds = playground.frameCpuMilliseconds * 0.9 + cpu * 0.1;
@@ -3752,9 +3940,11 @@ async function start() {
 
     const { isPerforming } = playground;
 
-    if (skipButton.hidden === isPerforming) {
-      skipButton.hidden = !isPerforming;
-      byId("pause").hidden = !isPerforming;
+    const hasMore = isPerforming || playground.waitingWriting.some((entry) => entry.performance);
+
+    if (skipButton.hidden === hasMore) {
+      skipButton.hidden = !hasMore;
+      byId("pause").hidden = !hasMore;
     }
 
     if (byId("stop").hidden === playground.canStop) {
@@ -3763,7 +3953,7 @@ async function start() {
 
     setText("pause", playground.paused ? "Go on" : "Pause");
 
-    setText("write", playground.waitingText ? "Getting the hand ready…" : "Write it in the middle");
+    setText("write", playground.waitingWriting.some((entry) => !entry.performance) ? "Getting the hand ready…" : "Write it in the middle");
     modelReadout?.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
 
     const { line, penHeight } = playground;

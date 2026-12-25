@@ -1,12 +1,14 @@
 /** A sketch, as the text that the editor opens. */
-export default String.raw`// A closed line that keeps getting longer in little room. Each point stays near its neighbours and
-// pushes the rest away, so the line has to fold, as coral and brains do.
+export default String.raw`// A closed line that keeps getting longer in little room. Each point stays near
+// its neighbours and pushes the rest away, so the line has to fold, as coral
+// and brains do.
 paper(120, 84);
 
 const room = slider("Room between folds", 2.5, 1.6, 4);
 const rounds = slider("Growth", 300, 50, 400, 1);
 const longestGap = room * 0.48;
-const longestMove = room * 0.12;   // Well under half the room, or one fold could step over another.
+// Well under half the room, or one fold could step over another.
+const longestMove = room * 0.12;
 
 let points = Array.from({ length: 90 }, (_, i) => {
   const angle = i / 90 * 2 * Math.PI;
@@ -19,7 +21,8 @@ for (let round = 0; round < rounds; round++) {
   const moves = points.map(() => ({ x: 0, y: 0 }));
   const around = nearby(room);
 
-  // Each point only looks at those that came before it, so every pair is met once.
+  // Each point only looks at those that came before it, so every pair is met
+  // once.
   points.forEach((point, i) => {
     for (const other of around.near(point.x, point.y)) {
       const apart = i - other.i;
@@ -44,7 +47,8 @@ for (let round = 0; round < rounds; round++) {
     const calm = Math.min(1, longestMove / Math.max(Math.hypot(dx, dy), 1e-6));
     const x = point.x + dx * calm;
     const y = point.y + dy * calm;
-    const held = Math.min(1, 1 / Math.max(Math.hypot(x / 52, y / 37), 1e-6));   // An oval holds it in.
+    // An oval holds it in.
+    const held = Math.min(1, 1 / Math.max(Math.hypot(x / 52, y / 37), 1e-6));
     return { x: x * held, y: y * held };
   });
 

@@ -1,4 +1,4 @@
-/** The plotter: a sketch you write, or an SVG file, with a preview of its lines and the buttons that draw it in ink. */
+/** The plotter: a sketch you write, or an SVG file from the Drawings screen, with a preview of its lines and the buttons that draw it in ink. */
 import { SKETCH_EXAMPLES } from "../hand/examples.js";
 import { PAPER_SIZES, shortenTravel } from "../plotter/plot.js";
 import { estimatePlot, USUAL_SPEED } from "../plotter/plotter-motion.js";
@@ -7,12 +7,16 @@ import { SketchRunner } from "../plotter/sketch-runner.js";
 import { readSvgLines } from "../plotter/svg-lines.js";
 import { CodeEditor } from "./code-editor.js";
 import { KeptSketches } from "./kept-sketches.js";
+import { connectPenTooltip } from "./pen-tooltip.js";
 import { createColourFinder, PEN_CHOICES, plotFromLayers, preparePlot } from "./plot-pens.js";
+import { connectPreviewView } from "./preview-view.js";
+import { SketchInk } from "./sketch-ink.js";
 
 const TYPING_PAUSE_MS = 350;
 const DELETE_ASKS_MS = 4000;
 /** A sketch that takes longer than this says that it is running. */
 const QUICK_RUN_MS = 400;
+const LARGEST_CODE_FILE = 1_000_000;
 
 export function describeTime(seconds) {
   const whole = Math.max(1, Math.round(seconds));
@@ -35,16 +39,16 @@ function describeLength(mm) {
   return mm < 1000 ? `${Math.round(mm)} mm` : `${(mm / 1000).toFixed(1)} m`;
 }
 
-/** Draws the lines of a plot as they are, without ink. */
-function paintPreview(canvas, plot, { showsTravel, paperColour }) {
+/** Draws the lines of a plot as they are, without ink. `place` is the part that shows. */
+function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
   const ratio = globalThis.devicePixelRatio || 1;
   const width = canvas.clientWidth;
-  const scale = width / plot.width;
+  const scale = (width / plot.width) * place.zoom;
   const context = canvas.getContext("2d");
 
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round((width * plot.height * ratio) / plot.width);
-  context.scale((canvas.width / width) * scale, (canvas.width / width) * scale);
+  context.setTransform((canvas.width / width) * scale, 0, 0, (canvas.width / width) * scale, canvas.width * (0.5 - place.x * place.zoom), canvas.height * (0.5 - place.y * place.zoom));
   context.fillStyle = paperColour;
   context.fillRect(0, 0, plot.width, plot.height);
   context.lineCap = "round";
@@ -98,14 +102,18 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
   const kept = new KeptSketches();
   const findColour = createColourFinder();
   const known = new Set(Object.keys(createSketchLanguage().language));
-  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), another: find("another"), notes: find("notes"), title: find("title"), fileInput: find("file") };
+  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), another: find("another"), notes: find("notes"), title: find("title"), fileInput: find("file"), versions: find("versions"), keepVersion: find("keep-version"), sheet: find("sheet"), plotHere: find("plot-here"), inkBar: find("ink-bar"), inkPause: find("ink-pause"), inkSkip: find("ink-skip"), inkDone: find("ink-done") };
   /** What is open: a sketch by its id, or a file. */
   let source = null;
   let seed = 1;
   let sliderValues = {};
   let plot = null;
+  /** The plot in the preview, its lines in the order they are drawn. */
+  let shown = null;
   /** Whether the plot is of what is open now, as it is now. */
   let isFresh = false;
+  /** The pens of the last run, for the tooltip. */
+  let lastRun = { raw: [], dressed: [], taken: [] };
   let runTimer = 0;
   let drawing = false;
   const routes = { sketch: false, file: true };
@@ -129,8 +137,22 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
 
       runSoon();
     },
-    onRun: () => draw(true),
+    onRun: () => drawHere(),
   });
+
+  const tooltip = connectPenTooltip(editor, { element: find("pen-tooltip"), readRun: () => lastRun, findColour });
+  const view = connectPreviewView(seen.preview, { zoomIn: find("zoom-in"), zoomOut: find("zoom-out"), fit: find("zoom-fit"), onChange: () => paint() });
+  const ink = new SketchInk(playground, { canvas: find("ink"), preview: seen.preview, place: view.place, onChange: showInkBar });
+
+  playground.sketchInk = ink;
+
+  function showInkBar() {
+    seen.inkBar.hidden = !ink.isActive;
+    seen.inkPause.hidden = !ink.isDrawing;
+    seen.inkSkip.hidden = !ink.isDrawing;
+    seen.inkPause.textContent = ink.paused ? "Go on" : "Pause";
+    seen.inkDone.textContent = ink.busy ? "Drawing…" : ink.isDrawing ? `${Math.floor(ink.progress * 100)}%` : "";
+  }
 
   function say(text, isProblem = false) {
     seen.message.textContent = text;
@@ -155,6 +177,31 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     seen.name.closest("label").hidden = !mine;
     seen.remove.hidden = !mine;
     seen.name.value = mine?.name ?? "";
+    listVersions();
+  }
+
+  function listVersions() {
+    const versions = kept.find(source.id)?.versions ?? [];
+    const describe = (at) => new Date(at).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+    seen.versions.closest("label").hidden = versions.length === 0;
+    seen.versions.replaceChildren(new Option("As it is now", ""), ...versions.map(({ at }, index) => new Option(describe(at), index)).reverse());
+    seen.keepVersion.hidden = !kept.find(source.id);
+  }
+
+  /** Brings back what the sketch was. What it is now is kept first, so that nothing is lost. */
+  function openVersion(index) {
+    try {
+      const { code } = kept.find(source.id).versions[index];
+
+      kept.keepVersion(source.id);
+      kept.change(source.id, { code });
+      editor.value = code;
+      listVersions();
+      run();
+    } catch (error) {
+      say(`That version could not be opened: ${error.message}.`, true);
+    }
   }
 
   function openSketch(id) {
@@ -163,6 +210,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     source = { kind: "sketch", id: sketch.id };
     seed = playground.seed;
     sliderValues = {};
+    view.reset();
+    tooltip.hide();
     kept.open(sketch.id);
     editor.value = sketch.code ?? sketch.sketch;
     showKind();
@@ -203,6 +252,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
         }
 
         plot = preparePlot(result, findColour);
+        lastRun = { raw: result.pens, dressed: plot.pens, taken: result.penCalls };
+        tooltip.refresh();
         listSliders(Array.isArray(result.sliders) ? result.sliders : []);
         editor.markProblem(null);
         say((Array.isArray(result.printed) ? result.printed : []).slice(0, 100).map((line) => String(line).slice(0, 500)).join("\n"));
@@ -210,6 +261,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     } catch (error) {
       // The last good drawing stays in the preview, but what is on screen is not what would be drawn.
       plot = null;
+      seen.plotHere.disabled = true;
       seen.plot.disabled = true;
       seen.finish.disabled = true;
       editor.markProblem(error.line ?? null);
@@ -220,6 +272,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     }
 
     isFresh = true;
+    // The ink was of what it was before.
+    ink.stop();
     refresh();
   }
 
@@ -281,6 +335,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     const { seconds } = estimatePlot({ lines: arranged.lines.map((line) => ({ ...line, xs: line.xs.map((x) => x * scale), ys: line.ys.map((y) => y * scale) })) }, speed);
     const { drawn, travelled } = estimatePlot(arranged, speed);
 
+    seen.plotHere.disabled = isEmpty;
     seen.plot.disabled = isEmpty;
     seen.finish.disabled = isEmpty;
     seen.speed.closest("label").hidden = !isEmpty && plot.lines.every((line) => line.speed);
@@ -288,7 +343,14 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     seen.facts.textContent = isEmpty
       ? "Nothing to draw yet."
       : `${describePaperSize(plot)}${scale < 0.995 ? `, drawn at ${Math.round(scale * 100)}% to fit the sheet` : ""}. ${plot.lines.length.toLocaleString("en")} ${plot.lines.length === 1 ? "line" : "lines"}, ${describeLength(drawn)} drawn and ${describeLength(travelled)} in the air. About ${describeTime(seconds)}.`;
-    paintPreview(seen.preview, arranged, { showsTravel: seen.travel.checked, paperColour: playground.settings.paperColor });
+    shown = arranged;
+    paint();
+  }
+
+  function paint() {
+    if (shown && panel.open) {
+      paintPreview(seen.preview, shown, { showsTravel: seen.travel.checked, paperColour: playground.settings.paperColor, place: view.place });
+    }
   }
 
   function listPens() {
@@ -347,6 +409,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
       kind: "file", name, file,
       choices: file.layers.map(({ color }) => ({ on: true, pen: usual.id, inkColor: color, nibWidth: usual.width })),
     };
+    view.reset();
     showKind();
     listPens();
 
@@ -364,12 +427,52 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     if (!panel.open) {
       panel.showModal();
       panel.scrollTop = 0;
+      // On an empty sheet both would be the same.
+      seen.sheet.closest("label").hidden = playground.blank;
     }
   }
 
   function openSketches(id = kept.last) {
+    const isOpen = source?.kind === "sketch" && source.id === id;
+
     show();
-    openSketch(id);
+
+    // Coming back from the page, all is as it was left: the sliders and the same random numbers.
+    if (isOpen) {
+      refresh();
+    } else {
+      openSketch(id);
+    }
+  }
+
+  /** Plots in ink on a sheet of its own, in the preview. The page stays as it is. */
+  async function drawHere() {
+    if (drawing) {
+      return;
+    }
+
+    drawing = true;
+
+    try {
+      if (!isFresh) {
+        await run();
+      }
+
+      if (!isFresh || !plot || plot.lines.length === 0) {
+        return;
+      }
+
+      if (source.kind === "sketch") {
+        rememberVersion();
+      }
+
+      await ink.start(arrange(), { speed: Number(seen.speed.value) });
+    } catch (error) {
+      console.error(error);
+      say(`That did not work: ${error.message}.`, true);
+    } finally {
+      drawing = false;
+    }
   }
 
   async function draw(replays) {
@@ -394,16 +497,40 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
       // Planned first: if it would take too long, the sheet stays as it is.
       const planned = playground.planPlot(arranged, { speed: Number(seen.speed.value) });
 
-      await onDraw(async () => {
-        await playground.openPlanned(planned, { replays });
-        return { name };
-      });
+      if (source.kind === "sketch") {
+        rememberVersion();
+      }
+
+      ink.stop();
+
+      if (seen.sheet.value === "this" && !playground.blank) {
+        playground.addPlanned(planned, { replays });
+      } else {
+        await onDraw(async () => {
+          await playground.openPlanned(planned, { replays });
+          return { name };
+        });
+      }
+
       panel.close();
     } catch (error) {
       console.error(error);
       say(`That did not work: ${error.message}.`, true);
     } finally {
       drawing = false;
+    }
+  }
+
+  function rememberVersion() {
+    try {
+      if (kept.keepVersion(source.id)) {
+        listVersions();
+      }
+
+      return true;
+    } catch (error) {
+      say(`This browser has no room for another version: ${error.message}.`, true);
+      return false;
     }
   }
 
@@ -451,6 +578,17 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     kept.remove(source.id);
     openSketch(null);
   });
+  seen.keepVersion.addEventListener("click", () => rememberVersion() && say("This version is kept."));
+  seen.versions.addEventListener("change", () => seen.versions.value !== "" && openVersion(Number(seen.versions.value)));
+  find("save-file").addEventListener("click", () => {
+    const name = seen.choice.selectedOptions[0].textContent.trim().replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/ +/g, "-") || "sketch";
+    const link = document.createElement("a");
+
+    link.href = URL.createObjectURL(new Blob([editor.value], { type: "text/javascript" }));
+    link.download = `${name}.js`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+  });
   find("open-file").addEventListener("click", () => seen.fileInput.click());
   seen.fileInput.addEventListener("change", async () => {
     const [chosen] = seen.fileInput.files ?? [];
@@ -459,24 +597,41 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
 
     if (chosen) {
       try {
-        openFile(chosen.name.replace(/\.svg$/i, ""), await chosen.text());
+        if (chosen.size > LARGEST_CODE_FILE) {
+          throw new Error("that file is too large to be a sketch");
+        }
+
+        const code = (await chosen.text()).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+
+        openSketch(kept.add(chosen.name.replace(/\.\w+$/, "").slice(0, 80) || "My sketch", code).id);
       } catch (error) {
         say(`Not opened: ${error.message}.`, true);
       }
     }
   });
-  find("to-sketches").addEventListener("click", () => openSketches());
   seen.another.addEventListener("click", () => {
     seed += 1;
     run();
   });
   seen.speed.value = USUAL_SPEED;
   seen.speed.addEventListener("input", refresh);
-  seen.travel.addEventListener("change", refresh);
-  seen.route.addEventListener("change", () => {
-    routes[source.kind] = seen.route.checked;
+  seen.travel.addEventListener("change", () => {
+    if (seen.travel.checked) {
+      ink.stop();
+    }
+
     refresh();
   });
+  seen.route.addEventListener("change", () => {
+    routes[source.kind] = seen.route.checked;
+    ink.stop();
+    refresh();
+  });
+  seen.plotHere.addEventListener("click", drawHere);
+  seen.inkPause.addEventListener("click", () => ink.pause());
+  seen.inkSkip.addEventListener("click", () => ink.finish().catch((error) => say(`That did not work: ${error.message}.`, true)));
+  find("ink-close").addEventListener("click", () => ink.stop());
+  panel.addEventListener("close", () => ink.stop());
   seen.plot.addEventListener("click", () => draw(true));
   seen.finish.addEventListener("click", () => draw(false));
   new ResizeObserver(() => refresh()).observe(seen.preview.parentElement);

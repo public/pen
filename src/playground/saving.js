@@ -91,6 +91,7 @@ async function savePicture(playground, qualityName, { scale, transparent }, onPr
 
 /** `file` says which drawing this is, and what it is called. Gives back its id. */
 export async function saveDrawing(playground, qualityName, onProgress = () => {}, file = {}) {
+  playground.takeCanvasBack();
   playground.layFreshSheet();
   playground.draw();
 

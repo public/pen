@@ -45,9 +45,14 @@ export function outlineBox({ left, right, bottom, top }, pixels) {
 }
 
 export class TextPlacer {
-  constructor(playground, group) {
+  /** `waiting` is a path for the words that were placed, and have yet to be written. */
+  constructor(playground, group, waiting = null) {
     this.playground = playground;
     this.group = group;
+    this.waiting = waiting;
+    this.waitingKey = "";
+    /** Where the pointer is in the window, as the view can move under it. */
+    this.pointer = null;
     /** Whether the handwriting tool is in use. */
     this.enabled = false;
     /** Where the middle of the words goes, in mm on the sheet. */
@@ -68,6 +73,7 @@ export class TextPlacer {
 
   follow(point, { clientX, clientY }) {
     this.at = point;
+    this.pointer = { x: clientX, y: clientY };
 
     if (this.leftFrom && Math.hypot(clientX - this.leftFrom.x, clientY - this.leftFrom.y) > CLEAR_AFTER) {
       this.leftFrom = null;
@@ -90,16 +96,59 @@ export class TextPlacer {
     this.forget();
   }
 
+  /** Outlines the words that wait for the pen, right where they will be. */
+  showWaiting(bounds, pixels) {
+    const { waitingWriting = [], shownView } = this.playground;
+    const outlined = waitingWriting.filter(({ started, text }) => !started && text !== null);
+
+    if (!this.waiting) {
+      return;
+    }
+
+    const key = outlined.length === 0 ? "" : JSON.stringify([bounds.width, bounds.height, pixels, shownView.x, shownView.y, outlined.map(({ seed, performance }) => [seed, performance !== null])]);
+
+    if (key === this.waitingKey) {
+      return;
+    }
+
+    this.waitingKey = key;
+    this.waiting.setAttribute("d", outlined.map((entry) => {
+      const corner = { x: shownView.x - bounds.width / 2 / pixels, y: shownView.y + bounds.height / 2 / pixels };
+      const around = ({ x, y }) => ({ left: x, right: x, bottom: y, top: y });
+
+      if (entry.paths) {
+        return outlinePaths(entry.paths, around(corner), pixels);
+      }
+
+      entry.guess ??= findBox(this.playground.guessPaths(entry));
+
+      if (!entry.guess) {
+        return "";
+      }
+
+      const { left, right, top, bottom } = entry.guess;
+      const middle = entry.place ?? { x: (left + right) / 2, y: (top + bottom) / 2 };
+      const across = (right - left) / 2;
+      const along = (top - bottom) / 2;
+      const corners = { xs: [-across, across, across, -across, -across].map((x) => x + middle.x), ys: [along, along, -along, -along, along].map((y) => y + middle.y) };
+
+      return outlinePaths([corners], around(corner), pixels);
+    }).join(""));
+  }
+
   update(bounds, pixels) {
+    this.showWaiting(bounds, pixels);
+
     if (!this.isShown) {
       this.group.setAttribute("display", "none");
       return;
     }
 
     const { playground } = this;
-    const { shownView, seed, settings } = playground;
-    // The words wrap to the part of the sheet in view, and each writing varies with the seed.
-    const key = [seed, pixels.toFixed(3), bounds.width, bounds.height, settings.text].join("|");
+    const { seed, settings } = playground;
+    // The words wrap to the part of the sheet in view, which the panels cover some of. Each writing varies with the seed.
+    const { left, right, top, bottom } = playground.findOpenArea();
+    const key = [seed, pixels.toFixed(3), (right - left).toFixed(2), (top - bottom).toFixed(2), settings.text].join("|");
 
     if (!this.plan || this.key !== key) {
       const { paths, ready } = playground.planText();
@@ -114,8 +163,8 @@ export class TextPlacer {
       }
     }
 
-    const x = bounds.width / 2 + (this.at.x - shownView.x) * pixels;
-    const y = bounds.height / 2 - (this.at.y - shownView.y) * pixels;
+    const x = this.pointer.x - bounds.left;
+    const y = this.pointer.y - bounds.top;
 
     this.group.removeAttribute("display");
     this.group.setAttribute("transform", `translate(${x.toFixed(1)} ${y.toFixed(1)})`);

@@ -209,7 +209,7 @@ There is nothing to install or build. Serve the folder and open it in a browser:
 python3 -m http.server 4747
 ```
 
-Then go to <http://localhost:4747>. Pick a tool on the left and draw with a mouse, finger or stylus. Handwriting writes your words with the simulated hand, and **Drawings** holds your own drawings and the examples. **Sketch** draws with code, as people do for pen plotters: see [the words you can use](docs/sketches.md). It also plots SVG files from other programs. Both sidebars slide away with `Ctrl+\`. WebGPU is used when the browser has it, and WebGL2 otherwise. Without either, or on a software renderer, the page falls back to the SVG preview (`Draw with`, under Renderer and quality in the menu of the drawing), which draws the same strokes with filters and a canvas instead of the simulation.
+Then go to <http://localhost:4747>. Pick a tool on the left and draw with a mouse, finger or stylus. Handwriting writes your words with the simulated hand, and **Drawings** holds your own drawings and the examples. **Sketch** draws with code, as people do for pen plotters: see [the words you can use](docs/sketches.md). SVG files from other programs can be plotted too, from the Drawings screen. Both sidebars slide away with `Ctrl+\`. WebGPU is used when the browser has it, and WebGL2 otherwise. Without either, or on a software renderer, the page falls back to the SVG preview (`Draw with`, under Renderer and quality in the menu of the drawing), which draws the same strokes with filters and a canvas instead of the simulation.
 
 ## Tests
 
