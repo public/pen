@@ -915,6 +915,17 @@ export class SceneRenderer {
     };
   }
 
+  /** Only for a context that is rehearsing: asks for what drawing this ink will need. */
+  rehearseInk(simulation, scene) {
+    const { gl } = this;
+    const { width, height } = simulation.page;
+    const picture = this.findPicture("everything", gl.drawingBufferWidth, gl.drawingBufferHeight);
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, picture.target.framebuffer);
+    this.drawTiles(this.inkedProgram, [-width / 2, width / 2, -height / 2, height / 2], this.listValues(simulation, scene, "everything"));
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
   /** Draws which way each pixel faces, the size of the canvas, into a target that can hold numbers below 0. `surface` is "paper" or "shine". */
   drawNormals(simulation, scene, surface, target) {
     const { gl } = this;

@@ -328,6 +328,12 @@ export function packUniformsInto(meta, values, scratch) {
   return scratch.bytes;
 }
 
+/** What draws leave set for the next one, which a rehearsal has to put back. */
+const DRAWING_STATE = [
+  "currentProgram", "currentDrawFramebuffer", "currentReadFramebuffer", "currentVAO", "currentArrayBuffer", "bound2D", "boundCube",
+  "enabled", "viewportRect", "scissorRect", "clearColorValue", "blend", "colorWriteMask",
+];
+
 export class WebGpuContext {
   constructor(device, adapter, canvas, context, format, options = {}) {
     this.device = device;
@@ -344,6 +350,9 @@ export class WebGpuContext {
     this.failedComputePipelines = new Set();
     this.splitPipelinePromises = new Set();
     this.fusedPipelinePromises = new Set();
+    this.renderPipelinePromises = new Map();
+    /** While rehearsing: the pipelines asked for, and what each program's uniforms were before. */
+    this.rehearsal = null;
 
     this.nextId = 1;
     this.textures = new WeakMap();
@@ -1095,8 +1104,35 @@ export class WebGpuContext {
     this.currentProgram = program;
   }
 
+  /**
+   * Runs `draw` without drawing: every draw call only asks for its pipeline, compiled in the background.
+   * Clears, copies and mipmaps still run, so `draw` must use targets of its own. Resolves once all are compiled.
+   */
+  rehearse(draw) {
+    if (this.rehearsal) throw new Error("Already rehearsing");
+    if (this.pendingShape) this.flushPendingShape();
+    const rehearsal = { pipelines: [], uniforms: new Map() };
+    const state = Object.fromEntries(DRAWING_STATE.map((name) => [name, this[name]]));
+    this.enabled = new Set(this.enabled);
+    this.blend = { ...this.blend };
+    this.rehearsal = rehearsal;
+    try {
+      draw();
+    } finally {
+      this.rehearsal = null;
+      this.pendingShape = null;
+      Object.assign(this, state);
+      for (const [program, values] of rehearsal.uniforms) program.pendingUniforms = values;
+    }
+    return Promise.all(rehearsal.pipelines).then(() => {});
+  }
+
   setUniforms(program, values) {
     if (!program) return;
+    if (this.rehearsal && !this.rehearsal.uniforms.has(program)) {
+      this.rehearsal.uniforms.set(program, program.pendingUniforms);
+      program.pendingUniforms = { ...program.pendingUniforms };
+    }
     if (!program.pendingUniforms) program.pendingUniforms = { ...values };
     else Object.assign(program.pendingUniforms, values);
   }
@@ -1286,18 +1322,14 @@ export class WebGpuContext {
 
   getBlendState() {
     if (!this.enabled.has(this.BLEND)) return undefined;
-    return {
-      color: {
-        srcFactor: this.blendFactor(this.blend.srcRGB),
-        dstFactor: this.blendFactor(this.blend.dstRGB),
-        operation: this.blendOperation(this.blend.eqRGB),
-      },
-      alpha: {
-        srcFactor: this.blendFactor(this.blend.srcAlpha),
-        dstFactor: this.blendFactor(this.blend.dstAlpha),
-        operation: this.blendOperation(this.blend.eqAlpha),
-      },
+    // WebGL ignores the factors of MAX, so they can be left over from another draw. WebGPU only takes "one" there.
+    const component = (src, dst, equation) => {
+      const operation = this.blendOperation(equation);
+      const factor = (value) => (operation === "max" ? "one" : this.blendFactor(value));
+      return { srcFactor: factor(src), dstFactor: factor(dst), operation };
     };
+    const { srcRGB, dstRGB, eqRGB, srcAlpha, dstAlpha, eqAlpha } = this.blend;
+    return { color: component(srcRGB, dstRGB, eqRGB), alpha: component(srcAlpha, dstAlpha, eqAlpha) };
   }
 
   collectVertexBuffers(vao) {
@@ -1367,7 +1399,7 @@ export class WebGpuContext {
       ...(topology === "triangle-strip" ? { stripIndexFormat: "uint32" } : {}),
     };
 
-    const pipeline = this.createRenderPipelineTracked({
+    const descriptor = {
       label: key,
       layout: this.device.createPipelineLayout({ bindGroupLayouts: [fragmentLayout, vertexLayout] }),
       vertex: {
@@ -1388,11 +1420,29 @@ export class WebGpuContext {
         targets,
       },
       primitive,
-    }, key);
+    };
 
+    if (this.rehearsal) {
+      this.rehearsal.pipelines.push(this.prepareRenderPipeline(program, key, descriptor, { fragmentLayout, vertexLayout }));
+      return null;
+    }
+
+    const pipeline = this.createRenderPipelineTracked(descriptor, key);
     const built = { pipeline, fragmentLayout, vertexLayout };
     program.pipelineKeys.set(key, built);
     return { ...built, vertexBuffers, fragmentLayout, vertexLayout };
+  }
+
+  /** Compiles in the background. A failure is left for the draw that needs the pipeline, which reports it. */
+  prepareRenderPipeline(program, key, descriptor, layouts) {
+    const known = this.renderPipelinePromises.get(key);
+    if (known) return known;
+    if (typeof this.device.createRenderPipelineAsync !== "function") return Promise.resolve();
+    const promise = this.device.createRenderPipelineAsync(descriptor).then((pipeline) => {
+      if (!program.pipelineKeys.has(key)) program.pipelineKeys.set(key, { pipeline, ...layouts });
+    }).catch(() => {}).finally(() => this.renderPipelinePromises.delete(key));
+    this.renderPipelinePromises.set(key, promise);
+    return promise;
   }
 
   samplerCacheKey(meta) {
@@ -1590,7 +1640,7 @@ export class WebGpuContext {
       compute: { module: info.module, entryPoint: "main" },
     };
     this.splitPipelinePromises.add(key);
-    createPipelineChecked(this.device, descriptor, "compute").then((pipeline) => {
+    const compiled = createPipelineChecked(this.device, descriptor, "compute").then((pipeline) => {
       this.splitPipelinePromises.delete(key);
       this.splitPipelines.set(key, { pipeline, group0Layout, group1Layout });
     }).catch((error) => {
@@ -1599,6 +1649,7 @@ export class WebGpuContext {
       this.splitComputeReady = false;
       this.warn(`WebGPU split ${kind} compute pipeline failed; using render passes instead.`, error);
     });
+    this.rehearsal?.pipelines.push(compiled);
     return null;
   }
 
@@ -1750,7 +1801,7 @@ export class WebGpuContext {
       compute: { module: shaderInfo.module, entryPoint: "main" },
     };
     this.fusedPipelinePromises.add(key);
-    createPipelineChecked(this.device, descriptor, "compute").then((pipeline) => {
+    const compiled = createPipelineChecked(this.device, descriptor, "compute").then((pipeline) => {
       this.fusedPipelinePromises.delete(key);
       const result = { pipeline, shapeLayout, stepLayout, computeLayout, stepBindings, excluded: shaderInfo.built.stepExcluded };
       this.computePipelines.set(key, result);
@@ -1765,6 +1816,7 @@ export class WebGpuContext {
       this.computeReady = false;
       this.warn("WebGPU fused compute pipeline failed; using render passes instead.", error);
     });
+    this.rehearsal?.pipelines.push(compiled);
     return null;
   }
 
@@ -1952,8 +2004,9 @@ export class WebGpuContext {
         return;
       }
       if (this.pendingShape) this.flushPendingShape();
-      if (this.canSplitShape(mode, count, instanceCount, values)) {
-        if (this.dispatchSplitShape(program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
+      // Split passes are for devices without the fused one; compiling them while that is on its way would only delay it.
+      if (!this.computeReady && this.canSplitShape(mode, count, instanceCount, values)) {
+        if (this.dispatchSplitShape(program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount) || this.rehearsal) {
           return;
         }
       }
@@ -1967,12 +2020,14 @@ export class WebGpuContext {
           if (this.dispatchFusedCompute(pending, program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
             return;
           }
+          // The render passes only stand in for the compute pass, so they need no rehearsal.
+          if (this.rehearsal) return;
           this.pendingShape = pending;
         }
         this.flushPendingShape();
       }
-      if (this.canSplitStep(mode, count, instanceCount, values)) {
-        if (this.dispatchSplitStep(program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount)) {
+      if (!this.computeReady && this.canSplitStep(mode, count, instanceCount, values)) {
+        if (this.dispatchSplitStep(program, values, this.targetTextureList(), this.scissorRect ? [...this.scissorRect] : null, instanceCount) || this.rehearsal) {
           return;
         }
       }
@@ -1987,6 +2042,7 @@ export class WebGpuContext {
     const attachments = this.getAttachments();
     const topology = mode === this.TRIANGLE_STRIP ? "triangle-strip" : "triangle-list";
     const built = this.getPipeline(program, attachments, topology);
+    if (this.rehearsal) return;
 
     const fragmentGroup = program.fragmentBindings.byBinding.size > 0
       ? this.createBindGroup(program, "fragment", program.fragmentBindings, built.fragmentLayout, values)

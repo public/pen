@@ -171,6 +171,8 @@ export class Playground {
     this.line = null;
     this.redrawAll = true;
     this.needsDrawing = true;
+    /** True while WebGPU still compiles what the first ink needs. */
+    this.inkIsWaiting = false;
 
     this.applyQuality();
     this.applySurface();
@@ -442,6 +444,12 @@ export class Playground {
         return;
       }
 
+      // The last line is not on the sheet yet, so a snapshot would miss it.
+      if (this.inkIsWaiting && this.simulation.stampCount > 0) {
+        this.scheduleHistorySnapshot();
+        return;
+      }
+
       const previousCache = this.historyState;
       const drawnLines = structuredClone(this.drawnLines);
       const blank = this.blank;
@@ -687,6 +695,24 @@ export class Playground {
     this.applyQuality();
     this.restart({ fade: false });
     if (this.gl?.isWebGpu && this.renderer) this.draw();
+  }
+
+  /** Compiles in the background what the pens need, so that the first line does not stop the page. WebGPU only. */
+  async rehearsePens() {
+    this.inkIsWaiting = true;
+
+    try {
+      const { rehearsePens } = await import("../webgpu/rehearse-pens.js");
+      const { gl, simulation, renderer, settings } = this;
+      const { ready, finished } = rehearsePens({ gl, simulation, renderer, settings, describeScene: () => this.describeScene() });
+
+      finished.catch((error) => console.warn("Not every pen could be rehearsed; the first line of some may lag.", error));
+      await ready;
+    } catch (error) {
+      console.warn("The pens could not be rehearsed; the first line may lag.", error);
+    } finally {
+      this.inkIsWaiting = false;
+    }
   }
 
   /** Keeps the view on the sheet. */
@@ -1684,7 +1710,8 @@ export class Playground {
       this.timer.begin();
     }
 
-    if (this.playing) {
+    // Writing that plays by itself starts once its ink can be drawn. A line drawn by hand cannot be put off.
+    if (this.playing && (!this.inkIsWaiting || this.freehand)) {
       this.advance(seconds);
     }
 
@@ -2632,6 +2659,7 @@ async function start() {
     const built = new Playground(mode === "svg" ? null : gl, canvas, settings, mode);
     // Put the first sheet on the canvas before the browser paints an empty canvas.
     if (built.simulation) built.draw();
+    if (mode === "webgpu") built.rehearsePens();
     return built;
   };
 

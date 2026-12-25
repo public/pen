@@ -10,12 +10,20 @@ import { countSteps } from "../simulation/sheet-recording.js";
 
 export const HOLD_FINISHED_PAGE_SECONDS = 4;
 
+/** The simulation has room for 8192 touches in one step. Waiting past this many would lose some. */
+const MOST_WAITING_TOUCHES = 6000;
+
 /** Moves the ink on by a frame, and says whether it has settled. */
 export function stepInk(sheet, seconds) {
   if (sheet.svg) {
     sheet.svgScene.advance(seconds);
 
     return !sheet.svgScene.isAnimating;
+  }
+
+  // The pen moves on, and its ink lands in one go once the graphics card can draw it without stopping the page.
+  if (sheet.inkIsWaiting && sheet.simulation.stampCount < MOST_WAITING_TOUCHES) {
+    return false;
   }
 
   const settings = sheet.describeTool(sheet.lastTool);
