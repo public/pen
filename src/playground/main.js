@@ -705,11 +705,15 @@ export class Playground {
   /** Compiles what the pens need ahead of time, so that the first line does not stop the page. */
   async rehearsePens() {
     this.inkIsWaiting = true;
+    let progress = null;
 
     try {
       const { rehearsePens } = await import("./rehearse-pens.js");
       const { gl, simulation, renderer, settings } = this;
-      const { ready, finished } = rehearsePens({ gl, simulation, renderer, settings, describeScene: () => this.describeScene() });
+
+      progress = await this.startProgress();
+
+      const { ready, finished } = rehearsePens({ gl, simulation, renderer, settings, describeScene: () => this.describeScene(), sooner: progress?.prepare() });
 
       finished.catch((error) => console.warn("Not every pen could be rehearsed; the first line of some may lag.", error));
       await ready;
@@ -717,8 +721,28 @@ export class Playground {
       console.warn("The pens could not be rehearsed; the first line may lag.", error);
     } finally {
       this.inkIsWaiting = false;
+      await progress?.finish();
       hideCompiling();
     }
+  }
+
+  /** The highlighter that goes over the words while shaders compile. WebGL compiles in one go, so there it is only a drawing. */
+  async startProgress() {
+    const element = byId("compiling");
+
+    try {
+      if (this.gl.isWebGpu && !this.reducedMotion) {
+        const { HighlightedProgress } = await import("../webgpu/highlighted-progress.js");
+
+        return new HighlightedProgress(this.gl, this.simulation, element);
+      }
+    } catch (error) {
+      console.warn("The highlighter could not draw the progress bar.", error);
+    }
+
+    element.classList.add("looping");
+
+    return null;
   }
 
   /** Keeps the view on the sheet. */

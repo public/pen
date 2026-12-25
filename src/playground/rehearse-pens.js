@@ -64,7 +64,7 @@ function makeScratchSheet(gl, simulation) {
   return sheet;
 }
 
-function deleteScratchSheet(gl, sheet) {
+export function deleteScratchSheet(gl, sheet) {
   const { wetTiles } = sheet;
 
   sheet.cover.release();
@@ -121,9 +121,9 @@ function rehearse(gl, draw) {
 /**
  * `settings` are those of the pen in use, which goes first. `ready` settles once ink can land without a stall, and
  * `finished` after every other kind of pen has had its turn. In WebGL the others would stop a line being drawn
- * meanwhile, so there `ready` waits for them too.
+ * meanwhile, so there `ready` waits for them too. `sooner` is what was asked for already, which this pen may share.
  */
-export function rehearsePens({ gl, simulation, renderer, settings, describeScene }) {
+export function rehearsePens({ gl, simulation, renderer, settings, describeScene, sooner = null }) {
   const sheet = makeScratchSheet(gl, simulation);
   let previous = null;
 
@@ -141,7 +141,7 @@ export function rehearsePens({ gl, simulation, renderer, settings, describeScene
     previous = { settings: penSettings, physics, delivery };
   });
 
-  const first = waitFor(write({ ...settings }));
+  const first = waitFor(Promise.all([sooner, write({ ...settings })]));
   const finished = first.then(async () => {
     try {
       for (const kind of listKindsOfPen()) {
