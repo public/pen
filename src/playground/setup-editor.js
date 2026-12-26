@@ -29,10 +29,11 @@ function planSample(pen, look) {
   const blot = { xs: [68], ys: [12], rests: [{ index: 0, seconds: 1.2 }] };
 
   if (isWetKind(pen.pen)) {
-    // It needs ink to work on, and goes over some of it.
+    // It needs something to work on, and goes over some of it.
+    const under = pen.pen === "eraser" ? { pen: "pencil", lead: "2B" } : { pen: "fountain-pen" };
     const passes = [18, 42, 60].map((x) => ({ xs: [x, x], ys: [5, 20], pen: 1 }));
 
-    return { ...checkPlot({ ...SAMPLE_PAPER, pens: [{}, {}], lines: [wave, loops, ...strokes, ...passes] }), pens: [dressPen({ pen: "fountain-pen" }), pen], look };
+    return { ...checkPlot({ ...SAMPLE_PAPER, pens: [{}, {}], lines: [wave, loops, ...strokes, ...passes] }), pens: [dressPen(under), pen], look };
   }
 
   return { ...checkPlot({ ...SAMPLE_PAPER, pens: [{}], lines: [wave, loops, ...strokes, blot] }), pens: [pen], look };

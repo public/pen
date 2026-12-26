@@ -135,6 +135,13 @@ const float DUST_FAVOURS_HEIGHTS = 0.3;
 uniform float u_evenedOut;
 uniform sampler2D u_graphite;
 uniform sampler2D u_dust;
+// Wax: how much it mirrors head-on, how blurred that is, and how thick it is where only that shows, in microns. The second is a guess.
+const float WAX_MIRRORS = 0.03;
+const float WAX_MATT = 0.38;
+const float WAX_COVERS = 3.0;
+uniform sampler2D u_wax;
+uniform sampler2D u_waxBlocks;
+uniform bool u_hasWax;
 // Loose strands: how far they stand out, how much paler they are, and how much less ink they hold than the paper around them. Guesses from photos.
 const float STRAND_HEIGHT_MM = 0.012;
 const float STRAND_PALENESS = 0.55;
@@ -661,11 +668,37 @@ vec3 shadePaper(vec2 point, out float opacity) {
   vec3 pigment = mix(cover.rgb, GRAPHITE_COLOR * overLead, leaded);
   reflectance *= 1.0 - hiding;
 
+  float waxed = 0.0;
+  vec2 waxSlope = vec2(0.0);
+
+  if (INKED && u_hasWax) {
+    vec4 wax = mix(textureLod(u_wax, uv, baseLevel), smoothSample(u_wax, uv, 0), closeUp) * (1.0 - u_fade);
+
+    if (wax.a > 0.01) {
+      vec4 blocks = mix(textureLod(u_waxBlocks, uv, baseLevel), smoothSample(u_waxBlocks, uv, 0), closeUp) * (1.0 - u_fade);
+      // A gel written over it hides it, and other ink tints it.
+      float shows = 1.0 - clamp(blocks.a, 0.0, 1.0) * cover.a;
+      vec3 passes = 1.0 - blocks.rgb * shows;
+
+      reflectance *= passes;
+      pigment = pigment * passes + wax.rgb * shows * mix(vec3(1.0), ink, clamp(blocks.a, 0.0, 1.0));
+      hiding = 1.0 - (1.0 - hiding) * dot(passes, vec3(1.0 / 3.0));
+      waxed = clamp(wax.a / WAX_COVERS, 0.0, 1.0) * shows;
+
+      float step = max(cellSize, u_pixelSize);
+      vec2 aside = step / u_page;
+      waxSlope = vec2(
+        textureLod(u_wax, uv + vec2(aside.x, 0.0), baseLevel).a - textureLod(u_wax, uv - vec2(aside.x, 0.0), baseLevel).a,
+        textureLod(u_wax, uv + vec2(0.0, aside.y), baseLevel).a - textureLod(u_wax, uv - vec2(0.0, aside.y), baseLevel).a
+      ) * 0.001 / (2.0 * step) * (1.0 - u_fade);
+    }
+  }
+
   // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
   // Water fills in around the fibres and softens that relief.
   vec2 bent = bentSlope(point);
   vec2 groove = dentSlope(uv, max(cellSize, u_pixelSize), baseLevel);
-  vec2 paperSlope = bumps.yz * grainLeft(bumps.x, dent) + groove * u_deepestDent * (1.0 - u_fade) + bent;
+  vec2 paperSlope = bumps.yz * grainLeft(bumps.x, dent) + groove * u_deepestDent * (1.0 - u_fade) + bent + waxSlope;
   float showing = exp(-film * FILM_THICKNESS_MM / (u_bumpiness + 0.004));
   float filled = wet * (1.0 - showing);
   vec3 paperNormal = normalize(vec3(-paperSlope * (1.0 - 0.5 * filled), 1.0));
@@ -766,11 +799,13 @@ ${normals === "shine" ? "  return normal;" : ""}
   vec3 base = mix(vec3(mix(0.04, 0.02, wet)), sheenColor * 0.36, crust);
   // Its own shine crosses the ink on top twice, and the dried ink adds a little.
   base = mix(base, GRAPHITE_MIRRORS * overLead * overLead + 0.04 * inkedOver, leaded * (1.0 - wet));
+  base = mix(base, vec3(WAX_MIRRORS), waxed * (1.0 - wet));
   float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
   // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
   float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
   float matt = mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust);
   matt = mix(matt, GRAPHITE_MATT, leaded);
+  matt = mix(matt, WAX_MATT, waxed);
   // Bumps too small to see at this size still spread the reflection.
   float hidden = max(bumps.w - dot(bumps.yz, bumps.yz), 0.0) * pow((1.0 - 0.6 * u_gloss) * showing, 2.0);
   matt = sqrt(min(matt * matt + hidden, 1.0));
@@ -952,6 +987,8 @@ export class SceneRenderer {
       ...simulation.bentSheet.describe(),
       u_graphite: simulation.graphite.kept.textures[0],
       u_dust: simulation.graphite.kept.textures[1],
+      ...simulation.wax.describe(),
+      u_waxBlocks: simulation.wax.kept.textures[1],
       ...simulation.graphite.describeFlakes((page.width / view.zoom / width) * 0.7),
       u_page: [page.width, page.height],
       u_reflectedRoom: this.reflectedRoom.texture,

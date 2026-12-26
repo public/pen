@@ -63,11 +63,19 @@ export const PEN_PRESETS = [
   { name: "Highlighter, yellow", short: "Highlighter", nameInLink: "yellow-highlighter", values: describeHighlighter("#f3f768") },
   { name: "Highlighter, pink", short: "Highlighter", nameInLink: "pink-highlighter", values: describeHighlighter("#ff9ccb") },
   ...Object.keys(LEADS).map((lead) => ({ name: `Pencil, ${lead}`, short: lead, values: describePencil(lead) })),
+  ...Object.entries({ Red: "#c8152a", Orange: "#ee6a12", Yellow: "#f5c800", Green: "#1f8a3f", Blue: "#1c3f9e", Black: "#26211f", White: "#f8f6ef" })
+    .map(([name, inkColor]) => ({ name: `Crayon, ${name.toLowerCase()}`, short: name, values: describeCrayon(inkColor, "artist") })),
+  ...Object.entries({ Red: "#d4202f", Yellow: "#f7d21a", Blue: "#2457c0" })
+    .map(([name, inkColor]) => ({ name: `School crayon, ${name.toLowerCase()}`, short: `School ${name.toLowerCase()}`, values: describeCrayon(inkColor, "school") })),
 ];
 
 /** Graphite has none of what an ink has. */
 function describePencil(lead) {
   return { pen: "pencil", lead, nibWidth: 0.5, sheen: 0, recedingAngle: 0, letterSize: 7 };
+}
+
+function describeCrayon(inkColor, wax) {
+  return { pen: "crayon", wax, inkColor, nibWidth: 3, sheen: 0, recedingAngle: 0, letterSize: 14 };
 }
 
 function describeRollerball(inkColor) {
@@ -92,7 +100,7 @@ function describeHighlighter(highlightColor) {
 }
 
 export const PEN_PRESET_KEYS = [
-  "pen", "lead", "opacity", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
+  "pen", "lead", "wax", "opacity", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
   "recedingAngle", "edgeDarkening", "dyeSplit", "soaking", "spreading", "sheen", "sheenColor", "shimmer", "highlightWords", "highlightColor", "highlightWidth", "fluorescence", "smearing",
   "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize", "wetTool",
 ];

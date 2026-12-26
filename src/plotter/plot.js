@@ -1,3 +1,5 @@
+import { WAXES } from "../simulation/crayon.js";
+import { LEADS } from "../simulation/pencil.js";
 import { drawByHand, HAND_NUMBERS } from "./hand-lines.js";
 
 /**
@@ -57,9 +59,10 @@ const PEN_NUMBERS = {
   feedSpeed: [0.5, 10], pressureFlow: [0, 1.5], skipping: [0, 1], impression: [0, 3], smearing: [0, 1], deepening: [0, 2], dryingTime: [1, 40], recedingAngle: [0, 12], edgeDarkening: [0, 1], dyeSplit: [0, 1],
 };
 const PEN_COLOURS = ["inkColor", "sheenColor", "thickColor"];
+const PENCIL_NUMBERS = { nibWidth: PEN_NUMBERS.nibWidth, impression: PEN_NUMBERS.impression };
 const PEN_KINDS = ["fountain-pen", "rollerball", "gel", "felt-tip", "highlighter", "embossing-tool"];
-/** These work the ink that is there already, which only the ink on the page can do. */
-const WET_KINDS = ["water", "smudge", "blow"];
+/** These work the ink or graphite that is there already, which only the ink on the page can do. */
+const WET_KINDS = ["water", "smudge", "blow", "eraser"];
 const WET_NUMBERS = { wetRadius: [1, 20], wetStrength: [0.1, 2] };
 
 export function isWetKind(kind) {
@@ -104,6 +107,14 @@ function checkSettings(raw, numbers, colours) {
 function checkPen(raw) {
   if (isWetKind(raw?.pen)) {
     return { pen: raw.pen, ...checkSettings(raw, WET_NUMBERS, []) };
+  }
+
+  if (raw?.pen === "pencil") {
+    return { pen: "pencil", ...(Object.hasOwn(LEADS, raw.lead) && { lead: raw.lead }), ...checkSettings(raw, PENCIL_NUMBERS, []) };
+  }
+
+  if (raw?.pen === "crayon") {
+    return { pen: "crayon", ...(Object.hasOwn(WAXES, raw.wax) && { wax: raw.wax }), ...checkSettings(raw, { nibWidth: PEN_NUMBERS.nibWidth }, ["inkColor"]) };
   }
 
   return { pen: PEN_KINDS.includes(raw?.pen) ? raw.pen : "fountain-pen", ...checkSettings(raw, PEN_NUMBERS, PEN_COLOURS) };
@@ -308,8 +319,8 @@ function turnRound(line) {
 
 /**
  * Puts the lines of each pen in an order with less travelling: always on to the nearest end of any line that is left. The ends are
- * kept in squares, and the search goes outwards from the pen, so thousands of lines take a moment. No line moves past water, smudge or
- * blow, and those stay as they are, as what they do depends on what is there and which way they go.
+ * kept in squares, and the search goes outwards from the pen, so thousands of lines take a moment. No line moves past water, smudge,
+ * blow or the eraser, and those stay as they are, as what they do depends on what is there and which way they go.
  */
 export function shortenTravel(plot) {
   const ordered = [];

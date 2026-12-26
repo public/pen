@@ -116,7 +116,7 @@ test("a long recording is made again in fewer steps, with every touch and all of
 });
 
 test("steps in which graphite or a finger rubs the sheet are never joined, and the drying after them is", () => {
-  for (const delivery of [{ lead: {} }, { smears: 1 }, { rubsOut: 1 }]) {
+  for (const delivery of [{ lead: {} }, { wax: {} }, { smears: 1 }, { rubsOut: 1 }]) {
     const recording = new SheetRecording();
 
     for (let step = 0; step < 200; step += 1) {

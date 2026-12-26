@@ -13,6 +13,7 @@ import { FIBRE_UPTAKE, SURFACE_TILE_MM, PaperSurface } from "./paper-surface.js"
 import { SQUAREST, TOUCHING, findNibReach } from "./pen-contact.js";
 import { Fingertip } from "./fingertip.js";
 import { GRAPHITE_REPELS, GraphiteLayer, rubLead } from "./graphite.js";
+import { WAX_REPELS, WaxLayer } from "./wax.js";
 import { InkMover } from "./moved-ink.js";
 import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
@@ -147,6 +148,8 @@ uniform float u_cell;
 uniform float u_streaks;
 uniform vec2 u_streaksPerMm;
 uniform float u_wicking;
+// 1 for a soft blunt tip, which presses hardest in the middle and where its worn end stands out.
+uniform float u_domed;
 out vec4 o_contact;
 ${FIBRE_UPTAKE}
 
@@ -192,7 +195,8 @@ void main() {
   float pressed = pow(max(0.0, 1.0 - distance * distance), 3.0);
 
   // Seconds of contact, the same weighted by pressure, how far the fibres are squeezed, and the share of the cell touched.
-  o_contact = vec4(seconds, seconds * v_amount.y, v_amount.w * pressed, covered);
+  float bearing = mix(1.0, sqrt(max(0.0, 1.0 - distance * distance)) * streak, u_domed);
+  o_contact = vec4(seconds, seconds * v_amount.y * bearing, v_amount.w * pressed, covered);
 }`;
 
 /**
@@ -553,6 +557,7 @@ ${WETTED_SHARE}
 ${DRAWN_IN}
 ${TOUCHING}
 ${GRAPHITE_REPELS}
+${WAX_REPELS}
 
 // How much less ink a thick layer of graphite takes from a pen, and lets soak into the paper. Most of it stays on top and dries there. Guesses.
 const float REFUSES_INK = 0.25;
@@ -638,6 +643,7 @@ void main() {
   float glowArriving = 0.0;
   float dent = texelFetch(u_dents, here, 0).r;
   float repelled = repelledAt(here);
+  float waxed = waxedAt(here);
 
   vec4 shapes = texelFetch(u_shape, here, 0);
   FlowingInk ink = flowingInkAt(here);
@@ -725,7 +731,7 @@ void main() {
   if (contact.x > 0.0) {
     float pressure = contact.y / contact.x;
 
-    float reached = contact.a * touchingShare(contact, paper.r, u_skipping) * (1.0 - REFUSES_INK * repelled);
+    float reached = contact.a * touchingShare(contact, paper.r, u_skipping) * (1.0 - REFUSES_INK * repelled) * (1.0 - WAX_REFUSES_INK * waxed);
     // Pressing opens the slit in the nib, which then leaves a deeper film.
     // Easing off starves the line more than bearing down floods it.
     float bearing = pressure * 2.0 - 1.0;
@@ -784,7 +790,7 @@ void main() {
   }
 
   if (film > 0.0) {
-    float absorption = (drying.absorption + SOAKED_THROUGH * ink.bleed * saturation * saturation) * (1.0 - KEEPS_DRY * repelled);
+    float absorption = (drying.absorption + SOAKED_THROUGH * ink.bleed * saturation * saturation) * (1.0 - KEEPS_DRY * max(repelled, waxed));
     float soaked = min(film, absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
     float share = soaked / film;
 
@@ -1191,6 +1197,7 @@ export class InkSimulation {
     /** When a pen last touched the sheet, by the simulation's clock. */
     this.inkedAt = -Infinity;
     this.graphite = new GraphiteLayer(gl);
+    this.wax = new WaxLayer(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -1273,6 +1280,7 @@ export class InkSimulation {
     this.opticsTarget = this.createOpticsTarget();
     this.cover.resize(width, height, (textures, target) => this.copyTextures(textures, target));
     this.graphite.resize(this, width, height);
+    this.wax.resize(this, width, height);
     this.finish.resize(width, height, (textures, target) => this.copyTextures(textures, target));
     this.drying.kept.resize(width, height, (textures, target) => this.copyTextures(textures, target));
 
@@ -1475,6 +1483,7 @@ export class InkSimulation {
     this.bentSheet.flatten(this.page);
     this.cover.release();
     this.graphite.clear();
+    this.wax.clear();
     this.inkedAt = -Infinity;
     this.finish.clear();
     this.drying.clear();
@@ -1770,8 +1779,10 @@ export class InkSimulation {
 
     this.squeezeFibres(delivery);
 
-    if (delivery.lead) {
-      rubLead(this.stampData, this.stampCount, STAMP_FLOATS, this.touch.goesOn ? this.touch.came : null, delivery.lead);
+    const rubsOff = delivery.lead ?? delivery.wax;
+
+    if (rubsOff) {
+      rubLead(this.stampData, this.stampCount, STAMP_FLOATS, this.touch.goesOn ? this.touch.came : null, rubsOff);
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.contactTarget.framebuffer);
@@ -1794,7 +1805,8 @@ export class InkSimulation {
       u_pile: this.paperSurface.pile,
       u_streaks: delivery.streaks,
       u_streaksPerMm: delivery.streaksPerMm ?? [2.7, 9],
-      u_wicking: delivery.lead ? 0 : physics.wicking * delivery.liquidShare,
+      u_domed: Number(Boolean(delivery.wax)),
+      u_wicking: rubsOff ? 0 : physics.wicking * delivery.liquidShare,
     });
     gl.bindVertexArray(this.stampArray);
     gl.colorMask(true, true, false, true);
@@ -2152,6 +2164,7 @@ export class InkSimulation {
         u_fixed: fixed,
         u_paper: this.paperTarget.textures[0],
         ...this.graphite.describe(),
+        ...this.wax.describe(),
         u_contact: this.contactTarget.textures[0],
         u_shape: this.shape.textures[0],
         u_depositing: depositing && step === 0 ? 1 : 0,
@@ -2186,12 +2199,16 @@ export class InkSimulation {
     }
 
     // Highlighter is clear, so the looks of the ink under it still show.
-    if (depositing && this.finish.hasKept && !delivery.felt && !delivery.lead) {
+    if (depositing && this.finish.hasKept && !delivery.felt && !delivery.lead && !delivery.wax) {
       this.finish.kept.writeOver(this, area, delivery);
     }
 
     if (depositing && (delivery.lead || delivery.fullFilm > 0)) {
       this.graphite.change(this, area, delivery);
+    }
+
+    if (depositing && (delivery.wax || delivery.lead || delivery.fullFilm > 0)) {
+      this.wax.change(this, area, delivery);
     }
 
     if (depositing && delivery.cover) {
@@ -2251,6 +2268,7 @@ export class InkSimulation {
     if (batched) gl.beginBatch();
     try {
       this.graphite.average(gl, changed);
+      this.wax.average(gl, changed);
 
       for (const texture of this.opticsTarget.textures) {
         gl.bindTexture(gl.TEXTURE_2D, texture);

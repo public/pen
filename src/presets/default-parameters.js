@@ -3,6 +3,8 @@ export const DEFAULT_PARAMETERS = {
   pen: "fountain-pen",
   // The grade of a pencil.
   lead: "HB",
+  // The kind of a crayon.
+  wax: "artist",
   nibWidth: 0.6,
   stub: 0,
   nibAngle: 50,

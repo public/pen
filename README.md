@@ -30,6 +30,7 @@ Draw with a mouse, a finger or a stylus. A stylus also brings its own pressure.
 | **Gel pen** | Opaque ink that sits on the paper, so white shows on dark paper |
 | **Felt tip** | Soft tips, from a fineliner to a highlighter with a flat edge |
 | **Pencil** | Graphite from 4H to 6B. It catches on the grain of the paper, and gets darker as you press harder or go over it again |
+| **Crayon** | Wax in any colour, which catches on the grain and fills it when pressed. An artist's crayon hides what is under it, and a school crayon mixes with it |
 | **Embossing tool** | No ink. It dents the paper, and the light shows it. |
 
 Hold a tool down, or right-click it, and its ready-made pens fan out beside it. Slide to one and let go.

@@ -44,7 +44,7 @@ function describeLength(mm) {
 }
 
 /** The preview has no ink to work, so it shows where these tools go. */
-const WET_COLOURS = { water: "#78cbe0", smudge: "#7d8795", blow: "#9fb7c9" };
+const WET_COLOURS = { water: "#78cbe0", smudge: "#7d8795", blow: "#9fb7c9", eraser: "#d9a3a8" };
 
 /** Draws the lines of a plot as they are, without ink. `place` is the part that shows. */
 function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
@@ -402,10 +402,13 @@ export function connectPlotter(playground, { panel, openButton, onDraw, exportLi
       width.setAttribute("aria-label", `Width of ${text}, in mm`);
       kind.append(...PEN_CHOICES.map((pen) => new Option(pen.label, pen.id)));
       kind.value = choice.pen;
+      // Graphite has no colour to choose.
+      colour.disabled = choice.pen === "pencil";
       on.addEventListener("change", () => change({ on: on.checked }));
       colour.addEventListener("input", () => change({ inkColor: colour.value }));
       kind.addEventListener("change", () => {
         width.value = PEN_CHOICES.find(({ id }) => id === kind.value).width;
+        colour.disabled = kind.value === "pencil";
         change({ pen: kind.value, nibWidth: Number(width.value) });
       });
       width.addEventListener("input", () => {

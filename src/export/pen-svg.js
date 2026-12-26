@@ -39,7 +39,7 @@ const MASK_MARGIN_MM = 4;
 
 /** The settings that decide a pen's footprint and ink, kept with each tool in the metadata. */
 export const TOOL_SETTING_KEYS = [
-  "pen", "lead", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "layering", "skipping", "impression",
+  "pen", "lead", "wax", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "layering", "skipping", "impression",
   "inkColor", "strength", "opacity", "deepening", "thickColor", "recedingAngle", "edgeDarkening", "dyeSplit", "sheen", "sheenColor", "shimmer",
   "highlightColor", "highlightWidth", "fluorescence", "smearing",
   "pressure", "pressureVariation", "downstrokes",

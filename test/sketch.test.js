@@ -18,7 +18,7 @@ import { chooseSeed } from "../src/playground/seed-tooltip.js";
 import { findSeedCallAt, LIGHT_WORDS, PAPER_WORDS, PEN_WORDS, WET_WORDS, readPenOptions, rewriteLook, rewritePenCall, withSeed } from "../src/playground/pen-calls.js";
 import { hasSetting, likePreset } from "../src/playground/pen-editor.js";
 import { likePaper } from "../src/playground/look-tooltips.js";
-import { dressLook, LIGHT_KEYS, PAPER_KEYS } from "../src/playground/plot-pens.js";
+import { dressLook, dressPen, LIGHT_KEYS, PAPER_KEYS } from "../src/playground/plot-pens.js";
 import { PAPER_PRESET_KEYS } from "../src/presets/paper-presets.js";
 import { CONTROL_GROUPS } from "../src/playground/control-groups.js";
 import { checkPlot, keepPenLines, shortenTravel } from "../src/plotter/plot.js";
@@ -216,7 +216,7 @@ test("a file for a machine has the lines of the hand", () => {
 });
 
 test("mistakes are told in plain words", () => {
-  assert.throws(() => run('pen("crayon")'), /no pen called "crayon"/);
+  assert.throws(() => run('pen("quill")'), /no pen called "quill"/);
   assert.throws(() => run('pen("gel", { colr: "red" })'), /no "colr"/);
   assert.throws(() => run('paper("A9")'), /no paper called "A9"/);
   assert.throws(() => run("circle(1, 2)"), /should be a number, not undefined/);
@@ -345,7 +345,7 @@ test("a pen in the code is found where it is written, not in words or comments",
   assert.equal(findPenCallAt(code, code.indexOf("teal"))?.line, 4);
   assert.equal(findPenCallAt(code, code.indexOf("print")), null);
   assert.doesNotThrow(() => findPenCalls("pen(((("));
-  assert.deepEqual(["fountain", "gel", "embossing", "crayon"].map(penOfWord), ["fountain-pen", "gel", "embossing-tool", null]);
+  assert.deepEqual(["fountain", "gel", "embossing", "quill"].map(penOfWord), ["fountain-pen", "gel", "embossing-tool", null]);
 });
 
 test("each pen is known by the place in the sketch that took it up, also in a loop", () => {
@@ -481,9 +481,9 @@ test("the pen editor changes only what it is told to in the code", () => {
 test("a sketch takes every setting that the pen editor writes", () => {
   for (const [word, key] of Object.entries(PEN_WORDS)) {
     const { language, finish } = createSketchLanguage();
-    const value = key.endsWith("Color") ? "#123456" : 1;
+    const value = key.endsWith("Color") ? "#123456" : { lead: "2B", wax: "school" }[key] ?? 1;
 
-    language.pen("fountain", { [word]: value });
+    language.pen({ lead: "pencil", wax: "crayon" }[key] ?? "fountain", { [word]: value });
     language.line(0, 0, 10, 10);
     assert.equal(checkPlot(finish()).pens[0][key], value, word);
   }
@@ -513,6 +513,37 @@ test("a sketch can take up water, smudge and blow, with a radius and a strength"
   const edit = rewritePenCall(code, 0, { values: { [WET_WORDS.radius]: 7, [WET_WORDS.strength]: 0.5 } });
 
   assert.equal(edit.text, 'pen("smudge", { strength: 0.5, radius: 7 })');
+});
+
+test("a sketch can take up a pencil by its lead, and an eraser", () => {
+  const { pens } = checkPlot(run(`pen("pencil", { lead: "4b", width: 0.7 }); line(1, 1, 9, 9);
+    pen("eraser", { radius: 3 }); line(1, 5, 9, 5);`));
+
+  assert.deepEqual(pens, [{ pen: "pencil", lead: "4B", nibWidth: 0.7 }, { pen: "eraser", wetRadius: 3 }]);
+  assert.deepEqual(checkPlot(run('pen("pencil", { color: "red", flow: 1 }); dot(5, 5);')).pens, [{ pen: "pencil" }]);
+  assert.deepEqual(checkPlot(run('pen("gel", { lead: "HB" }); dot(5, 5);')).pens, [{ pen: "gel" }]);
+  assert.throws(() => run('pen("pencil", { lead: "9B" })'), /no pencil lead "9B". Use 4H, 2H/);
+  assert.throws(() => run('pen("pencil", { led: "2B" })'), /pencil has no "led"|a pen has no "led"/);
+  assert.deepEqual(["lead", "nibWidth", "impression", "inkColor", "flow"].map((key) => hasSetting("pencil", key)), [true, true, true, false, false]);
+  assert.equal(hasSetting("gel", "lead"), false);
+
+  // A softer lead is a darker line in the preview and in a file.
+  const [hard, soft] = ["4H", "6B"].map((lead) => dressPen({ pen: "pencil", lead, inkColor: "#ff0000" }).inkColor);
+
+  assert.ok(parseInt(hard.slice(1, 3), 16) > parseInt(soft.slice(1, 3), 16));
+  assert.equal(rewritePenCall('pen("pencil");', 0, { values: { lead: "6B" } }).text, 'pen("pencil", { lead: "6B" })');
+
+  const plot = checkPlot(run('const lead = pen("pencil"); const rubber = pen("eraser"); lead.line(1, 1, 9, 1); rubber.line(1, 1, 9, 1);'));
+
+  assert.deepEqual([keepPenLines(plot).lines.length, keepPenLines(plot).leftOut], [1, 1]);
+});
+
+test("a sketch can take up a crayon, with its wax and colour", () => {
+  assert.deepEqual(checkPlot(run('pen("crayon", { wax: "School", color: "#ff0000", width: 4, flow: 1 }); dot(5, 5);')).pens, [{ pen: "crayon", wax: "school", nibWidth: 4, inkColor: "#ff0000" }]);
+  assert.throws(() => run('pen("crayon", { wax: "candle" })'), /wax is "artist" or "school", not "candle"/);
+  assert.deepEqual(["wax", "nibWidth", "inkColor", "lead", "flow"].map((key) => hasSetting("crayon", key)), [true, true, true, false, false]);
+  assert.equal(hasSetting("gel", "wax"), false);
+  assert.equal(dressPen({ pen: "crayon" }).wax, "artist");
 });
 
 test("a shorter way does not move lines past a smudge, and a machine gets only the lines", () => {

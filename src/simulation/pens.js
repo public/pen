@@ -1,4 +1,5 @@
 import { gelPen, rollerball } from "./ball-pens.js";
+import { crayon } from "./crayon.js";
 import { embossingTool } from "./embossing-tool.js";
 import { eraser } from "./eraser.js";
 import { feltPen } from "./felt-pen.js";
@@ -15,6 +16,7 @@ export const PENS = {
   [feltPen.id]: feltPen,
   [highlighter.id]: highlighter,
   [pencil.id]: pencil,
+  [crayon.id]: crayon,
   [smudge.id]: smudge,
   [eraser.id]: eraser,
   [embossingTool.id]: embossingTool,
@@ -38,9 +40,9 @@ export function inkColourOf(medium, settings) {
 
 /** Whether a pen with these settings leaves something to see, and not only a dent. */
 export function leavesLine(medium, settings) {
-  const { fullFilm, lead } = medium.delivery(settings);
+  const { fullFilm, lead, wax } = medium.delivery(settings);
 
-  return fullFilm > 0 || Boolean(lead);
+  return fullFilm > 0 || Boolean(lead ?? wax);
 }
 
 /** The setting that holds this pen's line width. A band tip uses its own width, not nib width. */

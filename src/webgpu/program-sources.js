@@ -9,6 +9,7 @@ import * as surface from "../simulation/paper-surface.js";
 import * as bent from "../simulation/bent-sheet.js";
 import * as finger from "../simulation/fingertip.js";
 import * as graphite from "../simulation/graphite.js";
+import * as wax from "../simulation/wax.js";
 import * as moved from "../simulation/moved-ink.js";
 import * as kept from "../simulation/kept-layer.js";
 import * as scene from "../renderer/scene-renderer.js";
@@ -35,6 +36,7 @@ export function programSources() {
   pair("wearCover", G, moved.WEAR_FRAGMENT);
   pair("graphite", G, graphite.GRAPHITE_FRAGMENT);
   pair("rubGraphite", G, graphite.RUB_FRAGMENT);
+  pair("wax", G, wax.WAX_FRAGMENT);
   pair("skinInk", G, finger.SKIN_INK_FRAGMENT);
   pair("smearInk", G, finger.SMEAR_INK_FRAGMENT);
   pair("skinGraphite", G, finger.SKIN_GRAPHITE_FRAGMENT);

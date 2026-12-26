@@ -82,7 +82,7 @@ export function createSettingRow(control, settings, onChange, prefix = "") {
 
   function refresh() {
     const value = settings[control.key];
-    const max = settings.pen === "highlighter" ? control.bandMax ?? control.max : control.max;
+    const max = ["highlighter", "crayon"].includes(settings.pen) ? control.bandMax ?? control.max : control.max;
     const filled = Math.min(100, ((value - control.min) / (max - control.min)) * 100);
 
     input.max = max;

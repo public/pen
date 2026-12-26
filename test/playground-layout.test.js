@@ -179,7 +179,7 @@ test("every tool starts from a preset of its own, and remembers how it was left"
   const storage = createStorage();
   const memory = new ToolMemory(storage);
 
-  assert.equal(TOOLS.length, 11);
+  assert.equal(TOOLS.length, 12);
 
   for (const { id, starts } of TOOLS) {
     assert.ok(PEN_PRESETS.some(({ name }) => name === starts), `${starts} is a preset`);
@@ -377,6 +377,17 @@ test("the pencil has a preset for each grade, and softer or harder pressed ones 
   assert.equal(usual.squeeze, 1);
   assert.equal(narrow.squeeze, 4, "the same force on a quarter of the area");
   assert.deepEqual(PENS.pencil.delivery({ ...DEFAULT_SETTINGS, nibWidth: 0.5, lead: "9Z" }).lead, usual, "a grade it does not know is an HB");
+});
+
+test("a crayon leaves wax and no ink, and a school crayon hides less than an artist's", () => {
+  const [artist, school] = ["artist", "school"].map((wax) => PENS.crayon.delivery({ ...DEFAULT_SETTINGS, pen: "crayon", wax, inkColor: "#c8152a", nibWidth: 3 }));
+
+  assert.ok(leavesLine(PENS.crayon, DEFAULT_SETTINGS));
+  assert.equal(artist.fullFilm, 0);
+  assert.ok(artist.wax.hides > school.wax.hides);
+  assert.ok(artist.wax.absorbs[0] < artist.wax.absorbs[1], "red wax takes up green light");
+  assert.ok(artist.wax.absorbs.every(Number.isFinite));
+  assert.deepEqual(PENS.crayon.delivery({ ...DEFAULT_SETTINGS, wax: "candle" }).wax, PENS.crayon.delivery({ ...DEFAULT_SETTINGS, wax: "artist" }).wax);
 });
 
 test("Text can be written with a pencil, which keeps its grade", () => {

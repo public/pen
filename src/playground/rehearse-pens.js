@@ -79,6 +79,7 @@ export function deleteScratchSheet(gl, sheet) {
 
   sheet.cover.release();
   sheet.graphite.clear();
+  sheet.wax.clear();
   sheet.finish.clear();
   sheet.drying.clear();
   sheet.fingertip.release();

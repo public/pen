@@ -20,6 +20,7 @@ export const TOOLS = [
   { id: "gel", label: "Gel pen", title: "Gel pen", starts: "Gel, pink", main: ["nibWidth", "opacity", "inkColor"] },
   { id: "felt-tip", label: "Felt tip", title: "Felt tip", starts: "Felt tip, green", main: ["nibWidth", "tipThickness", "corners", "fluorescence", "inkColor"] },
   { id: "pencil", label: "Pencil", title: "Pencil", starts: "Pencil, HB", main: ["lead", "nibWidth"], uses: ["lead", "nibWidth", "impression"], note: "Press harder or go over it again for darker graphite." },
+  { id: "crayon", label: "Crayon", title: "Crayon", starts: "Crayon, red", main: ["wax", "nibWidth", "inkColor"], uses: ["wax", "nibWidth", "inkColor"], note: "Catches on the grain of the paper. Press harder to fill it." },
   { id: "embossing-tool", label: "Embossing", title: "Embossing tool", starts: "Embossing tool", main: ["nibWidth", "impression"], note: "Presses a groove without ink. Low light shows it best." },
   { id: "eraser", within: "pencil", label: "Eraser", title: "Eraser", starts: "Eraser", main: ["wetRadius", "wetStrength"], wet: true, note: "Rubs out pencil and leaves ink alone. Press harder to reach the hollows of the paper." },
   { id: "handwriting", label: "Text", title: "Text", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },

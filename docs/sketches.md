@@ -27,7 +27,7 @@ What you write is kept in this browser. Changing one of the examples makes a cop
 | `paper("A5")`, `paper("A5", "portrait")`, `paper(120, 84)` | Chooses the paper, before anything is drawn. A3 to A7, Letter, Legal and Postcard lie on their side unless you say `"portrait"`. Without it the paper is A6. Lines end at its edge. |
 | `width`, `height` | The size of the paper |
 | `light({ direction: 112, height: 46 })` | The light on the sheet, for the whole drawing |
-| `pen(kind, options)` | Takes up a pen: `"fountain"`, `"rollerball"`, `"gel"`, `"felt-tip"`, `"highlighter"` or `"embossing"`. `"water"`, `"smudge"` and `"blow"` work the ink already there. |
+| `pen(kind, options)` | Takes up a pen: `"fountain"`, `"rollerball"`, `"gel"`, `"felt-tip"`, `"highlighter"`, `"embossing"`, `"pencil"` or `"crayon"`. `"water"`, `"smudge"`, `"blow"` and `"eraser"` work what is already there. |
 | `speed(60)` | How fast the pen moves, in mm per second. A slow pen leaves more ink. Without it, the slider beside the preview sets the speed. |
 | `pressure(0.5)` | How hard it presses, from 0.05 to 1 |
 | `hand({ looseness: 0.6 })` | Draws the lines after it as by hand, and `hand(false)` goes back to the plotter. See below. |
@@ -35,7 +35,29 @@ What you write is kept in this browser. Changing one of the examples makes a cop
 
 A pen can have a `color` (any CSS colour), a `width` in mm, and `flow`, `flex`, `stub`, `angle`, `sheen`, `sheenColor`, `shimmer`, `strength`, `opacity` and `glow`. A felt tip or a highlighter can have a `thickness`, a share of its width: 1 is a round tip and 0.2 a flat edge, which `angle` turns. Any pen can have `corners`, from -1 for an ellipse to 1 for a square. For finer control there are `feedSpeed`, `pressureFlow`, `skipping`, `impression`, `smearing`, `deepening`, `thickColor`, `dryingTime`, `recedingAngle`, `edgeDarkening` and `dyeSplit`. They all mean the same as in the settings of the page. `speed` and `pressure` count from the next line on.
 
-`water`, `smudge` and `blow` have a `radius` in mm, from 1 to 20, and a `strength`, from 0.1 to 2. They change only ink that is on the paper before them, and most while it is wet:
+A `"pencil"` has a `lead`, which is `"4H"`, `"2H"`, `"HB"`, `"B"`, `"2B"`, `"4B"` or `"6B"`, and a `width` and an `impression`. It has no colour. How dark it draws comes from the lead, from `pressure`, and from going over it again. An `"eraser"` lifts graphite and leaves ink alone. It takes the high places of the paper first, and reaches the hollows with more `pressure`:
+
+```js
+pen("pencil", { lead: "4B", width: 0.6 });
+pressure(0.7);
+for (let x = 20; x < 80; x += 0.5) line(x, 20, x - 8, 60);
+
+pen("eraser", { radius: 2 });
+pressure(1);
+for (let pass = 0; pass < 4; pass += 1) line(10, 40, 85, 40);
+```
+
+A `"crayon"` has a `color`, a `width` and a `wax`: `"artist"` hides the colours under it, and the clearer `"school"` mixes with them. Ink runs off both:
+
+```js
+pen("crayon", { wax: "school", color: "gold", width: 3 });
+for (let y = 20; y < 50; y += 2) line(20, y, 60, y);
+
+pen("crayon", { wax: "school", color: "royalblue", width: 3 });
+for (let x = 40; x < 80; x += 2) line(x, 15, x, 55);
+```
+
+`water`, `smudge`, `blow` and `eraser` have a `radius` in mm, from 1 to 20, and a `strength`, from 0.1 to 2. They change only what is on the paper before them, and ink most while it is wet:
 
 ```js
 pen("fountain", { color: "navy", width: 1 });
@@ -48,7 +70,7 @@ pen("blow", { radius: 5, strength: 1.5 });
 line(95, 15, 95, 95);
 ```
 
-Breath goes the way the line does, and with `wait` it goes on that way at the end. These three show where they go in the preview, and what they do in ink. Browsers that draw without a graphics card leave them out.
+Breath goes the way the line does, and with `wait` it goes on that way at the end. These tools show where they go in the preview, and what they do in ink. Browsers that draw without a graphics card leave them out.
 
 A paper can say what it is like, after its size or alone: `paper("A5", { color: "#1d2a44", ruling: "grid" })`. It can have a `color`, a `ruling` (`"none"`, `"lines"`, `"dots"` or `"grid"`), `weight`, `seeThrough`, `absorbency`, `feathering`, `wicking`, `whiskers`, `roughness`, `grain`, `pressing`, `mottle`, `fibreLength`, `fibreWidth`, `fibreAlignment`, `fibres`, `strands`, `gloss`, `softness`, `laid` and `scatter`. A light can have a `direction` and a `height` in degrees, `size`, `room` (`"plain"`, `"window"`, `"lamp"` or `"studio"`), `brightness`, `warmth`, `fill` and `backlight`. Whatever is left out is as on Pen's usual sheet. A sketch that says nothing about its paper or its light has those of the page. On a new sheet the page takes them over from the sketch. On top of a drawing its own paper and light stay.
 
@@ -151,7 +173,7 @@ It uses the [turtletoy package](https://github.com/reindernijhoff/turtletoy-pack
 
 ## For a real plotter
 
-**Export…**, below the preview, saves the lines for a machine. For an AxiDraw, choose **SVG**: it has the lines at their real size, with a layer for each pen, and the AxiDraw waits before each new layer so that you can change the pen. An AxiDraw does not read G-code. Water, smudge and blow are left out of both, as a machine can only draw.
+**Export…**, below the preview, saves the lines for a machine. For an AxiDraw, choose **SVG**: it has the lines at their real size, with a layer for each pen, and the AxiDraw waits before each new layer so that you can change the pen. An AxiDraw does not read G-code. Water, smudge, blow and the eraser are left out of both, as a machine can only draw.
 
 **G-code** is for other pen plotters, or a 3D printer or a CNC router that holds a pen. It works for sketches and for SVG files. Places are in mm from the bottom left of the paper, at its real size. Choose what kind of machine it is, and change the commands that lift and lower the pen if yours needs others. What you set is kept in this browser.
 

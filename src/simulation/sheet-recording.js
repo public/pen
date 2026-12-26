@@ -166,12 +166,12 @@ function touchAgain(simulation, { numbers, each = OLDER_TOUCH_NUMBERS }) {
 }
 
 /** Whether a tool rubs the sheet, by its delivery. What it does depends on the way it goes, which is lost once its steps are joined. */
-function isRubbing({ lead, smears, rubsOut } = {}) {
-  return Boolean(lead || smears || rubsOut);
+function isRubbing({ lead, wax, smears, rubsOut } = {}) {
+  return Boolean(lead || wax || smears || rubsOut);
 }
 
 /**
- * Joins steps so that about `most` are left. Every touch stays, and only lands a little earlier or later. Steps in which pencil,
+ * Joins steps so that about `most` are left. Every touch stays, and only lands a little earlier or later. Steps in which pencil, crayon,
  * Smudge or the eraser touches the sheet stay as they are, so there can be more.
  */
 export function joinSteps(events, most) {

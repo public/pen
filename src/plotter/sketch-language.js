@@ -8,14 +8,19 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const PAPERS = { A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], A7: [74, 105], LETTER: [215.9, 279.4], LEGAL: [215.9, 355.6], POSTCARD: [101.6, 152.4] };
   const KINDS = {
     fountain: "fountain-pen", "fountain-pen": "fountain-pen", rollerball: "rollerball", gel: "gel", "felt-tip": "felt-tip", highlighter: "highlighter", embossing: "embossing-tool", "embossing-tool": "embossing-tool",
-    water: "water", smudge: "smudge", blow: "blow",
+    water: "water", smudge: "smudge", blow: "blow", pencil: "pencil", crayon: "crayon", eraser: "eraser",
   };
   const OPTIONS = {
     color: "inkColor", colour: "inkColor", width: "nibWidth", flow: "flow", flex: "flex", stub: "stub", angle: "nibAngle", sheen: "sheen", sheenColor: "sheenColor", shimmer: "shimmer", strength: "strength", opacity: "opacity",
     glow: "fluorescence",
     feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
   };
-  /** What water, smudge and blow can have. They leave out the options of a pen, and a pen leaves out theirs. */
+  const PENCIL_OPTIONS = { lead: "lead", width: "nibWidth", impression: "impression" };
+  const CRAYON_OPTIONS = { wax: "wax", color: "inkColor", colour: "inkColor", width: "nibWidth" };
+  /** What a pen can have that is one of a few words. */
+  const WORDS = { wax: ["artist", "school"] };
+  const LEADS = ["4H", "2H", "HB", "B", "2B", "4B", "6B"];
+  /** What water, smudge, blow and the eraser can have. They leave out the options of a pen, and a pen leaves out theirs. */
   const WET_OPTIONS = { radius: "wetRadius", strength: "wetStrength" };
   const HAND_OPTIONS = {
     looseness: "drawingLooseness", tremor: "tremor", pace: "pace", fluency: "drawingFluency", rounding: "cornerCutting", variation: "variation", hesitation: "hesitation",
@@ -320,18 +325,28 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
       takeLook(options, LIGHT_OPTIONS, "the light");
     },
     pen(kind = "fountain", options = {}) {
-      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter, embossing, water, smudge or blow`) };
-      const own = ["water", "smudge", "blow"].includes(pen.pen) ? WET_OPTIONS : OPTIONS;
+      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter, embossing, pencil, crayon, eraser, water, smudge or blow`) };
+      const own = ["water", "smudge", "blow", "eraser"].includes(pen.pen) ? WET_OPTIONS : { pencil: PENCIL_OPTIONS, crayon: CRAYON_OPTIONS }[pen.pen] ?? OPTIONS;
 
       for (const [name, value] of Object.entries(options)) {
         const key = own[name];
 
         if (!key) {
-          if (OPTIONS[name] || WET_OPTIONS[name]) {
+          if (OPTIONS[name] || PENCIL_OPTIONS[name] || CRAYON_OPTIONS[name] || WET_OPTIONS[name]) {
             continue;
           }
 
           fail(`${own === OPTIONS ? "a pen" : kind} has no "${name}". It can have ${Object.keys(own).filter((option) => option !== "colour").join(", ")}`);
+        }
+
+        if (key === "lead") {
+          pen.lead = LEADS.find((lead) => lead === String(value).toUpperCase()) ?? fail(`there is no pencil lead "${value}". Use ${LEADS.join(", ")}`);
+          continue;
+        }
+
+        if (WORDS[key]) {
+          pen[key] = WORDS[key].find((word) => word === String(value).toLowerCase()) ?? fail(`${name} is ${WORDS[key].map((word) => `"${word}"`).join(" or ")}, not "${value}"`);
+          continue;
         }
 
         pen[key] = key.endsWith("Color") ? String(value) : number(value, `${name} of the pen`);

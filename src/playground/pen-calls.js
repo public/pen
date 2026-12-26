@@ -101,10 +101,10 @@ export function wordOfKind(id) {
 /** The options of a pen in a sketch, and the setting each stands for. The same as in sketch-language.js, which has to stand alone. */
 export const PEN_WORDS = {
   color: "inkColor", colour: "inkColor", width: "nibWidth", flow: "flow", flex: "flex", stub: "stub", angle: "nibAngle", sheen: "sheen", sheenColor: "sheenColor", shimmer: "shimmer", strength: "strength", opacity: "opacity",
-  glow: "fluorescence", feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
+  glow: "fluorescence", feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit", lead: "lead", wax: "wax",
 };
 
-/** The same for pen("water"), pen("smudge") and pen("blow"). */
+/** The same for pen("water"), pen("smudge"), pen("blow") and pen("eraser"). */
 export const WET_WORDS = { radius: "wetRadius", strength: "wetStrength" };
 
 /** The same for paper(…) and light(…). */

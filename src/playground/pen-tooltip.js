@@ -94,7 +94,7 @@ export function connectPenTooltip(editor, { element, setup, readRun, findColour 
 
       return button;
     }));
-    colour.closest("label").hidden = !call.color || isWetKind(pens[0].pen);
+    colour.closest("label").hidden = !call.color || isWetKind(pens[0].pen) || pens[0].pen === "pencil";
 
     if (document.activeElement !== colour) {
       colour.value = dressPen(pens[0]).inkColor;
