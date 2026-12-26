@@ -464,7 +464,7 @@ export function markParts(mark) {
       // between them is as deep as on them, each holding up to 15% less ink than the fullest (a worn felt's
       // streaks). Its ends are square to the line; where the tip rested before and after, the felt went on
       // seeping, so each end has a darker block.
-      const d = densities(q, st, { gamma: .16, ends: .2, cross: 0, base: dark ? .9 : 1.3, most: 2.1 });
+      const d = densities(q, st, { gamma: .16, ends: .2, cross: 0, base: dark ? .9 : 1.3, most: 2.1, coarser: step / usual });
       const a0 = q[0], a1 = q[q.length - 1], al = Math.hypot(a1.x - a0.x, a1.y - a0.y) || 1;
       const tx = (a1.x - a0.x) / al, ty = (a1.y - a0.y) / al, nx = -ty, ny = tx;
       const halfBand = markWidest / 2;

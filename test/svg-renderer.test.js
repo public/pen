@@ -1058,3 +1058,30 @@ test("with one mask for every stroke, each frame clears it before drawing, also 
     globalThis.document = before;
   }
 });
+
+test("a wide highlighter band without a felt tip keeps its shading along the line", () => {
+  // how far the slices' colours range in the middle of a straight band, away from its pooled ends
+  const range = (width) => {
+    const points = [];
+
+    for (let x = 0; x <= 1600; x += 4) {
+      const v = 500 - 400 * Math.cos(Math.PI * x / 200);
+
+      points.push({ x, y: width, p: .5, v, t: x / 500, s: x });
+    }
+
+    const stroke = { points, start: 0, duration: 3.2, width, min: width };
+    const mark = { kind: "band", colour: "#ffe14d", surface: "#ffffff", theme: "light", strokes: [stroke], width: 1600, height: width * 2, dpr: 1, seed: 7, duration: 3.2 };
+    const slices = [...markPicture(mark).svg.matchAll(/<path fill="(#[0-9a-f]{6})" d="M(-?[\d.]+) /g)];
+    const colours = slices.filter(([, , x]) => x > 400 && x < 1200).map(([, colour]) => rgbOf(colour));
+
+    assert.ok(colours.length > 1, `slices are found at ${width} px`);
+
+    return Math.max(...[0, 1, 2].map((c) => Math.max(...colours.map((rgb) => rgb[c])) - Math.min(...colours.map((rgb) => rgb[c]))));
+  };
+  const narrow = range(20);
+
+  for (const width of [72, 108]) {
+    assert.ok(range(width) > narrow * .6, `${width} px: ${range(width)} against ${narrow} at 20 px`);
+  }
+});
