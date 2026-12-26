@@ -216,6 +216,20 @@ test("Text is written with the last pen in use, and keeps its own hand", () => {
   assert.notEqual(memory.recall("gel").inkColor, "#ff0000");
 });
 
+test("hard tips bend the sheet, less than the embossing tool does, and soft ones do not", () => {
+  const settings = { ...DEFAULT_SETTINGS, nibWidth: 0.5 };
+  const dipOf = (pen, more = {}) => PENS[pen].delivery({ ...settings, ...more }).bending?.fullDip ?? 0;
+
+  for (const pen of ["rollerball", "gel", "fountain-pen"]) {
+    assert.ok(dipOf(pen) > 0 && dipOf(pen) < dipOf("embossing-tool") / 3, pen);
+    assert.ok(dipOf(pen, { impression: 3 }) > dipOf(pen), `${pen} follows Dent depth`);
+    assert.equal(dipOf(pen, { impression: 0 }), 0);
+  }
+
+  assert.ok(dipOf("fountain-pen") < dipOf("rollerball"));
+  assert.deepEqual(["felt-tip", "highlighter", "smudge"].map((pen) => dipOf(pen)), [0, 0, 0]);
+});
+
 test("the outline of water and blow is as wide as they reach", () => {
   for (const wetTool of ["water", "blow"]) {
     const { across, along } = findOwnFootprint(PENS["fountain-pen"], { ...DEFAULT_SETTINGS, wetTool, wetRadius: 7 }, 0.5, 0);

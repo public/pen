@@ -1,7 +1,14 @@
+import { describeBending } from "./bent-sheet.js";
 import { USUAL_DOSE, describeInkAbsorbance, toLinearColor } from "./ink-properties.js";
 
 /** How much deeper a small ball presses than a nib. A guess: even so, it stays far short of the 31 to 39 microns measured for a ballpoint, which takes more force. */
 const BALL_PRESS = 4;
+
+/**
+ * N, at full pressure. The usual pressure is half of that: 1 N, the load that gel pens are tested with. People writing with a ballpoint
+ * averaged 1.1 N [Schomaker and Plamondon 1990].
+ */
+const HARDEST_WRITING = 2;
 
 /** A rolling ball draws the same width in every direction, and barely wider when pressed. */
 function ballFootprint(settings, pressure) {
@@ -23,6 +30,8 @@ function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impressio
     liquidShare,
     skipping: settings.skipping * skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
     impression: impression * BALL_PRESS * (settings.impression ?? 1),
+    // A pad or a stack of paper gives way under the sheet.
+    bending: describeBending(settings, settings.nibWidth / 2, HARDEST_WRITING),
     cover,
   };
 }

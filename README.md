@@ -39,7 +39,7 @@ Every pen can be changed: its width, flex, ink flow and colour, how thick its ti
 
 ## Water, fingers and breath
 
-Ink stays wet for a while, and you can work it until it dries. Leave a pen resting on absorbent paper and the ink spreads into a blot. The **water brush** loosens ink and lets it run, **Smudge** drags it as a finger would, and **Blow** pushes it across the sheet.
+Ink stays wet for a while, and you can work it until it dries. Leave a pen resting on absorbent paper and the ink spreads into a blot. Pens with a hard tip press a shallow groove, as they do on a pad of paper. The **water brush** loosens ink and lets it run, **Smudge** drags it as a finger would, and **Blow** pushes it across the sheet.
 
 <p align="center"><img src="figures/tool-wet.jpg" width="100%" alt="Three blots that grow with time, and the same line after water, smudging and blowing"></p>
 

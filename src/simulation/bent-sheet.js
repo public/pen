@@ -163,8 +163,8 @@ void main() {
   o_depth = vec4(depth, length(slope * u_cells / u_inkCells), 0.0, 0.0);
 }`;
 
-/** How a sheet gives way to a ball of this radius, in mm and N. */
-export function describeBending({ paperWeight, softness, impression }, ballRadius) {
+/** How a sheet gives way to a ball of this radius, in mm and N. `force` is the hardest that this tool is pushed. */
+export function describeBending({ paperWeight, softness, impression = 1 }, ballRadius, force = HARDEST_PUSH) {
   const thickness = findThickness(paperWeight);
   const stiffness = (ELASTIC_MODULUS * thickness ** 3) / (12 * (1 - POISSON_RATIO ** 2));
   const naturalReach = (stiffness / MAT_STIFFNESS) ** 0.25;
@@ -174,7 +174,7 @@ export function describeBending({ paperWeight, softness, impression }, ballRadiu
     thickness,
     reach,
     // How far a full push would bend a sheet that could not stretch. At the usual softness, the last part is 1.
-    fullDip: ((HARDEST_PUSH * impression) / (8 * Math.sqrt(stiffness * MAT_STIFFNESS))) * (naturalReach / reach) ** 2 * (0.4 + 1.7 * softness),
+    fullDip: ((force * impression) / (8 * Math.sqrt(stiffness * MAT_STIFFNESS))) * (naturalReach / reach) ** 2 * (0.4 + 1.7 * softness),
     // The middle of the dip curves by about 0.7 of its depth over its reach squared.
     elasticLimit: (ELASTIC_STRAIN * reach ** 2) / (0.7 * (thickness / 2)),
   };

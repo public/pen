@@ -1,4 +1,8 @@
+import { describeBending } from "./bent-sheet.js";
 import { USUAL_DOSE, describeInkAbsorbance } from "./ink-properties.js";
+
+/** N, at full pressure, so usually 0.6. The ink flows by itself, and informal tests found 0.3 to 0.8 N. */
+const HARDEST_WRITING = 1.2;
 
 /**
  * A medium says how one kind of pen puts colour on paper. The simulation and
@@ -41,6 +45,7 @@ export const fountainPen = {
       skipping: settings.skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
       // The same force on a finer point presses harder on each fibre.
       impression: settings.impression * Math.min(1.5, Math.pow(0.6 / (settings.nibWidth * (1 - settings.stub * 0.5)), 0.8)),
+      bending: describeBending(settings, settings.nibWidth / 2, HARDEST_WRITING),
       cover: null,
     };
   },
