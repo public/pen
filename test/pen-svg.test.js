@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { SAMPLES_PER_SECOND, createTremor } from "../src/hand/pen-motion.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 import { TRACE_SAMPLE_RATE, decodeSamples, describePaper, encodeSamples, exportPenSvg, readPenSvg, reduceSamples, strokesFromPerformance } from "../src/export/pen-svg.js";
+import { drawingFromPenSvg } from "../src/playground/svg-import.js";
+import { PENS, inkColourOf } from "../src/simulation/pens.js";
 
 /* The SVG export and its reader are pure functions over a performance: no browser, no canvas, no DOM. */
 
@@ -376,4 +378,72 @@ test("keyframe stops follow the stroke's time-to-distance, so a slowing pen ling
   const lastQuarter = at(75) - at(100);
 
   assert.ok(firstQuarter > lastQuarter * 5, `${firstQuarter} should dwarf ${lastQuarter}`);
+});
+
+const line = (y) => Array.from({ length: 20 }, (_, index) => [index - 10, y]);
+
+/** Strokes drawn one after another, each with the tool given for it. */
+function exportedWith(tools) {
+  const performance = performanceOf(tools.map((_, run) => line(run * 5)));
+
+  performance.tools = tools.map((tool, run) => ({ from: (run * 30) / SAMPLES_PER_SECOND, tool }));
+
+  return exported(performance);
+}
+
+const countOf = (svg, pattern) => [...svg.matchAll(pattern)].length;
+const NO_PICTURE = ["embossing-tool", "smudge", "water", "blow", "eraser"];
+
+for (const pen of NO_PICTURE) {
+  const tool = { pen, inkColor: "#123456" };
+
+  test(`a drawing made only with the ${pen} has no picture, but keeps its trace`, () => {
+    const svg = exportedWith([tool]);
+
+    assert.doesNotMatch(svg, /class="ink-|<path|<mask|@keyframes|pen-reveal-/);
+    assert.equal(countOf(svg, /<pen:tool /g), 1);
+    assert.equal(countOf(svg, /<pen:trace /g), 1);
+  });
+}
+
+for (const pen of ["pencil", "coloured-pencil", "crayon"]) {
+  test(`a ${pen} line is drawn in its own colour`, () => {
+    const tool = { pen, inkColor: "#123456" };
+    const svg = exportedWith([tool]);
+    const colour = inkColourOf(PENS[pen], settings(tool));
+
+    assert.match(svg, new RegExp(`<g id="ink-${pen}-[^"]*" class="ink-pen" fill="${colour}">`));
+    assert.match(svg, /<path id="s1"/);
+  });
+}
+
+test("a mixed drawing shows only the lines there are to see", () => {
+  const tools = ["fountain-pen", ...NO_PICTURE, "crayon"].map((pen) => ({ pen, inkColor: "#aa0000" }));
+  const svg = exportedWith(tools);
+
+  assert.deepEqual([...svg.matchAll(/<path id="(s\d+)"/g)].map(([, id]) => id).sort(), ["s1", `s${tools.length}`]);
+  assert.equal(countOf(svg, /<g id="ink-/g), 2);
+  assert.equal(countOf(svg, /<pen:trace /g), tools.length);
+
+  // Every mask, group and style belongs to a line that is there.
+  for (const [, id] of svg.matchAll(/(?:url\(#mask-|id="mask-|pen-reveal-|@keyframes reveal-)(s\d+)/g)) {
+    assert.ok(id === "s1" || id === `s${tools.length}`, id);
+  }
+});
+
+test("a pen run dry draws nothing, though it shares its ink's group with strokes that did", () => {
+  const wet = { pen: "fountain-pen", inkColor: "#aa0000" };
+  const svg = exportedWith([wet, { ...wet, flow: 0 }]);
+
+  assert.equal(countOf(svg, /<path id="/g), 1);
+  assert.doesNotMatch(svg, /reveal-s2|mask-s2/);
+  assert.equal(countOf(svg, /<pen:trace /g), 2);
+});
+
+test("opening an exported drawing keeps the embossing", () => {
+  const drawing = drawingFromPenSvg(exportedWith([{ pen: "fountain-pen", inkColor: "#aa0000" }, { pen: "embossing-tool" }]));
+
+  assert.deepEqual(drawing.performance.tools.map(({ tool }) => tool.pen), ["fountain-pen", "embossing-tool"]);
+  assert.equal(drawing.drawnLines.length, 2);
+  assert.equal(drawing.drawnLines[1].tool.pen, "embossing-tool");
 });

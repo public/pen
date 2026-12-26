@@ -4,7 +4,7 @@ import { DEFAULT_PARAMETERS } from "../presets/default-parameters.js";
 import { findFootprint, outlineFootprint } from "../simulation/pen-contact.js";
 import { describeWordHighlighter } from "../simulation/felt-nib.js";
 import { highlighter } from "../simulation/highlighter.js";
-import { PENS, inkColourOf, isBandPen } from "../simulation/pens.js";
+import { PENS, inkColourOf, isBandPen, leavesLine } from "../simulation/pens.js";
 
 /** The XML namespace of the drawing data, beside SVG's own. */
 export const PEN_NAMESPACE = "https://github.com/public/pen/ns/1";
@@ -631,6 +631,8 @@ export function exportPenSvg({ strokes, page, paper }) {
   const height = page.height;
   const ordered = strokes.map((stroke, index) => ({ ...stroke, id: stroke.id ?? `s${index + 1}` }));
   const prepared = ordered.map((stroke) => prepareStroke(stroke, page));
+  // A tool that leaves nothing to see gets no picture, but keeps its trace and settings, so that the drawing replays with it.
+  const pictured = new Set(prepared.filter((stroke) => leavesLine(stroke.medium, stroke.toolSettings)));
   const groups = [];
   const byGroup = new Map();
 
@@ -661,7 +663,7 @@ export function exportPenSvg({ strokes, page, paper }) {
   parts.push(
     `<svg xmlns="${SVG_NAMESPACE}" xmlns:pen="${PEN_NAMESPACE}" viewBox="0 0 ${mm(width)} ${mm(height)}" width="${mm(width)}mm" height="${mm(height)}mm">`,
   );
-  parts.push(`<style>\n${revealStyles(prepared)}\n</style>`);
+  parts.push(`<style>\n${revealStyles([...pictured])}\n</style>`);
   parts.push(`<metadata><pen:drawing version="${SVG_VERSION}" width="${mm(width)}" height="${mm(height)}" rate="${TRACE_SAMPLE_RATE}">`);
   const paperAttributes = [];
 
@@ -696,11 +698,18 @@ export function exportPenSvg({ strokes, page, paper }) {
   parts.push(`<g transform="translate(${mm(width / 2)} ${mm(height / 2)}) scale(1 -1)">`);
 
   for (const group of groups) {
+    // Per stroke, not per group: a pen run dry shares its group with the same pen while it wrote.
+    const strokesShown = group.strokes.filter((stroke) => pictured.has(stroke));
+
+    if (strokesShown.length === 0) {
+      continue;
+    }
+
     const className = isBandPen(group.medium) ? "ink-highlighter" : "ink-pen";
 
     parts.push(`<g id="${group.id}" class="${className}" fill="${escapeXml(group.ink)}">`);
 
-    for (const stroke of group.strokes) {
+    for (const stroke of strokesShown) {
       parts.push(
         `<mask id="mask-${stroke.id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" x="${mm(maskX)}" y="${mm(maskY)}" width="${mm(maskWidth)}" height="${mm(maskHeight)}">` +
           `<path class="pen-reveal pen-reveal-${stroke.id}" d="${stroke.centrePath}" stroke-width="${number(stroke.maskWidth)}"/></mask>`,
