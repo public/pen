@@ -1,4 +1,5 @@
 import { BentSheet } from "./bent-sheet.js";
+import { findSqueeze } from "./crushed-fibres.js";
 import { FELT, FeltTip } from "./felt-tip.js";
 import { checkTargetSupport, createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "./gl.js";
 import { DRYING_INK, FLOWING_INK, HOLDING_INK, InkDrying } from "./ink-drying.js";
@@ -21,7 +22,7 @@ import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
  *   fixed      dye bound to the fibres (hues), doses dried on the surface (alpha)
  * Dye is stored as the hues of ink-mixing.js, which add up when inks mix. A strong ink has more of them in each dose, so doses are counted too.
  */
-const STAMP_FLOATS = 8;
+const STAMP_FLOATS = 9;
 const MAX_STAMPS = 8192;
 
 /** How far laid lines stand out on the roughest paper. */
@@ -112,12 +113,13 @@ void main() {
 export const STAMP_VERTEX = `#version 300 es
 layout(location = 0) in vec4 a_placement;
 layout(location = 1) in vec4 a_contact;
+layout(location = 2) in float a_squeeze;
 uniform vec2 u_page;
 uniform float u_cell;
 out vec2 v_offset;
 out vec2 v_point;
 flat out vec4 v_shape;
-flat out vec3 v_amount;
+flat out vec4 v_amount;
 
 void main() {
   vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
@@ -127,7 +129,7 @@ void main() {
   v_offset = corner * reach;
   v_point = position;
   v_shape = vec4(a_placement.zw, cos(a_contact.x), sin(a_contact.x));
-  v_amount = a_contact.yzw;
+  v_amount = vec4(a_contact.yzw, a_squeeze);
   gl_Position = vec4(position / (u_page * 0.5), 0.0, 1.0);
 }`;
 
@@ -136,7 +138,7 @@ precision highp float;
 in vec2 v_offset;
 in vec2 v_point;
 flat in vec4 v_shape;
-flat in vec3 v_amount;
+flat in vec4 v_amount;
 uniform vec2 u_page;
 uniform float u_cell;
 uniform float u_streaks;
@@ -185,8 +187,8 @@ void main() {
   // of three grooves measured in paper, 0.35 to 0.46 of the whole.
   float pressed = pow(max(0.0, 1.0 - distance * distance), 3.0);
 
-  // Seconds of contact, the same weighted by pressure, the hardest squeeze, and the share of the cell touched.
-  o_contact = vec4(seconds, seconds * v_amount.y, v_amount.y * pressed, covered);
+  // Seconds of contact, the same weighted by pressure, how far the fibres are squeezed, and the share of the cell touched.
+  o_contact = vec4(seconds, seconds * v_amount.y, v_amount.w * pressed, covered);
 }`;
 
 /**
@@ -964,8 +966,6 @@ out vec4 o_dent;
 uniform sampler2D u_contact;
 uniform sampler2D u_water;
 uniform sampler2D u_paper;
-uniform float u_impression;
-uniform float u_softness;
 uniform float u_skipping;
 uniform bool u_inking;
 // A guess: no source measured how depth varies along a groove.
@@ -983,7 +983,7 @@ void main() {
   // Thick clumps of pulp give way less than the thin places between them, so a groove is uneven along its length. Damp paper gives more.
   vec4 paper = texelFetch(u_paper, here, 0);
   float give = clamp(1.0 + UNEVEN_GIVE * (paper.a - 0.5), 0.5, 1.5);
-  float squeeze = contact.z * u_impression * u_softness * give * (1.0 + 0.4 * min(texelFetch(u_water, here, 0).y, 1.0));
+  float squeeze = contact.z * give * (1.0 + 0.4 * min(texelFetch(u_water, here, 0).y, 1.0));
   // Pulp gets harder to press the flatter it is, so the deepest grooves level off instead of stopping at a flat floor.
   float dent = squeeze / pow(1.0 + pow(squeeze, 4.0), 0.25);
   // The share of the cell a pen has put ink on, whatever the ink did afterwards.
@@ -1241,6 +1241,9 @@ export class InkSimulation {
     gl.enableVertexAttribArray(1);
     gl.vertexAttribPointer(1, 4, gl.FLOAT, false, STAMP_FLOATS * 4, 16);
     gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 1, gl.FLOAT, false, STAMP_FLOATS * 4, 32);
+    gl.vertexAttribDivisor(2, 1);
     gl.bindVertexArray(null);
 
     /** Set to a SheetRecording to keep what happens to the sheet. */
@@ -1574,7 +1577,7 @@ export class InkSimulation {
     this.lastStamp = { x, y, at: this.clock };
 
     this.stampData.set(
-      [x, y, footprint.across, footprint.along, footprint.angle, seconds, pressure, footprint.corners ?? 0],
+      [x, y, footprint.across, footprint.along, footprint.angle, seconds, pressure, footprint.corners ?? 0, 0],
       this.stampCount * STAMP_FLOATS,
     );
     this.stampCount += 1;
@@ -1745,8 +1748,19 @@ export class InkSimulation {
     return touched;
   }
 
+  /** Fills in how far each touch squeezes the fibres, which depends on the pen. */
+  squeezeFibres({ crushing }) {
+    for (let start = 0; start < this.stampCount * STAMP_FLOATS; start += STAMP_FLOATS) {
+      const tip = { across: this.stampData[start + 2], along: this.stampData[start + 3] };
+
+      this.stampData[start + 8] = crushing ? findSqueeze(crushing, tip, this.stampData[start + 6]) : 0;
+    }
+  }
+
   drawStamps(area, physics, delivery) {
     const { gl } = this;
+
+    this.squeezeFibres(delivery);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.contactTarget.framebuffer);
     gl.viewport(0, 0, this.width, this.height);
@@ -1785,10 +1799,10 @@ export class InkSimulation {
     this.stampCount = 0;
   }
 
-  dentPaper(area, physics, delivery) {
+  dentPaper(area, delivery) {
     const { gl } = this;
 
-    if (delivery.impression > 0) {
+    if (delivery.crushing) {
       this.hasDents = true;
     }
 
@@ -1798,8 +1812,6 @@ export class InkSimulation {
       u_contact: this.contactTarget.textures[0],
       u_water: this.state.textures[0],
       u_paper: this.paperTarget.textures[0],
-      u_impression: delivery.impression,
-      u_softness: physics.softness,
       u_skipping: delivery.skipping,
       u_inking: Number(delivery.fullFilm > 0),
     });
@@ -2013,7 +2025,7 @@ export class InkSimulation {
     this.wetTiles.find(area, evenSteps, { water: this.state.textures[0], contact: this.contactTarget.textures[0], touched });
 
     if (depositing) {
-      this.dentPaper(area, physics, delivery);
+      this.dentPaper(area, delivery);
 
       if (this.drying.hasKept && delivery.fullFilm > 0) {
         this.drying.kept.writeOver(this, area, delivery);

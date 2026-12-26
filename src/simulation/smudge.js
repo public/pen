@@ -23,7 +23,6 @@ export const smudge = {
       liquidShare: 1,
       layering: 1,
       skipping: 0,
-      impression: 0,
       felt: { seepage: 0, lifting: 75 * strength, releasing: 26, scrubbing: 0 },
       cover: null,
     };

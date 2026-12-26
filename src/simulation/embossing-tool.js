@@ -1,8 +1,6 @@
-import { describeBending } from "./bent-sheet.js";
+import { HARDEST_PUSH, describeBending } from "./bent-sheet.js";
+import { describeCrushing } from "./crushed-fibres.js";
 import { USUAL_DOSE } from "./ink-properties.js";
-
-/** A ball spreads the load, so it flattens the fibres less than a nib does. Against a fountain pen. A guess. */
-const CRUSHING = 0.4;
 
 /** Shares a second of a wet film that cling to the ball, and that it lets go again. Guesses. */
 const LIFTING = 12;
@@ -33,7 +31,7 @@ export const embossingTool = {
       pressureFlow: 0,
       liquidShare: 1,
       skipping: 0,
-      impression: settings.impression * CRUSHING,
+      crushing: describeCrushing(settings, HARDEST_PUSH),
       bending: describeBending(settings, settings.nibWidth / 2),
       cover: null,
     };

@@ -10,6 +10,8 @@ import { readLink } from "../src/playground/settings-link.js";
 import { flipBoth, loadPanels, savePanels } from "../src/playground/side-panels.js";
 import { TOOLS, ToolMemory, toolIdOf } from "../src/playground/tools.js";
 import { findOwnFootprint } from "../src/playground/tip-outline.js";
+import { WRITING_PAD, describeBending, findDip } from "../src/simulation/bent-sheet.js";
+import { describeCrushing, findSqueeze } from "../src/simulation/crushed-fibres.js";
 import { PENS } from "../src/simulation/pens.js";
 import { findShade } from "../src/playground/sticky-note.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
@@ -228,6 +230,39 @@ test("hard tips bend the sheet, less than the embossing tool does, and soft ones
 
   assert.ok(dipOf("fountain-pen") < dipOf("rollerball"));
   assert.deepEqual(["felt-tip", "highlighter", "smudge"].map((pen) => dipOf(pen)), [0, 0, 0]);
+});
+
+test("a tip crushes the paper by its force and the area that carries it", () => {
+  const squeeze = (pen, pressure = 0.5, more = {}) => {
+    const settings = { ...DEFAULT_SETTINGS, nibWidth: 0.5, ...more };
+    const medium = PENS[pen];
+
+    return findSqueeze(medium.delivery(settings).crushing, medium.footprint(settings, pressure), pressure);
+  };
+
+  assert.ok(squeeze("gel", 0.5, { nibWidth: 0.3 }) > squeeze("gel", 0.5, { nibWidth: 1 }), "a finer ball goes deeper");
+  assert.ok(squeeze("gel", 0.9) > squeeze("gel", 0.5));
+  assert.equal(squeeze("gel", 0.02), 0, "the lightest touch springs back");
+  assert.equal(squeeze("gel", 0.5, { impression: 0 }), 0);
+  assert.ok(squeeze("fountain-pen", 1, { flex: 1 }) < squeeze("fountain-pen", 1, { flex: 0 }), "tines that spread go less deep");
+  assert.ok(squeeze("felt-tip", 0.5, { nibWidth: 1, tipThickness: 1 }) === 0);
+  assert.ok(squeeze("highlighter", 1, { nibWidth: 5, tipThickness: 0.22 }) === 0);
+});
+
+test("grooves under a ballpoint are as deep as the measured ones", () => {
+  const sheet = { ...DEFAULT_SETTINGS, paperWeight: 80, softness: 0.35, impression: 1 };
+  const crushing = describeCrushing(sheet, 1);
+  const bending = describeBending(sheet, 0.5, 1, WRITING_PAD);
+  const goPast = (amount, limit) => Math.max(amount - limit, 0) ** 2 / Math.max(amount, limit);
+
+  for (const [force, measured] of [[2.1, 45], [4.1, 90]]) {
+    const squeeze = findSqueeze(crushing, { across: 0.5, along: 0.5 }, force);
+    const crushed = (crushing.deepest * squeeze) / (1 + squeeze ** 4) ** 0.25;
+    const bent = 0.7 * goPast(findDip(bending, force), bending.elasticLimit);
+    const depth = 1000 * (crushed + bent);
+
+    assert.ok(Math.abs(depth - measured) < measured * 0.15, `${depth.toFixed(0)} microns at ${force} N, measured ${measured}`);
+  }
 });
 
 test("the outline of water and blow is as wide as they reach", () => {

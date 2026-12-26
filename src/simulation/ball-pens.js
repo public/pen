@@ -1,8 +1,6 @@
-import { describeBending } from "./bent-sheet.js";
+import { WRITING_PAD, describeBending } from "./bent-sheet.js";
+import { describeCrushing } from "./crushed-fibres.js";
 import { USUAL_DOSE, describeInkAbsorbance, toLinearColor } from "./ink-properties.js";
-
-/** How much deeper a small ball presses than a nib. A guess: even so, it stays far short of the 31 to 39 microns measured for a ballpoint, which takes more force. */
-const BALL_PRESS = 4;
 
 /**
  * N, at full pressure. The usual pressure is half of that: 1 N, the load that gel pens are tested with. People writing with a ballpoint
@@ -18,7 +16,7 @@ function ballFootprint(settings, pressure) {
 }
 
 /** Ink keeps arriving until the liquid part is full, so a thick ink needs a shallower film for the same colour. */
-function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impression, cover }) {
+function ballDelivery(settings, { liquidShare, pressureFlow, skipping, cover }) {
   return {
     inkAbsorbance: describeInkAbsorbance(settings),
     dose: USUAL_DOSE,
@@ -29,9 +27,8 @@ function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impressio
     pressureFlow: settings.pressureFlow * pressureFlow,
     liquidShare,
     skipping: settings.skipping * skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
-    impression: impression * BALL_PRESS * (settings.impression ?? 1),
-    // A pad or a stack of paper gives way under the sheet.
-    bending: describeBending(settings, settings.nibWidth / 2, HARDEST_WRITING),
+    crushing: describeCrushing(settings, HARDEST_WRITING),
+    bending: describeBending(settings, settings.nibWidth / 2, HARDEST_WRITING, WRITING_PAD),
     cover,
   };
 }
@@ -43,7 +40,7 @@ export const rollerball = {
   footprint: ballFootprint,
 
   delivery(settings) {
-    return ballDelivery(settings, { liquidShare: 0.6, pressureFlow: 0.2, skipping: 0.6, impression: 0.9, cover: null });
+    return ballDelivery(settings, { liquidShare: 0.6, pressureFlow: 0.2, skipping: 0.6, cover: null });
   },
 };
 
@@ -56,6 +53,6 @@ export const gelPen = {
   delivery(settings) {
     const cover = { color: toLinearColor(settings.inkColor), opacity: settings.opacity };
 
-    return ballDelivery(settings, { liquidShare: 0.2, pressureFlow: 0.25, skipping: 1, impression: 1, cover });
+    return ballDelivery(settings, { liquidShare: 0.2, pressureFlow: 0.25, skipping: 1, cover });
   },
 };

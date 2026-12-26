@@ -1,4 +1,5 @@
-import { describeFelt, findFeltFootprint } from "./felt-nib.js";
+import { describeCrushing } from "./crushed-fibres.js";
+import { HARDEST_WRITING, describeFelt, findFeltFootprint } from "./felt-nib.js";
 import { toLinearColor } from "./ink-properties.js";
 
 const FULL_FILM = 0.34;
@@ -38,7 +39,7 @@ export const highlighter = {
       pressureFlow: 0,
       liquidShare: 1,
       skipping: settings.tooth * 0.35,
-      impression: 0.05,
+      crushing: describeCrushing({ ...settings, impression: 1 }, HARDEST_WRITING, { isSoft: true }),
       cover: null,
     };
   },
