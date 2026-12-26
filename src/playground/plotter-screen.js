@@ -6,12 +6,14 @@ import { createSketchLanguage } from "../plotter/sketch-language.js";
 import { SketchRunner } from "../plotter/sketch-runner.js";
 import { readSvgLines } from "../plotter/svg-lines.js";
 import { CodeEditor } from "./code-editor.js";
+import { connectGCode } from "./g-code-saver.js";
 import { KeptSketches } from "./kept-sketches.js";
 import { connectLightTooltip, connectPaperTooltip } from "./look-tooltips.js";
 import { withSeed } from "./pen-calls.js";
 import { connectPenTooltip } from "./pen-tooltip.js";
 import { createColourFinder, PAPER_KEYS, PEN_CHOICES, plotFromLayers, preparePlot } from "./plot-pens.js";
 import { connectPreviewView } from "./preview-view.js";
+import { findDownload } from "./saving.js";
 import { connectSeedTooltip } from "./seed-tooltip.js";
 import { connectSetupEditor } from "./setup-editor.js";
 import { SketchInk } from "./sketch-ink.js";
@@ -619,8 +621,37 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
   });
   seen.keepVersion.addEventListener("click", () => rememberVersion() && say("This version is kept."));
   seen.versions.addEventListener("change", () => seen.versions.value !== "" && openVersion(Number(seen.versions.value)));
+
+  /** What a file of this is called, without its ending. */
+  function nameFile() {
+    const name = source.kind === "file" ? source.name.replace(/\.\w+$/, "") : seen.choice.selectedOptions[0].textContent;
+
+    return name.trim().replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/ +/g, "-") || "sketch";
+  }
+
+  connectGCode(panel.querySelector("[data-g-code-panel]"), {
+    say,
+    async prepare() {
+      // What was typed a moment ago has to be in it.
+      if (!isFresh) {
+        await run();
+      }
+
+      return isFresh && plot?.lines.length > 0 ? { plot: arrange(), name: nameFile(), speed: Number(seen.speed.value) } : null;
+    },
+    async save(name, blob) {
+      const download = await findDownload();
+
+      if (!download) {
+        throw new Error("files cannot be saved from here");
+      }
+
+      await download(name, blob);
+      say(`Saved ${name}.`);
+    },
+  });
   find("save-file").addEventListener("click", () => {
-    const name = seen.choice.selectedOptions[0].textContent.trim().replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/ +/g, "-") || "sketch";
+    const name = nameFile();
     const link = document.createElement("a");
 
     link.href = URL.createObjectURL(new Blob([editor.value], { type: "text/javascript" }));

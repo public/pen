@@ -165,3 +165,35 @@ test("a very long line can be planned again, and drawn by the SVG renderer", () 
 
   assert.ok(mark.width > 100 && Number.isFinite(mark.height));
 });
+
+test("a sheet can go on from the middle of a recording, and stop on the way", async () => {
+  const recording = new SheetRecording();
+
+  recording.changePaper({ name: "first" });
+  touch(recording, 1);
+  recording.changePaper({ name: "second" });
+
+  const from = recording.events.length;
+
+  touch(recording, 2);
+
+  const middle = recording.events.length;
+
+  touch(recording, 3);
+
+  const end = recording.events.length;
+  const calls = [];
+  const simulation = {
+    gl: {},
+    makePaper: ({ name }) => calls.push(name),
+    addStamp: (x) => calls.push(x),
+    advance: () => {},
+  };
+
+  await replaySheet(simulation, recording, { steps: 2 }, () => {}, {
+    from,
+    stops: [from, middle, middle, end],
+    onReach: (count) => calls.push(`at ${count}`),
+  });
+  assert.deepEqual(calls, ["second", `at ${from}`, 2, `at ${middle}`, `at ${middle}`, 3, `at ${end}`]);
+});

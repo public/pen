@@ -457,6 +457,65 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     ...shapes,
   };
 
+  /**
+   * Lets Turtletoy's turtles draw with the pens of the sketch. `library` is the turtletoy package. Its square, from -100 to 100, goes
+   * in the middle of the paper, as large as fits, and as there nothing is drawn outside it.
+   */
+  function useTurtletoy(library) {
+    const clip = (x1, y1, x2, y2) => {
+      let from = 0;
+      let to = 1;
+
+      for (const [start, change] of [[x1, x2 - x1], [y1, y2 - y1]]) {
+        if (change === 0) {
+          if (Math.abs(start) > 100) return null;
+        } else {
+          const ends = [(-100 - start) / change, (100 - start) / change];
+
+          from = Math.max(from, Math.min(...ends));
+          to = Math.min(to, Math.max(...ends));
+        }
+      }
+
+      const at = (share) => (share === 0 ? [x1, y1] : share === 1 ? [x2, y2] : [x1 + (x2 - x1) * share, y1 + (y2 - y1) * share]);
+
+      return from <= to ? [at(from), at(to)] : null;
+    };
+    const onDrawLine = (...ends) => {
+      const inside = ends.every(Number.isFinite) && clip(...ends);
+
+      if (!inside) {
+        return;
+      }
+
+      const size = Math.min(paper.width, paper.height) / 200;
+      const [from, to] = inside.map(([x, y]) => [paper.width / 2 + x * size, paper.height / 2 + y * size]);
+      const goesOn = open !== null && place[0] === from[0] && place[1] === from[1];
+
+      if (goesOn && from[0] === to[0] && from[1] === to[1]) {
+        return;
+      }
+
+      if (!goesOn) {
+        shapes.moveTo(...from);
+      }
+
+      shapes.lineTo(...to);
+    };
+    const turtleDraw = (code) => library.turtleDraw(code, {
+      onDrawLine,
+      onStepError(error) {
+        throw error;
+      },
+    });
+    const { Canvas, Turtle } = library;
+
+    // Turtles that are made outside turtleDraw, as on the website, need something to draw on too.
+    turtleDraw(() => {});
+    // Turtletoy has no chance of its own, and with this one the seed counts.
+    Object.assign(language, { Canvas, Turtle, turtleDraw, turtletoy: { Canvas, Turtle, turtleDraw }, Math: Object.create(Math, { random: { value: next } }) });
+  }
+
   function turnBy([a, b, c, d, e, f]) {
     const [g, h, i, j, k, l] = matrix;
 
@@ -471,12 +530,14 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     height: { get: () => paper.height, enumerable: true, configurable: true },
   });
 
-  return { language, finish: () => ({ ...paper, look, pens, lines, sliders, printed, penCalls }) };
+  return { language, useTurtletoy, finish: () => ({ ...paper, look, pens, lines, sliders, printed, penCalls }) };
 }
 
 /** The sketch as the body of a function that sees the words above. The sketch itself starts on a line of its own. */
 export const BEFORE_SKETCH = "with (language) { (function () { \"use strict\";\n";
 export const AFTER_SKETCH = "\n}).call(undefined); }";
+/** On the website a turtle takes its steps in a function called walk. */
+export const WALK = "\nif (typeof walk === \"function\") turtleDraw(() => walk);";
 
 /**
  * Runs a sketch right here, without a sandbox and without a time limit. Only for the sketches that come with Pen: use SketchRunner

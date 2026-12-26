@@ -82,6 +82,33 @@ A point is `[x, y]` or `{ x, y }`.
 
 Use `random` rather than `Math.random`, which no seed can repeat.
 
+## Turtles
+
+Put `import "turtletoy";` at the top, and code from [Turtletoy](https://turtletoy.net) runs as it is, in real ink:
+
+```js
+import "turtletoy";
+
+paper(120, 120);
+pen("fountain", { color: "navy", width: 0.4 });
+
+const turtle = new Turtle();
+
+function walk(i) {
+  turtle.forward(i * 0.9);
+  turtle.right(91);
+  return i < 200;
+}
+```
+
+It uses the [turtletoy package](https://github.com/reindernijhoff/turtletoy-package) by Reinder Nijhoff, so its `turtleDraw(…)` works too, and so do `import { turtleDraw } from "turtletoy"` and the like. Turtletoy's square, from -100 to 100, goes in the middle of the paper, as large as fits. All the words of Pen can be used beside it. `Math.random` follows the seed there, and `Canvas.setpenopacity` does nothing, as the pen decides how dark a line is. The code of other people is theirs: look at the licence of a turtle before you publish it. Nothing else can be imported.
+
+## G-code
+
+**G-code for a real plotter**, below the preview, saves the lines for a machine: a pen plotter, or a 3D printer or a CNC router that holds a pen. It works for sketches and for SVG files. Places are in mm from the bottom left of the paper, at its real size. Choose what kind of machine it is, and change the commands that lift and lower the pen if yours needs others. What you set is kept in this browser.
+
+The lines come in the order of the preview, at the speed that the sketch or the slider says. Where another pen is needed, the machine goes back to the corner, and `M0` makes it wait for you. A `wait(…)` rests there too. `pressure` is left out, as few machines can press harder. Try a new machine with the pen off the paper first.
+
 ## What a sketch cannot do
 
 A sketch runs in a sandbox: it cannot see the page, your drawings or the network. It is stopped after 6 seconds. A plot can have 60,000 lines and 3 million points, and may take an hour to draw.

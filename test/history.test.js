@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { HistoryStack } from "../src/playground/history.js";
+import { HistoryStack, leadsTo } from "../src/playground/history.js";
 
 test("history remembers states, undoes, redoes and drops a stale redo branch", () => {
   const history = new HistoryStack({ limit: 5 });
@@ -80,4 +80,42 @@ test("removing an entry releases its snapshot", () => {
   assert.equal(history.remove(entry), true);
   assert.deepEqual(disposed, [0]);
   assert.equal(history.undoEntries.length, 0);
+});
+
+test("a step can be replayed only from an earlier one of the same sheet", () => {
+  const paper = {};
+  const events = [{}, {}, {}, {}];
+  const mark = (count, more = {}) => ({ firstPaper: paper, events, count, complete: true, ...more });
+
+  assert.equal(leadsTo(mark(1), mark(3)), true);
+  assert.equal(leadsTo(mark(1), mark(3, { events: [...events] })), true, "an undo copies the list, but not what is in it");
+  assert.equal(leadsTo(mark(3), mark(1)), false);
+  assert.equal(leadsTo(mark(0), mark(3)), true, "a clean sheet leads to everything on it");
+  assert.equal(leadsTo(mark(2), mark(3, { events: [{}, {}, {}, {}] })), false, "another sheet");
+  assert.equal(leadsTo(mark(1), mark(3, { firstPaper: {} })), false);
+  assert.equal(leadsTo(mark(1, { complete: false }), mark(3)), false);
+});
+
+test("snapshots are thinned out with distance, and the nearest steps keep theirs", () => {
+  const history = new HistoryStack({ limit: 1000 });
+
+  for (let id = 0; id < 100; id += 1) {
+    history.remember("Stroke", { id, gpu: true });
+
+    while (history.undoEntries.filter(({ state }) => state.gpu).length > 12) {
+      history.findLeastMissed((state) => state.gpu, () => true).state = { id };
+    }
+  }
+
+  const kept = history.undoEntries.filter(({ state }) => state.gpu).map(({ state }) => 100 - state.id);
+
+  assert.equal(history.undoEntries.length, 100, "no step is lost");
+  assert.deepEqual(kept.slice(-2), [2, 1]);
+  assert.ok(kept[0] > 30, `the furthest snapshot is ${kept[0]} steps back`);
+
+  for (const [index, distance] of kept.slice(0, -1).entries()) {
+    assert.ok(distance - kept[index + 1] <= Math.max(1, distance * 0.7), `the gap at ${distance} steps back is ${distance - kept[index + 1]}`);
+  }
+
+  assert.equal(history.findLeastMissed((state) => state.gpu, () => false), null);
 });

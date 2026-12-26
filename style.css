@@ -51,6 +51,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
 .icon { flex: none; inline-size: var(--ma-h); block-size: var(--ma-h); scale: 1.4; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* A small warning on undo, once the next stroke would drop its oldest step. */
 #undo { position: relative; }
+.bar-icon.replaying { background: linear-gradient(to right, #5b8dd6 calc(var(--done) * 100%), transparent 0); opacity: 1; cursor: progress; }
 .undo-warning { position: absolute; inset: auto 8% 8% auto; inline-size: 42%; aspect-ratio: 1; stroke: #221a00; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; fill: #ffc53d; }
 #undo:not(.nearly-full) .undo-warning, .undo-tip { display: none; }
 .undo-tip {
@@ -574,6 +575,12 @@ html:has(#workbench[open]) { overflow: visible; }
 .pen-editor h3:empty { display: none; }
 .pen-editor-rows section:only-child { grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--ma-r2) var(--ma-r4); }
 .seed-tooltip { inline-size: max-content; min-inline-size: 0; }
+.g-code summary { cursor: pointer; font: var(--ma-weight-strong) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); }
+.g-code-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ma-h) var(--ma-r2); }
+.g-code-fields label:first-child { grid-column: 1 / -1; }
+.g-code-fields :is(input, select, textarea) { inline-size: 100%; }
+.g-code-fields :is(input[type="text"], textarea) { font-family: var(--ma-mono); }
+.g-code-fields textarea { resize: vertical; }
 .plotter-sliders { display: grid; gap: var(--ma-h); }
 .plotter-sliders:empty { display: none; }
 .plotter-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; font: var(--ma-weight-strong) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); }

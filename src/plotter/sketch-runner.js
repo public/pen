@@ -2,7 +2,8 @@
  * Runs sketches where they can do no harm. Each runs in a worker inside a sandboxed frame: the frame has an origin of its own, so a
  * sketch cannot see your drawings or this page, and its policy allows no network. A sketch that takes too long is stopped.
  */
-import { AFTER_SKETCH, BEFORE_SKETCH, createSketchLanguage } from "./sketch-language.js";
+import { loadTurtletoy, readImports } from "./sketch-imports.js";
+import { AFTER_SKETCH, BEFORE_SKETCH, createSketchLanguage, WALK } from "./sketch-language.js";
 
 const LONGEST_RUN_MS = 6000;
 
@@ -24,11 +25,26 @@ addEventListener("message", ({ data, source }) => {
 parent.postMessage({ ready: true }, "*");
 </script>`;
 
-/** The whole program of the worker, and on which of its lines the sketch starts. */
-export function buildSketchProgram(code, options) {
-  const before = `${createSketchLanguage.toString()}\nconst { language, finish } = createSketchLanguage(${JSON.stringify(options)});\n${BEFORE_SKETCH}`;
+/** The whole program of the worker, and on which of its lines the sketch starts. `turtletoy` is the text of that package, for a sketch that imports it. */
+export function buildSketchProgram(code, options, turtletoy = null) {
+  const { body } = readImports(code);
+  const library = turtletoy === null ? "" : `{ const module = { exports: {} }; const exports = module.exports;\n${turtletoy}\nuseTurtletoy(module.exports); }\n`;
+  const before = `${createSketchLanguage.toString()}\nconst { language, finish, useTurtletoy } = createSketchLanguage(${JSON.stringify(options)});\n${library}${BEFORE_SKETCH}`;
 
-  return { program: `${before}${code}${AFTER_SKETCH}\npostMessage(finish());`, firstLine: before.split("\n").length };
+  return { program: `${before}${body}${turtletoy === null ? "" : WALK}${AFTER_SKETCH}\npostMessage(finish());`, firstLine: before.split("\n").length };
+}
+
+/** The text of what a sketch imports, or null. */
+async function loadImports(code) {
+  const { usesTurtletoy, unknown } = readImports(code);
+
+  if (unknown) {
+    throw new SketchProblem(`there is no "${unknown.name}" to import. A sketch can import only "turtletoy"`, unknown.line);
+  }
+
+  return usesTurtletoy ? loadTurtletoy().catch((error) => {
+    throw new SketchProblem(`Turtletoy could not be loaded: ${error.message}`);
+  }) : null;
 }
 
 /** On which line and column of the sketch each pen was taken up. Browsers write a stack each in their own way, but all end a place with :line:column. */
@@ -97,7 +113,7 @@ export class SketchRunner {
 
     const id = this.runs;
 
-    await this.open();
+    const [turtletoy] = await Promise.all([loadImports(code), this.open()]);
 
     if (id !== this.runs) {
       return null;
@@ -106,7 +122,7 @@ export class SketchRunner {
     this.running?.stop();
 
     return new Promise((resolve, reject) => {
-      const { program, firstLine } = buildSketchProgram(code, options);
+      const { program, firstLine } = buildSketchProgram(code, options, turtletoy);
       const lineCount = code.split("\n").length;
       const send = (message) => this.frame.contentWindow.postMessage(message, "*");
       const end = () => {

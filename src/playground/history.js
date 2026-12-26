@@ -3,7 +3,15 @@ const REMEMBERED_STEPS = 4;
 /** Fewer steps than this are kept whatever they take. */
 export const FEWEST_KEPT = 3;
 
-/** Undo/redo stack for GPU sheet snapshots, bounded by snapshot count. */
+/** Whether `later` goes on from `earlier`, so that its ink can be made by replaying what lies between. Both are marks of a recording. */
+export function leadsTo(earlier, later) {
+  return Boolean(earlier?.complete && later?.complete)
+    && earlier.firstPaper === later.firstPaper
+    && earlier.count <= later.count
+    && (earlier.count === 0 || earlier.events[earlier.count - 1] === later.events[earlier.count - 1]);
+}
+
+/** Undo/redo stack for sheets. Some are GPU snapshots, and others only the recording to make them again from. */
 export class HistoryStack {
   constructor({ limit = 256, dispose = null } = {}) {
     this.limit = Math.max(1, limit | 0);
@@ -30,6 +38,33 @@ export class HistoryStack {
 
     return this.undoEntries.length >= this.limit
       || (this.undoEntries.length >= FEWEST_KEPT && used + Math.max(0, ...this.stepBytes) > budget);
+  }
+
+  /**
+   * The snapshot that is least missed if its step has to be replayed instead, or null. The nearest steps always keep theirs.
+   * The others are thinned out the more the further away they are, so that some earlier snapshot is never far off.
+   */
+  findLeastMissed(hasSnapshot, canReplay) {
+    const entries = [...this.undoEntries, ...this.redoEntries.toReversed()];
+    const here = this.undoEntries.length;
+    const kept = [...entries.keys()].filter((index) => hasSnapshot(entries[index].state));
+    let found = null;
+    let least = Infinity;
+
+    for (const [place, index] of kept.entries()) {
+      const distance = index < here ? here - index : index - here + 1;
+
+      if (distance >= FEWEST_KEPT && canReplay(entries[index].state)) {
+        const missed = ((kept[place + 1] ?? entries.length) - (kept[place - 1] ?? -1)) / distance;
+
+        if (missed < least) {
+          least = missed;
+          found = entries[index];
+        }
+      }
+    }
+
+    return found;
   }
 
   clear() {

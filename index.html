@@ -313,7 +313,7 @@
             <div class="plotter-pens" data-for="file" data-plotter="pens"></div>
             <p class="note" data-for="file" data-plotter="notes"></p>
             <p class="plotter-message" data-plotter="message" role="status"></p>
-            <p class="note" data-for="sketch">Click a <code>pen(…)</code>, <code>paper(…)</code>, <code>light(…)</code> or <code>seed(…)</code> to change it. Ctrl+Enter plots it here. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
+            <p class="note" data-for="sketch">Click a <code>pen(…)</code>, <code>paper(…)</code>, <code>light(…)</code> or <code>seed(…)</code> to change it. Ctrl+Enter plots it here. With <code>import "turtletoy"</code> at the top, code from <a href="https://turtletoy.net" target="_blank" rel="noopener">Turtletoy</a> runs too. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
           </section>
           <section class="plotter-result" aria-label="Preview">
             <div class="plotter-preview">
@@ -342,6 +342,20 @@
             <label class="plotter-slider"><span>Speed of the pen</span><output data-plotter="speed-now"></output><input type="range" min="5" max="200" step="5" data-plotter="speed"></label>
             <label><input type="checkbox" data-plotter="route"> Change the order of the lines to travel less</label>
             <label><input type="checkbox" data-plotter="travel"> Show where the pen travels in the air</label>
+            <details class="g-code" data-g-code-panel>
+              <summary>G-code for a real plotter</summary>
+              <div class="g-code-fields">
+                <label class="ma-label">Machine <select data-g-code="machine"></select></label>
+                <label class="ma-label">Lifts the pen <input type="text" spellcheck="false" autocomplete="off" data-g-code="penUp"></label>
+                <label class="ma-label">Lowers the pen <input type="text" spellcheck="false" autocomplete="off" data-g-code="penDown"></label>
+                <label class="ma-label">Speed in the air, mm/s <input type="number" min="1" max="1000" step="any" data-g-code="travelSpeed"></label>
+                <label class="ma-label">Wait for the pen, s <input type="number" min="0" max="10" step="any" data-g-code="settling"></label>
+                <label class="ma-label">Before the drawing <textarea rows="2" spellcheck="false" data-g-code="start"></textarea></label>
+                <label class="ma-label">After the drawing <textarea rows="2" spellcheck="false" data-g-code="end"></textarea></label>
+              </div>
+              <p class="note">In mm, from the bottom left of the paper. The machine stops for each change of pen. Machines differ, so look at the file and try it with the pen off the paper first.</p>
+              <button type="button" class="ma-quiet" data-g-code="save">Save G-code</button>
+            </details>
           </section>
         </div>
       </div>

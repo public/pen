@@ -26,7 +26,7 @@ import { applyPagePalette, watchPagePalette } from "./page-background.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { FrameHistory, summarize } from "./frame-history.js";
 import { easeZoom, nextView } from "./follow-camera.js";
-import { FEWEST_KEPT, HistoryStack } from "./history.js";
+import { FEWEST_KEPT, HistoryStack, leadsTo } from "./history.js";
 import { keepPen } from "./kept-pen.js";
 import { connectPlotter } from "./plotter-screen.js";
 import { placePlot } from "../plotter/plot.js";
@@ -64,6 +64,8 @@ const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
 /** Strokes closer than this are kept in one undo step. */
 const HISTORY_PAUSE_MS = 150;
+/** Steps cost little once only their recording is kept. */
+const MOST_HISTORY_STEPS = 1000;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
 /** About as many ink steps as a sheet gets when it comes back by itself, so that a long drawing does not take long. */
@@ -343,7 +345,7 @@ export class Playground {
     watchPagePalette(this.settings);
     this.planPerformance();
     this.history = this.svg ? null : new HistoryStack({
-      limit: 256,
+      limit: MOST_HISTORY_STEPS,
       dispose: (state) => this.disposeHistoryState(state),
     });
     this.historyState = null;
@@ -359,6 +361,8 @@ export class Playground {
     this.gpuHistoryBudget = 0;
     /** The size of undo after the last step was kept. */
     this.historyBytesBefore = 0;
+    /** The share that is done while a step is replayed, and null otherwise. */
+    this.historyProgress = null;
     this.updateHistoryBudget();
     this.onHistoryChange = null;
     this.updateHistoryButtons();
@@ -384,7 +388,6 @@ export class Playground {
     this.gpuHistoryBudget = overrideBytes > 0
       ? overrideBytes
       : Math.max(vramGb * 1024 * mb * 0.15, estimate * 4.25);
-    this.history.limit = 256;
     this.updateHistoryButtons();
   }
 
@@ -585,12 +588,18 @@ export class Playground {
       return;
     }
 
+    this.history.measureStep(this.simulation.historyBytes - this.historyBytesBefore);
+    this.thinHistory();
+
+    // What is left was not recorded from a clean sheet, so the oldest is lost.
     const gpuEntries = [...this.history.undoEntries, ...this.history.redoEntries].filter((entry) => entry.state?.gpu);
 
-    this.history.measureStep(this.simulation.historyBytes - this.historyBytesBefore);
-
     while (gpuEntries.length > FEWEST_KEPT && this.simulation.historyBytes > this.gpuHistoryBudget) {
-      this.history.remove(gpuEntries.shift());
+      const oldest = gpuEntries.shift();
+
+      if (!oldest.state.ink.recording?.complete) {
+        this.history.remove(oldest);
+      }
     }
 
     this.history.trim();
@@ -598,9 +607,28 @@ export class Playground {
     this.updateHistoryButtons();
   }
 
-  /** Whether the next stroke will probably push the oldest step out of undo. */
+  /** Keeps undo within its memory: steps that are not near give up their snapshot, and are replayed if they are wanted. */
+  thinHistory() {
+    while (this.simulation.historyBytes > this.gpuHistoryBudget) {
+      // A blank sheet takes no memory, and is a good place to replay from.
+      const entry = this.history.findLeastMissed((state) => state?.gpu, ({ ink }) => ink.bytes > 0 && ink.recording?.complete);
+
+      if (!entry) {
+        return;
+      }
+
+      const { state } = entry;
+
+      entry.state = { gpu: false, recording: state.ink.recording, sheet: state.sheet };
+      this.disposeHistoryState(state);
+    }
+  }
+
+  /** Whether the next stroke will probably push the oldest step out of undo. Steps that can be replayed are never pushed out. */
   get isUndoNearlyFull() {
-    return Boolean(this.history && this.simulation) && this.history.isNearlyFull(this.simulation.historyBytes, this.gpuHistoryBudget);
+    return Boolean(this.history && this.simulation)
+      && this.history.undoEntries.some(({ state }) => state.gpu && !state.ink.recording?.complete)
+      && this.history.isNearlyFull(this.simulation.historyBytes, this.gpuHistoryBudget);
   }
 
   scheduleHistorySnapshot(delay = HISTORY_PAUSE_MS) {
@@ -617,6 +645,12 @@ export class Playground {
     clearTimeout(this.historyTimer);
     this.historyTimer = setTimeout(() => {
       if (this.svg || !this.simulation || this.freehand?.down) {
+        return;
+      }
+
+      // The ink on the sheet is on its way to another state.
+      if (this.busy) {
+        this.scheduleHistorySnapshot();
         return;
       }
 
@@ -842,9 +876,7 @@ export class Playground {
       return false;
     }
 
-    const target = this.history.undo(current);
-
-    return this.restoreHistory(target, current.ink);
+    return this.goToHistory(this.history.undo(current), current, (target) => this.history.redo(target));
   }
 
   redo() {
@@ -858,9 +890,95 @@ export class Playground {
       return false;
     }
 
-    const target = this.history.redo(current);
+    return this.goToHistory(this.history.redo(current), current, (target) => this.history.undo(target));
+  }
 
-    return this.restoreHistory(target, current.ink);
+  /** Puts a state from undo on the sheet, at once if it has a snapshot. */
+  goToHistory(target, current, turnBack) {
+    if (target.gpu) {
+      return this.restoreHistory(target, current.ink);
+    }
+
+    this.finishFreehandLine();
+    clearTimeout(this.historyTimer);
+    this.whileBusy(() => this.replayHistory(target, current)).catch((error) => {
+      console.error("An undo step could not be replayed.", error);
+      turnBack(target);
+      // The sheet is somewhere between the two, so all of it is put back.
+      this.restoreHistory(current);
+    }).finally(() => {
+      this.historyProgress = null;
+      this.updateHistoryButtons();
+    });
+
+    return true;
+  }
+
+  /**
+   * Makes the ink of a step that has no snapshot any more, from the nearest one before it. The steps passed on the way get
+   * their snapshots back, so that going on in the same direction is quick.
+   */
+  async replayHistory({ recording, sheet }, current) {
+    const { simulation, history } = this;
+    const steps = [...history.undoEntries, ...history.redoEntries];
+    const [nearest] = [current, ...steps.map(({ state }) => state)]
+      .filter((state) => state?.gpu && leadsTo(state.ink.recording, recording))
+      .sort((a, b) => b.ink.recording.count - a.ink.recording.count);
+    const from = nearest?.ink.recording.count ?? 0;
+    const passed = steps.filter(({ state }) => state && !state.gpu && state.recording.count >= from && leadsTo(state.recording, recording))
+      .sort((a, b) => a.state.recording.count - b.state.recording.count);
+    const ownRecording = simulation.recording;
+    let ink;
+
+    const takeSnapshot = (mark) => {
+      this.markChangedAreas();
+
+      const snapshot = takeGpuInk(simulation, { previous: this.historyPrevious, dirtyTiles: this.historyDirtyTiles });
+
+      snapshot.recording = mark;
+      this.historyPrevious = snapshot;
+      this.historyDirtyTiles.clear();
+
+      return snapshot;
+    };
+
+    this.historyProgress = 0;
+    this.updateHistoryButtons();
+    // This is all in the recording already.
+    simulation.recording = null;
+
+    try {
+      if (nearest) {
+        putGpuInkBack(simulation, nearest.ink, current.ink);
+      } else {
+        simulation.clear();
+      }
+
+      simulation.takeChangedAreas();
+      this.historyPrevious = nearest?.ink ?? null;
+      this.historyDirtyTiles.clear();
+
+      await replaySheet(simulation, { ...recording, events: recording.events.slice(0, recording.count) }, this.quality, (share) => {
+        this.historyProgress = share;
+        this.updateHistoryButtons();
+      }, {
+        from,
+        stops: passed.map(({ state }) => state.recording.count),
+        onReach: () => {
+          const entry = passed.shift();
+
+          entry.state = { gpu: true, ink: takeSnapshot(entry.state.recording), sheet: entry.state.sheet };
+          this.thinHistory();
+        },
+      });
+      ink = takeSnapshot(recording);
+      simulation.makePaper(this.settings);
+    } finally {
+      simulation.recording = ownRecording;
+    }
+
+    this.restoreHistory({ gpu: true, ink, sheet }, ink);
+    this.trimHistory();
   }
 
   get qualityName() {
@@ -3283,10 +3401,20 @@ function connectPointer(playground, viewControls) {
 function connectHistory(playground) {
   const undo = byId("undo");
   const redo = byId("redo");
+  /** The button that shows how far a replay is. */
+  let asked = undo;
 
   function refresh() {
+    const progress = playground.historyProgress ?? null;
+
     undo.disabled = !playground.history?.canUndo;
     redo.disabled = !playground.history?.canRedo;
+
+    for (const button of [undo, redo]) {
+      button.classList.toggle("replaying", progress !== null && button === asked);
+      button.style.setProperty("--done", progress ?? 0);
+    }
+
     const isNearlyFull = Boolean(playground.history?.canUndo) && playground.isUndoNearlyFull;
     const steps = playground.history?.undoEntries.length ?? 0;
 
@@ -3299,11 +3427,31 @@ function connectHistory(playground) {
   }
 
   playground.onHistoryChange = refresh;
-  undo.addEventListener("click", () => playground.busy || playground.undo());
-  redo.addEventListener("click", () => playground.busy || playground.redo());
+
+  /** Goes a step back or on. While one is replayed, what is asked for in the meantime waits for it. */
+  let waiting = Promise.resolve();
+
+  function go(direction) {
+    if (playground.historyProgress === null) {
+      asked = byId(direction);
+
+      return playground.busy || playground[direction]();
+    }
+
+    waiting = waiting.then(async () => {
+      while (playground.historyProgress !== null) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+
+      return go(direction);
+    });
+  }
+
+  undo.addEventListener("click", () => go("undo"));
+  redo.addEventListener("click", () => go("redo"));
   window.addEventListener("keydown", (event) => {
     // While something is typed, these undo the typing.
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || playground.busy || event.target.closest?.("textarea, input[type=text], dialog[open].drawings")) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.closest?.("textarea, input[type=text], dialog[open].drawings")) {
       return;
     }
 
@@ -3311,11 +3459,10 @@ function connectHistory(playground) {
 
     if (key === "z") {
       event.preventDefault();
-      if (event.shiftKey) playground.redo();
-      else playground.undo();
+      go(event.shiftKey ? "redo" : "undo");
     } else if (key === "y") {
       event.preventDefault();
-      playground.redo();
+      go("redo");
     }
   });
   refresh();
@@ -3659,7 +3806,7 @@ function connectQuality(playground) {
   const select = byId("quality");
   const undoSelect = byId("undo-buffer");
   const help = "How finely ink and paper are worked out. Higher levels show more detail and need a faster graphics card. Automatic picks a level that runs smoothly";
-  const undoHelp = "How much graphics memory undo history may use. Automatic keeps 15% of the memory expected at the chosen quality level, with room for at least three undo steps. A larger buffer keeps more undo steps.";
+  const undoHelp = "How much graphics memory undo history may use. Automatic keeps 15% of the memory expected at the chosen quality level, with room for at least three undo steps. Steps that no longer fit are drawn again from your strokes when you go back to them, which takes a moment. A larger buffer keeps more of them instant.";
 
   document.querySelector('label[for="quality"]').after(createSettingHelp("Level", help));
   document.querySelector('label[for="undo-buffer"]').after(createSettingHelp("Undo buffer", undoHelp));

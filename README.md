@@ -78,6 +78,8 @@ Click a `pen(…)`, `paper(…)`, `light(…)` or `seed(…)` in the code to cha
 
 A drawing from another program can be plotted too: choose **Open SVG file** on the Drawings screen.
 
+For a real plotter, **G-code for a real plotter** saves the lines of a sketch or an SVG file as G-code. Code from [Turtletoy](https://turtletoy.net) runs as a sketch with `import "turtletoy"` at the top.
+
 ## Keeping your drawings
 
 <p align="center"><img src="figures/tool-drawings.jpg" width="100%" alt="The Drawings screen, with examples such as a sprig, a fern, an owl and a koi"></p>
@@ -93,7 +95,7 @@ A drawing from another program can be plotted too: choose **Open SVG file** on t
 
 | Keys | |
 |---|---|
-| `Ctrl+Z`, `Ctrl+Shift+Z` | Undo and redo |
+| `Ctrl+Z`, `Ctrl+Shift+Z` | Undo and redo. Steps that no longer fit in graphics memory are drawn again from your strokes, which takes a moment |
 | `Ctrl+S` | Save the drawing |
 | `Ctrl+\` | Slide both sidebars away, or back |
 | `Ctrl+Enter` | Plot the sketch |
@@ -330,7 +332,7 @@ What needs a browser is checked by hand; see the notes in [`test`](test).
 | [`src/plotter`](src/plotter) | The pen plotter: its motion, the SVG reader, and the [sketch language](docs/sketches.md) with its sandbox | hand |
 | [`src/sketches`](src/sketches) | The sketches that come with Pen, as text | |
 | [`src/presets`](src/presets) | Plain values: default parameters, pens, papers and quality levels | |
-| [`src/export`](src/export) | The SVG export and its reader, [described here](docs/svg-export.md) | hand, simulation, presets |
+| [`src/export`](src/export) | The SVG export and its reader, [described here](docs/svg-export.md), and G-code | hand, plotter, simulation, presets |
 | [`src/playground`](src/playground) | The page: controls, saving and the frame loop | all of the above |
 
 The simulation, renderer and hand take their parameters as arguments. None of them imports a preset or anything from the playground.
@@ -339,7 +341,7 @@ The simulation, renderer and hand take their parameters as arguments. None of th
 
 Wet Ink is under the [MIT licence](LICENSE). It installs as a package (`npm install github:public/pen`) whose exports are its SVG renderer (`wet-ink/svg`) and its simulation, renderer, presets and hand modules.
 
-Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/hand/pengpt/LICENSE)). The sketches Fracture, Hyphae, One breath and Drifting rings are after algorithms by [Anders Hoff](https://github.com/inconvergent) (MIT, [licence](src/sketches/LICENSE-inconvergent)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
+Turtles in sketches use the [turtletoy package](https://github.com/reindernijhoff/turtletoy-package) by Reinder Nijhoff (MIT, [licence](vendor/turtletoy/LICENSE)). Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/hand/pengpt/LICENSE)). The sketches Fracture, Hyphae, One breath and Drifting rings are after algorithms by [Anders Hoff](https://github.com/inconvergent) (MIT, [licence](src/sketches/LICENSE-inconvergent)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
 
 ### References
 
