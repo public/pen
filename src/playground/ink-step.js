@@ -14,7 +14,7 @@ export const HOLD_FINISHED_PAGE_SECONDS = 4;
 /** The simulation has room for 8192 touches in one step. Waiting past this many would lose some. */
 const MOST_WAITING_TOUCHES = 6000;
 
-/** Moves the ink on by a frame, and says whether it has settled. With `now` it does so even if no step is due yet. */
+/** Moves the ink on by a frame, and says whether it has settled. With `now` it does so even if no step is due yet, or the ink would wait. */
 export function stepInk(sheet, seconds, { now = false } = {}) {
   if (sheet.svg) {
     sheet.svgScene.advance(seconds);
@@ -23,7 +23,8 @@ export function stepInk(sheet, seconds, { now = false } = {}) {
   }
 
   // The pen moves on, and its ink lands in one go once the graphics card can draw it without stopping the page.
-  if (sheet.inkIsWaiting && sheet.simulation.stampCount < MOST_WAITING_TOUCHES) {
+  // Another pen cannot wait along with it, as all that lands in one go gets the same ink.
+  if (sheet.inkIsWaiting && !now && sheet.simulation.stampCount < MOST_WAITING_TOUCHES) {
     return false;
   }
 

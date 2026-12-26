@@ -85,11 +85,10 @@ test("every kind of pen and wet tool is rehearsed once", () => {
   const kinds = listKindsOfPen().map(({ pen, wetTool }) => `${pen}:${wetTool}`);
 
   assert.equal(new Set(kinds).size, kinds.length);
-  for (const pen of Object.keys(PENS)) {
-    assert.ok(kinds.includes(`${pen}:none`), `${pen} is not rehearsed`);
+  for (const [pen, { work }] of Object.entries(PENS)) {
+    // Water and blow put down no nib, so they are rehearsed as wet tools.
+    assert.ok(kinds.includes(work ? `fountain-pen:${pen}` : `${pen}:none`), `${pen} is not rehearsed`);
   }
-  assert.ok(kinds.includes("fountain-pen:water"));
-  assert.ok(kinds.includes("fountain-pen:blow"));
 });
 
 test("ink waits while pipelines compile, but not past the room for its touches", () => {
@@ -109,7 +108,9 @@ test("ink waits while pipelines compile, but not past the room for its touches",
   stepInk(sheet, 1 / 60);
   assert.equal(advanced, 1);
   sheet.simulation.stampCount = 100;
+  stepInk(sheet, 0, { now: true });
+  assert.equal(advanced, 2, "nor when another pen is about to touch the sheet");
   sheet.inkIsWaiting = false;
-  assert.equal(stepInk(sheet, 1 / 60), true);
-  assert.equal(advanced, 2);
+  assert.equal(stepInk(sheet, 1 / 20), true);
+  assert.equal(advanced, 3);
 });

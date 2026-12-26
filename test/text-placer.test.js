@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
+import { LearnedHandwriting } from "../src/hand/learned-hands.js";
 import { layOutHandwriting } from "../src/hand/handwriting.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
-import { TextPlacer, findBox, outlineBox, outlinePaths } from "../src/playground/text-placer.js";
+import { TextPlacer, findBox, outlinePaths } from "../src/playground/text-placer.js";
 
 const page = { width: 200, height: 100 };
 
@@ -42,7 +43,6 @@ test("the preview is the path of the pen around its own middle", () => {
 
   assert.deepEqual(box, { left: 10, right: 30, bottom: 0, top: 10 });
   assert.equal(outlinePaths(paths, box, 2), "M-20.0,10.0L0.0,0.0M20.0,-10.0");
-  assert.equal(outlineBox(box, 2), "M-20.0,-10.0H20.0V10.0H-20.0Z");
   assert.equal(findBox([]), null);
 });
 
@@ -100,11 +100,57 @@ test("words that wait for the pen stay outlined where they were placed, until it
   assert.equal(outline.d, "");
 });
 
-test("a hand that is still loading shows as a box, and a web page keeps its own place to write", () => {
+test("built-in letters stand in for a hand that is not ready, and a web page keeps its own place to write", () => {
   const { placer, attributes } = createPlacer({ ready: false });
 
   placer.follow({ x: 0, y: 0 }, at(400, 200));
   placer.update(bounds, 4);
-  assert.match(attributes.d, /^M[-\d.,]+H[\d.]+V[\d.]+H[-\d.]+Z$/);
+  assert.match(attributes.d, /^M[-\d.,]+L/);
+  assert.equal(attributes["data-stands-in"], true);
   assert.equal(createPlacer({ overWebPage: true }).placer.isActive, false);
+
+  const { playground } = createPlacer();
+  const outline = {};
+
+  playground.guessPaths = () => [{ xs: [100, 110], ys: [50, 40] }];
+  playground.waitingWriting = [{ text: "hi", seed: 1, place: { x: 10, y: 5 }, performance: null }];
+  new TextPlacer(playground, null, { setAttribute: (name, value) => (outline[name] = value) }).showWaiting(bounds, 4);
+  assert.equal(outline.d, "M420.0,160.0L460.0,200.0", "around the place where they were put");
+});
+
+test("words the model wrote before are there again at once", () => {
+  const asked = [];
+  let worker = null;
+  const { Worker } = globalThis;
+
+  globalThis.Worker = class {
+    constructor() {
+      worker = this;
+    }
+
+    postMessage(message) {
+      asked.push(message);
+    }
+  };
+
+  try {
+    let answers = 0;
+    const hands = new LearnedHandwriting(() => { answers += 1; });
+    const answer = (extra) => worker.onmessage({ data: { id: asked.at(-1).id, words: [], ...extra } });
+
+    assert.equal(hands.find("hi", "sam"), null);
+    answer();
+    assert.ok(hands.find("hi", "sam"));
+    assert.equal(hands.find("hi", "6djta"), null);
+    assert.equal(hands.has("hi", "sam"), true);
+    assert.ok(hands.find("hi", "sam"), "even while the model writes something else");
+    assert.equal(hands.find("hi", "6djta"), null);
+    assert.equal(asked.length, 2, "and that is not asked for again");
+    answer({ problem: "no model" });
+    assert.ok(hands.find("hi", "6djta"), "our own letters are used after a problem");
+    assert.equal(hands.has("hi", "6djta"), false, "but not kept");
+    assert.equal(answers, 2);
+  } finally {
+    globalThis.Worker = Worker;
+  }
 });

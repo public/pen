@@ -4,6 +4,7 @@ import { findPaperName, isSameDrawing, shortenTravel } from "../plotter/plot.js"
 import { estimatePlot, USUAL_SPEED } from "../plotter/plotter-motion.js";
 import { createSketchLanguage } from "../plotter/sketch-language.js";
 import { SketchRunner } from "../plotter/sketch-runner.js";
+import { readGCodeLines } from "../plotter/g-code-lines.js";
 import { readSvgLines } from "../plotter/svg-lines.js";
 import { CodeEditor } from "./code-editor.js";
 import { KeptSketches } from "./kept-sketches.js";
@@ -42,6 +43,9 @@ function describeLength(mm) {
   return mm < 1000 ? `${Math.round(mm)} mm` : `${(mm / 1000).toFixed(1)} m`;
 }
 
+/** The preview has no ink to work, so it shows where these tools go. */
+const WET_COLOURS = { water: "#78cbe0", smudge: "#7d8795", blow: "#9fb7c9", eraser: "#d9a3a8" };
+
 /** Draws the lines of a plot as they are, without ink. `place` is the part that shows. */
 function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
   const ratio = globalThis.devicePixelRatio || 1;
@@ -58,11 +62,12 @@ function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
   context.lineJoin = "round";
 
   for (const { xs, ys, pen, rests } of plot.lines) {
-    const { inkColor, nibWidth, pen: kind } = plot.pens[pen];
+    const { inkColor, nibWidth, wetRadius, pen: kind } = plot.pens[pen];
+    const wetColour = WET_COLOURS[kind];
 
-    context.strokeStyle = inkColor;
-    context.globalAlpha = kind === "highlighter" ? 0.5 : 0.9;
-    context.lineWidth = Math.max(nibWidth, 0.7 / scale);
+    context.strokeStyle = wetColour ?? inkColor;
+    context.globalAlpha = wetColour ? 0.3 : kind === "highlighter" ? 0.5 : 0.9;
+    context.lineWidth = wetColour ? wetRadius * 2 : Math.max(nibWidth, 0.7 / scale);
     context.beginPath();
     context.moveTo(xs[0], ys[0]);
 
@@ -71,6 +76,10 @@ function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
     }
 
     context.stroke();
+
+    if (wetColour) {
+      continue;
+    }
 
     // A blot grows for as long as the pen rests.
     for (const { index, seconds } of xs.length === 1 ? [{ index: 0, seconds: 0 }, ...rests] : rests) {
@@ -100,12 +109,12 @@ function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
   }
 }
 
-export function connectPlotter(playground, { panel, openButton, onDraw, runner = new SketchRunner() }) {
+export function connectPlotter(playground, { panel, openButton, onDraw, exportLines, runner = new SketchRunner() }) {
   const find = (name) => panel.querySelector(`[data-plotter="${name}"]`);
   const kept = new KeptSketches();
   const findColour = createColourFinder();
   const known = new Set(Object.keys(createSketchLanguage().language));
-  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), notes: find("notes"), title: find("title"), fileInput: find("file"), versions: find("versions"), keepVersion: find("keep-version"), sheet: find("sheet"), plotHere: find("plot-here"), inkBar: find("ink-bar"), inkPause: find("ink-pause"), inkSkip: find("ink-skip"), inkDone: find("ink-done") };
+  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), notes: find("notes"), title: find("title"), fileInput: find("file"), versions: find("versions"), keepVersion: find("keep-version"), sheet: find("sheet"), plotHere: find("plot-here"), exportButton: find("export"), inkBar: find("ink-bar"), inkPause: find("ink-pause"), inkSkip: find("ink-skip"), inkDone: find("ink-done") };
   /** What is open: a sketch by its id, or a file. */
   let source = null;
   /** For a sketch that does not set its own. */
@@ -276,6 +285,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
       seen.plotHere.disabled = true;
       seen.plot.disabled = true;
       seen.finish.disabled = true;
+      seen.exportButton.disabled = true;
       editor.markProblem(error.line ?? null);
       say(`${error.line ? `Line ${error.line}: ` : ""}${error.message}`, true);
       return;
@@ -356,7 +366,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     seen.plotHere.disabled = isEmpty;
     seen.plot.disabled = isEmpty;
     seen.finish.disabled = isEmpty;
-    seen.speed.closest("label").hidden = !isEmpty && plot.lines.every((line) => line.speed);
+    seen.exportButton.disabled = isEmpty;
+    seen.speed.closest("label").hidden = !isEmpty && plot.lines.every((line) => line.speed || line.times);
     seen.speedNow.textContent = `${speed} mm/s`;
     seen.facts.textContent = isEmpty
       ? "Nothing to draw yet."
@@ -391,10 +402,13 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
       width.setAttribute("aria-label", `Width of ${text}, in mm`);
       kind.append(...PEN_CHOICES.map((pen) => new Option(pen.label, pen.id)));
       kind.value = choice.pen;
+      // Graphite has no colour to choose.
+      colour.disabled = choice.pen === "pencil";
       on.addEventListener("change", () => change({ on: on.checked }));
       colour.addEventListener("input", () => change({ inkColor: colour.value }));
       kind.addEventListener("change", () => {
         width.value = PEN_CHOICES.find(({ id }) => id === kind.value).width;
+        colour.disabled = kind.value === "pencil";
         change({ pen: kind.value, nibWidth: Number(width.value) });
       });
       width.addEventListener("input", () => {
@@ -413,9 +427,9 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     }));
   }
 
-  /** Opens an SVG that Pen did not make. Throws if there is nothing in it to draw. */
+  /** Opens an SVG that Pen did not make, or G-code. Throws if there is nothing in it to draw. */
   function openFile(name, text) {
-    const file = readSvgLines(text, { findColour });
+    const file = /<svg[\s>]/i.test(text) ? readSvgLines(text, { findColour }) : readGCodeLines(text);
 
     if (file.layers.length === 0) {
       throw new Error(file.skippedWords > 0 ? "that file has only words. Turn them into paths first, in the program that made it" : "that file has no lines to draw");
@@ -619,8 +633,26 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
   });
   seen.keepVersion.addEventListener("click", () => rememberVersion() && say("This version is kept."));
   seen.versions.addEventListener("change", () => seen.versions.value !== "" && openVersion(Number(seen.versions.value)));
+
+  /** What a file of this is called, without its ending. */
+  function nameFile() {
+    const name = source.kind === "file" ? source.name.replace(/\.\w+$/, "") : seen.choice.selectedOptions[0].textContent;
+
+    return name.trim().replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/ +/g, "-") || "sketch";
+  }
+
+  seen.exportButton.addEventListener("click", async () => {
+    // What was typed a moment ago has to be in it.
+    if (!isFresh) {
+      await run();
+    }
+
+    if (isFresh && plot?.lines.length > 0) {
+      exportLines({ plot: arrange(), name: nameFile(), speed: Number(seen.speed.value), onSaved: (name) => say(`Saved ${name}.`) });
+    }
+  });
   find("save-file").addEventListener("click", () => {
-    const name = seen.choice.selectedOptions[0].textContent.trim().replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/ +/g, "-") || "sketch";
+    const name = nameFile();
     const link = document.createElement("a");
 
     link.href = URL.createObjectURL(new Blob([editor.value], { type: "text/javascript" }));
@@ -676,6 +708,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     openLinked,
     nameInLink,
     openFile,
+    listKept: () => kept.sketches,
+    bringIn: (sketches) => kept.bringIn(sketches),
     /** A sketch that comes with Pen, as a plot ready to draw. */
     async plotExample({ sketch }, seedOfDrawing) {
       return shortenTravel(preparePlot(await runner.run(withSeed(sketch, seedOfDrawing), { seed: seedOfDrawing }), findColour));

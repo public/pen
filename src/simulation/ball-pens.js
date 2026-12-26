@@ -1,4 +1,12 @@
+import { WRITING_PAD, describeBending } from "./bent-sheet.js";
+import { describeCrushing } from "./crushed-fibres.js";
 import { USUAL_DOSE, describeInkAbsorbance, toLinearColor } from "./ink-properties.js";
+
+/**
+ * N, at full pressure. The usual pressure is half of that: 1 N, the load that gel pens are tested with. People writing with a ballpoint
+ * averaged 1.1 N [Schomaker and Plamondon 1990].
+ */
+const HARDEST_WRITING = 2;
 
 /** A rolling ball draws the same width in every direction, and barely wider when pressed. */
 function ballFootprint(settings, pressure) {
@@ -8,7 +16,7 @@ function ballFootprint(settings, pressure) {
 }
 
 /** Ink keeps arriving until the liquid part is full, so a thick ink needs a shallower film for the same colour. */
-function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impression, cover }) {
+function ballDelivery(settings, { liquidShare, pressureFlow, skipping, cover }) {
   return {
     inkAbsorbance: describeInkAbsorbance(settings),
     dose: USUAL_DOSE,
@@ -19,7 +27,8 @@ function ballDelivery(settings, { liquidShare, pressureFlow, skipping, impressio
     pressureFlow: settings.pressureFlow * pressureFlow,
     liquidShare,
     skipping: settings.skipping * skipping * Math.min(1, 0.2 + settings.tooth * 1.2),
-    impression,
+    crushing: describeCrushing(settings, HARDEST_WRITING),
+    bending: describeBending(settings, settings.nibWidth / 2, HARDEST_WRITING, WRITING_PAD),
     cover,
   };
 }
@@ -31,7 +40,7 @@ export const rollerball = {
   footprint: ballFootprint,
 
   delivery(settings) {
-    return ballDelivery(settings, { liquidShare: 0.6, pressureFlow: 0.2, skipping: 0.6, impression: 0.9, cover: null });
+    return ballDelivery(settings, { liquidShare: 0.6, pressureFlow: 0.2, skipping: 0.6, cover: null });
   },
 };
 
@@ -44,6 +53,6 @@ export const gelPen = {
   delivery(settings) {
     const cover = { color: toLinearColor(settings.inkColor), opacity: settings.opacity };
 
-    return ballDelivery(settings, { liquidShare: 0.2, pressureFlow: 0.25, skipping: 1, impression: 1, cover });
+    return ballDelivery(settings, { liquidShare: 0.2, pressureFlow: 0.25, skipping: 1, cover });
   },
 };

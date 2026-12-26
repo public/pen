@@ -1,8 +1,15 @@
+import { WAXES } from "../simulation/crayon.js";
+import { LEADS } from "../simulation/pencil.js";
+import { drawByHand, HAND_NUMBERS } from "./hand-lines.js";
+
 /**
  * A plot is what a pen plotter is given: a paper size, the pens, and lines in the order they are drawn. An SVG file and a sketch
  * both become one. Places are in mm from the top left of the paper, with y downwards:
  *
  *   { width, height, look: settings, pens: [settings], lines: [{ xs, ys, corners, pen, speed, pressure, rests: [{ index, seconds }] }] }
+ *
+ * A line drawn by hand also has `times` and `pressures`: when the pen is at each point, in seconds from where it lands, and how hard it
+ * presses there.
  */
 
 export const PAPER_SIZES = {
@@ -24,6 +31,7 @@ export function isSameDrawing(one, other) {
       const next = other.lines[index];
 
       return line.pen === next.pen && line.speed === next.speed && line.pressure === next.pressure && line.xs.length === next.xs.length && JSON.stringify(line.rests) === JSON.stringify(next.rests)
+        && JSON.stringify(line.pressures) === JSON.stringify(next.pressures)
         && line.xs.every((x, at) => x === next.xs[at] && line.ys[at] === next.ys[at]);
     });
 }
@@ -32,6 +40,7 @@ const LARGEST_PAPER_MM = 2000;
 const MOST_LINES = 60000;
 const MOST_POINTS = 3000000;
 const MOST_PENS = 64;
+const MOST_HANDS = 64;
 const LONGEST_REST = 30;
 /** A line that turns more than this at one point has a corner there, where the pen has to stop. */
 const CORNER = 0.42;
@@ -50,13 +59,28 @@ const PEN_NUMBERS = {
   feedSpeed: [0.5, 10], pressureFlow: [0, 1.5], skipping: [0, 1], impression: [0, 3], smearing: [0, 1], deepening: [0, 2], dryingTime: [1, 40], recedingAngle: [0, 12], edgeDarkening: [0, 1], dyeSplit: [0, 1],
 };
 const PEN_COLOURS = ["inkColor", "sheenColor", "thickColor"];
+const PENCIL_NUMBERS = { nibWidth: PEN_NUMBERS.nibWidth, impression: PEN_NUMBERS.impression };
 const PEN_KINDS = ["fountain-pen", "rollerball", "gel", "felt-tip", "highlighter", "embossing-tool"];
+/** These work the ink or graphite that is there already, which only the ink on the page can do. */
+const WET_KINDS = ["water", "smudge", "blow", "eraser"];
+const WET_NUMBERS = { wetRadius: [1, 20], wetStrength: [0.1, 2] };
+
+export function isWetKind(kind) {
+  return WET_KINDS.includes(kind);
+}
+
+/** The lines that a machine can draw. `leftOut` says how many it cannot. */
+export function keepPenLines(plot) {
+  const lines = plot.lines.filter(({ pen }) => !isWetKind(plot.pens[pen].pen));
+
+  return { ...plot, lines, leftOut: plot.lines.length - lines.length };
+}
 
 /** What it may say about the paper and the light. The rest is as on the page. */
 const LOOK_NUMBERS = {
   paperWeight: [40, 300], seeThrough: [0, 1], absorbency: [0, 1], feathering: [0, 1], wicking: [0, 0.15], whiskers: [0, 0.8], tooth: [0, 1], toothSize: [0.12, 1.2], pressing: [0, 1], mottle: [0, 3], fibreLength: [0.4, 8],
   fibreWidth: [15, 45], fibreAlignment: [0, 1], fibres: [0, 1], strands: [0, 1.5], gloss: [0, 1], softness: [0, 1], laid: [0, 1], scatter: [0, 0.5],
-  lightAzimuth: [0, 360], lightElevation: [12, 88], lightSize: [0.03, 1], brightness: [0, 1.6], warmth: [0, 1], fill: [0.05, 1.4], backlight: [0, 1],
+  lightAzimuth: [0, 360], lightElevation: [5, 88], lightSize: [0.03, 1], brightness: [0, 1.6], warmth: [0, 1], fill: [0.05, 1.4], backlight: [0, 1],
 };
 const LOOK_WORDS = { ruling: ["none", "lines", "dots", "grid"], room: ["plain", "window", "lamp", "studio"] };
 
@@ -81,6 +105,22 @@ function checkSettings(raw, numbers, colours) {
 }
 
 function checkPen(raw) {
+  if (isWetKind(raw?.pen)) {
+    return { pen: raw.pen, ...checkSettings(raw, WET_NUMBERS, []) };
+  }
+
+  if (raw?.pen === "pencil") {
+    return { pen: "pencil", ...(Object.hasOwn(LEADS, raw.lead) && { lead: raw.lead }), ...checkSettings(raw, PENCIL_NUMBERS, []) };
+  }
+
+  if (raw?.pen === "coloured-pencil") {
+    return { pen: "coloured-pencil", ...checkSettings(raw, PENCIL_NUMBERS, ["inkColor"]) };
+  }
+
+  if (raw?.pen === "crayon") {
+    return { pen: "crayon", ...(Object.hasOwn(WAXES, raw.wax) && { wax: raw.wax }), ...checkSettings(raw, { nibWidth: PEN_NUMBERS.nibWidth }, ["inkColor"]) };
+  }
+
   return { pen: PEN_KINDS.includes(raw?.pen) ? raw.pen : "fountain-pen", ...checkSettings(raw, PEN_NUMBERS, PEN_COLOURS) };
 }
 
@@ -202,6 +242,7 @@ export function checkPlot(raw) {
   const width = numberOr(raw?.width, 5, LARGEST_PAPER_MM, 148);
   const height = numberOr(raw?.height, 5, LARGEST_PAPER_MM, 105);
   const pens = (Array.isArray(raw?.pens) ? raw.pens : []).slice(0, MOST_PENS).map(checkPen);
+  const hands = (Array.isArray(raw?.hands) ? raw.hands : []).slice(0, MOST_HANDS).map((hand) => ({ ...checkSettings(hand, HAND_NUMBERS, []), seed: numberOr(hand?.seed, -1e9, 1e9, 1) }));
   const lines = [];
   let points = 0;
 
@@ -248,11 +289,12 @@ export function checkPlot(raw) {
         pen: Number.isInteger(line.pen) && line.pen >= 0 && line.pen < pens.length ? line.pen : 0,
         speed: numberOr(line.speed, 1, 500, null),
         pressure: numberOr(line.pressure, 0.05, 1, 0.5),
+        ...(hands[line.hand] && { hand: line.hand }),
       });
     }
   }
 
-  return { width, height, look: checkLook(raw?.look), pens, lines };
+  return { width, height, look: checkLook(raw?.look), pens, lines: hands.length > 0 ? drawByHand(lines, hands, { width, height }) : lines };
 }
 
 export function measureLine({ xs, ys }) {
@@ -275,19 +317,45 @@ function turnRound(line) {
     ys: [...line.ys].reverse(),
     corners: line.corners.map((index) => last - index).reverse(),
     rests: line.rests.map(({ index, seconds }) => ({ index: last - index, seconds })).reverse(),
+    ...(line.times && { times: line.times.map((time) => line.times[last] - time).reverse(), pressures: [...line.pressures].reverse() }),
   };
 }
 
 /**
  * Puts the lines of each pen in an order with less travelling: always on to the nearest end of any line that is left. The ends are
- * kept in squares, and the search goes outwards from the pen, so thousands of lines take a moment.
+ * kept in squares, and the search goes outwards from the pen, so thousands of lines take a moment. No line moves past water, smudge,
+ * blow or the eraser, and those stay as they are, as what they do depends on what is there and which way they go.
  */
 export function shortenTravel(plot) {
   const ordered = [];
   let from = { x: 0, y: 0 };
+  let waitingLines = [];
 
-  plot.pens.forEach((_, pen) => {
-    const lines = plot.lines.filter((line) => line.pen === pen);
+  for (const line of plot.lines) {
+    if (isWetKind(plot.pens[line.pen].pen)) {
+      orderWaiting();
+      ordered.push(line);
+      from = { x: line.xs.at(-1), y: line.ys.at(-1) };
+    } else {
+      waitingLines.push(line);
+    }
+  }
+
+  orderWaiting();
+
+  return { ...plot, lines: ordered };
+
+  function orderWaiting() {
+    const present = waitingLines;
+
+    waitingLines = [];
+
+    if (present.length > 0) {
+      plot.pens.forEach((_, pen) => orderLines(present.filter((line) => line.pen === pen)));
+    }
+  }
+
+  function orderLines(lines) {
     const across = Math.max(1, Math.ceil(Math.sqrt(lines.length)));
     const size = Math.max(plot.width, plot.height) / across;
     const squares = new Map();
@@ -350,9 +418,7 @@ export function shortenTravel(plot) {
       ordered.push(line);
       from = { x: line.xs.at(-1), y: line.ys.at(-1) };
     }
-  });
-
-  return { ...plot, lines: ordered };
+  }
 }
 
 /**
@@ -363,7 +429,11 @@ export function placePlot(plot, { left, right, top, bottom }) {
   const scale = Math.min(1, (right - left) / plot.width, (top - bottom) / plot.height);
   const middleX = (left + right) / 2;
   const middleY = (top + bottom) / 2;
-  const pens = plot.pens.map((pen) => (pen.nibWidth ? { ...pen, nibWidth: Math.max(0.12, pen.nibWidth * scale) } : pen));
+  const pens = plot.pens.map((pen) => ({
+    ...pen,
+    ...(pen.nibWidth && { nibWidth: Math.max(0.12, pen.nibWidth * scale) }),
+    ...(pen.wetRadius && { wetRadius: Math.max(0.5, pen.wetRadius * scale) }),
+  }));
 
   return {
     scale,

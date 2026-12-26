@@ -1,7 +1,7 @@
 /** The tools beside the paper, each shown by the line it makes with the ink and nib it holds now. */
 import { drawPenPresetPreview } from "./pen-preset-preview.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
-import { TOOLS } from "./tools.js";
+import { TOOLS, findRailId, findToolById } from "./tools.js";
 
 /** A slider moves often, and a sample takes a moment to draw. */
 const REDRAW_AFTER_MS = 120;
@@ -13,10 +13,11 @@ function paint(sample, values, seed) {
   sample.style.backgroundImage = `url("${dataUrl}")`;
 }
 
-/** `chips` also show the line of the tool in use: the tab that stands in for the rail while it is away, and the one of a phone. */
+/** A tool that is kept with another has no button, and lights up the other's. `chips` also show the line of the tool in use: the tab that stands in for the rail while it is away, and the one of a phone. */
 export function createToolRail({ element, chips, memory, settings, fan, hasPresets, onPick }) {
   const buttons = new Map();
   let current = null;
+  let currentTool = null;
   let timer = 0;
 
   function createSample(id) {
@@ -29,6 +30,10 @@ export function createToolRail({ element, chips, memory, settings, fan, hasPrese
   }
 
   for (const [index, { id, label, title }] of TOOLS.entries()) {
+    if (findRailId(id) !== id) {
+      continue;
+    }
+
     const button = document.createElement("button");
     const sample = createSample(id);
     const name = document.createElement("span");
@@ -56,20 +61,27 @@ export function createToolRail({ element, chips, memory, settings, fan, hasPrese
 
   function repaint() {
     const { sample, seed } = buttons.get(current);
+    const isOnRail = currentTool === current;
 
-    if (current !== "handwriting") {
+    if (current !== "handwriting" && isOnRail) {
       paint(sample, settings, seed);
     }
 
     for (const chipSample of chipSamples) {
-      chipSample.dataset.tool = current;
+      chipSample.dataset.tool = currentTool;
       chipSample.style.cssText = sample.style.cssText;
+
+      if (!isOnRail) {
+        paint(chipSample, settings, seed);
+      }
     }
   }
 
   return {
     /** Shows which tool is in use, with the line it makes now. */
-    refresh(id) {
+    refresh(toolId) {
+      const id = findRailId(toolId);
+
       for (const [other, { button, title }] of buttons) {
         const more = hasPresets(other);
 
@@ -78,9 +90,10 @@ export function createToolRail({ element, chips, memory, settings, fan, hasPrese
         button.setAttribute("aria-haspopup", more ? "menu" : "false");
       }
 
-      if (id !== current) {
+      if (toolId !== currentTool) {
         buttons.get(current)?.button.setAttribute("aria-pressed", "false");
         current = id;
+        currentTool = toolId;
 
         for (const [other, { button }] of buttons) {
           button.setAttribute("aria-pressed", String(other === id));
@@ -89,7 +102,7 @@ export function createToolRail({ element, chips, memory, settings, fan, hasPrese
         const { button } = buttons.get(id);
 
         button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-        chips[0].setAttribute("aria-label", `${TOOLS.find((tool) => tool.id === id).title} in use. Show tools`);
+        chips[0].setAttribute("aria-label", `${findToolById(toolId).title} in use. Show tools`);
       }
 
       clearTimeout(timer);

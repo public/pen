@@ -1,4 +1,5 @@
 import { HIGHLIGHTER_TIP } from "../simulation/felt-nib.js";
+import { LEADS } from "../simulation/pencil.js";
 
 /** A highlighter moves slowly and evenly, and writes nothing readable in small letters. */
 export const HIGHLIGHTER_HAND = { pace: 0.6, pressureVariation: 0, letterSize: 14 };
@@ -12,6 +13,7 @@ export const PEN_PRESETS = [
   { name: "Water brush", values: { wetTool: "water" } },
   { name: "Smudge", values: { pen: "smudge" } },
   { name: "Blow", values: { wetTool: "blow" } },
+  { name: "Eraser", values: { pen: "eraser" } },
   { name: "Royal blue", values: {} },
   {
     name: "Teal, red sheen", short: "Red sheen",
@@ -46,6 +48,12 @@ export const PEN_PRESETS = [
   { name: "Rollerball, black", short: "Black", values: describeRollerball("#17171c") },
   { name: "Rollerball, blue", short: "Blue", values: describeRollerball("#5f86d8") },
   { name: "Gel, blue", short: "Blue", values: describeGel("#1b368f") },
+  { name: "Gel, black", short: "Black", values: describeGel("#1a1a1f") },
+  { name: "Gel, red", short: "Red", values: describeGel("#c9252d") },
+  { name: "Gel, orange", short: "Orange", values: describeGel("#ef7d1a") },
+  { name: "Gel, green", short: "Green", values: describeGel("#17804a") },
+  { name: "Gel, turquoise", short: "Turquoise", values: describeGel("#0fa3b1") },
+  { name: "Gel, purple", short: "Purple", values: describeGel("#6d3bb0") },
   { name: "Gel, pink", short: "Pink", values: describeGel("#e0478f") },
   { name: "Gel, white", short: "White", values: { ...describeGel("#f6f5f0"), opacity: 0.9, nibWidth: 0.7, flow: 0.4 } },
   { name: "Felt tip, green", short: "Green", values: describeFeltTip("#12805a") },
@@ -54,7 +62,27 @@ export const PEN_PRESETS = [
   { name: "Fineliner, black", short: "Fineliner", values: { ...describeFeltTip("#1b1b20"), nibWidth: 0.4 } },
   { name: "Highlighter, yellow", short: "Highlighter", nameInLink: "yellow-highlighter", values: describeHighlighter("#f3f768") },
   { name: "Highlighter, pink", short: "Highlighter", nameInLink: "pink-highlighter", values: describeHighlighter("#ff9ccb") },
+  ...Object.keys(LEADS).map((lead) => ({ name: `Pencil, ${lead}`, short: lead, values: describePencil(lead) })),
+  ...Object.entries({ Red: "#d8202e", Orange: "#f07a18", Yellow: "#f5d000", Green: "#1f9448", Blue: "#2350b8", Violet: "#6a3a9c", Brown: "#7a4a28", Black: "#26232a" })
+    .map(([name, inkColor]) => ({ name: `Pencil, ${name.toLowerCase()}`, short: name, values: describeColouredPencil(inkColor) })),
+  ...Object.entries({ Red: "#c8152a", Orange: "#ee6a12", Yellow: "#f5c800", Green: "#1f8a3f", Blue: "#1c3f9e", Black: "#26211f", White: "#f8f6ef" })
+    .map(([name, inkColor]) => ({ name: `Crayon, ${name.toLowerCase()}`, short: name, values: describeCrayon(inkColor, "artist") })),
+  ...Object.entries({ Red: "#d4202f", Yellow: "#f7d21a", Blue: "#2457c0" })
+    .map(([name, inkColor]) => ({ name: `School crayon, ${name.toLowerCase()}`, short: `School ${name.toLowerCase()}`, values: describeCrayon(inkColor, "school") })),
 ];
+
+/** Graphite has none of what an ink has. */
+function describePencil(lead) {
+  return { pen: "pencil", lead, nibWidth: 0.5, sheen: 0, recedingAngle: 0, letterSize: 7 };
+}
+
+function describeColouredPencil(inkColor) {
+  return { pen: "coloured-pencil", inkColor, nibWidth: 0.8, sheen: 0, recedingAngle: 0, letterSize: 8 };
+}
+
+function describeCrayon(inkColor, wax) {
+  return { pen: "crayon", wax, inkColor, nibWidth: 3, sheen: 0, recedingAngle: 0, letterSize: 14 };
+}
 
 function describeRollerball(inkColor) {
   return { pen: "rollerball", inkColor, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, soaking: 1.6, nibWidth: 0.5, flow: 0.4 };
@@ -78,7 +106,7 @@ function describeHighlighter(highlightColor) {
 }
 
 export const PEN_PRESET_KEYS = [
-  "pen", "opacity", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
+  "pen", "lead", "wax", "opacity", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
   "recedingAngle", "edgeDarkening", "dyeSplit", "soaking", "spreading", "sheen", "sheenColor", "shimmer", "highlightWords", "highlightColor", "highlightWidth", "fluorescence", "smearing",
   "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize", "wetTool",
 ];

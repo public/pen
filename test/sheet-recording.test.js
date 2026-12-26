@@ -115,6 +115,30 @@ test("a long recording is made again in fewer steps, with every touch and all of
   assert.equal(joinSteps(recording.events, 1000), recording.events, "a short one stays exact");
 });
 
+test("steps in which graphite or a finger rubs the sheet are never joined, and the drying after them is", () => {
+  for (const delivery of [{ lead: {} }, { wax: {} }, { smears: 1 }, { rubsOut: 1 }]) {
+    const recording = new SheetRecording();
+
+    for (let step = 0; step < 200; step += 1) {
+      if (step < 40) {
+        recording.addTouch(step, 0, { across: 1, along: 1, angle: 0 }, 0.01, 1);
+      }
+
+      recording.step(1 / 60, {}, delivery);
+    }
+
+    const joined = joinSteps(recording.events, 20);
+    const rubbed = joined.filter((event, index) => event.kind === "step" && joined[index - 1]?.kind === "touches");
+    const seconds = joined.reduce((total, event) => total + (event.seconds ?? 0), 0);
+
+    assert.equal(rubbed.length, 40);
+    assert.ok(rubbed.every((event) => event.seconds === 1 / 60));
+    assert.ok(joined.filter(({ kind }) => kind === "step").length < 60);
+    assert.deepEqual(listTouches(joined), listTouches(recording.events));
+    assert.ok(Math.abs(seconds - 200 / 60) < 1e-9);
+  }
+});
+
 test("ink takes the same steps on a screen of any speed", () => {
   for (const [name, quality] of Object.entries(QUALITY_LEVELS)) {
     for (const rate of [60, 90, 120, 144, 165, 240]) {
@@ -164,4 +188,36 @@ test("a very long line can be planned again, and drawn by the SVG renderer", () 
   const mark = markFromPenStroke(stroke, { page: { width: 200, height: 100 }, view: { x: 0, y: 0, zoom: 1 }, width: 800, height: 400, dpr: 1 });
 
   assert.ok(mark.width > 100 && Number.isFinite(mark.height));
+});
+
+test("a sheet can go on from the middle of a recording, and stop on the way", async () => {
+  const recording = new SheetRecording();
+
+  recording.changePaper({ name: "first" });
+  touch(recording, 1);
+  recording.changePaper({ name: "second" });
+
+  const from = recording.events.length;
+
+  touch(recording, 2);
+
+  const middle = recording.events.length;
+
+  touch(recording, 3);
+
+  const end = recording.events.length;
+  const calls = [];
+  const simulation = {
+    gl: {},
+    makePaper: ({ name }) => calls.push(name),
+    addStamp: (x) => calls.push(x),
+    advance: () => {},
+  };
+
+  await replaySheet(simulation, recording, { steps: 2 }, () => {}, {
+    from,
+    stops: [from, middle, middle, end],
+    onReach: (count) => calls.push(`at ${count}`),
+  });
+  assert.deepEqual(calls, ["second", `at ${from}`, 2, `at ${middle}`, `at ${middle}`, 3, `at ${end}`]);
 });

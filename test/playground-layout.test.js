@@ -8,7 +8,12 @@ import { DrawingFile } from "../src/playground/saved-drawings.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { readLink } from "../src/playground/settings-link.js";
 import { flipBoth, loadPanels, savePanels } from "../src/playground/side-panels.js";
-import { TOOLS, ToolMemory, toolIdOf } from "../src/playground/tools.js";
+import { TOOLS, ToolMemory, findRailId, findToolById, listFamily, toolIdOf } from "../src/playground/tools.js";
+import { findOwnFootprint } from "../src/playground/tip-outline.js";
+import { WRITING_PAD, describeBending, findDip } from "../src/simulation/bent-sheet.js";
+import { describeCrushing, findSqueeze } from "../src/simulation/crushed-fibres.js";
+import { countHops, findBlownDistance } from "../src/simulation/moved-ink.js";
+import { PENS, leavesLine } from "../src/simulation/pens.js";
 import { findShade } from "../src/playground/sticky-note.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 
@@ -174,7 +179,7 @@ test("every tool starts from a preset of its own, and remembers how it was left"
   const storage = createStorage();
   const memory = new ToolMemory(storage);
 
-  assert.equal(TOOLS.length, 9);
+  assert.equal(TOOLS.length, 13);
 
   for (const { id, starts } of TOOLS) {
     assert.ok(PEN_PRESETS.some(({ name }) => name === starts), `${starts} is a preset`);
@@ -190,6 +195,96 @@ test("every tool starts from a preset of its own, and remembers how it was left"
 
   memory.keep("gel", DEFAULT_SETTINGS);
   assert.equal(memory.recall("gel").pen, "gel", "never as another tool");
+});
+
+test("Text is written with the last pen in use, and keeps its own hand", () => {
+  const storage = createStorage();
+  const memory = new ToolMemory(storage);
+  const use = (id, values = {}) => memory.keep(id, { ...DEFAULT_SETTINGS, ...memory.recall(id), ...values });
+
+  use("handwriting", { letterSize: 9, slant: 3 });
+  use("gel", { inkColor: "#123456", nibWidth: 0.8, letterSize: 4 });
+
+  for (const id of ["water", "embossing-tool", "smudge", "eraser"]) {
+    use(id);
+  }
+
+  use("felt-tip", PEN_PRESETS.find(({ name }) => name === "Highlighter, pink").values);
+
+  const { pen, inkColor, nibWidth, letterSize, slant } = new ToolMemory(storage).recall("handwriting");
+
+  assert.deepEqual({ pen, inkColor, nibWidth, letterSize, slant }, { pen: "gel", inkColor: "#123456", nibWidth: 0.8, letterSize: 9, slant: 3 });
+  use("handwriting", { inkColor: "#ff0000" });
+  assert.equal(memory.recall("handwriting").inkColor, "#ff0000", "one picked in Text stays until you use another pen");
+  assert.notEqual(memory.recall("gel").inkColor, "#ff0000");
+});
+
+test("hard tips bend the sheet, less than the embossing tool does, and soft ones do not", () => {
+  const settings = { ...DEFAULT_SETTINGS, nibWidth: 0.5 };
+  const dipOf = (pen, more = {}) => PENS[pen].delivery({ ...settings, ...more }).bending?.fullDip ?? 0;
+
+  for (const pen of ["rollerball", "gel", "fountain-pen"]) {
+    assert.ok(dipOf(pen) > 0 && dipOf(pen) < dipOf("embossing-tool") / 3, pen);
+    assert.ok(dipOf(pen, { impression: 3 }) > dipOf(pen), `${pen} follows Dent depth`);
+    assert.equal(dipOf(pen, { impression: 0 }), 0);
+  }
+
+  assert.ok(dipOf("fountain-pen") < dipOf("rollerball"));
+  assert.deepEqual(["felt-tip", "highlighter", "smudge"].map((pen) => dipOf(pen)), [0, 0, 0]);
+});
+
+test("a tip crushes the paper by its force and the area that carries it", () => {
+  const squeeze = (pen, pressure = 0.5, more = {}) => {
+    const settings = { ...DEFAULT_SETTINGS, nibWidth: 0.5, ...more };
+    const medium = PENS[pen];
+
+    return findSqueeze(medium.delivery(settings).crushing, medium.footprint(settings, pressure), pressure);
+  };
+
+  assert.ok(squeeze("gel", 0.5, { nibWidth: 0.3 }) > squeeze("gel", 0.5, { nibWidth: 1 }), "a finer ball goes deeper");
+  assert.ok(squeeze("gel", 0.9) > squeeze("gel", 0.5));
+  assert.equal(squeeze("gel", 0.02), 0, "the lightest touch springs back");
+  assert.equal(squeeze("gel", 0.5, { impression: 0 }), 0);
+  assert.ok(squeeze("fountain-pen", 1, { flex: 1 }) < squeeze("fountain-pen", 1, { flex: 0 }), "tines that spread go less deep");
+  assert.ok(squeeze("felt-tip", 0.5, { nibWidth: 1, tipThickness: 1 }) === 0);
+  assert.ok(squeeze("highlighter", 1, { nibWidth: 5, tipThickness: 0.22 }) === 0);
+});
+
+test("grooves under a ballpoint are as deep as the measured ones", () => {
+  const sheet = { ...DEFAULT_SETTINGS, paperWeight: 80, softness: 0.35, impression: 1 };
+  const crushing = describeCrushing(sheet, 1);
+  const bending = describeBending(sheet, 0.5, 1, WRITING_PAD);
+  const goPast = (amount, limit) => Math.max(amount - limit, 0) ** 2 / Math.max(amount, limit);
+
+  for (const [force, measured] of [[2.1, 45], [4.1, 90]]) {
+    const squeeze = findSqueeze(crushing, { across: 0.5, along: 0.5 }, force);
+    const crushed = (crushing.deepest * squeeze) / (1 + squeeze ** 4) ** 0.25;
+    const bent = 0.7 * goPast(findDip(bending, force), bending.elasticLimit);
+    const depth = 1000 * (crushed + bent);
+
+    assert.ok(Math.abs(depth - measured) < measured * 0.15, `${depth.toFixed(0)} microns at ${force} N, measured ${measured}`);
+  }
+});
+
+test("a finger reaches as far as its radius says, and ink moves in an even number of hops", () => {
+  assert.equal(PENS.smudge.footprint({ wetRadius: 7 }).across, 7);
+  assert.equal(findBlownDistance(1, 0.5), 5 * findBlownDistance(1, 0.1));
+
+  for (const [distance, radius] of [[0.001, 5], [3, 5], [40, 1], [500, 1]]) {
+    const hops = countHops(distance, radius);
+
+    assert.ok(hops >= 2 && hops <= 24 && hops % 2 === 0, `${hops} hops`);
+  }
+});
+
+test("the outline of water and blow is as wide as they reach", () => {
+  for (const wetTool of ["water", "blow"]) {
+    const { across, along } = findOwnFootprint(PENS["fountain-pen"], { ...DEFAULT_SETTINGS, wetTool, wetRadius: 7 }, 0.5, 0);
+
+    assert.deepEqual([across, along], [7, 7]);
+  }
+
+  assert.ok(findOwnFootprint(PENS["fountain-pen"], { ...DEFAULT_SETTINGS, wetTool: "none", wetRadius: 7 }, 0.5, 0).across < 1);
 });
 
 test("a link that names no pen gives the usual one, not the water brush", () => {
@@ -266,4 +361,72 @@ test("style.css spends almost no raw lengths: what is left is the paper's data a
   const raw = [...withoutComments.matchAll(/(?<![\w.-])\d+(?:\.\d+)?(?:px|rem|em|vh|svh|dvh|vw|%|ch)\b/g)];
 
   assert.ok(raw.length <= 30, `style.css has ${raw.length} raw lengths, not the ~30 it started with`);
+});
+
+test("the pencil has a preset for each grade, and softer or harder pressed ones leave more", () => {
+  const presets = PEN_PRESETS.filter(({ values }) => values.pen === "pencil");
+
+  assert.deepEqual(presets.map(({ values }) => values.lead), ["4H", "2H", "HB", "B", "2B", "4B", "6B"]);
+
+  const leads = presets.map(({ values }) => PENS.pencil.delivery({ ...DEFAULT_SETTINGS, ...values }).lead);
+
+  leads.slice(1).forEach(({ wear }, index) => assert.ok(wear > leads[index].wear));
+
+  const [narrow, usual] = [0.25, 0.5].map((nibWidth) => PENS.pencil.delivery({ ...DEFAULT_SETTINGS, nibWidth }).lead);
+
+  assert.equal(usual.squeeze, 1);
+  assert.equal(narrow.squeeze, 4, "the same force on a quarter of the area");
+  assert.deepEqual(PENS.pencil.delivery({ ...DEFAULT_SETTINGS, nibWidth: 0.5, lead: "9Z" }).lead, usual, "a grade it does not know is an HB");
+});
+
+test("a crayon leaves wax and no ink, and a school crayon hides less than an artist's", () => {
+  const [artist, school] = ["artist", "school"].map((wax) => PENS.crayon.delivery({ ...DEFAULT_SETTINGS, pen: "crayon", wax, inkColor: "#c8152a", nibWidth: 3 }));
+
+  assert.ok(leavesLine(PENS.crayon, DEFAULT_SETTINGS));
+  assert.equal(artist.fullFilm, 0);
+  assert.ok(artist.wax.hides > school.wax.hides);
+  assert.ok(artist.wax.absorbs[0] < artist.wax.absorbs[1], "red wax takes up green light");
+  assert.ok(artist.wax.absorbs.every(Number.isFinite));
+  assert.deepEqual(PENS.crayon.delivery({ ...DEFAULT_SETTINGS, wax: "candle" }).wax, PENS.crayon.delivery({ ...DEFAULT_SETTINGS, wax: "artist" }).wax);
+});
+
+test("a coloured pencil leaves wax with a finer grain than a crayon", () => {
+  const pencil = PENS["coloured-pencil"].delivery({ ...DEFAULT_SETTINGS, inkColor: "#d8202e", nibWidth: 0.8 });
+  const crayon = PENS.crayon.delivery({ ...DEFAULT_SETTINGS, inkColor: "#d8202e", nibWidth: 3 });
+
+  assert.ok(leavesLine(PENS["coloured-pencil"], DEFAULT_SETTINGS));
+  assert.ok(pencil.wax.ridesOver < crayon.wax.ridesOver);
+  assert.ok(pencil.crushing && !crayon.crushing, "only its narrow tip dents the paper");
+  assert.deepEqual(pencil.wax.absorbs, crayon.wax.absorbs);
+});
+
+test("Text can be written with a pencil, which keeps its grade", () => {
+  const memory = new ToolMemory(createStorage());
+
+  memory.keep("pencil", { ...DEFAULT_SETTINGS, ...memory.recall("pencil"), lead: "4B" });
+  assert.deepEqual([memory.recall("handwriting").pen, memory.recall("handwriting").lead], ["pencil", "4B"]);
+});
+
+test("the eraser works the sheet and leaves no line, and Sketch and the SVG renderer pass it by", () => {
+  const { eraser, smudge } = PENS;
+
+  assert.ok(eraser.isWet);
+  assert.equal(leavesLine(eraser, DEFAULT_SETTINGS), false);
+  assert.equal(eraser.footprint({ wetRadius: 7 }).across, 7);
+  assert.equal(eraser.delivery({ wetStrength: 1.5 }).rubsOut, 1.5);
+  assert.equal(eraser.delivery({}).smears, undefined, "it does not drag ink along");
+  assert.equal(smudge.delivery({}).rubsOut, undefined);
+});
+
+test("the eraser is kept in the menu of the pencil, and has no button of its own", () => {
+  assert.equal(findRailId("eraser"), "pencil");
+
+  for (const { id, within } of TOOLS) {
+    assert.equal(findRailId(id), within ?? id);
+    assert.equal(findToolById(findRailId(id)).within, undefined, "the other one is on the rail");
+  }
+
+  assert.deepEqual(TOOLS.filter(({ within }) => within).map(({ id }) => id), ["coloured-pencil", "eraser"]);
+  assert.deepEqual(listFamily("eraser").map(({ id }) => id), ["pencil", "coloured-pencil", "eraser"]);
+  assert.deepEqual(listFamily("gel").map(({ id }) => id), ["gel"]);
 });

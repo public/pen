@@ -1,3 +1,4 @@
+import { DEEPEST_DENT_SHARE } from "../simulation/crushed-fibres.js";
 import { describeShine } from "../simulation/ink-finish.js";
 import { findThickness, toLinearColor } from "../simulation/ink-properties.js";
 import { LAID_RELIEF_MM } from "../simulation/ink-simulation.js";
@@ -7,8 +8,6 @@ import { ROOMS } from "./reflected-room.js";
 const RULINGS = ["none", "lines", "dots", "grid"];
 /** How much the density of the pulp varies between patches up to 2 mm wide, as a share of its variation from fibre to fibre. */
 const PATCH_SPREAD = 0.08;
-/** Ballpoint grooves measured 31 to 39 microns deep in office paper, about a third of its thickness. */
-const DEEPEST_DENT_SHARE = 0.35;
 /** Square metres per gram, a typical figure for white paper and not from a measurement we hold. */
 const PAPER_SCATTERING = 0.05;
 /** Tracing paper has hardly any air between its fibres to scatter light. The share that this takes away at most is a guess. */
@@ -35,7 +34,7 @@ export function describeScene(settings, { view, scatterTaps, progress = 0 }) {
   const elevation = (settings.lightElevation * Math.PI) / 180;
   const warmth = settings.warmth;
   // Low light spreads thinly over the page; open up the exposure as a camera would.
-  const brightness = settings.brightness * Math.pow(Math.max(Math.sin(elevation), 0.2) / 0.72, -0.65);
+  const brightness = settings.brightness * Math.pow(Math.max(Math.sin(elevation), 0.08) / 0.72, -0.65);
   // Pressing as on Rhodia leaves about a third of the small bumps.
   const roughness = settings.tooth * (1 - 0.65 * settings.pressing);
 

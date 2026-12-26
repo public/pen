@@ -8,11 +8,25 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const PAPERS = { A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], A7: [74, 105], LETTER: [215.9, 279.4], LEGAL: [215.9, 355.6], POSTCARD: [101.6, 152.4] };
   const KINDS = {
     fountain: "fountain-pen", "fountain-pen": "fountain-pen", rollerball: "rollerball", gel: "gel", "felt-tip": "felt-tip", highlighter: "highlighter", embossing: "embossing-tool", "embossing-tool": "embossing-tool",
+    water: "water", smudge: "smudge", blow: "blow", pencil: "pencil", crayon: "crayon", eraser: "eraser",
+    "coloured-pencil": "coloured-pencil", "colored-pencil": "coloured-pencil",
   };
   const OPTIONS = {
     color: "inkColor", colour: "inkColor", width: "nibWidth", flow: "flow", flex: "flex", stub: "stub", angle: "nibAngle", sheen: "sheen", sheenColor: "sheenColor", shimmer: "shimmer", strength: "strength", opacity: "opacity",
     glow: "fluorescence",
     feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
+  };
+  const PENCIL_OPTIONS = { lead: "lead", width: "nibWidth", impression: "impression" };
+  const COLOURED_OPTIONS = { color: "inkColor", colour: "inkColor", width: "nibWidth", impression: "impression" };
+  const CRAYON_OPTIONS = { wax: "wax", color: "inkColor", colour: "inkColor", width: "nibWidth" };
+  /** What a pen can have that is one of a few words. */
+  const WORDS = { wax: ["artist", "school"] };
+  const LEADS = ["4H", "2H", "HB", "B", "2B", "4B", "6B"];
+  /** What water, smudge, blow and the eraser can have. They leave out the options of a pen, and a pen leaves out theirs. */
+  const WET_OPTIONS = { radius: "wetRadius", strength: "wetStrength" };
+  const HAND_OPTIONS = {
+    looseness: "drawingLooseness", tremor: "tremor", pace: "pace", fluency: "drawingFluency", rounding: "cornerCutting", variation: "variation", hesitation: "hesitation",
+    pressureChanges: "pressureVariation", downstrokes: "drawingDownstrokes", lift: "drawingLift", buildUp: "drawingBuildUp",
   };
   const PAPER_OPTIONS = {
     color: "paperColor", colour: "paperColor", ruling: "ruling", weight: "paperWeight", seeThrough: "seeThrough", absorbency: "absorbency", feathering: "feathering", wicking: "wicking", whiskers: "whiskers", roughness: "tooth", grain: "toothSize", pressing: "pressing", mottle: "mottle", fibreLength: "fibreLength", fibreWidth: "fibreWidth", fibreAlignment: "fibreAlignment", fibres: "fibres", strands: "strands", gloss: "gloss", softness: "softness", laid: "laid", scatter: "scatter",
@@ -22,6 +36,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const paper = { width: 148, height: 105 };
   const look = {};
   const pens = [];
+  const hands = [];
   const lines = [];
   const sliders = [];
   const printed = [];
@@ -30,6 +45,8 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const MOST_PEN_CALLS = 2000;
   let matrix = [1, 0, 0, 1, 0, 0];
   let penNow = -1;
+  /** Which of the hands draws, or -1 for the plotter. */
+  let handNow = -1;
   let speedNow = null;
   let pressureNow = 0.5;
   /** The line that lineTo adds to, and where the pen is. */
@@ -72,7 +89,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
       language.pen("fountain");
     }
 
-    last = { xs: [], ys: [], rests: [], pen: penNow, speed: speedNow, pressure: pressureNow };
+    last = { xs: [], ys: [], rests: [], pen: penNow, speed: speedNow, pressure: pressureNow, ...(handNow >= 0 && { hand: handNow }) };
     lines.push(last);
     return last;
   }
@@ -310,10 +327,29 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
       takeLook(options, LIGHT_OPTIONS, "the light");
     },
     pen(kind = "fountain", options = {}) {
-      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter or embossing`) };
+      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter, embossing, pencil, coloured-pencil, crayon, eraser, water, smudge or blow`) };
+      const own = ["water", "smudge", "blow", "eraser"].includes(pen.pen) ? WET_OPTIONS : { pencil: PENCIL_OPTIONS, "coloured-pencil": COLOURED_OPTIONS, crayon: CRAYON_OPTIONS }[pen.pen] ?? OPTIONS;
 
       for (const [name, value] of Object.entries(options)) {
-        const key = OPTIONS[name] ?? fail(`a pen has no "${name}". It can have ${Object.keys(OPTIONS).filter((option) => option !== "colour").join(", ")}`);
+        const key = own[name];
+
+        if (!key) {
+          if (OPTIONS[name] || PENCIL_OPTIONS[name] || CRAYON_OPTIONS[name] || WET_OPTIONS[name]) {
+            continue;
+          }
+
+          fail(`${own === OPTIONS ? "a pen" : kind} has no "${name}". It can have ${Object.keys(own).filter((option) => option !== "colour").join(", ")}`);
+        }
+
+        if (key === "lead") {
+          pen.lead = LEADS.find((lead) => lead === String(value).toUpperCase()) ?? fail(`there is no pencil lead "${value}". Use ${LEADS.join(", ")}`);
+          continue;
+        }
+
+        if (WORDS[key]) {
+          pen[key] = WORDS[key].find((word) => word === String(value).toLowerCase()) ?? fail(`${name} is ${WORDS[key].map((word) => `"${word}"`).join(" or ")}, not "${value}"`);
+          continue;
+        }
 
         pen[key] = key.endsWith("Color") ? String(value) : number(value, `${name} of the pen`);
       }
@@ -329,6 +365,31 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
 
       open = null;
       return withPen(penNow);
+    },
+    /** The lines that follow are drawn as by hand, and after hand(false) by the plotter again. */
+    hand(options = {}) {
+      open = null;
+
+      if (options === false) {
+        handNow = -1;
+        return;
+      }
+
+      if (options === null || typeof options !== "object") {
+        fail("hand takes options such as { looseness: 0.5 }, or false for the plotter");
+      }
+
+      const own = { seed };
+
+      for (const [name, value] of Object.entries(options)) {
+        const key = HAND_OPTIONS[name] ?? fail(`a hand has no "${name}". It can have ${Object.keys(HAND_OPTIONS).join(", ")}`);
+
+        own[key] = number(value, `${name} of the hand`);
+      }
+
+      const same = hands.findIndex((other) => JSON.stringify(other) === JSON.stringify(own));
+
+      handNow = same >= 0 ? same : hands.push(own) - 1;
     },
     speed(value) {
       speedNow = Math.min(500, Math.max(1, number(value, "speed")));
@@ -398,6 +459,9 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
       number(reach, "the reach of nearby");
 
       const squares = new Map();
+      const isPair = (item) => Array.isArray(item) || ArrayBuffer.isView(item);
+      const xOf = (item) => (isPair(item) ? item[0] : item.x);
+      const yOf = (item) => (isPair(item) ? item[1] : item.y);
       const key = (x, y) => Math.floor(x / reach) * 65536 + Math.floor(y / reach);
       const near = (x, y) => {
         const found = [];
@@ -407,8 +471,8 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
             const square = squares.get(key(x + column * reach, y + row * reach));
 
             for (let index = 0; square && index < square.length; index += 1) {
-              const dx = square[index].x - x;
-              const dy = square[index].y - y;
+              const dx = xOf(square[index]) - x;
+              const dy = yOf(square[index]) - y;
 
               if (dx * dx + dy * dy <= reach * reach) {
                 found.push(square[index]);
@@ -422,7 +486,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
 
       return {
         add(item) {
-          const at = key(item.x, item.y);
+          const at = key(...point(item, "nearby"));
 
           if (!squares.has(at)) {
             squares.set(at, []);
@@ -432,7 +496,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
           return item;
         },
         near,
-        isFree: (x, y, distance = reach) => near(x, y).every((item) => (item.x - x) ** 2 + (item.y - y) ** 2 >= distance * distance),
+        isFree: (x, y, distance = reach) => near(x, y).every((item) => (xOf(item) - x) ** 2 + (yOf(item) - y) ** 2 >= distance * distance),
       };
     },
     /** A number that a slider beside the sketch sets. */
@@ -457,6 +521,65 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     ...shapes,
   };
 
+  /**
+   * Lets Turtletoy's turtles draw with the pens of the sketch. `library` is the turtletoy package. Its square, from -100 to 100, goes
+   * in the middle of the paper, as large as fits, and as there nothing is drawn outside it.
+   */
+  function useTurtletoy(library) {
+    const clip = (x1, y1, x2, y2) => {
+      let from = 0;
+      let to = 1;
+
+      for (const [start, change] of [[x1, x2 - x1], [y1, y2 - y1]]) {
+        if (change === 0) {
+          if (Math.abs(start) > 100) return null;
+        } else {
+          const ends = [(-100 - start) / change, (100 - start) / change];
+
+          from = Math.max(from, Math.min(...ends));
+          to = Math.min(to, Math.max(...ends));
+        }
+      }
+
+      const at = (share) => (share === 0 ? [x1, y1] : share === 1 ? [x2, y2] : [x1 + (x2 - x1) * share, y1 + (y2 - y1) * share]);
+
+      return from <= to ? [at(from), at(to)] : null;
+    };
+    const onDrawLine = (...ends) => {
+      const inside = ends.every(Number.isFinite) && clip(...ends);
+
+      if (!inside) {
+        return;
+      }
+
+      const size = Math.min(paper.width, paper.height) / 200;
+      const [from, to] = inside.map(([x, y]) => [paper.width / 2 + x * size, paper.height / 2 + y * size]);
+      const goesOn = open !== null && place[0] === from[0] && place[1] === from[1];
+
+      if (goesOn && from[0] === to[0] && from[1] === to[1]) {
+        return;
+      }
+
+      if (!goesOn) {
+        shapes.moveTo(...from);
+      }
+
+      shapes.lineTo(...to);
+    };
+    const turtleDraw = (code) => library.turtleDraw(code, {
+      onDrawLine,
+      onStepError(error) {
+        throw error;
+      },
+    });
+    const { Canvas, Turtle } = library;
+
+    // Turtles that are made outside turtleDraw, as on the website, need something to draw on too.
+    turtleDraw(() => {});
+    // Turtletoy has no chance of its own, and with this one the seed counts.
+    Object.assign(language, { Canvas, Turtle, turtleDraw, turtletoy: { Canvas, Turtle, turtleDraw }, Math: Object.create(Math, { random: { value: next } }) });
+  }
+
   function turnBy([a, b, c, d, e, f]) {
     const [g, h, i, j, k, l] = matrix;
 
@@ -471,12 +594,14 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     height: { get: () => paper.height, enumerable: true, configurable: true },
   });
 
-  return { language, finish: () => ({ ...paper, look, pens, lines, sliders, printed, penCalls }) };
+  return { language, useTurtletoy, finish: () => ({ ...paper, look, pens, hands, lines, sliders, printed, penCalls }) };
 }
 
 /** The sketch as the body of a function that sees the words above. The sketch itself starts on a line of its own. */
 export const BEFORE_SKETCH = "with (language) { (function () { \"use strict\";\n";
 export const AFTER_SKETCH = "\n}).call(undefined); }";
+/** On the website a turtle takes its steps in a function called walk. */
+export const WALK = "\nif (typeof walk === \"function\") turtleDraw(() => walk);";
 
 /**
  * Runs a sketch right here, without a sandbox and without a time limit. Only for the sketches that come with Pen: use SketchRunner

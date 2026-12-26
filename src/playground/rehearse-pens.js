@@ -47,19 +47,30 @@ function touchSheet(sheet, settings) {
   } else if (settings.wetTool === "blow") {
     sheet.setBlow({ from, to, radius: 2, strength: 1 });
   } else {
+    if (medium.isWet) {
+      // Smudge and the eraser do more to a sheet with graphite and wax on it.
+      sheet.graphite.makeRoom();
+      sheet.wax.makeRoom();
+    }
+
     putPenDown(sheet, findFootprint(medium, settings, PRESSURE, 0), from, to, FRAME_SECONDS, PRESSURE);
   }
 
   return { physics: describeInkPhysics(settings), delivery: medium.delivery(settings) };
 }
 
+/** The paper is only looked at, and making another would take as long as the first. */
+export function lendPaper(sheet, simulation) {
+  sheet.paperSurface = simulation.paperSurface;
+  sheet.paperStrands = simulation.paperStrands;
+  sheet.graphite.paper = simulation.graphite.paper;
+}
+
 function makeScratchSheet(gl, simulation) {
   const sheet = new InkSimulation(gl);
 
   sheet.setSheet(PAGE, DETAIL);
-  // The paper is only looked at, and making another would take as long as the first.
-  sheet.paperSurface = simulation.paperSurface;
-  sheet.paperStrands = simulation.paperStrands;
+  lendPaper(sheet, simulation);
 
   return sheet;
 }
@@ -68,8 +79,11 @@ export function deleteScratchSheet(gl, sheet) {
   const { wetTiles } = sheet;
 
   sheet.cover.release();
+  sheet.graphite.clear();
+  sheet.wax.clear();
   sheet.finish.clear();
   sheet.drying.clear();
+  sheet.fingertip.release();
 
   for (const target of [
     sheet.state, sheet.spare, sheet.dents, sheet.shape, sheet.spareShape, sheet.paperTarget, sheet.contactTarget, sheet.opticsTarget,

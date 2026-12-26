@@ -165,7 +165,15 @@ function touchAgain(simulation, { numbers, each = OLDER_TOUCH_NUMBERS }) {
   }
 }
 
-/** Joins steps so that about `most` are left. Every touch stays, and only lands a little earlier or later. */
+/** Whether a tool rubs the sheet, by its delivery. What it does depends on the way it goes, which is lost once its steps are joined. */
+function isRubbing({ lead, wax, smears, rubsOut } = {}) {
+  return Boolean(lead || wax || smears || rubsOut);
+}
+
+/**
+ * Joins steps so that about `most` are left. Every touch stays, and only lands a little earlier or later. Steps in which pencil, crayon,
+ * Smudge or the eraser touches the sheet stay as they are, so there can be more.
+ */
 export function joinSteps(events, most) {
   const count = events.filter(({ kind }) => kind === "step").length;
   const together = Math.min(MOST_JOINED, Math.ceil(count / most));
@@ -189,7 +197,17 @@ export function joinSteps(events, most) {
     touches = 0;
   }
 
-  for (const event of events) {
+  for (let index = 0; index < events.length; index += 1) {
+    const event = events[index];
+    const next = events[index + 1];
+
+    if (event.kind === "touches" && next?.kind === "step" && isRubbing(next.ink.delivery)) {
+      endStep();
+      joined.push(event, next);
+      index += 1;
+      continue;
+    }
+
     if (event.kind === "step") {
       // What came since the last step was for this one.
       step = { ...event, seconds: event.seconds + (step?.seconds ?? 0) };
@@ -218,12 +236,14 @@ export function joinSteps(events, most) {
 
 /**
  * Makes the ink of a recording again on a clean sheet. `onProgress` gets the share that is done. `mostSteps` is for when it
- * has to be quick rather than exact.
+ * has to be quick rather than exact. With `from` the sheet already has the ink of the events before that one. `onReach` is called
+ * at each count of events in `stops`, in order.
  */
-export async function replaySheet(simulation, { firstPaper, events: recorded }, quality, onProgress, { mostSteps = Infinity } = {}) {
+export async function replaySheet(simulation, { firstPaper, events: recorded }, quality, onProgress, { mostSteps = Infinity, from = 0, stops = [], onReach = null } = {}) {
   const { gl } = simulation;
   const events = joinSteps(recorded, mostSteps);
-  let paper = firstPaper;
+  const ahead = [...stops];
+  let paper = from > 0 ? events.slice(0, from).findLast(({ kind }) => kind === "paper")?.settings ?? firstPaper : firstPaper;
   let steps = 0;
 
   function layPaper() {
@@ -235,7 +255,17 @@ export async function replaySheet(simulation, { firstPaper, events: recorded }, 
 
   layPaper();
 
-  for (const [index, event] of events.entries()) {
+  function reach(count) {
+    while (ahead[0] === count) {
+      onReach(ahead.shift());
+    }
+  }
+
+  for (let index = from; index < events.length; index += 1) {
+    const event = events[index];
+
+    reach(index);
+
     if (event.kind === "paper") {
       // Made only once ink meets it, as a slider leaves a long row of these.
       paper = event.settings;
@@ -260,9 +290,10 @@ export async function replaySheet(simulation, { firstPaper, events: recorded }, 
     if (steps >= STEPS_AT_ONCE) {
       steps = 0;
       await catchUp(gl);
-      onProgress(index / events.length);
+      onProgress((index - from) / (events.length - from));
     }
   }
 
   layPaper();
+  reach(events.length);
 }

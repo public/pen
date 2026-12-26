@@ -1,7 +1,7 @@
 /** The window with every setting of a pen, the paper or the light of a sketch, and a sample in real ink. */
-import { checkPlot } from "../plotter/plot.js";
+import { checkPlot, isWetKind } from "../plotter/plot.js";
 import { createSettingRow } from "./control-panel.js";
-import { LIGHT_KEYS } from "./plot-pens.js";
+import { dressPen, LIGHT_KEYS } from "./plot-pens.js";
 import { SketchInk } from "./sketch-ink.js";
 
 const SAMPLE_PAUSE_MS = 90;
@@ -27,6 +27,14 @@ function planSample(pen, look) {
     { xs: [55 + row * 3.4, 54 + row * 3.4], ys: [4, 20] },
   ]);
   const blot = { xs: [68], ys: [12], rests: [{ index: 0, seconds: 1.2 }] };
+
+  if (isWetKind(pen.pen)) {
+    // It needs something to work on, and goes over some of it.
+    const under = pen.pen === "eraser" ? { pen: "pencil", lead: "2B" } : { pen: "fountain-pen" };
+    const passes = [18, 42, 60].map((x) => ({ xs: [x, x], ys: [5, 20], pen: 1 }));
+
+    return { ...checkPlot({ ...SAMPLE_PAPER, pens: [{}, {}], lines: [wave, loops, ...strokes, ...passes] }), pens: [dressPen(under), pen], look };
+  }
 
   return { ...checkPlot({ ...SAMPLE_PAPER, pens: [{}], lines: [wave, loops, ...strokes, blot] }), pens: [pen], look };
 }

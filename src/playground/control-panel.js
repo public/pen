@@ -1,8 +1,9 @@
 import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { CONTROL_GROUPS, formatValue } from "./control-groups.js";
-import { customPaperFromSettings, loadCustomPapers, saveCustomPapers } from "./custom-papers.js";
-import { customPenFromSettings, loadCustomPens, saveCustomPens } from "./custom-pens.js";
+import { customPaperFromSettings, loadCustomPapers, readPaper, saveCustomPapers } from "./custom-papers.js";
+import { customPenFromSettings, loadCustomPens, readPen, saveCustomPens } from "./custom-pens.js";
+import { addPresets } from "./everything-file.js";
 import { drawPaperPresetPreview } from "./paper-preset-preview.js";
 import { drawPenPresetPreview } from "./pen-preset-preview.js";
 import { showSettingExample } from "./setting-example.js";
@@ -81,7 +82,7 @@ export function createSettingRow(control, settings, onChange, prefix = "") {
 
   function refresh() {
     const value = settings[control.key];
-    const max = settings.pen === "highlighter" ? control.bandMax ?? control.max : control.max;
+    const max = ["highlighter", "crayon"].includes(settings.pen) ? control.bandMax ?? control.max : control.max;
     const filled = Math.min(100, ((value - control.min) / (max - control.min)) * 100);
 
     input.max = max;
@@ -217,9 +218,26 @@ function createPenPresets(element, { presets, keys, settings, paintSwatch, onCho
     return { updated };
   }
 
+  /** Adds those of a file, and gives back how many. */
+  function bringIn(raw) {
+    const pens = addPresets(customPens, raw.map(readPen).filter(Boolean));
+    const added = pens.length - customPens.length;
+
+    if (added > 0) {
+      if (!saveCustomPens(pens)) {
+        throw new Error("this browser has no room for the pens");
+      }
+
+      customPens = pens;
+      renderCustom();
+    }
+
+    return added;
+  }
+
   renderCustom();
 
-  return { refresh, saveCurrent, showTool, list: () => [...presets, ...customPens] };
+  return { refresh, saveCurrent, showTool, bringIn, list: () => [...presets, ...customPens], listOwn: () => customPens };
 }
 
 /** Paper presets with a collapsible custom-papers group above the built-in sheets. */
@@ -334,9 +352,27 @@ function createPaperPresets(element, { presets, keys, settings, isShown = () => 
     return { updated };
   }
 
+  /** Adds those of a file, and gives back how many. */
+  function bringIn(raw) {
+    const papers = addPresets(customPapers, raw.map(readPaper).filter(Boolean));
+    const added = papers.length - customPapers.length;
+
+    if (added > 0) {
+      if (!saveCustomPapers(papers)) {
+        throw new Error("this browser has no room for the papers");
+      }
+
+      customPapers = papers;
+      renderCustom();
+      refresh();
+    }
+
+    return added;
+  }
+
   renderCustom();
 
-  return { refresh, saveCurrent };
+  return { refresh, saveCurrent, bringIn, listOwn: () => customPapers };
 }
 
 function paintPenSwatch(swatch, values, index) {
@@ -480,7 +516,7 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
     }
 
     home.prepend(...(plain ? keys.map((key) => rows.get(key).row) : []));
-    groups.push({ home, keys, plain });
+    groups.push({ home, keys, plain, isAboutPen: ["Nib", "Ink"].includes(group.title) });
   }
 
   elements.paperMain.append(...MAIN_PAPER.map((key) => rows.get(key).row));
@@ -504,8 +540,8 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
   }
 
   /** Brings the main settings of a tool into view, and puts back those of the one before. */
-  function showTool({ id, main }) {
-    for (const { home, keys, plain } of groups) {
+  function showTool({ id, main, uses = null }) {
+    for (const { home, keys, plain, isAboutPen } of groups) {
       if (plain) {
         continue;
       }
@@ -513,7 +549,12 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
       const left = keys.filter((key) => !main.includes(key));
 
       home.append(...left.map((key) => rows.get(key).row));
-      home.hidden = left.length === 0;
+
+      for (const key of keys) {
+        rows.get(key).row.hidden = Boolean(isAboutPen && uses && !uses.includes(key));
+      }
+
+      home.hidden = left.every((key) => rows.get(key).row.hidden);
     }
 
     elements.main.replaceChildren(...main.map((key) => rows.get(key).row));
@@ -535,5 +576,5 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
 
   refresh();
 
-  return { refresh, refreshOne, showTool, listPens: penPresets.list };
+  return { refresh, refreshOne, showTool, listPens: penPresets.list, pens: penPresets, papers: paperPresets };
 }

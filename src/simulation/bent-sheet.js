@@ -16,10 +16,12 @@ const DIP_END = 5;
 /** N per mm². Typical of office paper, between its two directions. It gives an 80 g sheet the stiffness of 0.3 mN·m that is usual for one. */
 const ELASTIC_MODULUS = 3000;
 const POISSON_RATIO = 0.3;
-/** N per mm² for each mm down. A pad of paper or a craft mat. A guess. */
-const MAT_STIFFNESS = 3;
+/** N per mm² for each mm down. A soft craft mat, for embossing. A guess. */
+const CRAFT_MAT = 3;
+/** The same for a pad or stack of paper. Matched, with the crushed fibres, to grooves measured under a ballpoint: see crushed-fibres.js. */
+export const WRITING_PAD = 40;
 /** N, pressing as hard as you can. A guess. */
-const HARDEST_PUSH = 8;
+export const HARDEST_PUSH = 8;
 /** How far the surface of the sheet stretches before it no longer springs back. Office paper tears at 0.018 to 0.047. A guess. */
 const ELASTIC_STRAIN = 0.004;
 /**
@@ -163,18 +165,18 @@ void main() {
   o_depth = vec4(depth, length(slope * u_cells / u_inkCells), 0.0, 0.0);
 }`;
 
-/** How a sheet gives way to a ball of this radius, in mm and N. */
-export function describeBending({ paperWeight, softness, impression }, ballRadius) {
+/** How a sheet gives way to a ball of this radius, in mm and N. `force` is the hardest that this tool is pushed, and `mat` is how stiff the bed under the sheet is. */
+export function describeBending({ paperWeight, softness, impression = 1 }, ballRadius, force = HARDEST_PUSH, mat = CRAFT_MAT) {
   const thickness = findThickness(paperWeight);
   const stiffness = (ELASTIC_MODULUS * thickness ** 3) / (12 * (1 - POISSON_RATIO ** 2));
-  const naturalReach = (stiffness / MAT_STIFFNESS) ** 0.25;
+  const naturalReach = (stiffness / mat) ** 0.25;
   const reach = Math.hypot(naturalReach, BALL_SHARE * ballRadius);
 
   return {
     thickness,
     reach,
     // How far a full push would bend a sheet that could not stretch. At the usual softness, the last part is 1.
-    fullDip: ((HARDEST_PUSH * impression) / (8 * Math.sqrt(stiffness * MAT_STIFFNESS))) * (naturalReach / reach) ** 2 * (0.4 + 1.7 * softness),
+    fullDip: ((force * impression) / (8 * Math.sqrt(stiffness * mat))) * (naturalReach / reach) ** 2 * (0.4 + 1.7 * softness),
     // The middle of the dip curves by about 0.7 of its depth over its reach squared.
     elasticLimit: (ELASTIC_STRAIN * reach ** 2) / (0.7 * (thickness / 2)),
   };

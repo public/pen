@@ -2,7 +2,8 @@
 import { findPenCallAt, listPensOf, rewritePenCall, wordOfKind } from "./pen-calls.js";
 import { openPenEditor } from "./pen-editor.js";
 import { drawPenPresetPreview } from "./pen-preset-preview.js";
-import { dressPen, PEN_CHOICES } from "./plot-pens.js";
+import { isWetKind } from "../plotter/plot.js";
+import { dressPen, SKETCH_CHOICES } from "./plot-pens.js";
 
 const MOST_SAMPLES = 6;
 const GAP_PX = 10;
@@ -19,7 +20,7 @@ export function showTooltipAt(element, x, y) {
 }
 
 export function penOfWord(word) {
-  return PEN_CHOICES.find(({ id }) => id === word || wordOfKind(id) === word)?.id ?? null;
+  return SKETCH_CHOICES.find(({ id }) => id === word || wordOfKind(id) === word)?.id ?? null;
 }
 
 function createSample(pen) {
@@ -82,7 +83,7 @@ export function connectPenTooltip(editor, { element, setup, readRun, findColour 
     samples.replaceChildren(...pens.slice(0, MOST_SAMPLES).map((pen) => createSample(dressPen(pen))));
     samples.dataset.more = pens.length > MOST_SAMPLES ? `and ${pens.length - MOST_SAMPLES} more` : "";
     kinds.hidden = !call.kind;
-    kinds.replaceChildren(...(call.kind ? PEN_CHOICES : []).map(({ id, label }) => {
+    kinds.replaceChildren(...(call.kind ? SKETCH_CHOICES : []).map(({ id, label }) => {
       const button = document.createElement("button");
 
       button.type = "button";
@@ -93,7 +94,7 @@ export function connectPenTooltip(editor, { element, setup, readRun, findColour 
 
       return button;
     }));
-    colour.closest("label").hidden = !call.color;
+    colour.closest("label").hidden = !call.color || isWetKind(pens[0].pen) || pens[0].pen === "pencil";
 
     if (document.activeElement !== colour) {
       colour.value = dressPen(pens[0]).inkColor;

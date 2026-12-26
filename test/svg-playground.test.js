@@ -164,6 +164,21 @@ test("the playground draws SVG frames with no simulation, renderer, timer or Web
   });
 });
 
+test("a sheet that is all drawn is stored without a time, so that nothing on it is drawn twice", async () => {
+  await withFakePage(async () => {
+    const settings = { ...DEFAULT_SETTINGS, content: "sketch", sketch: "sprig", renderer: "svg", quality: "low" };
+    const playground = new Playground(null, new FakeCanvas(800, 400), settings, "svg");
+
+    playground.time = playground.playedDuration / 2;
+    assert.equal(playground.describeForRecovery().time, playground.time, "a pen that is still drawing goes on");
+
+    // As after an undo: the clock is that of an older plan.
+    playground.time = playground.playedDuration + 0.4;
+    assert.equal(playground.describeForRecovery().time, Infinity);
+    assert.equal(playground.takeDrawing({ withInk: false }).time, Infinity);
+  });
+});
+
 test("a drawing kept with the SVG renderer has no ink, and its plan and pointer strokes round-trip", async () => {
   await withFakePage(async () => {
     const settings = { ...DEFAULT_SETTINGS, content: "sketch", sketch: "sprig", renderer: "svg", quality: "low" };

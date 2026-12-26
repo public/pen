@@ -7,6 +7,9 @@ const GIVE = 0.36;
 /** How soon felt lets go of the ink it picked up, as a share a second. A guess. */
 const RELEASING = 5;
 
+/** N, at full pressure, as with a rolling ball. A guess. */
+export const HARDEST_WRITING = 2;
+
 /** How a highlighter is cut, and how it is held. */
 export const HIGHLIGHTER_TIP = { tipThickness: FIRM, nibAngle: 11 };
 

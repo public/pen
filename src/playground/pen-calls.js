@@ -101,8 +101,11 @@ export function wordOfKind(id) {
 /** The options of a pen in a sketch, and the setting each stands for. The same as in sketch-language.js, which has to stand alone. */
 export const PEN_WORDS = {
   color: "inkColor", colour: "inkColor", width: "nibWidth", flow: "flow", flex: "flex", stub: "stub", angle: "nibAngle", sheen: "sheen", sheenColor: "sheenColor", shimmer: "shimmer", strength: "strength", opacity: "opacity",
-  glow: "fluorescence", feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
+  glow: "fluorescence", feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit", lead: "lead", wax: "wax",
 };
+
+/** The same for pen("water"), pen("smudge"), pen("blow") and pen("eraser"). */
+export const WET_WORDS = { radius: "wetRadius", strength: "wetStrength" };
 
 /** The same for paper(…) and light(…). */
 export const PAPER_WORDS = {
@@ -232,7 +235,8 @@ export function rewritePenCall(code, start, { kind = null, values = {} }) {
 
   const { text } = call;
   const read = readPenOptions(text);
-  const added = writeOptions(values, PEN_WORDS);
+  const words = Object.values(WET_WORDS).some((key) => key in values) ? WET_WORDS : PEN_WORDS;
+  const added = writeOptions(values, words);
   const kindText = kind ? JSON.stringify(wordOfKind(kind)) : null;
   const edits = [];
 
@@ -243,7 +247,7 @@ export function rewritePenCall(code, start, { kind = null, values = {} }) {
   }
 
   if (read.list) {
-    edits.push(...editList(text, read, values, PEN_WORDS));
+    edits.push(...editList(text, read, values, words));
   } else if (read.kind && added.length > 0) {
     edits.push(read.other ? { ...read.other, text: `{ ...${read.other.text}, ${added.join(", ")} }` } : { start: read.kind.end, end: read.kind.end, text: `, { ${added.join(", ")} }` });
   }

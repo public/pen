@@ -51,6 +51,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
 .icon { flex: none; inline-size: var(--ma-h); block-size: var(--ma-h); scale: 1.4; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* A small warning on undo, once the next stroke would drop its oldest step. */
 #undo { position: relative; }
+.bar-icon.replaying { background: linear-gradient(to right, #5b8dd6 calc(var(--done) * 100%), transparent 0); opacity: 1; cursor: progress; }
 .undo-warning { position: absolute; inset: auto 8% 8% auto; inline-size: 42%; aspect-ratio: 1; stroke: #221a00; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; fill: #ffc53d; }
 #undo:not(.nearly-full) .undo-warning, .undo-tip { display: none; }
 .undo-tip {
@@ -165,6 +166,7 @@ body { display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
 :is(#tip-outlines, #compiling) .halo { stroke: #fff; stroke-width: 3; opacity: 0.7; }
 #tip-outlines :is(.guides, .placed) { opacity: 0.6; }
 #tip-outlines .waiting { opacity: 0.45; }
+#tip-outlines .placed[data-stands-in="true"] { opacity: 0.35; }
 #tip-outlines .lifted { opacity: 0.4; }
 
 /* Data: the page the ink is drawn over, with its own type, links and colours. */
@@ -342,6 +344,8 @@ details.ma-details[open] > summary::before { rotate: 0deg; transform: rotate(180
   gap: 0; block-size: auto; padding: calc(var(--ma-r1) / 2); text-align: start; white-space: normal;
   background: transparent; box-shadow: none; border-radius: var(--ma-r1);
 }
+.tool-family { display: flex; flex-wrap: wrap; gap: .375rem; margin-block: .25rem .75rem; }
+.tool-family[hidden] { display: none; }
 #pen-presets .preset:hover:not([aria-pressed="true"]), #paper-presets .preset:hover:not([aria-pressed="true"]) { background: transparent; }
 #pen-presets .preset[aria-pressed="true"], #paper-presets .preset[aria-pressed="true"] {
   background: var(--pen-chosen); color: var(--ma-fg);
@@ -500,19 +504,24 @@ html:has(#workbench[open]) { overflow: visible; }
 @media (width < 56rem) { .debug-facts { grid-template-columns: max-content minmax(0, 1fr); } }
 #zoom, #model-view { inline-size: 100%; }
 
-/* Export is a centred modal dialog, not a side drawer. */
-#save-panel {
+/* Export and Backup are centred modal dialogs, not side drawers. */
+#save-panel, #backup {
   inset: 0; margin: auto;
   width: min(calc(100% - var(--ma-r4) - var(--ma-r4)), calc(var(--ma-lh) * 18));
-  max-width: none; height: auto; max-height: var(--ma-sheet-max-height);
+  max-width: none; height: fit-content; max-height: var(--ma-sheet-max-height);
   border-radius: var(--ma-r3); translate: 0 0; transition: none; overflow: hidden;
 }
-#save-panel::before { display: none; }
+#save-panel::before, #backup::before { display: none; }
 
-/* The Save dialog: its fields stack, because it is one column; its actions sit by what they act on. */
+/* Export asks for a format first, and then only what that needs. */
+.export-formats { display: grid; gap: var(--ma-r2); }
+.export-formats button { display: grid; justify-content: start; justify-items: start; height: auto; padding: var(--ma-r2) var(--ma-r3); text-align: start; white-space: normal; }
+.export-formats span { color: var(--ma-fg-2); font-weight: var(--ma-weight); font-size: var(--ma-size-small); }
 .save-body { display: grid; align-content: start; gap: var(--ma-h); }
 .save-body fieldset { display: grid; gap: var(--ma-h); margin: 0; padding: 0; border: 0; }
 .save-body legend { padding: 0; font: var(--ma-weight-strong) var(--ma-size-label) / var(--ma-lh) var(--ma-sans); color: var(--ma-fg-2); }
+.save-body p { margin: 0; }
+.save-body :is(p:empty, [hidden]) { display: none; }
 .save-body .ma-form-actions { justify-content: flex-start; }
 
 /* The Drawings screen takes the whole window: yours, and the examples as drawings ready to open. */
@@ -521,6 +530,8 @@ html:has(#workbench[open]) { overflow: visible; }
 .drawings-page header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-r2); }
 .drawings-page h1 { flex: 1 1 calc(var(--ma-lh) * 8); margin: 0; font-family: var(--ma-serif); font-size: var(--ma-r5); font-weight: var(--ma-display-weight); line-height: calc(var(--ma-lh) * 2); }
 .drawings-page h2 { margin: var(--ma-h) 0 0; font: var(--ma-weight-strong) var(--ma-size-large) / var(--ma-lh) var(--ma-sans); }
+.drawings-yours { display: flex; flex-wrap: wrap; align-items: end; gap: var(--ma-r2); }
+.drawings-yours h2 { flex: 1; }
 .drawings-page p { margin: 0; }
 .drawings-page p:empty { display: none; }
 .drawing-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--ma-lh) * 10)), 1fr)); gap: var(--ma-r3); margin: 0; padding: 0; list-style: none; }
@@ -572,6 +583,11 @@ html:has(#workbench[open]) { overflow: visible; }
 .pen-editor h3:empty { display: none; }
 .pen-editor-rows section:only-child { grid-column: 1 / -1; grid-template-columns: subgrid; gap: var(--ma-r2) var(--ma-r4); }
 .seed-tooltip { inline-size: max-content; min-inline-size: 0; }
+.g-code-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ma-h) var(--ma-r2); }
+.g-code-fields :is(label:first-child, .g-code-wide) { grid-column: 1 / -1; }
+.g-code-fields :is(input:not([type="checkbox"]), select, textarea) { inline-size: 100%; }
+.g-code-fields :is(input[type="text"], textarea) { font-family: var(--ma-mono); }
+.g-code-fields textarea { resize: vertical; }
 .plotter-sliders { display: grid; gap: var(--ma-h); }
 .plotter-sliders:empty { display: none; }
 .plotter-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; font: var(--ma-weight-strong) var(--ma-size-small) / var(--ma-lh) var(--ma-sans); }

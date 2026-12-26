@@ -60,18 +60,31 @@ function embossSvg(points, width) {
     + "</svg>";
 }
 
+/** How much of the paper a line of each lead covers, to the eye. */
+const PENCIL_COVER = { "4H": 0.46, "2H": 0.51, HB: 0.62, B: 0.69, "2B": 0.75, "4B": 0.84, "6B": 0.92 };
+
+/** Graphite and wax only catch on the bumps of the paper, so the line is full of small gaps. */
+function drySvg(points, width, { color, cover, frequency }, seed) {
+  const contrast = 5;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`
+    + `<filter id="grain" filterUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><feTurbulence type="fractalNoise" baseFrequency="${frequency}" numOctaves="2" seed="${seed}"/>`
+    + `<feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${contrast} 0 0 0 ${(cover - contrast / 2).toFixed(2)}"/><feComposite in="SourceGraphic" operator="in"/></filter>`
+    + `<path d="${smoothPath(points)}" fill="none" stroke="${color}" stroke-width="${width.toFixed(1)}" stroke-linecap="round" filter="url(#grain)"/></svg>`;
+}
+
 /** Draws the pen's sample as an SVG data URL, with the paper colour it should sit on. */
 export function drawPenPresetPreview(settings, seed = 1) {
   const medium = PENS[settings.pen];
   const surface = paperFor(settings);
   const raw = previewPath();
 
-  if ((settings.wetTool && settings.wetTool !== "none") || settings.pen === "smudge") {
+  if ((settings.wetTool && settings.wetTool !== "none") || medium.isWet) {
     const d = smoothPath(raw);
     const width = Math.min(HEIGHT * 0.68, settings.wetRadius * PX_PER_MM * PREVIEW_SCALE);
-    const wet = settings.pen === "smudge" ? "smudge" : settings.wetTool;
-    const outer = wet === "water" ? "#78cbe0" : wet === "smudge" ? "#7d8795" : "#9fb7c9";
-    const inner = wet === "water" ? "#9fe4f4" : wet === "smudge" ? "#aab2be" : "#d5e3ec";
+    const wet = medium.isWet ? settings.pen : settings.wetTool;
+    const outer = wet === "eraser" ? "#d9a3a8" : wet === "water" ? "#78cbe0" : wet === "smudge" ? "#7d8795" : "#9fb7c9";
+    const inner = wet === "eraser" ? "#f0c6c8" : wet === "water" ? "#9fe4f4" : wet === "smudge" ? "#aab2be" : "#d5e3ec";
     const opacity = wet === "smudge" ? ".38" : ".45";
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`
       + `<path d="${d}" fill="none" stroke="${outer}" stroke-opacity="${opacity}" stroke-width="${width.toFixed(1)}" stroke-linecap="round"/>`
@@ -90,6 +103,16 @@ export function drawPenPresetPreview(settings, seed = 1) {
     });
     const width = widths.reduce((sum, value) => sum + value, 0) / widths.length;
     const svg = embossSvg(raw, width);
+
+    return { svg, surface, dataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` };
+  }
+
+  if (["pencil", "coloured-pencil", "crayon"].includes(medium.id)) {
+    const width = Math.min(HEIGHT * 0.55, findPenWidth(medium, settings, 0.5, { x: 1, y: 0 }, 0) * PX_PER_MM * PREVIEW_SCALE);
+    const look = medium.id === "pencil" ? { color: "#36363b", cover: PENCIL_COVER[settings.lead] ?? PENCIL_COVER.HB, frequency: 0.5 }
+      : medium.id === "coloured-pencil" ? { color: settings.inkColor, cover: 0.74, frequency: 0.5 }
+      : { color: settings.inkColor, cover: settings.wax === "school" ? 0.62 : 0.78, frequency: 0.3 };
+    const svg = drySvg(raw, width, look, seed);
 
     return { svg, surface, dataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` };
   }

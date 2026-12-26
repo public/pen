@@ -198,6 +198,10 @@ function followPath(path, strokes, time) {
   };
 }
 
+function moveBothWays(path, stroke, progress) {
+  return { moved: moveAlongStroke(path, stroke, progress), meant: moveWithoutErrors(path, stroke, progress) };
+}
+
 /**
  * By hand: the pen is where the strokes so far have moved it. Starting each stroke before the last one ends cuts bends short. A careful
  * hand allows for that, or every curve would come out smaller than the lines that should meet it.
@@ -212,8 +216,8 @@ function addUpStrokes(path, strokes, aimed, looseness, time) {
     const progress = progressOfStroke(stroke, time);
 
     if (progress > 0) {
-      const moved = moveAlongStroke(path, aimed[index], progress);
-      const meant = moveWithoutErrors(path, aimed[index], progress);
+      // A long line has hundreds of strokes that are done, and those stay as they are.
+      const { moved, meant } = progress === 1 ? (aimed[index].whole ??= moveBothWays(path, aimed[index], 1)) : moveBothWays(path, aimed[index], progress);
 
       x += moved.x - meant.x * allowedFor;
       y += moved.y - meant.y * allowedFor;
@@ -343,6 +347,9 @@ function appendPenDown(track, meant, path, plan, settings, random, seed, drawnLi
     const wander = habit(time * 5.1) * 0.3 * (1 + settings.buildUp * WANDERS_MORE);
     const unsteady = wander + mood(time * 2.3) * 0.08;
     const progress = findProgress(path, strokes, Math.max(0, time - landing));
+
+    track.progress?.push(progress);
+
     let pressure = pressWith(settings, unsteady + bearing * settings.downstrokes);
     let turn = findTurn(path, progress);
 
@@ -408,6 +415,34 @@ function chooseHand(path, settings) {
   };
 }
 
+/** Draws lines one at a time, each aimed at the ink of those before it. */
+export class DrawingHand {
+  constructor() {
+    this.drawnLines = new DrawnLines();
+  }
+
+  /** How this hand draws a line: what to aim at, and in which strokes. `settings` are those for drawing, as chooseHand gives them. */
+  aim(path, hand, random) {
+    const meant = hand.looseness > 0 ? closeLoosely(path, hand.looseness, random) : path;
+    const plan = findStrokeBoundaries(meant);
+    const aimed = hand.looseness > 0 && path.isDrawing ? this.drawnLines.aimAtInk(meant, plan.boundaries.map(({ index }) => index)) : meant;
+
+    return { meant, plan, aimed };
+  }
+
+  /** One line from where the pen lands to where it lifts, as x, y, pressure and progress along it from 0 to 1, at SAMPLES_PER_SECOND. */
+  draw(path, settings, seed) {
+    const random = createRandom(seed);
+    const hand = chooseHand(path, settings);
+    const { meant, plan, aimed } = this.aim(path, hand, random);
+    const track = { ...createTrack(), progress: [] };
+
+    appendPenDown(track, meant, aimed, plan, hand, random, seed, this.drawnLines);
+
+    return track;
+  }
+}
+
 /** The whole performance, sampled at a fixed rate so it can be replayed exactly. `calligraphic` is for letters that come without a hold of their own. */
 export function performPaths(paths, settings, page, seed, { calligraphic = false } = {}) {
   const random = createRandom(seed + 101);
@@ -417,7 +452,7 @@ export function performPaths(paths, settings, page, seed, { calligraphic = false
   const tools = [];
   let tool = null;
   let carriesOn = false;
-  const drawnLines = new DrawnLines();
+  const drawing = new DrawingHand();
 
   appendSample(track, rest.x, rest.y, rest.height, 0, rest.turn);
 
@@ -429,13 +464,11 @@ export function performPaths(paths, settings, page, seed, { calligraphic = false
 
     const hand = chooseHand(path, settings);
     const shaped = calligraphic ? writeLikeCalligrapher(path, hand) : path;
-    const meant = hand.looseness > 0 ? closeLoosely(shaped, hand.looseness, random) : shaped;
-    const plan = findStrokeBoundaries(meant);
-    const aimed = hand.looseness > 0 && path.isDrawing ? drawnLines.aimAtInk(meant, plan.boundaries.map(({ index }) => index)) : meant;
+    const { meant, plan, aimed } = drawing.aim(shaped, hand, random);
     const start = { x: aimed.xs[0], y: aimed.ys[0], height: 0, turn: aimed.hold?.turns[0] ?? findTurn(aimed, 0) };
 
     appendPenUp(track, start, path.pauseBefore, settings, carriesOn);
-    appendPenDown(track, meant, aimed, plan, hand, random, seed + Math.round(path.xs[0] * 100), drawnLines);
+    appendPenDown(track, meant, aimed, plan, hand, random, seed + Math.round(path.xs[0] * 100), drawing.drawnLines);
     carriesOn = hand.lift > 0;
   }
 

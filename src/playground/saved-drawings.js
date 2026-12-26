@@ -1,5 +1,8 @@
-/** The Drawings screen: the drawings kept in this browser, and the examples that come with the page. */
+/** The Drawings screen: the drawings kept in this browser, a file with all you made, and the examples that come with the page. */
 import { EXAMPLE_GROUPS } from "../hand/examples.js";
+import { openDialog } from "./dialogs.js";
+import { describeAmounts, findNewDrawings, readEverything, writeEverything } from "./everything-file.js";
+import { findDownload } from "./saving.js";
 import { drawingFromPenSvg, isPenSvg } from "./svg-import.js";
 
 const DATABASE = "pen-playground";
@@ -80,6 +83,11 @@ export function drawPreview(canvas) {
   }
 
   return new Promise((resolve) => preview.toBlob(resolve, "image/webp", 0.85));
+}
+
+/** Stores all of them, or none. */
+function addDrawings(records) {
+  return useDrawings("readwrite", (drawings) => records.map((record) => drawings.add(record)).at(-1));
 }
 
 /** Keeps a drawing under its own `id` if it has one, or else as a new one. Gives back the id. */
@@ -233,15 +241,31 @@ export class DrawingFile {
   }
 }
 
-export function connectDrawings(playground, { file, openButton, panel, onOpen, onProblem, openForeignFile, openCode }) {
+function countEach(stuff) {
+  return Object.fromEntries(Object.entries(stuff).map(([kind, list]) => [kind, list.length]));
+}
+
+/** `others` lists the sketches, pens and papers you made, and brings in those of a file. */
+export function connectDrawings(playground, { file, openButton, panel, backup, onOpen, onProblem, openForeignFile, openCode, others }) {
   const list = panel.querySelector("[data-yours]");
   const examples = panel.querySelector("[data-examples]");
   const note = panel.querySelector('[role="status"]');
   const openFileButton = panel.querySelector("#open-svg");
   const openFileInput = panel.querySelector("#open-svg-file");
+  const backupInput = backup.querySelector('[type="file"]');
+  const backupNote = backup.querySelector('[role="status"]');
   let working = false;
 
-  async function attempt(act) {
+  function tellNote(text) {
+    note.textContent = text;
+  }
+
+  /** The dialog can be closed while it is busy. Then the screen behind it says how it went. */
+  function tellBackup(text) {
+    (backup.open ? backupNote : note).textContent = text;
+  }
+
+  async function attempt(act, tell = tellNote) {
     if (working) {
       return;
     }
@@ -252,10 +276,13 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
       await act();
     } catch (error) {
       console.error(error);
-      note.textContent = `That did not work: ${error.message}.`;
+
+      const problem = `That did not work: ${error.message}.`;
+
+      tell(problem);
 
       if (!panel.open) {
-        onProblem(note.textContent);
+        onProblem(problem);
       }
     } finally {
       working = false;
@@ -371,6 +398,63 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
     await attempt(refresh);
   }
 
+  /** Saving a backup or bringing one in: one at a time, with its buttons off meanwhile. */
+  async function attemptBackup(act) {
+    const buttons = backup.querySelectorAll("[data-export], [data-import]");
+
+    buttons.forEach((button) => { button.disabled = true; });
+    await attempt(act, tellBackup);
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+
+  function saveBackup() {
+    return attemptBackup(async () => {
+      const download = await findDownload();
+
+      if (!download) {
+        throw new Error("this page cannot download a file");
+      }
+
+      tellBackup("Saving…");
+      // What is on the sheet is yours too.
+      await file.makeWay();
+      await refresh();
+
+      const stuff = { drawings: await useDrawings("readonly", (stored) => stored.getAll()), ...others.list() };
+      const amounts = describeAmounts(countEach(stuff));
+
+      if (!amounts) {
+        tellBackup("There is nothing of yours to back up yet.");
+        return;
+      }
+
+      const now = new Date();
+      const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+
+      await download(`pen-backup-${day}.pen`, await writeEverything(stuff));
+      tellBackup(`Saved ${amounts}.`);
+    });
+  }
+
+  function importBackup(chosen) {
+    return attemptBackup(async () => {
+      tellBackup("Importing…");
+
+      const { drawings, ...rest } = await readEverything(chosen);
+      const added = findNewDrawings(await useDrawings("readonly", (stored) => stored.getAll()), drawings);
+
+      if (added.length > 0) {
+        await addDrawings(added);
+      }
+
+      await refresh();
+
+      const amounts = describeAmounts({ drawings: added.length, ...others.bringIn(rest) });
+
+      tellBackup(amounts ? `Added ${amounts}.` : "You have all of that already.");
+    });
+  }
+
   function startNew() {
     return replaceSheet(async () => {
       playground.startNewSheet();
@@ -381,6 +465,25 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
 
   openButton.addEventListener("click", show);
   panel.querySelector("[data-new]").addEventListener("click", startNew);
+  panel.querySelector("[data-backup]").addEventListener("click", () => {
+    if (!working) {
+      backupNote.textContent = "";
+    }
+
+    openDialog(backup);
+  });
+  backup.querySelector("[data-close]").addEventListener("click", () => backup.close());
+  backup.querySelector("[data-export]").addEventListener("click", saveBackup);
+  backup.querySelector("[data-import]").addEventListener("click", () => backupInput.click());
+  backupInput.addEventListener("change", () => {
+    const [chosen] = backupInput.files ?? [];
+
+    backupInput.value = "";
+
+    if (chosen) {
+      importBackup(chosen);
+    }
+  });
   openFileButton.addEventListener("click", () => openFileInput.click());
   openFileInput.addEventListener("change", () => {
     const [chosen] = openFileInput.files ?? [];
@@ -393,7 +496,7 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
   });
 
   async function openFile(chosen) {
-    const name = chosen.name.replace(/\.svg$/i, "");
+    const name = chosen.name.replace(/\.\w+$/, "");
     const text = await chosen.text();
 
     if (!isPenSvg(text)) {

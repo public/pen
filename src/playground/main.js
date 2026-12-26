@@ -14,8 +14,8 @@ import { describeWordHighlighter } from "../simulation/felt-nib.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
-import { addAllTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, drainGpuTrash, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk, takeInkAsync } from "../simulation/ink-snapshot.js";
-import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
+import { addAllTiles, addInkedTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, drainGpuTrash, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk, takeInkAsync } from "../simulation/ink-snapshot.js";
+import { describeLine, findFootprint, touchPaper } from "../simulation/pen-contact.js";
 import { PENS, inkColourOf } from "../simulation/pens.js";
 import { SheetRecording, replaySheet } from "../simulation/sheet-recording.js";
 import { PointerConditioner, PressureSmoother, orientationFromPointer } from "../hand/pointer-conditioning.js";
@@ -26,7 +26,7 @@ import { applyPagePalette, watchPagePalette } from "./page-background.js";
 import { AutomaticQuality, FrameTimer } from "./frame-timer.js";
 import { FrameHistory, summarize } from "./frame-history.js";
 import { easeZoom, nextView } from "./follow-camera.js";
-import { FEWEST_KEPT, HistoryStack } from "./history.js";
+import { FEWEST_KEPT, HistoryStack, leadsTo } from "./history.js";
 import { keepPen } from "./kept-pen.js";
 import { connectPlotter } from "./plotter-screen.js";
 import { placePlot } from "../plotter/plot.js";
@@ -40,7 +40,7 @@ import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { updateOlderDrawing } from "./older-highlighter.js";
 import { chooseRenderer, findRendererName, isSoftwareRenderer } from "./renderer-choice.js";
-import { replayPerformance } from "./replay-performance.js";
+import { findWorkedTime, replayPerformance } from "./replay-performance.js";
 import { DrawingFile, UNTITLED, connectDrawings, keepDrawing, openDrawing } from "./saved-drawings.js";
 import { connectSaving, saveDrawing } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
@@ -56,7 +56,7 @@ import { TextPlacer, findBox } from "./text-placer.js";
 import { TipOutlines } from "./tip-outline.js";
 import { createPresetFan } from "./preset-fan.js";
 import { createToolRail } from "./tool-rail.js";
-import { ToolMemory, findToolById, toolIdOf } from "./tools.js";
+import { HAND_KEYS, TOOLS, ToolMemory, findToolById, listFamily, toolIdOf } from "./tools.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -64,6 +64,8 @@ const SMALLEST_PAGE = { width: 132, height: 95 };
 const FRESH_SHEET_SECONDS = 0.45;
 /** Strokes closer than this are kept in one undo step. */
 const HISTORY_PAUSE_MS = 150;
+/** Steps cost little once only their recording is kept. */
+const MOST_HISTORY_STEPS = 1000;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
 /** About as many ink steps as a sheet gets when it comes back by itself, so that a long drawing does not take long. */
@@ -343,7 +345,7 @@ export class Playground {
     watchPagePalette(this.settings);
     this.planPerformance();
     this.history = this.svg ? null : new HistoryStack({
-      limit: 256,
+      limit: MOST_HISTORY_STEPS,
       dispose: (state) => this.disposeHistoryState(state),
     });
     this.historyState = null;
@@ -359,6 +361,8 @@ export class Playground {
     this.gpuHistoryBudget = 0;
     /** The size of undo after the last step was kept. */
     this.historyBytesBefore = 0;
+    /** The share that is done while a step is replayed, and null otherwise. */
+    this.historyProgress = null;
     this.updateHistoryBudget();
     this.onHistoryChange = null;
     this.updateHistoryButtons();
@@ -384,7 +388,6 @@ export class Playground {
     this.gpuHistoryBudget = overrideBytes > 0
       ? overrideBytes
       : Math.max(vramGb * 1024 * mb * 0.15, estimate * 4.25);
-    this.history.limit = 256;
     this.updateHistoryButtons();
   }
 
@@ -585,12 +588,18 @@ export class Playground {
       return;
     }
 
+    this.history.measureStep(this.simulation.historyBytes - this.historyBytesBefore);
+    this.thinHistory();
+
+    // What is left was not recorded from a clean sheet, so the oldest is lost.
     const gpuEntries = [...this.history.undoEntries, ...this.history.redoEntries].filter((entry) => entry.state?.gpu);
 
-    this.history.measureStep(this.simulation.historyBytes - this.historyBytesBefore);
-
     while (gpuEntries.length > FEWEST_KEPT && this.simulation.historyBytes > this.gpuHistoryBudget) {
-      this.history.remove(gpuEntries.shift());
+      const oldest = gpuEntries.shift();
+
+      if (!oldest.state.ink.recording?.complete) {
+        this.history.remove(oldest);
+      }
     }
 
     this.history.trim();
@@ -598,9 +607,28 @@ export class Playground {
     this.updateHistoryButtons();
   }
 
-  /** Whether the next stroke will probably push the oldest step out of undo. */
+  /** Keeps undo within its memory: steps that are not near give up their snapshot, and are replayed if they are wanted. */
+  thinHistory() {
+    while (this.simulation.historyBytes > this.gpuHistoryBudget) {
+      // A blank sheet takes no memory, and is a good place to replay from.
+      const entry = this.history.findLeastMissed((state) => state?.gpu, ({ ink }) => ink.bytes > 0 && ink.recording?.complete);
+
+      if (!entry) {
+        return;
+      }
+
+      const { state } = entry;
+
+      entry.state = { gpu: false, recording: state.ink.recording, sheet: state.sheet };
+      this.disposeHistoryState(state);
+    }
+  }
+
+  /** Whether the next stroke will probably push the oldest step out of undo. Steps that can be replayed are never pushed out. */
   get isUndoNearlyFull() {
-    return Boolean(this.history && this.simulation) && this.history.isNearlyFull(this.simulation.historyBytes, this.gpuHistoryBudget);
+    return Boolean(this.history && this.simulation)
+      && this.history.undoEntries.some(({ state }) => state.gpu && !state.ink.recording?.complete)
+      && this.history.isNearlyFull(this.simulation.historyBytes, this.gpuHistoryBudget);
   }
 
   scheduleHistorySnapshot(delay = HISTORY_PAUSE_MS) {
@@ -617,6 +645,12 @@ export class Playground {
     clearTimeout(this.historyTimer);
     this.historyTimer = setTimeout(() => {
       if (this.svg || !this.simulation || this.freehand?.down) {
+        return;
+      }
+
+      // The ink on the sheet is on its way to another state.
+      if (this.busy) {
+        this.scheduleHistorySnapshot();
         return;
       }
 
@@ -664,9 +698,9 @@ export class Playground {
     return { drawnLines, blank, basis, performance, sheetContent, lastTool: this.lastTool ?? pen, lastMedium, freehandStrokes: [...this.freehandStrokes] };
   }
 
-  /** Puts touches on the sheet that still wait for the next ink step. */
-  settleTouches() {
-    if (this.simulation?.stampCount > 0 && !this.inkIsWaiting) {
+  /** Puts touches on the sheet that still wait for the next ink step. With `now` they do not wait for the shaders either. */
+  settleTouches({ now = false } = {}) {
+    if (this.simulation?.stampCount > 0 && (now || !this.inkIsWaiting)) {
       this.keepEarlierInk();
       stepInk(this, 0, { now: true });
       this.markChangedAreas();
@@ -842,9 +876,7 @@ export class Playground {
       return false;
     }
 
-    const target = this.history.undo(current);
-
-    return this.restoreHistory(target, current.ink);
+    return this.goToHistory(this.history.undo(current), current, (target) => this.history.redo(target));
   }
 
   redo() {
@@ -858,9 +890,95 @@ export class Playground {
       return false;
     }
 
-    const target = this.history.redo(current);
+    return this.goToHistory(this.history.redo(current), current, (target) => this.history.undo(target));
+  }
 
-    return this.restoreHistory(target, current.ink);
+  /** Puts a state from undo on the sheet, at once if it has a snapshot. */
+  goToHistory(target, current, turnBack) {
+    if (target.gpu) {
+      return this.restoreHistory(target, current.ink);
+    }
+
+    this.finishFreehandLine();
+    clearTimeout(this.historyTimer);
+    this.whileBusy(() => this.replayHistory(target, current)).catch((error) => {
+      console.error("An undo step could not be replayed.", error);
+      turnBack(target);
+      // The sheet is somewhere between the two, so all of it is put back.
+      this.restoreHistory(current);
+    }).finally(() => {
+      this.historyProgress = null;
+      this.updateHistoryButtons();
+    });
+
+    return true;
+  }
+
+  /**
+   * Makes the ink of a step that has no snapshot any more, from the nearest one before it. The steps passed on the way get
+   * their snapshots back, so that going on in the same direction is quick.
+   */
+  async replayHistory({ recording, sheet }, current) {
+    const { simulation, history } = this;
+    const steps = [...history.undoEntries, ...history.redoEntries];
+    const [nearest] = [current, ...steps.map(({ state }) => state)]
+      .filter((state) => state?.gpu && leadsTo(state.ink.recording, recording))
+      .sort((a, b) => b.ink.recording.count - a.ink.recording.count);
+    const from = nearest?.ink.recording.count ?? 0;
+    const passed = steps.filter(({ state }) => state && !state.gpu && state.recording.count >= from && leadsTo(state.recording, recording))
+      .sort((a, b) => a.state.recording.count - b.state.recording.count);
+    const ownRecording = simulation.recording;
+    let ink;
+
+    const takeSnapshot = (mark) => {
+      this.markChangedAreas();
+
+      const snapshot = takeGpuInk(simulation, { previous: this.historyPrevious, dirtyTiles: this.historyDirtyTiles });
+
+      snapshot.recording = mark;
+      this.historyPrevious = snapshot;
+      this.historyDirtyTiles.clear();
+
+      return snapshot;
+    };
+
+    this.historyProgress = 0;
+    this.updateHistoryButtons();
+    // This is all in the recording already.
+    simulation.recording = null;
+
+    try {
+      if (nearest) {
+        putGpuInkBack(simulation, nearest.ink, current.ink);
+      } else {
+        simulation.clear();
+      }
+
+      simulation.takeChangedAreas();
+      this.historyPrevious = nearest?.ink ?? null;
+      this.historyDirtyTiles.clear();
+
+      await replaySheet(simulation, { ...recording, events: recording.events.slice(0, recording.count) }, this.quality, (share) => {
+        this.historyProgress = share;
+        this.updateHistoryButtons();
+      }, {
+        from,
+        stops: passed.map(({ state }) => state.recording.count),
+        onReach: () => {
+          const entry = passed.shift();
+
+          entry.state = { gpu: true, ink: takeSnapshot(entry.state.recording), sheet: entry.state.sheet };
+          this.thinHistory();
+        },
+      });
+      ink = takeSnapshot(recording);
+      simulation.makePaper(this.settings);
+    } finally {
+      simulation.recording = ownRecording;
+    }
+
+    this.restoreHistory({ gpu: true, ink, sheet }, ink);
+    this.trimHistory();
   }
 
   get qualityName() {
@@ -890,6 +1008,14 @@ export class Playground {
     const { highlightWords } = this.settings;
 
     return highlightWords ? this.performance.duration : this.performance.highlightFrom;
+  }
+
+  /**
+   * The time to store with a sheet: Infinity once all of it is drawn. The clock itself may stand at the end of a plan that undo
+   * has since replaced, and a sheet opened with that would have its lines drawn a second time.
+   */
+  get timeToKeep() {
+    return this.freehand || (!this.blank && this.time >= this.playedDuration) ? Infinity : this.time;
   }
 
   measurePage() {
@@ -1164,7 +1290,7 @@ export class Playground {
     const { settings } = this;
     // Only one text can be learned at a time, and those that were placed go first.
     const waiting = this.waitingWriting.find(({ performance }) => !performance);
-    const mayAsk = !waiting || (waiting.settings.text === settings.text && waiting.settings.letters === settings.letters);
+    const mayAsk = !waiting || this.learnedHandwriting.has(settings.text, settings.letters) || (waiting.settings.text === settings.text && waiting.settings.letters === settings.letters);
     const paths = mayAsk || settings.letters === "own" ? this.writeInArea(this.findOpenArea(), 0) : [];
 
     if (paths.length > 0 || settings.letters === "own" || !settings.text.trim()) {
@@ -1274,7 +1400,7 @@ export class Playground {
 
     if (text.trim()) {
       // What was shown under the pointer is what gets written, whatever is chosen or moved before its turn.
-      this.waitingWriting.push({ text, place, seed, settings: { ...settings }, area: this.findOpenArea(), onNote: this.overWebPage, performance: null, time: 0, onPaper: false });
+      this.waitingWriting.push({ text, place, seed, settings: { ...settings, highlightWords: false }, atOnce: settings.writesAtOnce, area: this.findOpenArea(), onNote: this.overWebPage, performance: null, time: 0, onPaper: false });
       this.seed += 1;
       this.playing = true;
       this.planWaitingWriting();
@@ -1357,6 +1483,10 @@ export class Playground {
     this.finishedFor = 0;
     this.time = this.performance.duration;
     this.freehand = { writing: entry, down: false };
+
+    if (entry.atOnce) {
+      this.finishPerforming();
+    }
 
     return true;
   }
@@ -1549,10 +1679,15 @@ export class Playground {
     }
 
     while (this.isPerforming) {
+      const { performance, time } = this.freehand?.writing ?? this;
+      // Ink that is smudged later has to be as dry by then as if it had been drawn slowly.
+      const untilWorked = findWorkedTime(performance, time);
+      const seconds = untilWorked > 0 ? Math.min(FINISHING_STEP_SECONDS, untilWorked) : 1 / 60;
+
       if (this.freehand) {
-        this.moveWritingPen(FINISHING_STEP_SECONDS);
+        this.moveWritingPen(seconds);
       } else {
-        this.movePerformedPen(FINISHING_STEP_SECONDS);
+        this.movePerformedPen(seconds);
       }
 
       this.keepEarlierInk();
@@ -1681,7 +1816,7 @@ export class Playground {
     this.writeWaitingLines();
     this.settleTouches();
 
-    const { basis, sheetContent, settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation, performance } = this;
+    const { basis, sheetContent, settings, page, seed, view, shownView, tip, drawnLines, tool, lastTool, simulation, performance } = this;
 
     return structuredClone({
       settings,
@@ -1689,7 +1824,7 @@ export class Playground {
       shownView,
       quality: this.qualityName,
       seed,
-      time: freehand ? Infinity : time,
+      time: this.timeToKeep,
       view,
       tip,
       drawnLines: this.blank ? [] : drawnLines,
@@ -1763,11 +1898,12 @@ export class Playground {
     // A performance rebuilt from an exported file is already laid out on its own page, so it keeps its time.
     this.time = samePage || useSavedPerformance ? time : Infinity;
 
-    if (settings.quality === "auto") {
+    // Measuring starts on a coarse grid, and ink put back or made on that would keep its rough edges. So a sheet
+    // with ink keeps the level found so far, which is no coarser than its own.
+    if (settings.quality === "auto" && !ink) {
       this.automaticQuality = new AutomaticQuality();
 
-      // Ink made on the coarse grid that measuring starts with would keep its rough edges.
-      if (!ink && recording?.complete) {
+      if (recording?.complete) {
         this.automaticQuality.startAt(savedQuality);
       }
     }
@@ -1813,7 +1949,7 @@ export class Playground {
 
   /** What is needed to make this sheet again, but for its recorded ink. Unlike `takeDrawing` it leaves the pen where it is. */
   describeForRecovery() {
-    const { settings, page, shownView, seed, view, tip, tool, freehand, paused } = this;
+    const { settings, page, shownView, seed, view, tip, tool, paused } = this;
     const { drawnLines, sheetContent, lastTool } = this.describeSheet();
 
     return {
@@ -1822,7 +1958,7 @@ export class Playground {
       shownView: { ...shownView },
       quality: this.qualityName,
       seed,
-      time: freehand ? Infinity : this.time,
+      time: this.timeToKeep,
       view: { ...view },
       tip: { ...tip },
       drawnLines,
@@ -1881,6 +2017,8 @@ export class Playground {
     const tool = keepPen(this.settings);
 
     this.writeWaitingLines();
+    // All touches that land together get the same ink, so these cannot wait for those of the next pen.
+    this.settleTouches({ now: true });
 
     for (const line of this.drawnLines) {
       line.tool ??= tool;
@@ -1987,10 +2125,6 @@ export class Playground {
       this.applySurface();
     }
 
-    if (key === "highlightWords") {
-      this.finishedFor = 0;
-    }
-
     if (restarts) {
       // Wait for the slider or typing to settle before starting the page again.
       clearTimeout(this.replanTimer);
@@ -2037,7 +2171,7 @@ export class Playground {
 
   /** Once another pen touches the sheet, the ink already there stops following the settings. */
   keepEarlierInk() {
-    if (!this.simulation || this.simulation.stampCount === 0) {
+    if (!this.simulation || (this.simulation.stampCount === 0 && !this.medium.isWet)) {
       return;
     }
 
@@ -2048,7 +2182,7 @@ export class Playground {
 
       if (!sameLook) {
         this.simulation.keepInk(previous, describeInkPhysics(previous), this.lastMedium.delivery(previous));
-        this.markAllHistoryDirty();
+        addInkedTiles(this.simulation, this.historyPrevious, this.historyDirtyTiles);
         this.redrawAll = true;
       }
 
@@ -2078,7 +2212,7 @@ export class Playground {
 
     if (this.svg) {
       // The hand's writing is already planned as strokes; only the lines you draw yourself arrive here.
-      if (this.freehand) {
+      if (this.freehand && !this.medium.isWet) {
         this.svgScene.penDown({ x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure, this.toolSettings, this.medium, turn);
       }
 
@@ -2092,9 +2226,7 @@ export class Playground {
 
     this.touchedWith = { tool: this.tool, medium: this.medium };
 
-    const footprint = findFootprint(this.medium, this.toolSettings, pressure, turn);
-
-    putPenDown(this.simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
+    touchPaper(this.simulation, this.medium, this.toolSettings, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure, turn);
   }
 
   /** Starts a stroke for the export, timed after what the planned hand has already done. */
@@ -2289,12 +2421,11 @@ export class Playground {
       travelled += Math.hypot(motion.x - from.x, motion.y - from.y);
     });
 
-    if (wetTool && down && !this.svg) {
-      if (this.settings.wetTool === "blow") {
-        this.applyBlowStroke(start, { x: motion.x, y: motion.y }, seconds);
-      } else {
-        this.applyWaterStroke(start, { x: motion.x, y: motion.y }, seconds);
-      }
+    if (wetTool && down && this.simulation) {
+      PENS[this.settings.wetTool].work(this.simulation, this.settings, {
+        from: start, to: { x: motion.x, y: motion.y }, seconds, pressure: this.freehand.pressure ?? 1, direction: this.penDirection,
+      });
+      this.needsDrawing = true;
     }
 
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
@@ -2327,53 +2458,6 @@ export class Playground {
 
     this.putPenDown(from.x, from.y, x, y, span, pen.pressure, pen.penTurn ?? 0);
     this.rememberPoint(0.35);
-  }
-
-  applyWaterStroke(from, to, seconds) {
-    const { settings, simulation, freehand } = this;
-
-    if (!simulation || !freehand) {
-      return;
-    }
-
-    const pressure = freehand.pressure ?? 1;
-
-    simulation.applyWetStroke({
-      mode: settings.wetTool,
-      from,
-      to,
-      seconds,
-      radius: settings.wetRadius,
-      amount: settings.wetStrength * (0.35 + 0.65 * pressure),
-      absorbency: settings.absorbency * settings.soaking,
-    });
-    this.needsDrawing = true;
-  }
-
-  applyBlowStroke(from, to, seconds) {
-    const { settings, simulation, freehand } = this;
-
-    if (!simulation || !freehand) {
-      return;
-    }
-
-    let end = to;
-    const distance = Math.hypot(to.x - from.x, to.y - from.y);
-
-    if (distance < 1e-3) {
-      const direction = this.penDirection ?? { x: 1, y: 0 };
-      end = { x: from.x + direction.x * 0.5, y: from.y + direction.y * 0.5 };
-    }
-
-    const pressure = freehand.pressure ?? 1;
-
-    simulation.setBlow({
-      from,
-      to: end,
-      radius: settings.wetRadius,
-      strength: settings.wetStrength * (0.35 + 0.65 * pressure),
-    });
-    this.needsDrawing = true;
   }
 
   /** Keeps where the pen is for replaying the line, if it is this many mm from the last place kept. */
@@ -2657,7 +2741,6 @@ export class Playground {
   }
 }
 
-const HAND_KEYS = ["slant", "pace", "letterSize", "highlightWords", "highlightColor", "highlightWidth"];
 /** What the slider above the tools of a phone changes. */
 const SIZE_KEYS = ["nibWidth", "letterSize", "wetRadius"];
 
@@ -2668,8 +2751,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   const words = byId("text");
   const writtenWith = byId("written-with");
   const calligraphy = byId("calligraphy");
-  const highlightWords = byId("highlightWords");
-  const highlightColor = byId("highlightColor");
+  const writesAtOnce = byId("writes-at-once");
   const quickWidth = byId("quick-width");
   const quickInput = quickWidth.querySelector("input");
   const quickButtons = [...document.querySelectorAll("[data-quick]")];
@@ -2742,7 +2824,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
 
   byId("calligraphy-row").append(createSettingHelp(
     "Calligraphy",
-    "When on, your own lines are smoothed, drawn a little behind the pointer, swelled on downstrokes and turned with a broad nib. Handwriting is shaped the same way. Its fine controls are under All nib and ink settings, in Calligraphy.",
+    "When on, your own lines are smoothed, drawn a little behind the pointer, swelled on downstrokes and turned with a broad nib. Text is shaped the same way. Its fine controls are under All nib and ink settings, in Calligraphy.",
   ));
 
   /** Tells the page how much of the paper is under the panels, so that what floats over it keeps clear of them. */
@@ -2790,15 +2872,20 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   }
 
   function listPresets(id) {
-    return panel.listPens()
+    const others = TOOLS.filter(({ within }) => within === id).map((tool) => ({ tool: tool.id, name: tool.label, values: memory.recall(tool.id), inUse: toolId === tool.id }));
+    const own = panel.listPens()
       .map(({ name, short, values }) => ({ name, short, values: { ...DEFAULT_SETTINGS, ...values } }))
       .filter(({ values }) => toolIdOf(values) === id)
       .map((preset) => ({ ...preset, inUse: toolId === id && PEN_PRESET_KEYS.every((key) => settings[key] === preset.values[key]) }));
+
+    return [...own, ...others];
   }
 
   /** The tool in use has nothing left to pick, so there a click brings out its presets, or on a phone its settings. */
   function pickTool(id, button) {
     if (id !== toolId) {
+      // Text takes up the pen that you put down here.
+      memory.keep(toolId, settings);
       useTool(id, memory.recall(id));
     } else if (narrow.matches) {
       showSheet("tool");
@@ -2807,7 +2894,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     }
   }
 
-  function pickPreset(id, { values }) {
+  function pickPreset(from, { values, tool: id = from }) {
     useTool(id, values);
     memory.keep(id, settings);
   }
@@ -2861,6 +2948,30 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     };
   }
 
+  /** The tools that share a button on the rail, to change between here. */
+  function refreshFamily() {
+    const family = listFamily(toolId);
+    const place = byId("tool-family");
+    const hadFocus = place.contains(document.activeElement);
+
+    place.hidden = family.length < 2;
+    place.replaceChildren(...family.map(({ id, label }) => {
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = "ma-filter";
+      button.textContent = label;
+      button.setAttribute("aria-pressed", String(id === toolId));
+      button.addEventListener("click", () => useTool(id, memory.recall(id)));
+
+      return button;
+    }));
+
+    if (hadFocus) {
+      place.querySelector('[aria-pressed="true"]')?.focus();
+    }
+  }
+
   function refresh() {
     if (toolId !== "handwriting") {
       toolId = toolIdOf(settings);
@@ -2879,23 +2990,22 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
 
     if (toolId !== shownTool) {
       panel.showTool(tool);
+      refreshFamily();
       shownTool = toolId;
     }
 
     byId("tool-title").textContent = tool.title;
     byId("tool-note").textContent = tool.note ?? "";
     byId("handwriting").hidden = !writes;
-    byId("highlighting").hidden = !writes;
-    byId("write").hidden = !writes;
+    // Words go where you click, but a web page has a place of its own for them.
+    byId("write").hidden = !writes || !playground.overWebPage;
     byId("place-hint").hidden = !playground.placer.isActive;
     byId("writing-details").hidden = !writes;
     byId("pen-details").hidden = Boolean(tool.wet);
     byId("calligraphy-row").hidden = Boolean(tool.wet);
     byId("save-pen").hidden = Boolean(tool.wet) || writes;
     calligraphy.checked = settings.calligraphy;
-    highlightWords.checked = settings.highlightWords;
-    highlightColor.value = settings.highlightColor;
-    byId("highlight-color-label").hidden = !settings.highlightWords;
+    writesAtOnce.checked = settings.writesAtOnce;
 
     if (words !== document.activeElement) {
       words.value = settings.text;
@@ -2917,14 +3027,9 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   }
 
   calligraphy.addEventListener("change", () => playground.change("calligraphy", calligraphy.checked));
-  highlightWords.addEventListener("change", () => {
-    playground.change("highlightWords", highlightWords.checked);
-    memory.keep(toolId, settings);
-    refresh();
-  });
-  highlightColor.addEventListener("input", () => {
-    playground.change("highlightColor", highlightColor.value);
-    memory.keep(toolId, settings);
+  writesAtOnce.addEventListener("change", () => {
+    settings.writesAtOnce = writesAtOnce.checked;
+    saveSettings(settings);
   });
   words.addEventListener("input", () => {
     settings.text = words.value;
@@ -2958,7 +3063,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   showCovered();
   refresh();
 
-  return { refresh, refreshSettings: panel.refresh };
+  return { refresh, refreshSettings: panel.refresh, pens: panel.pens, papers: panel.papers };
 }
 
 function connectView(playground, panelRefresh) {
@@ -3088,7 +3193,7 @@ function connectPointer(playground, viewControls) {
 
     balancer.start(point);
 
-    if (settings.calligraphy && settings.wetTool === "none" && settings.pen !== "smudge") {
+    if (settings.calligraphy && settings.wetTool === "none" && !PENS[settings.pen].isWet) {
       const calligraphy = playground.freehand?.calligraphy ?? new CalligraphyPen();
 
       calligraphy.begin(point, started.pressure, settings, kept);
@@ -3282,10 +3387,20 @@ function connectPointer(playground, viewControls) {
 function connectHistory(playground) {
   const undo = byId("undo");
   const redo = byId("redo");
+  /** The button that shows how far a replay is. */
+  let asked = undo;
 
   function refresh() {
+    const progress = playground.historyProgress ?? null;
+
     undo.disabled = !playground.history?.canUndo;
     redo.disabled = !playground.history?.canRedo;
+
+    for (const button of [undo, redo]) {
+      button.classList.toggle("replaying", progress !== null && button === asked);
+      button.style.setProperty("--done", progress ?? 0);
+    }
+
     const isNearlyFull = Boolean(playground.history?.canUndo) && playground.isUndoNearlyFull;
     const steps = playground.history?.undoEntries.length ?? 0;
 
@@ -3298,11 +3413,31 @@ function connectHistory(playground) {
   }
 
   playground.onHistoryChange = refresh;
-  undo.addEventListener("click", () => playground.busy || playground.undo());
-  redo.addEventListener("click", () => playground.busy || playground.redo());
+
+  /** Goes a step back or on. While one is replayed, what is asked for in the meantime waits for it. */
+  let waiting = Promise.resolve();
+
+  function go(direction) {
+    if (playground.historyProgress === null) {
+      asked = byId(direction);
+
+      return playground.busy || playground[direction]();
+    }
+
+    waiting = waiting.then(async () => {
+      while (playground.historyProgress !== null) {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+      }
+
+      return go(direction);
+    });
+  }
+
+  undo.addEventListener("click", () => go("undo"));
+  redo.addEventListener("click", () => go("redo"));
   window.addEventListener("keydown", (event) => {
     // While something is typed, these undo the typing.
-    if (!(event.ctrlKey || event.metaKey) || event.altKey || playground.busy || event.target.closest?.("textarea, input[type=text], dialog[open].drawings")) {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.target.closest?.("textarea, input[type=text], dialog[open].drawings")) {
       return;
     }
 
@@ -3310,11 +3445,10 @@ function connectHistory(playground) {
 
     if (key === "z") {
       event.preventDefault();
-      if (event.shiftKey) playground.redo();
-      else playground.undo();
+      go(event.shiftKey ? "redo" : "undo");
     } else if (key === "y") {
       event.preventDefault();
-      playground.redo();
+      go("redo");
     }
   });
   refresh();
@@ -3658,7 +3792,7 @@ function connectQuality(playground) {
   const select = byId("quality");
   const undoSelect = byId("undo-buffer");
   const help = "How finely ink and paper are worked out. Higher levels show more detail and need a faster graphics card. Automatic picks a level that runs smoothly";
-  const undoHelp = "How much graphics memory undo history may use. Automatic keeps 15% of the memory expected at the chosen quality level, with room for at least three undo steps. A larger buffer keeps more undo steps.";
+  const undoHelp = "How much graphics memory undo history may use. Automatic keeps 15% of the memory expected at the chosen quality level, with room for at least three undo steps. Steps that no longer fit are drawn again from your strokes when you go back to them, which takes a moment. A larger buffer keeps more of them instant.";
 
   document.querySelector('label[for="quality"]').after(createSettingHelp("Level", help));
   document.querySelector('label[for="undo-buffer"]').after(createSettingHelp("Undo buffer", undoHelp));
@@ -3757,7 +3891,7 @@ function connectMenu(menu, button) {
 }
 
 /** The drawing's own menu, its name, and the screen with all drawings. */
-function connectDrawing(playground, { link, refreshAll }) {
+function connectDrawing(playground, { link, refreshAll, tools }) {
   const menu = byId("drawing-menu");
   const nameShown = byId("drawing-name");
   const nameInput = byId("drawing-rename");
@@ -3770,12 +3904,17 @@ function connectDrawing(playground, { link, refreshAll }) {
     file,
     openButton: byId("open"),
     panel: byId("saved-drawings"),
+    backup: byId("backup"),
     onOpen: refreshAll,
     onProblem: showPassingProblem,
     openForeignFile: (name, text) => plotter.openFile(name, text),
     openCode: (id) => plotter.openSketches(id),
+    others: {
+      list: () => ({ sketches: plotter.listKept(), pens: tools.pens.listOwn(), papers: tools.papers.listOwn() }),
+      bringIn: ({ sketches, pens, papers }) => ({ sketches: plotter.bringIn(sketches), pens: tools.pens.bringIn(pens), papers: tools.papers.bringIn(papers) }),
+    },
   });
-  const plotter = connectPlotter(playground, { panel: byId("plotter"), openButton: byId("open-plotter"), onDraw: drawings.replaceSheet });
+  const plotter = connectPlotter(playground, { panel: byId("plotter"), openButton: byId("open-plotter"), onDraw: drawings.replaceSheet, exportLines: (lines) => saving.exportLines(lines) });
 
   playground.plotter = plotter;
 
@@ -3837,7 +3976,8 @@ function connectDrawing(playground, { link, refreshAll }) {
   byId("pause").addEventListener("click", () => (playground.paused = !playground.paused));
   byId("stop").addEventListener("click", () => playground.stopPerforming());
   connectCopying(byId("copy-link"), () => link.address);
-  connectSaving(playground, byId("save"), byId("save-panel"), { keep: (quality, onProgress) => file.keep(quality, onProgress) });
+
+  const saving = connectSaving(playground, byId("save"), byId("save-panel"), { keep: (quality, onProgress) => file.keep(quality, onProgress), getName: () => file.name });
 
   window.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
@@ -4066,7 +4206,7 @@ async function start() {
     nameInLink: () => playground.plotter?.nameInLink() ?? null,
     openLinked: (sketch) => playground.plotter.openLinked(sketch),
   });
-  const file = connectDrawing(playground, { link, refreshAll });
+  const file = connectDrawing(playground, { link, refreshAll, tools });
 
   connectHistory(playground);
   connectWorkbench(playground);
@@ -4186,7 +4326,7 @@ async function start() {
 
     setText("pause", playground.paused ? "Go on" : "Pause");
 
-    setText("write", playground.waitingWriting.some((entry) => !entry.performance) ? "Getting the hand ready…" : "Write it in the middle");
+    setText("write", playground.waitingWriting.some((entry) => !entry.performance) ? "Getting the hand ready…" : "Write on the note");
     modelReadout?.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
 
     const { line, penHeight } = playground;

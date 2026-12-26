@@ -29,7 +29,7 @@
       <button type="button" id="undo" class="bar-button bar-icon" aria-label="Undo" aria-describedby="undo-tip" title="Undo (Ctrl+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10H9" /></svg><svg class="undo-warning" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 22 21H2Z" /><path d="M12 10v5M12 18v.01" /></svg><span id="undo-tip" class="undo-tip"><b>Undo is nearly full</b><span>Your next stroke will probably drop the oldest of <span id="undo-steps"></span> steps.</span><span>For more, raise <b>Undo buffer</b> under Renderer and quality, in the drawing's menu.</span></span></button>
       <button type="button" id="redo" class="bar-button bar-icon" aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h5" /></svg></button>
       <button type="button" id="zoom-button" class="bar-button" popovertarget="zoom-menu" title="Zoom">100%</button>
-      <button type="button" id="save">Export</button>
+      <button type="button" id="save" title="A picture, an SVG or G-code">Export</button>
       <button type="button" id="toggle-settings" class="bar-button bar-icon" aria-label="Show or hide settings" title="Show or hide settings" aria-controls="settings-panel" aria-expanded="true"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM14.5 5v14" /></svg></button>
     </header>
 
@@ -39,9 +39,9 @@
       <div class="menu-items">
         <button type="button" id="keep">Save drawing <kbd>Ctrl+S</kbd></button>
         <button type="button" id="restart">New drawing</button>
+        <button type="button" id="menu-export" title="A picture, an SVG or G-code">Export…</button>
         <button type="button" id="replay" title="Draws everything again from the first line. Undo brings back the sheet as it was">Replay</button>
         <button type="button" id="copy-link" title="A link to this pen and paper, and to the writing or example while nothing is added to it">Copy link</button>
-        <button type="button" id="menu-export">Export</button>
       </div>
       <div class="menu-items">
         <button type="button" data-workbench-tab="quality" aria-pressed="false">Renderer and quality</button>
@@ -115,20 +115,18 @@
       <section id="tool-settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-tool">
         <h2 id="tool-title">Fountain pen</h2>
         <p id="tool-note" class="note"></p>
+        <div id="tool-family" class="tool-family" role="group" aria-label="Kinds of this tool" hidden></div>
         <div id="handwriting" class="handwriting" hidden>
           <label class="ma-label" for="text">Words</label>
           <textarea id="text" rows="3" maxlength="400"></textarea>
+          <label class="switch" title="Without this, you see the pen write them"><input id="writes-at-once" type="checkbox" /> Write the words at once</label>
           <div class="control control-choice"><span class="control-name"><label for="written-with">Pen</label></span><select id="written-with"></select></div>
         </div>
         <div id="pen-presets" class="presets" role="group" aria-labelledby="tool-title"></div>
         <div id="tool-controls" class="controls"></div>
         <div id="calligraphy-row" class="switch-row"><label id="calligraphy-label" class="switch"><input id="calligraphy" type="checkbox" /> Calligraphy</label></div>
-        <div id="highlighting" class="handwriting" hidden>
-          <label id="highlight-words-label" class="switch"><input id="highlightWords" type="checkbox" /> Highlight a few words</label>
-          <label id="highlight-color-label" class="switch">Colour <input id="highlightColor" type="color" aria-label="Highlight colour" /></label>
-        </div>
         <p id="place-hint" class="note" hidden>Click on the paper to write the words there.</p>
-        <button type="button" id="write" hidden>Write it in the middle</button>
+        <button type="button" id="write" hidden>Write on the note</button>
         <details id="writing-details" class="more" hidden>
           <summary>Pace, looseness and spacing</summary>
           <div id="writing-settings"></div>
@@ -237,10 +235,17 @@
         <h2 id="save-title">Export</h2>
       </header>
       <form class="ma-sheet-body save-body" data-ma-free>
-        <fieldset>
-          <legend>Picture</legend>
+        <div class="export-formats">
+          <button type="button" class="ma-quiet" data-format="picture"><strong>Picture</strong><span>A PNG that looks like the paper, or only the ink</span></button>
+          <button type="button" class="ma-quiet" data-format="svg"><strong>SVG</strong><span data-for-page>Clean shapes to look at, or lines for an AxiDraw</span><span data-for-lines hidden>The lines, for an AxiDraw</span></button>
+          <button type="button" class="ma-quiet" data-format="g-code"><strong>G-code</strong><span>The lines, for other plotters and machines</span></button>
+          <button type="button" class="ma-quiet" data-format="drawing"><strong>Drawing in Pen</strong><span>Kept under Drawings, to carry on with later</span></button>
+        </div>
+        <fieldset data-formats="picture drawing" hidden>
           <label class="ma-label">Quality <select name="quality"></select></label>
           <p class="note" data-quality-note></p>
+        </fieldset>
+        <fieldset data-formats="picture" hidden>
           <label class="ma-label">Picture size <select name="size"></select></label>
           <label class="ma-label">Paper
             <select name="paper">
@@ -248,28 +253,55 @@
               <option value="transparent">Transparent, only the ink</option>
             </select>
           </label>
-          <div class="ma-form-actions">
-            <button type="submit" value="picture">Download picture</button>
-          </div>
         </fieldset>
+        <fieldset data-formats="svg" hidden>
+          <label class="ma-label" data-for-page>Made for
+            <select name="svgFor">
+              <option value="looking">Looking at</option>
+              <option value="plotter">An AxiDraw or another plotter</option>
+            </select>
+          </label>
+          <p class="note" data-plotter-note>Saves each stroke as one line along its middle, at its real size, with a layer for each pen. An AxiDraw follows each line once, and waits before the next layer so that you can change the pen. Pressure is not in it.</p>
+          <p class="note" data-left-out hidden>Water, smudge, blow and the eraser are left out: a machine can only draw.</p>
+          <p class="note" data-svg-note>Saves each stroke as a clean shape in its ink's colour, which a browser plays back as it was written. It keeps the pen's movement, so the drawing can be read back, but not the ink's texture, pooling or drying: for those, choose the picture.</p>
+        </fieldset>
+        <fieldset data-formats="g-code" hidden>
+          <p class="note" data-g-code-facts></p>
+          <p class="note" data-left-out hidden>Water, smudge, blow and the eraser are left out: a machine can only draw.</p>
+          <div class="g-code-fields">
+            <label class="ma-label">Machine <select data-g-code="machine"></select></label>
+            <label class="ma-label">Lifts the pen <input type="text" spellcheck="false" autocomplete="off" data-g-code="penUp"></label>
+            <label class="ma-label">Lowers the pen <input type="text" spellcheck="false" autocomplete="off" data-g-code="penDown"></label>
+            <label class="ma-label" data-for-page>Speed on paper, mm/s <input type="number" min="1" max="1000" step="any" required data-g-code="drawSpeed"></label>
+            <label class="ma-label">Speed in the air, mm/s <input type="number" min="1" max="1000" step="any" required data-g-code="travelSpeed"></label>
+            <label class="ma-label">Wait for the pen, s <input type="number" min="0" max="10" step="any" required data-g-code="settling"></label>
+            <label class="g-code-wide" data-for-page><input type="checkbox" data-g-code="shortens"> Change the order of the lines to travel less</label>
+            <label class="ma-label">Before the drawing <textarea rows="2" spellcheck="false" data-g-code="start"></textarea></label>
+            <label class="ma-label">After the drawing <textarea rows="2" spellcheck="false" data-g-code="end"></textarea></label>
+          </div>
+          <p class="note">In mm, from the bottom left of the paper. The machine stops for each change of pen. Machines differ, so look at the file and try it with the pen off the paper first.</p>
+        </fieldset>
+        <p class="plotter-message problem" data-export-problem role="alert"></p>
         <div class="ma-form-actions">
-          <button type="submit" value="svg" class="ma-quiet">Download SVG</button>
-          <button type="submit" value="drawing" class="ma-quiet">Keep drawing</button>
+          <button type="submit" hidden>Save</button>
+          <button type="button" class="ma-quiet" data-back hidden>Back</button>
+          <button type="button" class="ma-quiet" data-cancel>Cancel</button>
         </div>
-        <p class="note" data-svg-note>Download SVG saves each stroke as a clean shape in its ink's colour, which a browser plays back as it was written. It keeps the pen's movement, so the drawing can be read back, but not the ink's texture, pooling or drying: for those, download the picture.</p>
-        <p class="note">Keep drawing stores it under Drawings in this browser, so you can open it and carry on.</p>
       </form>
     </dialog>
     <dialog id="saved-drawings" class="drawings" aria-labelledby="saved-title">
       <div class="drawings-page">
         <header>
           <h1 id="saved-title">Drawings</h1>
-          <button type="button" id="open-svg" class="ma-quiet">Open SVG file</button>
-          <input type="file" id="open-svg-file" accept=".svg,image/svg+xml" hidden>
+          <button type="button" id="open-svg" class="ma-quiet" title="Plots the lines of a file from another program">Open SVG or G-code</button>
+          <input type="file" id="open-svg-file" accept=".svg,image/svg+xml,.gcode,.gco,.nc,.ngc,.cnc,.tap" hidden>
           <button type="button" data-new>New drawing</button>
           <form method="dialog"><button type="submit" class="ma-quiet">Back to the page</button></form>
         </header>
-        <h2>Yours</h2>
+        <div class="drawings-yours">
+          <h2>Yours</h2>
+          <button type="button" class="ma-quiet" data-backup title="All you made, in one file">Backup…</button>
+        </div>
         <p class="note" role="status"></p>
         <ul class="drawing-list" data-yours></ul>
         <h2>Examples</h2>
@@ -308,7 +340,7 @@
             <div class="plotter-pens" data-for="file" data-plotter="pens"></div>
             <p class="note" data-for="file" data-plotter="notes"></p>
             <p class="plotter-message" data-plotter="message" role="status"></p>
-            <p class="note" data-for="sketch">Click a <code>pen(…)</code>, <code>paper(…)</code>, <code>light(…)</code> or <code>seed(…)</code> to change it. Ctrl+Enter plots it here. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
+            <p class="note" data-for="sketch">Click a <code>pen(…)</code>, <code>paper(…)</code>, <code>light(…)</code> or <code>seed(…)</code> to change it. Ctrl+Enter plots it here. With <code>import "turtletoy"</code> at the top, code from <a href="https://turtletoy.net" target="_blank" rel="noopener">Turtletoy</a> runs too. <a href="https://github.com/public/pen/blob/main/docs/sketches.md" target="_blank" rel="noopener">All the words you can use</a></p>
           </section>
           <section class="plotter-result" aria-label="Preview">
             <div class="plotter-preview">
@@ -332,6 +364,7 @@
               <button type="button" data-plotter="plot-here" title="Draws it in real ink in this preview, and leaves the page as it is">Plot here</button>
               <button type="button" class="ma-quiet" data-plotter="plot" title="The pen draws it while you watch">Plot on the page</button>
               <button type="button" class="ma-quiet" data-plotter="finish" title="All of it at once, to draw on">Put on the page</button>
+              <button type="button" class="ma-quiet" data-plotter="export" title="The lines for a real plotter: an SVG for an AxiDraw, or G-code">Export…</button>
             </div>
             <div class="plotter-sliders" data-for="sketch" data-plotter="sliders"></div>
             <label class="plotter-slider"><span>Speed of the pen</span><output data-plotter="speed-now"></output><input type="range" min="5" max="200" step="5" data-plotter="speed"></label>
@@ -361,6 +394,33 @@
         <div class="pen-tooltip-kinds" data-kinds></div>
         <label class="ma-label">Colour <input type="color"></label>
         <button type="button" class="ma-quiet" data-all>All settings…</button>
+      </div>
+    </dialog>
+    <dialog id="backup" class="ma-sheet" data-ma-free aria-labelledby="backup-title">
+      <header>
+        <h2 id="backup-title">Backup</h2>
+      </header>
+      <div class="ma-sheet-body save-body">
+        <p class="note">What you make is kept in this browser only. If you clear its data, or change to another computer, it is gone. A backup is a file with all of it, for you to keep somewhere safe.</p>
+        <fieldset>
+          <legend>Save a backup</legend>
+          <p class="note">It holds your drawings with their ink, your sketches with their versions, and the pens and papers you saved. How Pen itself is set is not in it. The file goes to your downloads, and nowhere else.</p>
+          <div class="ma-form-actions">
+            <button type="button" data-export>Save backup</button>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>Import a backup</legend>
+          <p class="note">This adds what is in the file to what you have here. Nothing of yours is replaced, and what you have already is left out.</p>
+          <div class="ma-form-actions">
+            <button type="button" class="ma-quiet" data-import>Choose a file…</button>
+            <input type="file" aria-label="Backup to import" hidden>
+          </div>
+        </fieldset>
+        <p class="note" role="status"></p>
+        <div class="ma-form-actions">
+          <button type="button" class="ma-quiet" data-close>Close</button>
+        </div>
       </div>
     </dialog>
     <dialog id="setup-editor" class="pen-editor" aria-labelledby="setup-editor-title">

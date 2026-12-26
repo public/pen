@@ -1,4 +1,5 @@
-import { describeFelt, findFeltFootprint } from "./felt-nib.js";
+import { describeCrushing } from "./crushed-fibres.js";
+import { HARDEST_WRITING, describeFelt, findFeltFootprint } from "./felt-nib.js";
 import { USUAL_DOSE, describeInkAbsorbance } from "./ink-properties.js";
 
 /** Wet felt goes on seeping while it rests, less from a fine tip than from a highlighter. Film units a second. The numbers here are guesses. */
@@ -25,7 +26,7 @@ export const feltPen = {
       pressureFlow: 0.1 * settings.pressureFlow,
       liquidShare: 0.8,
       skipping: settings.skipping * settings.tooth * 0.4,
-      impression: 0.1,
+      crushing: describeCrushing({ ...settings, impression: 1 }, HARDEST_WRITING, { isSoft: true }),
       cover: null,
     };
   },
