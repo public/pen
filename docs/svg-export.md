@@ -9,15 +9,15 @@ The file is written by `exportPenSvg` and read by `readPenSvg` in [`src/export/p
 - The root is an SVG with `viewBox="0 0 width height"` in millimetres and `width`/`height` in `mm`.
 - `<rect id="paper">` fills the sheet with the paper colour.
 - A `translate(width / 2 height / 2) scale(1 -1)` group turns the performance's millimetres (y upwards) into SVG coordinates (y downwards).
-- Each pen-down run is one `<path>`. Its `d` is the union of the nib's footprints along the stroke, simplified with Ramer–Douglas–Peucker to within 0.015 mm. Its `id` is `s1`, `s2`, ….
-- Strokes are grouped in one `<g>` per pen and ink, with `id="ink-<medium>-<colour>"` (for example `ink-fountain-pen-1d429c`) and the ink as `fill`.
+- Each pen-down run is one `<path>`, unless its tool leaves no line to see (a pen run dry, the embossing tool, a water brush): that run has only its trace. The path's `d` is the union of the nib's footprints along the stroke, simplified with Ramer–Douglas–Peucker to within 0.015 mm. Its `id` is `s1`, `s2`, ….
+- Strokes are grouped in one `<g>` per pen and ink, with `id="ink-<medium>-<colour>"` (for example `ink-fountain-pen-1d429c`) and the ink as `fill`. The strokes of a pen and ink share a group whatever their other settings.
 - Highlighter groups have `mix-blend-mode: multiply` and `fill-opacity: .55`, so they show what they cross.
 
 The export is a likeness, not a simulation: it keeps the swept shape and colour of each stroke but has no texture, pooling, feathering or wet film.
 
 ## The writing animation
 
-The `<style>` element gives every stroke a `<mask>` whose content is the stroke's centreline drawn with a wide round stroke, wide enough to cover the outline. The mask's reveal is a stroke dash:
+The `<style>` element gives every stroke in the picture a `<mask>` whose content is the stroke's centreline drawn with a wide round stroke, wide enough to cover the outline. The mask's reveal is a stroke dash:
 
 - The base rule sets `stroke-dasharray` to the centreline's length and no offset, so with no animation, with `prefers-reduced-motion: reduce`, or in a viewer that ignores CSS, the whole stroke is visible and the finished drawing shows.
 - `.pen-reveal-sN` applies `animation: reveal-sN <duration>s linear <start>s both`. `both` keeps the line hidden during its delay.
@@ -48,8 +48,10 @@ Traces are stored at **125 samples a second**, a quarter of the performance's 50
 |---|---|---|
 | `pen:drawing` | `version`, `width`, `height`, `rate` | The export format, the sheet in mm, and the trace sample rate (125 a second) |
 | `pen:paper` | `preset`, `colour` | The nearest paper preset and the colour actually used |
-| `pen:tool` | `id`, `medium`, `ink`, and settings | One pen and ink: `nibWidth`, `stub`, `nibAngle`, `flex`, `flow`, `highlightWidth`, and the other settings in `TOOL_SETTING_KEYS` |
-| `pen:trace` | `id`, `tool`, `ink`, `start`, `rate` | One stroke. `id` matches its `<path>`; `start` is when its pen landed, in seconds; `rate` is 125 |
+| `pen:tool` | `id`, `medium`, `ink`, and settings | One pen, ink and set of settings: `nibWidth`, `stub`, `nibAngle`, `flex`, `flow`, `highlightWidth`, and the other settings in `TOOL_SETTING_KEYS` |
+| `pen:trace` | `id`, `tool`, `ink`, `start`, `rate` | One stroke. `tool` names its `pen:tool`; `id` matches its `<path>`, if it has one; `start` is when its pen landed, in seconds; `rate` is 125 |
+
+There is one `pen:tool` for each set of settings that was drawn with, so changing the nib width or the flow and drawing on makes another. The first of a pen and ink has the id of their group in the picture, such as `ink-fountain-pen-1d429c`, and later ones add `-2`, `-3`, …. A trace names its tool by id; nothing should be read from the id itself.
 
 A `pen:trace`'s text is its touching samples, four integers a sample and no time column:
 

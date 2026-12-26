@@ -582,6 +582,35 @@ function toolAttributes(settings, medium, ink) {
   return attributes.join(" ");
 }
 
+/**
+ * A tool for each set of settings that strokes were drawn with, as they are written. The first of a pen and ink has
+ * the id of their group in the picture, and later ones add a number to it.
+ */
+function toolsOf(strokes) {
+  const ids = new Map();
+  const counts = new Map();
+  const tools = new Map();
+  const idOf = new Map();
+
+  for (const stroke of strokes) {
+    const attributes = toolAttributes(stroke.toolSettings, stroke.medium, stroke.ink);
+    let id = ids.get(attributes);
+
+    if (!id) {
+      const count = (counts.get(stroke.groupId) ?? 0) + 1;
+
+      counts.set(stroke.groupId, count);
+      id = count > 1 ? `${stroke.groupId}-${count}` : stroke.groupId;
+      ids.set(attributes, id);
+      tools.set(id, attributes);
+    }
+
+    idOf.set(stroke, id);
+  }
+
+  return { tools, idOf };
+}
+
 /** One rule for each stroke, with the stops at the times where the pen covered a share of the line. */
 function revealStyles(strokes) {
   const rules = [
@@ -643,7 +672,6 @@ export function exportPenSvg({ strokes, page, paper }) {
       group = {
         id: stroke.groupId,
         medium: stroke.medium,
-        toolSettings: stroke.toolSettings,
         ink: stroke.ink,
         strokes: [],
       };
@@ -681,15 +709,17 @@ export function exportPenSvg({ strokes, page, paper }) {
     `<pen:paper preset="${escapeXml(paper.preset)}" colour="${escapeXml(paper.colour)}"${paperAttributes.length > 0 ? ` ${paperAttributes.join(" ")}` : ""}/>`,
   );
 
-  for (const group of groups) {
-    parts.push(`<pen:tool id="${group.id}" ${toolAttributes(group.toolSettings, group.medium, group.ink)}/>`);
+  const { tools, idOf } = toolsOf(prepared);
+
+  for (const [id, attributes] of tools) {
+    parts.push(`<pen:tool id="${id}" ${attributes}/>`);
   }
 
   for (const stroke of prepared) {
     const samples = reduceSamples(stroke.samples, stroke.rate ?? SAMPLES_PER_SECOND);
 
     parts.push(
-      `<pen:trace id="${stroke.id}" tool="${stroke.groupId}" ink="${escapeXml(stroke.ink)}" start="${number(stroke.start, 8)}" rate="${TRACE_SAMPLE_RATE}">${traceText(samples)}</pen:trace>`,
+      `<pen:trace id="${stroke.id}" tool="${idOf.get(stroke)}" ink="${escapeXml(stroke.ink)}" start="${number(stroke.start, 8)}" rate="${TRACE_SAMPLE_RATE}">${traceText(samples)}</pen:trace>`,
     );
   }
 

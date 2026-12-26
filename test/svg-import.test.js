@@ -135,7 +135,7 @@ function reopen(strokeTools) {
   const strokes = strokesFromPerformance(performance, settings);
   const svg = exportPenSvg({ strokes, page: PAGE, paper: describePaper(settings) });
 
-  return { drawing: drawingFromPenSvg(svg), settings };
+  return { drawing: drawingFromPenSvg(svg), settings, svg };
 }
 
 test("going back to an earlier tool is a switch of its own when an SVG is opened", () => {
@@ -246,4 +246,47 @@ test("a gap with the pen up is kept as it is when an SVG is opened", () => {
   const second = drawing.performance.height.findIndex((value, index) => value === 0 && index > 0.5 * SAMPLES_PER_SECOND);
 
   assert.equal(second, 1.5 * SAMPLES_PER_SECOND);
+});
+
+const NARROW = { pen: "fountain-pen", inkColor: "#aa0000", nibWidth: 0.5, flow: 1 };
+const WIDE = { ...NARROW, nibWidth: 1.5 };
+
+/** The tool each stroke is drawn with when the opened drawing is replayed. */
+function replayedSettings(drawing, settings) {
+  return strokesFromPerformance(drawing.performance, settings).map((stroke) => stroke.toolSettings);
+}
+
+const toolCount = (svg) => [...svg.matchAll(/<pen:tool /g)].length;
+
+test("a pen and ink used with two nib widths opens with each stroke's own width", () => {
+  const { drawing, settings, svg } = reopen([NARROW, WIDE, WIDE]);
+
+  assert.equal(toolCount(svg), 2);
+  assert.deepEqual(drawing.performance.tools.map(({ tool }) => tool.nibWidth), [0.5, 1.5]);
+  // The switch comes when the second stroke starts, after the 10 and 2 samples the first one and its lifts take.
+  assert.equal(drawing.performance.tools[1].from, 22 / SAMPLES_PER_SECOND);
+  assert.deepEqual(replayedSettings(drawing, settings).map(({ nibWidth }) => nibWidth), [0.5, 1.5, 1.5]);
+});
+
+test("going back to an earlier width takes its tool again", () => {
+  const { drawing, settings, svg } = reopen([NARROW, WIDE, NARROW]);
+  const { tools } = drawing.performance;
+
+  assert.equal(toolCount(svg), 2);
+  assert.equal(tools.length, 3);
+  assert.equal(tools[2].tool, tools[0].tool);
+  assert.deepEqual(replayedSettings(drawing, settings).map(({ nibWidth }) => nibWidth), [0.5, 1.5, 0.5]);
+});
+
+test("a pen run dry after writing with the same ink opens dry", () => {
+  const { drawing, settings } = reopen([NARROW, { ...NARROW, flow: 0 }, NARROW]);
+
+  assert.deepEqual(replayedSettings(drawing, settings).map(({ flow }) => flow), [1, 0, 1]);
+});
+
+test("a drawing with one setting for each pen names its tools by pen and ink alone", () => {
+  const { svg } = reopen([RED, BLUE, RED]);
+
+  assert.deepEqual([...svg.matchAll(/<pen:tool id="([^"]*)"/g)].map(([, id]) => id), ["ink-fountain-pen-aa0000", "ink-fountain-pen-0000aa"]);
+  assert.deepEqual([...svg.matchAll(/<pen:trace id="\w+" tool="([^"]*)"/g)].map(([, id]) => id), ["ink-fountain-pen-aa0000", "ink-fountain-pen-0000aa", "ink-fountain-pen-aa0000"]);
 });
