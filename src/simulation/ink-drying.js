@@ -10,7 +10,9 @@ import { GRID_VERTEX } from "./wet-tiles.js";
 export const FLOWING_INK = `
 uniform bool u_hasKeptDrying;
 uniform sampler2D u_keptFlow;
+uniform sampler2D u_keptDrying;
 uniform float u_spread;
+uniform float u_bleed;
 uniform float u_fullFilm;
 uniform float u_dyeSplit;
 uniform sampler2D u_keptHold;
@@ -18,6 +20,7 @@ uniform float u_retreat;
 
 struct FlowingInk {
   float spread;
+  float bleed;
   float fullFilm;
   float dyeSplit;
   float retreat;
@@ -25,20 +28,21 @@ struct FlowingInk {
 
 FlowingInk flowingInkAt(ivec2 cell) {
   vec3 flow = vec3(u_spread, u_fullFilm, u_dyeSplit);
+  float bleed = u_bleed;
   float retreat = u_retreat;
 
   if (u_hasKeptDrying) {
     vec4 kept = texelFetch(u_keptFlow, cell, 0);
     flow = kept.rgb + flow * (1.0 - kept.a);
+    bleed = texelFetch(u_keptDrying, cell, 0).a + bleed * (1.0 - kept.a);
     retreat = texelFetch(u_keptHold, cell, 0).g + retreat * (1.0 - kept.a);
   }
 
-  return FlowingInk(flow.x, flow.y, flow.z, retreat);
+  return FlowingInk(flow.x, bleed, flow.y, flow.z, retreat);
 }`;
 
 /** How fast water leaves the film. Needs FLOWING_INK. */
 export const DRYING_INK = `
-uniform sampler2D u_keptDrying;
 uniform float u_filmDrying;
 uniform float u_absorption;
 uniform float u_edgeDrying;
@@ -53,8 +57,7 @@ DryingInk dryingInkAt(ivec2 cell) {
   vec3 drying = vec3(u_filmDrying, u_absorption, u_edgeDrying);
 
   if (u_hasKeptDrying) {
-    vec4 kept = texelFetch(u_keptDrying, cell, 0);
-    drying = kept.rgb + drying * (1.0 - kept.a);
+    drying = texelFetch(u_keptDrying, cell, 0).rgb + drying * (1.0 - texelFetch(u_keptFlow, cell, 0).a);
   }
 
   return DryingInk(drying.x, drying.y, drying.z);
@@ -96,6 +99,7 @@ layout(location = 2) out vec4 o_hold;
 uniform sampler2D u_water;
 uniform float u_cell;
 uniform float u_spread;
+uniform float u_bleed;
 uniform float u_fullFilm;
 uniform float u_dyeSplit;
 uniform float u_filmDrying;
@@ -130,7 +134,7 @@ void main() {
   }
 
   o_flow = vec4(u_spread, u_fullFilm, u_dyeSplit, 1.0);
-  o_drying = vec4(u_filmDrying, u_absorption, u_edgeDrying, 1.0);
+  o_drying = vec4(u_filmDrying, u_absorption, u_edgeDrying, u_bleed);
   o_hold = vec4(u_holdPressure, u_retreat, u_reach, 1.0);
 }`;
 
@@ -159,6 +163,7 @@ export class InkDrying {
       u_water: simulation.state.textures[0],
       u_cell: simulation.cell,
       u_spread: physics.spread,
+      u_bleed: physics.bleed ?? 0,
       u_fullFilm: delivery.fullFilm,
       u_dyeSplit: physics.dyeSplit,
       u_filmDrying: physics.filmDrying,

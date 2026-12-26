@@ -88,7 +88,7 @@ The film soaks in at a rate set by the paper, and slows as the paper fills. Insi
 \frac{\partial s}{\partial t} = \nabla \cdot \left( D\, g\, \nabla s \right) + 0.9\, a - e_s
 ```
 
-where $`g`$ is how open the fibres are. Liquid crosses into a cell only once it is damp enough to overcome a local resistance, so the front stops along a ragged line (Figure 3). Dye follows the liquid. In some inks its components travel at different speeds, which separates them into coloured fringes. Dye settles when the film above it has gone or the paper around it dries.
+where $`g`$ is how open the fibres are. Liquid crosses into a cell only once it is damp enough to overcome a local resistance, so the front stops along a ragged line (Figure 3). Paper that is nearly full passes ink on much faster, as its widest gaps fill last and carry the most. A line never fills it, but a pen that rests does, and leaves a blot that gets paler outwards as its dye catches on the fibres. Those rates are set by eye. Dye follows the liquid. In some inks its components travel at different speeds, which separates them into coloured fringes. Dye settles when the film above it has gone or the paper around it dries.
 
 <p align="center"><img src="figures/papers.jpg" width="100%" alt="The same dark blue loop on five papers"></p>
 

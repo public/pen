@@ -83,6 +83,9 @@ export function describeInkPhysics(settings) {
     filmDrying: 1 / settings.dryingTime,
     absorption: 0.01 + 3.2 * absorbency * absorbency,
     spread: 0.6 * feathering * feathering,
+    // How fast ink moves on through paper that is full of it, in mm² per second. A usual line never fills the paper. A pen that rests does,
+    // and leaves a blot. An ink that does not spread, such as a gel, does not do this either.
+    bleed: 0.7 * Math.min(1, absorbency) * Math.min(1, settings.spreading),
     wicking: settings.wicking,
     fixing: 0.12,
     dyeSplit: settings.dyeSplit,

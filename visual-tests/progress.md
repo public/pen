@@ -660,3 +660,15 @@ Drying film that let go of the paper moved a fixed fifth of a cell each step, wh
 
 **Votes, 8 Dec: smoother drawing back 6, before 0.** Both repeats consistent. **On.**
 Still there: teal ink on smooth paper shows a faint line across the stroke while wet, at Finest. README Figure 2 therefore keeps the effect off.
+
+## Ink: bleeding where a pen rests
+A pen that rested left a small, hard-edged blot, as ink hardly moved sideways inside the paper. Now paper that is nearly full passes ink on faster and takes it up faster, and dye catches on the fibres on its way, so blots grow and get paler outwards. It depends on the paper's absorbency. The rates are set by eye, not from photographs.
+
+- **Mostly unchanged:** ordinary writing. On cream no inked pixel changes visibly, and on the notepad 2% do. Speed is the same. Dye is kept to about 1 part in a million, and blots are about as large from Low to Ultra.
+- **Levels off:** a blot on the notepad stops at about 3 mm, where the paper dries as fast as the pen feeds it.
+- **Blind test `ink-bleed`:** nine shots of resting pens, pauses and scribbles, two of ordinary writing, and two repeats. Captured on WebGL with `capture-bleed.js`.
+
+**Votes, 26 Dec: ink bleeds 10, before 1.** Both repeats consistent. All nine shots of resting pens, pauses and scribbles went to the bleed. **On.**
+- The loss was writing on the notepad, both times. Neither pair of writing counts: the old version's page lacked its fonts, so its canvas was 16 px narrower and the same writing was sampled differently. With matching pages, the voted version changed 9.8% of the inked pixels on the notepad and none on cream.
+- Afterwards the paper was made to pass ink on only when it is fuller (0.4 to 0.7, from 0.25 to 0.6), which brought that 9.8% down to 2%. Blots are slightly smaller than in the test. This last step has not been voted on.
+- `prepare.py version` now unpacks `assets` and `vendor` as well, so that pages match.

@@ -475,9 +475,12 @@ float sinkingFlow(float film, float otherFilm, float coverage, float otherCovera
 float soakedFlow(float saturation, float otherSaturation, vec4 paper, vec4 otherPaper, float dent, float otherDent, FlowingInk ink, FlowingInk otherInk) {
   float channel = sqrt(paper.g * otherPaper.g) * (1.0 - 0.3 * (dent + otherDent));
   float resistance = 0.5 * (paper.b + otherPaper.b);
-  float open = smoothstep(resistance, resistance + 0.15, max(saturation, otherSaturation));
+  float fullest = max(saturation, otherSaturation);
+  float open = smoothstep(resistance, resistance + 0.15, fullest);
+  // The widest gaps between the fibres fill last and carry the most, so ink only runs on freely where the paper is nearly full.
+  float bleeding = 0.5 * (ink.bleed + otherInk.bleed) * smoothstep(0.4, 0.7, fullest);
 
-  return min(0.2, 0.5 * (ink.spread + otherInk.spread) * (u_dt / (u_cell * u_cell)) * channel) * (otherSaturation - saturation) * open;
+  return min(0.2, (0.5 * (ink.spread + otherInk.spread) + bleeding) * (u_dt / (u_cell * u_cell)) * channel) * (otherSaturation - saturation) * open;
 }`;
 
 export const STEP_FRAGMENT = `#version 300 es
@@ -531,6 +534,12 @@ const float PAPER_DRYING = 0.8;
 
 // How fast dried dye spreads under fresh ink, in mm² per second. Faster than it would in still water, as the nib stirs it. A guess.
 const float LOOSENING = 0.002;
+
+// Fibres that are wet through soak up ink faster, as it gets past the coating that keeps it out. This is by how much, for each mm² per second of bleed.
+const float SOAKED_THROUGH = 40.0;
+
+// Share of the dye a second that catches on the fibres it is carried past, so a blot gets paler towards its edge.
+const float CATCHING = 0.35;
 
 // Width of the strip along the outline that dries faster.
 const float EDGE_MM = 0.1;
@@ -792,7 +801,8 @@ void main() {
   }
 
   if (film > 0.0) {
-    float soaked = min(film, drying.absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
+    float absorption = drying.absorption + SOAKED_THROUGH * ink.bleed * saturation * saturation;
+    float soaked = min(film, absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
     float share = soaked / film;
 
     film -= soaked;
@@ -816,7 +826,8 @@ void main() {
 
   saturation = max(0.0, saturation - PAPER_DRYING * drying.film * (film > WET ? 0.15 : 1.0) * u_dt);
 
-  float binding = clamp((u_fixing + 6.0 * (1.0 - smoothstep(0.0, 0.12, saturation))) * u_dt, 0.0, 1.0);
+  float passing = ink.bleed <= 0.0 ? 0.0 : CATCHING * smoothstep(0.4, 0.7, saturation);
+  float binding = clamp((u_fixing + passing + 6.0 * (1.0 - smoothstep(0.0, 0.12, saturation))) * u_dt, 0.0, 1.0);
   vec3 bound = soakedDye * binding;
   soakedDye -= bound;
   fixedDye.rgb += bound;
@@ -1164,6 +1175,8 @@ function createStateTarget(gl, width, height, format) {
 const LIGHTENED = 0.85;
 // Longer than ink takes to dry.
 const REMEMBERED_SECONDS = 40;
+/** Below this many mm a second a pen stands still, and its ink can bleed further than it does from a line. */
+const STANDING_SPEED = 1.5;
 /** Below about this many mm a second, a felt tip counts as resting. */
 const RESTING_SPEED = 8;
 
@@ -1232,6 +1245,7 @@ export class InkSimulation {
 
     /** Set to a SheetRecording to keep what happens to the sheet. */
     this.recording = null;
+    this.rested = 0;
     this.wetAreas = [];
     this.wetTouch = null;
     /** What decides how fast ink runs, as of the last step. */
@@ -1553,6 +1567,10 @@ export class InkSimulation {
     this.touch.seconds += seconds;
 
     this.findWeakSpots(x, y, footprint, pressure);
+
+    const moved = this.lastStamp ? Math.hypot(x - this.lastStamp.x, y - this.lastStamp.y) : Infinity;
+
+    this.rested = moved <= Math.max(0.02, STANDING_SPEED * seconds) ? this.rested + seconds : 0;
     this.lastStamp = { x, y, at: this.clock };
 
     this.stampData.set(
@@ -1570,8 +1588,10 @@ export class InkSimulation {
       current.bottom = Math.min(current.bottom, y - reach);
       current.top = Math.max(current.top, y + reach);
       current.touchedAt = this.clock;
+      current.rested = Math.max(current.rested ?? 0, this.rested);
     } else {
       this.wetAreas.push({
+        rested: this.rested,
         left: x - reach,
         right: x + reach,
         bottom: y - reach,
@@ -1582,9 +1602,11 @@ export class InkSimulation {
     }
   }
 
-  /** How far in mm ink can run from where the pen left it. */
-  findMargin(physics) {
-    return 1.5 + Math.sqrt(physics.spread * physics.dryingSeconds) * 2.5;
+  /** How far in mm ink can run from where the pen left it, after resting there for so many seconds. */
+  findMargin(physics, rested = 0) {
+    const bleeding = (physics.bleed ?? 0) * Math.min(rested * 3, physics.dryingSeconds);
+
+    return 1.5 + Math.sqrt(physics.spread * physics.dryingSeconds + bleeding) * 2.5;
   }
 
   /** Marks the tiles that fresh ink can reach, and those it can tint with light that spreads inside the paper. */
@@ -1593,7 +1615,9 @@ export class InkSimulation {
 
     // More feathering also lets ink run further that is already wet.
     if (margin > this.markedMargin) {
-      for (const { left, right, bottom, top } of this.wetAreas) {
+      for (const { left, right, bottom, top, rested } of this.wetAreas) {
+        const margin = this.findMargin(physics, rested) + LIGHT_REACH_MM;
+
         this.inkedTiles.mark({ left: left - margin, right: right + margin, bottom: bottom - margin, top: top + margin });
       }
 
@@ -1602,7 +1626,7 @@ export class InkSimulation {
 
     for (let stamp = 0; stamp < this.stampCount; stamp += 1) {
       const [x, y, across, along, , , , corners] = this.stampData.subarray(stamp * STAMP_FLOATS, (stamp + 1) * STAMP_FLOATS);
-      const reach = findNibReach({ across, along, corners }) + margin;
+      const reach = findNibReach({ across, along, corners }) + this.findMargin(physics, this.rested) + LIGHT_REACH_MM;
 
       this.inkedTiles.mark({ left: x - reach, right: x + reach, bottom: y - reach, top: y + reach });
     }
@@ -1623,7 +1647,7 @@ export class InkSimulation {
         continue;
       }
 
-      const margin = this.findMargin(ownPhysics);
+      const margin = this.findMargin(ownPhysics, area.rested);
       const areaLeft = area.left - margin;
       const areaRight = area.right + margin;
       const areaBottom = area.bottom - margin;
@@ -2019,6 +2043,8 @@ export class InkSimulation {
       u_stain: physics.stain,
       u_retreat: physics.retreat,
       u_spread: physics.spread,
+      // Sheets stored before ink could bleed do not say.
+      u_bleed: physics.bleed ?? 0,
       u_dyeSplit: physics.dyeSplit,
       ...this.bentSheet.describeDepths(),
       ...this.drying.describe(),

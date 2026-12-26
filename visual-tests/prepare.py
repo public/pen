@@ -20,12 +20,16 @@ REPEATS = 2
 SEEN_AT_REAL_SIZE = ("reading-", "web-")
 
 
+def has_folder(tag, folder):
+    return subprocess.run(["git", "-C", HERE.parent, "cat-file", "-e", f"{tag}:{folder}"], capture_output=True).returncode == 0
+
+
 def unpack_version(tag):
     target = HERE / "versions" / tag
     shutil.rmtree(target, ignore_errors=True)
     target.mkdir(parents=True)
     archive = subprocess.run(
-        ["git", "-C", HERE.parent, "archive", tag, "index.html", "style.css", "src", "rooms"], check=True, capture_output=True
+        ["git", "-C", HERE.parent, "archive", tag, "index.html", "style.css", "src", "rooms", *(folder for folder in ("assets", "vendor") if has_folder(tag, folder))], check=True, capture_output=True
     ).stdout
     subprocess.run(["tar", "-x", "-C", target], input=archive, check=True)
     print(f"http://localhost:4747/visual-tests/versions/{tag}/index.html")
