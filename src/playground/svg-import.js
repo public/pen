@@ -10,6 +10,8 @@ import { DEFAULT_SETTINGS } from "./settings.js";
 
 const TRACE_RATE = 125;
 const END_PAUSE = 0.25;
+/** The fewest samples of the performance with the pen up between two traces. */
+const PEN_UP_SAMPLES = 2;
 
 /** Settings that name one of a fixed set. */
 const CHOICES = { lead: LEADS, wax: WAXES };
@@ -84,6 +86,38 @@ function sampleTrace(samples, position) {
   };
 }
 
+/**
+ * Lines drawn by hand are timed by the time spent drawing alone, so in a file each starts where the one before
+ * it ended, with no time for the pen to lift, and they would be joined. Moves such a trace, and all after it,
+ * later until the pen has lifted. The traces must be in the order they start.
+ */
+function spaceTraces(traces) {
+  // Both count samples of the performance: how far traces have moved, and the first the next one may touch.
+  let shift = 0;
+  let free = 0;
+
+  for (const trace of traces) {
+    const length = trace.samples.x.length - 1;
+    const dot = length === 0;
+    let position = trace.start * SAMPLES_PER_SECOND;
+
+    // A dot is put on the nearest sample. Anything else is only rid of the rounding of its division.
+    if (dot || Math.abs(position - Math.round(position)) < 1e-4) {
+      position = Math.round(position);
+    }
+
+    const tolerance = 0.001 * SAMPLES_PER_SECOND / trace.rate;
+    const first = Math.ceil(position - tolerance);
+    // A dot takes two samples, to stamp at all.
+    const last = dot ? first + 1 : Math.floor(position + length * SAMPLES_PER_SECOND / trace.rate + tolerance);
+
+    shift = Math.max(shift, free - first);
+    free = last + shift + 1 + PEN_UP_SAMPLES;
+    trace.start = (position + shift) / SAMPLES_PER_SECOND;
+    trace.end = trace.start + length / trace.rate;
+  }
+}
+
 /** Whether Pen exported this file, with the movements of the pen in it. */
 export function isPenSvg(text) {
   return String(text ?? "").includes("<pen:drawing");
@@ -137,10 +171,11 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
       tool.inkColor = trace.ink;
     }
 
-    traces.push({ start, rate, samples, tool, end: start + (samples.x.length - 1) / rate });
+    traces.push({ start, rate, samples, tool });
   }
 
   traces.sort((a, b) => a.start - b.start);
+  spaceTraces(traces);
 
   // The timeline of switches: going back to an earlier pen is a switch like any other.
   const tools = [];

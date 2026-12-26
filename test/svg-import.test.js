@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { SAMPLES_PER_SECOND } from "../src/hand/pen-motion.js";
-import { TRACE_SAMPLE_RATE, describePaper, exportPenSvg, strokesFromPerformance } from "../src/export/pen-svg.js";
+import { TRACE_SAMPLE_RATE, describePaper, exportPenSvg, strokeFromSegments, strokesFromPerformance } from "../src/export/pen-svg.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { drawingFromPenSvg } from "../src/playground/svg-import.js";
 
@@ -156,4 +156,95 @@ test("a repeated tool makes no second switch when an SVG is opened", () => {
 
   assert.deepEqual(drawing.performance.tools.map(({ tool }) => tool.inkColor), ["#aa0000", "#0000aa"]);
   assert.equal(drawing.lastTool.inkColor, "#0000aa");
+});
+
+/** A little over the 0.2 mm a hand line here moves between two samples. */
+const LINE_STEP_MM = 0.3;
+
+/** A line drawn by hand along y, as the playground keeps it for the export: 20 mm in 0.2 s. */
+function handLine(start, y, settings) {
+  const segments = [{ at: start, seconds: 0.2, from: { x: -10, y }, to: { x: 10, y }, pressure: 0.5 }];
+
+  return strokeFromSegments({ start, segments, settings });
+}
+
+function handDot(start, y, settings) {
+  const line = handLine(start, y, settings);
+
+  return { ...line, samples: { x: [0], y: [y], pressure: [0.5], turn: [0] } };
+}
+
+/** The runs of samples with the pen down, and the longest way between two samples that touch one after the other. */
+function penDown(performance) {
+  let runs = 0;
+  let longest = 0;
+
+  for (let index = 0; index < performance.height.length; index += 1) {
+    if (performance.height[index] !== 0) {
+      continue;
+    }
+
+    if (index === 0 || performance.height[index - 1] !== 0) {
+      runs += 1;
+    } else {
+      longest = Math.max(longest, Math.hypot(performance.x[index] - performance.x[index - 1], performance.y[index] - performance.y[index - 1]));
+    }
+  }
+
+  return { runs, longest };
+}
+
+function exportAndOpen(strokes) {
+  const svg = exportPenSvg({ strokes, page: PAGE, paper: describePaper(DEFAULT_SETTINGS) });
+
+  return drawingFromPenSvg(svg);
+}
+
+/** Each stroke of the opened drawing is one run of its own, with its own ink, also when exported and opened again. */
+function assertKeptApart(strokes) {
+  const inks = strokes.map(({ ink }) => ink);
+  let drawing = exportAndOpen(strokes);
+
+  for (let round = 0; round < 2; round += 1) {
+    const { runs, longest } = penDown(drawing.performance);
+    const again = strokesFromPerformance(drawing.performance, drawing.settings);
+
+    assert.equal(runs, strokes.length);
+    assert.ok(longest < LINE_STEP_MM, `a step of ${longest} mm with the pen down`);
+    assert.deepEqual(again.map(({ ink }) => ink), inks);
+    drawing = exportAndOpen(again);
+  }
+}
+
+test("strokes drawn one straight after another stay apart when an SVG is opened", () => {
+  for (const count of [2, 3]) {
+    // Each starts where the one before stopped, as the playground times lines drawn by hand.
+    const strokes = [RED, BLUE, RED].slice(0, count).map((tool, run) => handLine(run * 0.2, run * 10, { ...DEFAULT_SETTINGS, ...tool }));
+
+    assertKeptApart(strokes);
+  }
+});
+
+test("strokes that overlap by a sample, or start off the clock's samples, stay apart when an SVG is opened", () => {
+  const step = 1 / SAMPLES_PER_SECOND;
+
+  for (const starts of [[0, 0.2 - step, 0.4 - 2 * step], [0.0013, 0.2013, 0.4013]]) {
+    assertKeptApart([RED, BLUE, RED].map((tool, run) => handLine(starts[run], run * 10, { ...DEFAULT_SETTINGS, ...tool })));
+  }
+});
+
+test("a dot between two lines stays apart from both when an SVG is opened", () => {
+  for (const offset of [0, 0.0007]) {
+    const red = { ...DEFAULT_SETTINGS, ...RED };
+    const blue = { ...DEFAULT_SETTINGS, ...BLUE };
+
+    assertKeptApart([handLine(0, 0, red), handDot(0.2 + offset, 10, blue), handLine(0.2 + offset, 20, red)]);
+  }
+});
+
+test("a gap with the pen up is kept as it is when an SVG is opened", () => {
+  const drawing = exportAndOpen([handLine(0, 0, DEFAULT_SETTINGS), handLine(1.5, 10, DEFAULT_SETTINGS)]);
+  const second = drawing.performance.height.findIndex((value, index) => value === 0 && index > 0.5 * SAMPLES_PER_SECOND);
+
+  assert.equal(second, 1.5 * SAMPLES_PER_SECOND);
 });
