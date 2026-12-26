@@ -43,6 +43,9 @@ function describeLength(mm) {
   return mm < 1000 ? `${Math.round(mm)} mm` : `${(mm / 1000).toFixed(1)} m`;
 }
 
+/** The preview has no ink to work, so it shows where these tools go. */
+const WET_COLOURS = { water: "#78cbe0", smudge: "#7d8795", blow: "#9fb7c9" };
+
 /** Draws the lines of a plot as they are, without ink. `place` is the part that shows. */
 function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
   const ratio = globalThis.devicePixelRatio || 1;
@@ -59,11 +62,12 @@ function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
   context.lineJoin = "round";
 
   for (const { xs, ys, pen, rests } of plot.lines) {
-    const { inkColor, nibWidth, pen: kind } = plot.pens[pen];
+    const { inkColor, nibWidth, wetRadius, pen: kind } = plot.pens[pen];
+    const wetColour = WET_COLOURS[kind];
 
-    context.strokeStyle = inkColor;
-    context.globalAlpha = kind === "highlighter" ? 0.5 : 0.9;
-    context.lineWidth = Math.max(nibWidth, 0.7 / scale);
+    context.strokeStyle = wetColour ?? inkColor;
+    context.globalAlpha = wetColour ? 0.3 : kind === "highlighter" ? 0.5 : 0.9;
+    context.lineWidth = wetColour ? wetRadius * 2 : Math.max(nibWidth, 0.7 / scale);
     context.beginPath();
     context.moveTo(xs[0], ys[0]);
 
@@ -72,6 +76,10 @@ function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
     }
 
     context.stroke();
+
+    if (wetColour) {
+      continue;
+    }
 
     // A blot grows for as long as the pen rests.
     for (const { index, seconds } of xs.length === 1 ? [{ index: 0, seconds: 0 }, ...rests] : rests) {

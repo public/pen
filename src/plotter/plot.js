@@ -51,6 +51,20 @@ const PEN_NUMBERS = {
 };
 const PEN_COLOURS = ["inkColor", "sheenColor", "thickColor"];
 const PEN_KINDS = ["fountain-pen", "rollerball", "gel", "felt-tip", "highlighter", "embossing-tool"];
+/** These work the ink that is there already, which only the ink on the page can do. */
+const WET_KINDS = ["water", "smudge", "blow"];
+const WET_NUMBERS = { wetRadius: [1, 20], wetStrength: [0.1, 2] };
+
+export function isWetKind(kind) {
+  return WET_KINDS.includes(kind);
+}
+
+/** The lines that a machine can draw. `leftOut` says how many it cannot. */
+export function keepPenLines(plot) {
+  const lines = plot.lines.filter(({ pen }) => !isWetKind(plot.pens[pen].pen));
+
+  return { ...plot, lines, leftOut: plot.lines.length - lines.length };
+}
 
 /** What it may say about the paper and the light. The rest is as on the page. */
 const LOOK_NUMBERS = {
@@ -81,6 +95,10 @@ function checkSettings(raw, numbers, colours) {
 }
 
 function checkPen(raw) {
+  if (isWetKind(raw?.pen)) {
+    return { pen: raw.pen, ...checkSettings(raw, WET_NUMBERS, []) };
+  }
+
   return { pen: PEN_KINDS.includes(raw?.pen) ? raw.pen : "fountain-pen", ...checkSettings(raw, PEN_NUMBERS, PEN_COLOURS) };
 }
 
@@ -280,14 +298,39 @@ function turnRound(line) {
 
 /**
  * Puts the lines of each pen in an order with less travelling: always on to the nearest end of any line that is left. The ends are
- * kept in squares, and the search goes outwards from the pen, so thousands of lines take a moment.
+ * kept in squares, and the search goes outwards from the pen, so thousands of lines take a moment. No line moves past water, smudge or
+ * blow, and those stay as they are, as what they do depends on what is there and which way they go.
  */
 export function shortenTravel(plot) {
   const ordered = [];
   let from = { x: 0, y: 0 };
+  let waitingLines = [];
 
-  plot.pens.forEach((_, pen) => {
-    const lines = plot.lines.filter((line) => line.pen === pen);
+  for (const line of plot.lines) {
+    if (isWetKind(plot.pens[line.pen].pen)) {
+      orderWaiting();
+      ordered.push(line);
+      from = { x: line.xs.at(-1), y: line.ys.at(-1) };
+    } else {
+      waitingLines.push(line);
+    }
+  }
+
+  orderWaiting();
+
+  return { ...plot, lines: ordered };
+
+  function orderWaiting() {
+    const present = waitingLines;
+
+    waitingLines = [];
+
+    if (present.length > 0) {
+      plot.pens.forEach((_, pen) => orderLines(present.filter((line) => line.pen === pen)));
+    }
+  }
+
+  function orderLines(lines) {
     const across = Math.max(1, Math.ceil(Math.sqrt(lines.length)));
     const size = Math.max(plot.width, plot.height) / across;
     const squares = new Map();
@@ -350,9 +393,7 @@ export function shortenTravel(plot) {
       ordered.push(line);
       from = { x: line.xs.at(-1), y: line.ys.at(-1) };
     }
-  });
-
-  return { ...plot, lines: ordered };
+  }
 }
 
 /**
@@ -363,7 +404,11 @@ export function placePlot(plot, { left, right, top, bottom }) {
   const scale = Math.min(1, (right - left) / plot.width, (top - bottom) / plot.height);
   const middleX = (left + right) / 2;
   const middleY = (top + bottom) / 2;
-  const pens = plot.pens.map((pen) => (pen.nibWidth ? { ...pen, nibWidth: Math.max(0.12, pen.nibWidth * scale) } : pen));
+  const pens = plot.pens.map((pen) => ({
+    ...pen,
+    ...(pen.nibWidth && { nibWidth: Math.max(0.12, pen.nibWidth * scale) }),
+    ...(pen.wetRadius && { wetRadius: Math.max(0.5, pen.wetRadius * scale) }),
+  }));
 
   return {
     scale,

@@ -4,6 +4,7 @@ import { feltPen } from "./felt-pen.js";
 import { fountainPen } from "./fountain-pen.js";
 import { highlighter } from "./highlighter.js";
 import { smudge } from "./smudge.js";
+import { blow, water } from "./wet-tools.js";
 
 export const PENS = {
   [fountainPen.id]: fountainPen,
@@ -13,6 +14,8 @@ export const PENS = {
   [highlighter.id]: highlighter,
   [smudge.id]: smudge,
   [embossingTool.id]: embossingTool,
+  [water.id]: water,
+  [blow.id]: blow,
 };
 
 /** Whether this pen lays down a broad band rather than a round stroke. */

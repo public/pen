@@ -18,6 +18,15 @@ export function putPenDown(simulation, footprint, from, to, seconds, pressure) {
   }
 }
 
+/** The same with any tool, also one that is no pen, such as the water brush. */
+export function touchPaper(simulation, medium, settings, from, to, seconds, pressure, turn) {
+  if (medium.work) {
+    medium.work(simulation, settings, { from, to, seconds, pressure });
+  } else {
+    putPenDown(simulation, findFootprint(medium, settings, pressure, turn), from, to, seconds, pressure);
+  }
+}
+
 /** The part of the nib that touches the paper, with the pen turned by this many degrees from how it is usually held. */
 export function findFootprint(medium, settings, pressure, turn) {
   const footprint = medium.footprint(settings, pressure);

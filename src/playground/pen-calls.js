@@ -104,6 +104,9 @@ export const PEN_WORDS = {
   glow: "fluorescence", feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
 };
 
+/** The same for pen("water"), pen("smudge") and pen("blow"). */
+export const WET_WORDS = { radius: "wetRadius", strength: "wetStrength" };
+
 /** The same for paper(…) and light(…). */
 export const PAPER_WORDS = {
   color: "paperColor", colour: "paperColor", ruling: "ruling", weight: "paperWeight", seeThrough: "seeThrough", absorbency: "absorbency", feathering: "feathering", wicking: "wicking", whiskers: "whiskers", roughness: "tooth", grain: "toothSize", pressing: "pressing", mottle: "mottle", fibreLength: "fibreLength", fibreWidth: "fibreWidth", fibreAlignment: "fibreAlignment", fibres: "fibres", strands: "strands", gloss: "gloss", softness: "softness", laid: "laid", scatter: "scatter",
@@ -232,7 +235,8 @@ export function rewritePenCall(code, start, { kind = null, values = {} }) {
 
   const { text } = call;
   const read = readPenOptions(text);
-  const added = writeOptions(values, PEN_WORDS);
+  const words = Object.values(WET_WORDS).some((key) => key in values) ? WET_WORDS : PEN_WORDS;
+  const added = writeOptions(values, words);
   const kindText = kind ? JSON.stringify(wordOfKind(kind)) : null;
   const edits = [];
 
@@ -243,7 +247,7 @@ export function rewritePenCall(code, start, { kind = null, values = {} }) {
   }
 
   if (read.list) {
-    edits.push(...editList(text, read, values, PEN_WORDS));
+    edits.push(...editList(text, read, values, words));
   } else if (read.kind && added.length > 0) {
     edits.push(read.other ? { ...read.other, text: `{ ...${read.other.text}, ${added.join(", ")} }` } : { start: read.kind.end, end: read.kind.end, text: `, { ${added.join(", ")} }` });
   }

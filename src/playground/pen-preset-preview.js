@@ -66,10 +66,10 @@ export function drawPenPresetPreview(settings, seed = 1) {
   const surface = paperFor(settings);
   const raw = previewPath();
 
-  if ((settings.wetTool && settings.wetTool !== "none") || settings.pen === "smudge") {
+  if ((settings.wetTool && settings.wetTool !== "none") || medium.isWet) {
     const d = smoothPath(raw);
     const width = Math.min(HEIGHT * 0.68, settings.wetRadius * PX_PER_MM * PREVIEW_SCALE);
-    const wet = settings.pen === "smudge" ? "smudge" : settings.wetTool;
+    const wet = medium.isWet ? settings.pen : settings.wetTool;
     const outer = wet === "water" ? "#78cbe0" : wet === "smudge" ? "#7d8795" : "#9fb7c9";
     const inner = wet === "water" ? "#9fe4f4" : wet === "smudge" ? "#aab2be" : "#d5e3ec";
     const opacity = wet === "smudge" ? ".38" : ".45";

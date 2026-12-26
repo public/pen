@@ -2,6 +2,7 @@
 export const smudge = {
   id: "smudge",
   label: "Smudge",
+  isWet: true,
 
   footprint(settings) {
     const across = Math.max(0.5, settings.wetRadius ?? 5);

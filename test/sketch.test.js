@@ -15,13 +15,16 @@ import { buildSketchProgram, readPenCalls } from "../src/plotter/sketch-runner.j
 import { findSheetView, planSheet } from "../src/playground/sketch-ink.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { chooseSeed } from "../src/playground/seed-tooltip.js";
-import { findSeedCallAt, LIGHT_WORDS, PAPER_WORDS, PEN_WORDS, readPenOptions, rewriteLook, rewritePenCall, withSeed } from "../src/playground/pen-calls.js";
+import { findSeedCallAt, LIGHT_WORDS, PAPER_WORDS, PEN_WORDS, WET_WORDS, readPenOptions, rewriteLook, rewritePenCall, withSeed } from "../src/playground/pen-calls.js";
 import { hasSetting, likePreset } from "../src/playground/pen-editor.js";
 import { likePaper } from "../src/playground/look-tooltips.js";
 import { dressLook, LIGHT_KEYS, PAPER_KEYS } from "../src/playground/plot-pens.js";
 import { PAPER_PRESET_KEYS } from "../src/presets/paper-presets.js";
 import { CONTROL_GROUPS } from "../src/playground/control-groups.js";
-import { checkPlot } from "../src/plotter/plot.js";
+import { checkPlot, keepPenLines, shortenTravel } from "../src/plotter/plot.js";
+import { writeGCode } from "../src/export/g-code.js";
+import { writePlotterSvg } from "../src/export/plotter-svg.js";
+import { listWorkedStretches } from "../src/playground/replay-performance.js";
 
 const run = (code, options) => runTrustedSketch(code, options);
 const round = (values) => Array.from(values, (value) => Math.round(value * 100) / 100);
@@ -401,4 +404,48 @@ test("a sketch takes every setting that the pen editor writes", () => {
   assert.equal(hasSetting("embossing-tool", "inkColor"), false);
   assert.equal(likePreset({ pen: "gel", inkColor: "#ffffff", opacity: 0.9 }).inkColor, "#ffffff");
   assert.equal("flex" in likePreset({ pen: "gel", flex: 1 }), false);
+});
+
+test("a sketch can take up water, smudge and blow, with a radius and a strength", () => {
+  for (const kind of ["water", "smudge", "blow"]) {
+    const [pen] = checkPlot(run(`pen("${kind}", { radius: 8, strength: 1.5 }); line(1, 1, 9, 9);`)).pens;
+
+    assert.deepEqual(pen, { pen: kind, wetRadius: 8, wetStrength: 1.5 });
+    assert.equal(penOfWord(kind), kind);
+    assert.deepEqual(["wetRadius", "nibWidth", "inkColor"].map((key) => hasSetting(kind, key)), [true, false, false]);
+  }
+
+  // Another kind can be put in without taking the options out.
+  assert.deepEqual(checkPlot(run('pen("smudge", { color: "red", width: 2 }); dot(5, 5);')).pens, [{ pen: "smudge" }]);
+  assert.deepEqual(checkPlot(run('pen("gel", { radius: 8 }); dot(5, 5);')).pens, [{ pen: "gel" }]);
+  assert.throws(() => run('pen("smudge", { radios: 8 })'), /smudge has no "radios". It can have radius, strength/);
+
+  const code = 'pen("smudge", { strength: 1 });';
+  const edit = rewritePenCall(code, 0, { values: { [WET_WORDS.radius]: 7, [WET_WORDS.strength]: 0.5 } });
+
+  assert.equal(edit.text, 'pen("smudge", { strength: 0.5, radius: 7 })');
+});
+
+test("a shorter way does not move lines past a smudge, and a machine gets only the lines", () => {
+  const plot = checkPlot(run(`const ink = pen("gel"); const finger = pen("smudge");
+    ink.line(90, 9, 80, 9); ink.line(1, 1, 9, 1);
+    finger.line(50, 50, 20, 50);
+    ink.line(70, 9, 60, 9); ink.line(2, 2, 9, 2);`));
+  const shorter = shortenTravel(plot);
+
+  assert.deepEqual(shorter.lines.map(({ pen }) => pen), [0, 0, 1, 0, 0]);
+  assert.deepEqual(shorter.lines[2].xs, [50, 20]);
+  assert.deepEqual(shorter.lines.slice(0, 2).map(({ ys }) => ys[0]).sort(), [1, 9]);
+
+  const forMachine = keepPenLines(plot);
+
+  assert.deepEqual([forMachine.lines.length, forMachine.leftOut], [4, 1]);
+  assert.doesNotMatch(writeGCode(forMachine) + writePlotterSvg(forMachine), /smudge/);
+});
+
+test("ink that is smudged later is given the time to dry, also when all is drawn at once", () => {
+  const tools = [["gel", 0], ["smudge", 20], ["gel", 22], ["water", 25], ["gel", 26], ["blow", 60]].map(([pen, from]) => ({ from, tool: { pen } }));
+
+  assert.deepEqual(listWorkedStretches({ tools }), [[12, 26], [52, Infinity]]);
+  assert.deepEqual(listWorkedStretches({ tools: tools.slice(0, 1) }), []);
 });

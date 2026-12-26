@@ -14,7 +14,7 @@ import { SvgScene } from "../renderer/svg/svg-scene.js";
 import { describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkPace } from "../simulation/ink-pace.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
-import { findFootprint, putPenDown } from "../simulation/pen-contact.js";
+import { touchPaper } from "../simulation/pen-contact.js";
 import { countSteps } from "../simulation/sheet-recording.js";
 import { keepPen } from "./kept-pen.js";
 import { namePens } from "./named-pens.js";
@@ -283,7 +283,7 @@ export class SketchInk {
         const next = playground.readPerformance(time + span, performance);
 
         if (previous.touching && next.touching) {
-          putPenDown(simulation, findFootprint(held.medium, held.toolSettings, next.pressure, next.turn), previous, next, span, next.pressure);
+          touchPaper(simulation, held.medium, held.toolSettings, previous, next, span, next.pressure, next.turn);
         }
 
         previous = next;

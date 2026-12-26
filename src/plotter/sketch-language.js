@@ -8,12 +8,15 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const PAPERS = { A3: [297, 420], A4: [210, 297], A5: [148, 210], A6: [105, 148], A7: [74, 105], LETTER: [215.9, 279.4], LEGAL: [215.9, 355.6], POSTCARD: [101.6, 152.4] };
   const KINDS = {
     fountain: "fountain-pen", "fountain-pen": "fountain-pen", rollerball: "rollerball", gel: "gel", "felt-tip": "felt-tip", highlighter: "highlighter", embossing: "embossing-tool", "embossing-tool": "embossing-tool",
+    water: "water", smudge: "smudge", blow: "blow",
   };
   const OPTIONS = {
     color: "inkColor", colour: "inkColor", width: "nibWidth", flow: "flow", flex: "flex", stub: "stub", angle: "nibAngle", sheen: "sheen", sheenColor: "sheenColor", shimmer: "shimmer", strength: "strength", opacity: "opacity",
     glow: "fluorescence",
     feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
   };
+  /** What water, smudge and blow can have. They leave out the options of a pen, and a pen leaves out theirs. */
+  const WET_OPTIONS = { radius: "wetRadius", strength: "wetStrength" };
   const PAPER_OPTIONS = {
     color: "paperColor", colour: "paperColor", ruling: "ruling", weight: "paperWeight", seeThrough: "seeThrough", absorbency: "absorbency", feathering: "feathering", wicking: "wicking", whiskers: "whiskers", roughness: "tooth", grain: "toothSize", pressing: "pressing", mottle: "mottle", fibreLength: "fibreLength", fibreWidth: "fibreWidth", fibreAlignment: "fibreAlignment", fibres: "fibres", strands: "strands", gloss: "gloss", softness: "softness", laid: "laid", scatter: "scatter",
   };
@@ -310,10 +313,19 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
       takeLook(options, LIGHT_OPTIONS, "the light");
     },
     pen(kind = "fountain", options = {}) {
-      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter or embossing`) };
+      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter, embossing, water, smudge or blow`) };
+      const own = ["water", "smudge", "blow"].includes(pen.pen) ? WET_OPTIONS : OPTIONS;
 
       for (const [name, value] of Object.entries(options)) {
-        const key = OPTIONS[name] ?? fail(`a pen has no "${name}". It can have ${Object.keys(OPTIONS).filter((option) => option !== "colour").join(", ")}`);
+        const key = own[name];
+
+        if (!key) {
+          if (OPTIONS[name] || WET_OPTIONS[name]) {
+            continue;
+          }
+
+          fail(`${own === OPTIONS ? "a pen" : kind} has no "${name}". It can have ${Object.keys(own).filter((option) => option !== "colour").join(", ")}`);
+        }
 
         pen[key] = key.endsWith("Color") ? String(value) : number(value, `${name} of the pen`);
       }

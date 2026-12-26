@@ -1,7 +1,8 @@
 import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
 import { mediumAt } from "../renderer/svg/pen-mark.js";
 import { describeInkPhysics } from "../simulation/ink-properties.js";
-import { findFootprint, putPenDown } from "../simulation/pen-contact.js";
+import { touchPaper } from "../simulation/pen-contact.js";
+import { PENS } from "../simulation/pens.js";
 import { countSteps } from "../simulation/sheet-recording.js";
 
 /*
@@ -19,6 +20,45 @@ const STEPS_AT_ONCE = 12;
 const FAST_SETTLE_SECONDS = 1 / 60;
 const FAST_MOST_STAMPS = 6144;
 const FAST_STEPS = 2;
+/** Ink is dry after about this long, so what was drawn earlier than this before a smudge need not be drawn slowly. */
+const LEAD_SECONDS = 8;
+/** All the leads of a drawing together, so that one that takes turns between pen and finger does not take minutes. */
+const MOST_LEAD_SECONDS = 48;
+
+const worked = new WeakMap();
+
+/** When ink is smudged, blown or wetted, with the time before in which it dries: [from, until] in seconds, in order. */
+export function listWorkedStretches({ tools = [] }) {
+  if (!worked.has(tools)) {
+    const isWet = ({ tool }) => Boolean(PENS[tool?.pen]?.isWet);
+    const lead = Math.min(LEAD_SECONDS, MOST_LEAD_SECONDS / Math.max(1, tools.filter(isWet).length));
+    const stretches = [];
+
+    tools.forEach((entry, index) => {
+      if (isWet(entry)) {
+        const from = Math.max(0, entry.from - lead);
+        const until = tools[index + 1]?.from ?? Infinity;
+        const last = stretches.at(-1);
+
+        if (last && from <= last[1]) {
+          last[1] = until;
+        } else {
+          stretches.push([from, until]);
+        }
+      }
+    });
+    worked.set(tools, stretches);
+  }
+
+  return worked.get(tools);
+}
+
+/** How long until the next such stretch: 0 within one, and Infinity if none is left. */
+export function findWorkedTime(performance, time) {
+  const next = listWorkedStretches(performance).find(([, until]) => time < until - 1e-6);
+
+  return next ? (next[0] - time > 1e-6 ? next[0] - time : 0) : Infinity;
+}
 
 /** The tool the performance holds at a time: the last one that has started. */
 function toolAt(tools, time) {
@@ -63,8 +103,19 @@ export async function replayPerformance(simulation, performance, settings, quali
     simulation.advance(seconds, steps, physics, held.medium.delivery(held.toolSettings));
   }
 
+  /** Moves the ink on to this time with the tool that has been in use. */
+  function moveOn(time, { medium, toolSettings }) {
+    const seconds = time - chunkStart;
+
+    simulation.advance(seconds, countSteps(quality, seconds), describeInkPhysics(toolSettings), medium.delivery(toolSettings));
+    chunkStart = time;
+  }
+
+  let wasTimed = !fast;
+
   for (let index = 0; index < end; index += 1) {
     const time = index / SAMPLES_PER_SECOND;
+    const isTimed = !fast || findWorkedTime(performance, time) === 0;
     const tool = toolAt(performance.tools, time);
     const { medium, toolSettings } = mediumAt(performance, settings, time);
 
@@ -72,13 +123,33 @@ export async function replayPerformance(simulation, performance, settings, quali
       continue;
     }
 
+    if (isTimed !== wasTimed) {
+      if (!isTimed && held && time > chunkStart) {
+        moveOn(time, held);
+      } else if (isTimed && simulation.stampCount > 0) {
+        settleFast();
+      }
+
+      chunkStart = time;
+      wasTimed = isTimed;
+    }
+
     // As while drawing: the ink already on the sheet stops following the pen that has been put down.
     if (held && (held.tool !== tool || held.medium !== medium)) {
-      if (fast) {
+      const hasTouched = simulation.stampCount > 0;
+
+      // Its last touches get its own ink, not that of the next pen.
+      if (isTimed && time > chunkStart) {
+        moveOn(time, held);
+      }
+
+      if (held.medium.isWet || medium.isWet) {
+        simulation.keepInk(held.toolSettings, describeInkPhysics(held.toolSettings), held.medium.delivery(held.toolSettings));
+      } else if (!isTimed) {
         if (simulation.stampCount > 0) {
           settleFast();
         }
-      } else if (simulation.stampCount > 0) {
+      } else if (hasTouched) {
         simulation.keepInk(held.toolSettings, describeInkPhysics(held.toolSettings), held.medium.delivery(held.toolSettings));
       }
     }
@@ -86,14 +157,13 @@ export async function replayPerformance(simulation, performance, settings, quali
     if (height[index] === 0 && height[index + 1] === 0) {
       const penPressure = Math.max(0, Math.min(1, pressure[index + 1]));
       const penTurn = turn?.[index + 1] ?? 0;
-      const footprint = findFootprint(medium, toolSettings, penPressure, penTurn);
 
-      putPenDown(simulation, footprint, { x: x[index], y: y[index] }, { x: x[index + 1], y: y[index + 1] }, 1 / SAMPLES_PER_SECOND, penPressure);
+      touchPaper(simulation, medium, toolSettings, { x: x[index], y: y[index] }, { x: x[index + 1], y: y[index + 1] }, 1 / SAMPLES_PER_SECOND, penPressure, penTurn);
     }
 
     held = { tool, toolSettings, medium };
 
-    if (fast) {
+    if (!isTimed) {
       if (simulation.stampCount >= FAST_MOST_STAMPS) {
         settleFast();
         fastSettles += 1;
@@ -109,10 +179,7 @@ export async function replayPerformance(simulation, performance, settings, quali
     const reached = (index + 1) / SAMPLES_PER_SECOND;
 
     if (reached - chunkStart >= STEP_SECONDS || index === end - 1) {
-      const seconds = reached - chunkStart;
-
-      simulation.advance(seconds, countSteps(quality, seconds), describeInkPhysics(toolSettings), medium.delivery(toolSettings));
-      chunkStart = reached;
+      moveOn(reached, held);
       chunks += 1;
 
       if (chunks % STEPS_AT_ONCE === 0) {

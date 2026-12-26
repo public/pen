@@ -15,7 +15,7 @@ import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
 import { addAllTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, drainGpuTrash, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk, takeInkAsync } from "../simulation/ink-snapshot.js";
-import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
+import { describeLine, findFootprint, touchPaper } from "../simulation/pen-contact.js";
 import { PENS, inkColourOf } from "../simulation/pens.js";
 import { SheetRecording, replaySheet } from "../simulation/sheet-recording.js";
 import { PointerConditioner, PressureSmoother, orientationFromPointer } from "../hand/pointer-conditioning.js";
@@ -40,7 +40,7 @@ import { connectModelReadout } from "./model-readout.js";
 import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { updateOlderDrawing } from "./older-highlighter.js";
 import { chooseRenderer, findRendererName, isSoftwareRenderer } from "./renderer-choice.js";
-import { replayPerformance } from "./replay-performance.js";
+import { findWorkedTime, replayPerformance } from "./replay-performance.js";
 import { DrawingFile, UNTITLED, connectDrawings, keepDrawing, openDrawing } from "./saved-drawings.js";
 import { connectSaving, saveDrawing } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
@@ -1671,10 +1671,15 @@ export class Playground {
     }
 
     while (this.isPerforming) {
+      const { performance, time } = this.freehand?.writing ?? this;
+      // Ink that is smudged later has to be as dry by then as if it had been drawn slowly.
+      const untilWorked = findWorkedTime(performance, time);
+      const seconds = untilWorked > 0 ? Math.min(FINISHING_STEP_SECONDS, untilWorked) : 1 / 60;
+
       if (this.freehand) {
-        this.moveWritingPen(FINISHING_STEP_SECONDS);
+        this.moveWritingPen(seconds);
       } else {
-        this.movePerformedPen(FINISHING_STEP_SECONDS);
+        this.movePerformedPen(seconds);
       }
 
       this.keepEarlierInk();
@@ -2158,7 +2163,7 @@ export class Playground {
 
   /** Once another pen touches the sheet, the ink already there stops following the settings. */
   keepEarlierInk() {
-    if (!this.simulation || this.simulation.stampCount === 0) {
+    if (!this.simulation || (this.simulation.stampCount === 0 && !this.medium.isWet)) {
       return;
     }
 
@@ -2199,7 +2204,7 @@ export class Playground {
 
     if (this.svg) {
       // The hand's writing is already planned as strokes; only the lines you draw yourself arrive here.
-      if (this.freehand) {
+      if (this.freehand && !this.medium.isWet) {
         this.svgScene.penDown({ x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure, this.toolSettings, this.medium, turn);
       }
 
@@ -2213,9 +2218,7 @@ export class Playground {
 
     this.touchedWith = { tool: this.tool, medium: this.medium };
 
-    const footprint = findFootprint(this.medium, this.toolSettings, pressure, turn);
-
-    putPenDown(this.simulation, footprint, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure);
+    touchPaper(this.simulation, this.medium, this.toolSettings, { x: fromX, y: fromY }, { x: toX, y: toY }, seconds, pressure, turn);
   }
 
   /** Starts a stroke for the export, timed after what the planned hand has already done. */
@@ -2410,12 +2413,11 @@ export class Playground {
       travelled += Math.hypot(motion.x - from.x, motion.y - from.y);
     });
 
-    if (wetTool && down && !this.svg) {
-      if (this.settings.wetTool === "blow") {
-        this.applyBlowStroke(start, { x: motion.x, y: motion.y }, seconds);
-      } else {
-        this.applyWaterStroke(start, { x: motion.x, y: motion.y }, seconds);
-      }
+    if (wetTool && down && this.simulation) {
+      PENS[this.settings.wetTool].work(this.simulation, this.settings, {
+        from: start, to: { x: motion.x, y: motion.y }, seconds, pressure: this.freehand.pressure ?? 1, direction: this.penDirection,
+      });
+      this.needsDrawing = true;
     }
 
     this.penSpeed = seconds > 0 ? travelled / seconds : 0;
@@ -2448,53 +2450,6 @@ export class Playground {
 
     this.putPenDown(from.x, from.y, x, y, span, pen.pressure, pen.penTurn ?? 0);
     this.rememberPoint(0.35);
-  }
-
-  applyWaterStroke(from, to, seconds) {
-    const { settings, simulation, freehand } = this;
-
-    if (!simulation || !freehand) {
-      return;
-    }
-
-    const pressure = freehand.pressure ?? 1;
-
-    simulation.applyWetStroke({
-      mode: settings.wetTool,
-      from,
-      to,
-      seconds,
-      radius: settings.wetRadius,
-      amount: settings.wetStrength * (0.35 + 0.65 * pressure),
-      absorbency: settings.absorbency * settings.soaking,
-    });
-    this.needsDrawing = true;
-  }
-
-  applyBlowStroke(from, to, seconds) {
-    const { settings, simulation, freehand } = this;
-
-    if (!simulation || !freehand) {
-      return;
-    }
-
-    let end = to;
-    const distance = Math.hypot(to.x - from.x, to.y - from.y);
-
-    if (distance < 1e-3) {
-      const direction = this.penDirection ?? { x: 1, y: 0 };
-      end = { x: from.x + direction.x * 0.5, y: from.y + direction.y * 0.5 };
-    }
-
-    const pressure = freehand.pressure ?? 1;
-
-    simulation.setBlow({
-      from,
-      to: end,
-      radius: settings.wetRadius,
-      strength: settings.wetStrength * (0.35 + 0.65 * pressure),
-    });
-    this.needsDrawing = true;
   }
 
   /** Keeps where the pen is for replaying the line, if it is this many mm from the last place kept. */

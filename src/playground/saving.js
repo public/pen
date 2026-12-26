@@ -1,7 +1,7 @@
 import { QUALITY_LEVELS } from "../presets/quality-levels.js";
 import { writeGCode } from "../export/g-code.js";
 import { writePlotterSvg } from "../export/plotter-svg.js";
-import { shortenTravel } from "../plotter/plot.js";
+import { keepPenLines, shortenTravel } from "../plotter/plot.js";
 import { openDialog } from "./dialogs.js";
 import { FinerSheet } from "./finer-sheet.js";
 import { connectGCodeSettings } from "./g-code-settings.js";
@@ -183,6 +183,7 @@ export function connectSaving(playground, button, panel, { keep = (quality, onPr
   const facts = panel.querySelector("[data-g-code-facts]");
   const svgNote = panel.querySelector("[data-svg-note]");
   const plotterNote = panel.querySelector("[data-plotter-note]");
+  const leftOut = panel.querySelectorAll("[data-left-out]");
   const problem = panel.querySelector("[data-export-problem]");
   const submit = panel.querySelector('[type="submit"]');
   const back = panel.querySelector("[data-back]");
@@ -260,6 +261,7 @@ export function connectSaving(playground, button, panel, { keep = (quality, onPr
     back.hidden = format === null;
     listFormats();
     explainSvg();
+    leftOut.forEach((element) => { element.hidden = !(source?.plot.leftOut > 0); });
 
     for (const part of parts) {
       part.hidden = !part.dataset.formats.split(" ").includes(format);
@@ -403,7 +405,7 @@ export function connectSaving(playground, button, panel, { keep = (quality, onPr
 
   return {
     exportLines(lines) {
-      source = lines;
+      source = { ...lines, plot: keepPenLines(lines.plot) };
       choose(null);
       openDialog(panel);
     },

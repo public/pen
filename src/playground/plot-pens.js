@@ -1,6 +1,6 @@
 /** What a plot leaves out about its pens: a plotter starts each kind from one of Pen's presets, and holds it steadily. */
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
-import { checkPlot } from "../plotter/plot.js";
+import { checkPlot, isWetKind } from "../plotter/plot.js";
 import { readColour } from "../plotter/svg-lines.js";
 import { LIGHT_WORDS, PAPER_WORDS } from "./pen-calls.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
@@ -10,6 +10,7 @@ export const LIGHT_KEYS = Object.values(LIGHT_WORDS);
 
 const STARTS = {
   "fountain-pen": "Royal blue", rollerball: "Rollerball, black", gel: "Gel, pink", "felt-tip": "Felt tip, green", highlighter: "Highlighter, yellow", "embossing-tool": "Embossing tool",
+  water: "Water brush", smudge: "Smudge", blow: "Blow",
 };
 /** The width of each kind of pen for a file, which only says how wide a line looks. */
 export const PEN_CHOICES = [
@@ -20,12 +21,18 @@ export const PEN_CHOICES = [
   { id: "highlighter", label: "Highlighter", width: 3 },
   { id: "embossing-tool", label: "Embossing tool", width: 1 },
 ];
+/** What a sketch can take up. A file has only lines, so its layers are for pens. */
+export const SKETCH_CHOICES = [...PEN_CHOICES, { id: "water", label: "Water brush" }, { id: "smudge", label: "Smudge" }, { id: "blow", label: "Blow" }];
 const STEADY = { stub: 0, flex: 0, skipping: 0, pressureVariation: 0, downstrokes: 0, sheen: 0, shimmer: 0, smearing: 0 };
 
 export function dressPen(pen) {
   const preset = PEN_PRESETS.find(({ name }) => name === STARTS[pen.pen]);
   const values = Object.fromEntries(PEN_PRESET_KEYS.map((key) => [key, preset.values[key] ?? DEFAULT_SETTINGS[key]]));
   const dressed = { ...values, ...STEADY, ...pen, highlightWords: false };
+
+  if (isWetKind(pen.pen)) {
+    Object.assign(dressed, { wetTool: "none", wetRadius: pen.wetRadius ?? DEFAULT_SETTINGS.wetRadius, wetStrength: pen.wetStrength ?? DEFAULT_SETTINGS.wetStrength });
+  }
 
   if (pen.pen === "highlighter") {
     dressed.highlightWidth = dressed.nibWidth;

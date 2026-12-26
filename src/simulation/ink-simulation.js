@@ -1433,6 +1433,8 @@ export class InkSimulation {
     }
 
     this.recording?.clear();
+    this.blow = null;
+    this.wetting = null;
     this.hasCover = false;
     this.hasDents = false;
     this.changedAreas = [];
@@ -1879,6 +1881,11 @@ export class InkSimulation {
     return box;
   }
 
+  /** Wets the paper in the next advance. All the strokes until then go on it as one. */
+  addWater({ from, to, seconds, ...rest }) {
+    this.wetting = { ...rest, from: this.wetting?.from ?? { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, seconds: (this.wetting?.seconds ?? 0) + seconds };
+  }
+
   /** Marks a box in mm where a finger, water or breath has changed the ink. */
   markWorked({ left, right, bottom, top }) {
     const current = this.wetAreas[this.wetAreas.length - 1];
@@ -1972,6 +1979,11 @@ export class InkSimulation {
 
   /** Moves the ink on by `seconds`. Returns the area that changed, or null. */
   advance(seconds, steps, physics, delivery) {
+    if (this.wetting) {
+      this.applyWaterStroke(this.wetting);
+      this.wetting = null;
+    }
+
     this.clock += seconds;
     this.moveInk(seconds, delivery);
     this.bendSheet(delivery);
