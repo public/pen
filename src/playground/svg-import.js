@@ -93,7 +93,6 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
 
   const toolsById = new Map();
   const traces = [];
-  const toolOrder = new Map();
 
   for (const values of parsed.tools) {
     if (typeof values.id === "string" && values.id !== "") {
@@ -125,14 +124,15 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
 
   traces.sort((a, b) => a.start - b.start);
 
-  // Remember each tool the first time it appears while walking the traces in time order.
+  // The timeline of switches: going back to an earlier pen is a switch like any other.
+  const tools = [];
+
   for (const trace of traces) {
-    if (!toolOrder.has(trace.tool)) {
-      toolOrder.set(trace.tool, { from: trace.start, tool: trace.tool });
+    if (tools.at(-1)?.tool !== trace.tool) {
+      tools.push({ from: trace.start, tool: trace.tool });
     }
   }
 
-  const tools = [...toolOrder.values()].sort((a, b) => a.from - b.from);
   const lastEnd = traces.reduce((latest, trace) => Math.max(latest, trace.end), 0);
   const duration = Math.max(END_PAUSE, lastEnd + END_PAUSE);
   const count = Math.max(2, Math.ceil(duration * SAMPLES_PER_SECOND) + 1);

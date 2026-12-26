@@ -123,3 +123,37 @@ test("opening a file without pen drawing metadata is refused", () => {
   assert.throws(() => drawingFromPenSvg('<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"/></svg>'), /not a pen SVG/i);
   assert.throws(() => drawingFromPenSvg('<svg><metadata><pen:drawing width="0" height="0"></pen:drawing></metadata></svg>'), /page size/i);
 });
+
+const RED = { pen: "fountain-pen", inkColor: "#aa0000" };
+const BLUE = { pen: "fountain-pen", inkColor: "#0000aa" };
+
+/** Three strokes, each drawn with the tool given for it, exported and opened again. */
+function reopen(strokeTools) {
+  const settings = { ...DEFAULT_SETTINGS };
+  const performance = performanceOf([0, 1, 2].map((run) => [[run * 10, 0], [run * 10 + 5, 0]]));
+  const times = [0, 12 / SAMPLES_PER_SECOND, 24 / SAMPLES_PER_SECOND];
+  performance.tools = strokeTools.map((tool, run) => ({ from: times[run], tool }));
+  const strokes = strokesFromPerformance(performance, settings);
+  const svg = exportPenSvg({ strokes, page: PAGE, paper: describePaper(settings) });
+
+  return { drawing: drawingFromPenSvg(svg), settings };
+}
+
+test("going back to an earlier tool is a switch of its own when an SVG is opened", () => {
+  const { drawing, settings } = reopen([RED, BLUE, RED]);
+  const { tools } = drawing.performance;
+  const inks = ["#aa0000", "#0000aa", "#aa0000"];
+
+  assert.deepEqual(tools.map(({ tool }) => tool.inkColor), inks);
+  assert.ok(tools[0].from < tools[1].from && tools[1].from < tools[2].from);
+  assert.equal(drawing.lastTool, tools[2].tool);
+  // Replay takes each stroke's tool from the timeline at the time the stroke starts.
+  assert.deepEqual(strokesFromPerformance(drawing.performance, settings).map((stroke) => stroke.ink), inks);
+});
+
+test("a repeated tool makes no second switch when an SVG is opened", () => {
+  const { drawing } = reopen([RED, RED, BLUE]);
+
+  assert.deepEqual(drawing.performance.tools.map(({ tool }) => tool.inkColor), ["#aa0000", "#0000aa"]);
+  assert.equal(drawing.lastTool.inkColor, "#0000aa");
+});
