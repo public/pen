@@ -521,6 +521,8 @@ html:has(#workbench[open]) { overflow: visible; }
 .drawings-page header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ma-r2); }
 .drawings-page h1 { flex: 1 1 calc(var(--ma-lh) * 8); margin: 0; font-family: var(--ma-serif); font-size: var(--ma-r5); font-weight: var(--ma-display-weight); line-height: calc(var(--ma-lh) * 2); }
 .drawings-page h2 { margin: var(--ma-h) 0 0; font: var(--ma-weight-strong) var(--ma-size-large) / var(--ma-lh) var(--ma-sans); }
+.drawings-yours { display: flex; flex-wrap: wrap; align-items: end; gap: var(--ma-r2); }
+.drawings-yours h2 { flex: 1; }
 .drawings-page p { margin: 0; }
 .drawings-page p:empty { display: none; }
 .drawing-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--ma-lh) * 10)), 1fr)); gap: var(--ma-r3); margin: 0; padding: 0; list-style: none; }

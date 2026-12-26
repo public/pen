@@ -676,6 +676,8 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     openLinked,
     nameInLink,
     openFile,
+    listKept: () => kept.sketches,
+    bringIn: (sketches) => kept.bringIn(sketches),
     /** A sketch that comes with Pen, as a plot ready to draw. */
     async plotExample({ sketch }, seedOfDrawing) {
       return shortenTravel(preparePlot(await runner.run(withSeed(sketch, seedOfDrawing), { seed: seedOfDrawing }), findColour));

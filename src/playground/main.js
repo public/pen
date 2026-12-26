@@ -2958,7 +2958,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   showCovered();
   refresh();
 
-  return { refresh, refreshSettings: panel.refresh };
+  return { refresh, refreshSettings: panel.refresh, pens: panel.pens, papers: panel.papers };
 }
 
 function connectView(playground, panelRefresh) {
@@ -3757,7 +3757,7 @@ function connectMenu(menu, button) {
 }
 
 /** The drawing's own menu, its name, and the screen with all drawings. */
-function connectDrawing(playground, { link, refreshAll }) {
+function connectDrawing(playground, { link, refreshAll, tools }) {
   const menu = byId("drawing-menu");
   const nameShown = byId("drawing-name");
   const nameInput = byId("drawing-rename");
@@ -3774,6 +3774,10 @@ function connectDrawing(playground, { link, refreshAll }) {
     onProblem: showPassingProblem,
     openForeignFile: (name, text) => plotter.openFile(name, text),
     openCode: (id) => plotter.openSketches(id),
+    others: {
+      list: () => ({ sketches: plotter.listKept(), pens: tools.pens.listOwn(), papers: tools.papers.listOwn() }),
+      bringIn: ({ sketches, pens, papers }) => ({ sketches: plotter.bringIn(sketches), pens: tools.pens.bringIn(pens), papers: tools.papers.bringIn(papers) }),
+    },
   });
   const plotter = connectPlotter(playground, { panel: byId("plotter"), openButton: byId("open-plotter"), onDraw: drawings.replaceSheet });
 
@@ -4066,7 +4070,7 @@ async function start() {
     nameInLink: () => playground.plotter?.nameInLink() ?? null,
     openLinked: (sketch) => playground.plotter.openLinked(sketch),
   });
-  const file = connectDrawing(playground, { link, refreshAll });
+  const file = connectDrawing(playground, { link, refreshAll, tools });
 
   connectHistory(playground);
   connectWorkbench(playground);

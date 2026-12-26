@@ -20,7 +20,7 @@ function downloadByLink(name, blob) {
 }
 
 /** How this page can hand over a file, or null where it cannot. Inside a frame, links that download are blocked, but the page around it may offer its own way. */
-async function findDownload() {
+export async function findDownload() {
   if (window.top === window) {
     return downloadByLink;
   }
@@ -94,6 +94,8 @@ export async function saveDrawing(playground, qualityName, onProgress = () => {}
   playground.takeCanvasBack();
   playground.layFreshSheet();
   playground.draw();
+  // WebGPU only collects its work until then, and the picture would be empty.
+  playground.gl?.flushBatch?.();
 
   // Started before anything else waits, so that it shows the same moment as the ink.
   const drawingPreview = drawPreview(playground.canvas);

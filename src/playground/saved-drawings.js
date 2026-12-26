@@ -1,5 +1,7 @@
-/** The Drawings screen: the drawings kept in this browser, and the examples that come with the page. */
+/** The Drawings screen: the drawings kept in this browser, a file with all you made, and the examples that come with the page. */
 import { EXAMPLE_GROUPS } from "../hand/examples.js";
+import { describeAmounts, findNewDrawings, readEverything, writeEverything } from "./everything-file.js";
+import { findDownload } from "./saving.js";
 import { drawingFromPenSvg, isPenSvg } from "./svg-import.js";
 
 const DATABASE = "pen-playground";
@@ -80,6 +82,11 @@ export function drawPreview(canvas) {
   }
 
   return new Promise((resolve) => preview.toBlob(resolve, "image/webp", 0.85));
+}
+
+/** Stores all of them, or none. */
+function addDrawings(records) {
+  return useDrawings("readwrite", (drawings) => records.map((record) => drawings.add(record)).at(-1));
 }
 
 /** Keeps a drawing under its own `id` if it has one, or else as a new one. Gives back the id. */
@@ -233,12 +240,18 @@ export class DrawingFile {
   }
 }
 
-export function connectDrawings(playground, { file, openButton, panel, onOpen, onProblem, openForeignFile, openCode }) {
+function countEach(stuff) {
+  return Object.fromEntries(Object.entries(stuff).map(([kind, list]) => [kind, list.length]));
+}
+
+/** `others` lists the sketches, pens and papers you made, and brings in those of a file. */
+export function connectDrawings(playground, { file, openButton, panel, onOpen, onProblem, openForeignFile, openCode, others }) {
   const list = panel.querySelector("[data-yours]");
   const examples = panel.querySelector("[data-examples]");
   const note = panel.querySelector('[role="status"]');
   const openFileButton = panel.querySelector("#open-svg");
   const openFileInput = panel.querySelector("#open-svg-file");
+  const everythingInput = panel.querySelector("[data-everything]");
   let working = false;
 
   async function attempt(act) {
@@ -371,6 +384,55 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
     await attempt(refresh);
   }
 
+  function exportEverything() {
+    return attempt(async () => {
+      const download = await findDownload();
+
+      if (!download) {
+        throw new Error("this page cannot download a file");
+      }
+
+      note.textContent = "Exporting…";
+      // What is on the sheet is yours too.
+      await file.makeWay();
+      await refresh();
+      note.textContent = "Exporting…";
+
+      const stuff = { drawings: await useDrawings("readonly", (stored) => stored.getAll()), ...others.list() };
+      const amounts = describeAmounts(countEach(stuff));
+
+      if (!amounts) {
+        note.textContent = "There is nothing of yours to export yet.";
+        return;
+      }
+
+      const now = new Date();
+      const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
+
+      await download(`everything-${day}.pen`, await writeEverything(stuff));
+      note.textContent = `Exported ${amounts}.`;
+    });
+  }
+
+  function importEverything(chosen) {
+    return attempt(async () => {
+      note.textContent = "Importing…";
+
+      const { drawings, ...rest } = await readEverything(chosen);
+      const added = findNewDrawings(await useDrawings("readonly", (stored) => stored.getAll()), drawings);
+
+      if (added.length > 0) {
+        await addDrawings(added);
+      }
+
+      await refresh();
+
+      const amounts = describeAmounts({ drawings: added.length, ...others.bringIn(rest) });
+
+      note.textContent = amounts ? `Added ${amounts}.` : "You have all of that already.";
+    });
+  }
+
   function startNew() {
     return replaceSheet(async () => {
       playground.startNewSheet();
@@ -381,6 +443,17 @@ export function connectDrawings(playground, { file, openButton, panel, onOpen, o
 
   openButton.addEventListener("click", show);
   panel.querySelector("[data-new]").addEventListener("click", startNew);
+  panel.querySelector("[data-export]").addEventListener("click", exportEverything);
+  panel.querySelector("[data-import]").addEventListener("click", () => everythingInput.click());
+  everythingInput.addEventListener("change", () => {
+    const [chosen] = everythingInput.files ?? [];
+
+    everythingInput.value = "";
+
+    if (chosen) {
+      importEverything(chosen);
+    }
+  });
   openFileButton.addEventListener("click", () => openFileInput.click());
   openFileInput.addEventListener("change", () => {
     const [chosen] = openFileInput.files ?? [];

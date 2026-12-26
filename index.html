@@ -269,7 +269,12 @@
           <button type="button" data-new>New drawing</button>
           <form method="dialog"><button type="submit" class="ma-quiet">Back to the page</button></form>
         </header>
-        <h2>Yours</h2>
+        <div class="drawings-yours">
+          <h2>Yours</h2>
+          <button type="button" class="ma-quiet" data-import title="Adds what is in an exported file to what you have here">Import</button>
+          <input type="file" data-everything aria-label="File to import" hidden>
+          <button type="button" class="ma-quiet" data-export title="Your drawings, sketches, pens and papers in one file">Export everything</button>
+        </div>
         <p class="note" role="status"></p>
         <ul class="drawing-list" data-yours></ul>
         <h2>Examples</h2>

@@ -84,6 +84,8 @@ A drawing from another program can be plotted too: choose **Open SVG file** on t
 
 **Drawings** holds your own work and the examples, which open as copies to draw on or replay stroke by stroke. Your drawings are kept in your browser and are not uploaded. The open sheet is stored after each line too, and comes back after a reload or a crash.
 
+**Export everything** puts all you made in one file: your drawings, your sketches with their versions, and the pens and papers you saved. **Import** adds what is in such a file to what you have, in another browser or on another computer. It never replaces anything, and leaves out what is there already.
+
 **Export** gives you:
 
 - **A picture**, at a higher quality than on screen if you like. The strokes are drawn again with finer ink. Leave the paper out and only the ink is saved, on a transparent background.
@@ -119,8 +121,6 @@ python3 -m http.server 4747
 Then go to <http://localhost:4747>. Pen uses WebGPU when the browser has it, and WebGL2 otherwise. Without either, or without a graphics card, it draws the same strokes as SVG, with filters in place of the simulation. You can choose one yourself under **Renderer and quality** in the menu of the drawing.
 
 # Part 2: How it works
-
-The simulation is called Wet Ink, and this part describes it as a paper would.
 
 ## Wet Ink: Real-Time Simulation of Pen, Ink and Paper in the Browser
 

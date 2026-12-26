@@ -6,7 +6,8 @@ import { DEFAULT_SETTINGS } from "./settings.js";
 const STORAGE_KEY = "pen-playground-custom-pens";
 const LONGEST_NAME = 40;
 
-function readPen(raw) {
+/** One from storage or a file, with only what a pen can have, or null. */
+export function readPen(raw) {
   if (!raw || typeof raw.name !== "string" || !raw.values || typeof raw.values !== "object") {
     return null;
   }
@@ -46,11 +47,15 @@ export function loadCustomPens() {
   }
 }
 
+/** Says whether they are stored. */
 export function saveCustomPens(pens) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(pens));
+
+    return true;
   } catch {
     // Storage can be blocked; custom pens still work for this visit.
+    return false;
   }
 }
 

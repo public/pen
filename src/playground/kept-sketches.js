@@ -3,6 +3,15 @@ const STORAGE_KEY = "pen-playground-sketches";
 const LONGEST_NAME = 80;
 const MOST_VERSIONS = 30;
 
+function readSketches(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((sketch) => typeof sketch?.id === "string" && typeof sketch.name === "string" && typeof sketch.code === "string")
+    .map(({ id, name, code, versions }) => ({
+      id, name, code,
+      versions: (Array.isArray(versions) ? versions : []).filter((version) => Number.isFinite(version?.at) && typeof version.code === "string").map(({ at, code: then }) => ({ at, code: then })),
+    }));
+}
+
 export class KeptSketches {
   constructor(storage = globalThis.localStorage) {
     this.storage = storage;
@@ -12,12 +21,7 @@ export class KeptSketches {
     try {
       const kept = JSON.parse(storage?.getItem(STORAGE_KEY) ?? "{}");
 
-      this.sketches = (Array.isArray(kept?.sketches) ? kept.sketches : [])
-        .filter((sketch) => typeof sketch?.id === "string" && typeof sketch.name === "string" && typeof sketch.code === "string")
-        .map(({ id, name, code, versions }) => ({
-          id, name, code,
-          versions: (Array.isArray(versions) ? versions : []).filter((version) => Number.isFinite(version?.at) && typeof version.code === "string").map(({ at, code: then }) => ({ at, code: then })),
-        }));
+      this.sketches = readSketches(kept?.sketches);
       this.last = typeof kept?.last === "string" ? kept.last : null;
     } catch {
       // Without storage they last for this visit.
@@ -33,7 +37,8 @@ export class KeptSketches {
     return this.sketches.find((sketch) => sketch.id === id);
   }
 
-  add(name, code) {
+  /** A sketch under a name and an id that are still free. */
+  create(name, code, versions = []) {
     const names = new Set(this.sketches.map((sketch) => sketch.name));
     let free = name;
 
@@ -42,12 +47,46 @@ export class KeptSketches {
     }
 
     const used = this.sketches.map(({ id }) => Number(/^own-(\d+)$/.exec(id)?.[1] ?? 0));
-    const sketch = { id: `own-${Math.max(0, ...used) + 1}`, name: free, code, versions: [] };
+
+    return { id: `own-${Math.max(0, ...used) + 1}`, name: free, code, versions };
+  }
+
+  add(name, code) {
+    const sketch = this.create(name, code);
 
     this.sketches.push(sketch);
     this.last = sketch.id;
     this.save();
     return sketch;
+  }
+
+  /** Adds sketches from a file, except those that are here with the same code and versions. Gives back how many. Adds all, or throws. */
+  bringIn(raw) {
+    const before = this.sketches;
+    const describe = ({ code, versions }) => JSON.stringify([code, versions]);
+    const known = new Set(before.map(describe));
+
+    this.sketches = [...before];
+
+    for (const sketch of readSketches(raw)) {
+      if (!known.has(describe(sketch))) {
+        known.add(describe(sketch));
+        this.sketches.push(this.create(sketch.name.slice(0, LONGEST_NAME), sketch.code, sketch.versions.slice(-MOST_VERSIONS)));
+      }
+    }
+
+    const added = this.sketches.length - before.length;
+
+    if (added > 0) {
+      try {
+        this.save();
+      } catch (error) {
+        this.sketches = before;
+        throw error;
+      }
+    }
+
+    return added;
   }
 
   change(id, values) {
