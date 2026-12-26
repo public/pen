@@ -55,7 +55,7 @@ export function shapePressure(rawPressure, settings = {}) {
 
 /** Exponential pressure smoothing with a time constant in seconds. */
 export class PressureSmoother {
-  constructor(tau = 0.05, initial = null) {
+  constructor(tau = 0.01, initial = null) {
     this.tau = Math.max(0, tau);
     this.value = Number.isFinite(initial) ? initial : 0;
     this.started = Number.isFinite(initial);
@@ -82,7 +82,9 @@ export class PressureSmoother {
       return this.value;
     }
 
-    const alpha = this.tau / (dt + this.tau);
+    // The share of the way to the target for this step. The exponential form, rather than dt / (dt + tau), covers the
+    // same ground however the time is cut into steps, and the length of a step changes with the frame rate.
+    const alpha = 1 - Math.exp(-dt / this.tau);
 
     this.value += alpha * (target - this.value);
 

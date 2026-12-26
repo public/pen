@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { chooseSettings, linkSketch, readLink, readSketch, rememberForReload } from "../src/playground/settings-link.js";
-import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
+import { chooseSettings, describeInLink, linkSketch, readLink, readSketch, rememberForReload } from "../src/playground/settings-link.js";
+import { DEFAULT_SETTINGS, loadSettings } from "../src/playground/settings.js";
 
 function reload(settings) {
   let saved;
@@ -79,4 +79,25 @@ test("a link can open the Sketch screen, with or without a page behind it", () =
   }
 
   assert.equal(linkSketch("owl", ""), "sketch=owl");
+});
+
+test("pressure smoothing stored under its old name is not read", () => {
+  const storage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => JSON.stringify({ pressureSmoothing: 0.05 }) };
+
+  try {
+    assert.equal(loadSettings().pressureLag, 0.01);
+  } finally {
+    globalThis.localStorage = storage;
+  }
+});
+
+test("a link with the old pressure smoothing name leaves the default", () => {
+  assert.equal(readLink("#draw&pressureSmoothing=0.05").pressureLag, DEFAULT_SETTINGS.pressureLag);
+});
+
+test("a link carries a changed pressure lag", () => {
+  const link = describeInLink({ ...DEFAULT_SETTINGS, pressureLag: 0.1 });
+
+  assert.equal(readLink(link).pressureLag, 0.1);
 });

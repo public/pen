@@ -27,7 +27,9 @@ export const DEFAULT_SETTINGS = {
   pressureInvert: false,
   pressureMin: 0,
   pressureMax: 1,
-  pressureSmoothing: 0.05,
+  // A time constant in seconds. Never call this pressureSmoothing again: values stored under that name, in browsers,
+  // drawings and links, were chosen while the smoothing ran backwards, and would now lag strongly.
+  pressureLag: 0.01,
   speedPressure: 0,
   strokeTurn: 0,
   orientationSmoothing: 0.7,

@@ -3212,7 +3212,7 @@ function connectPointer(playground, viewControls) {
         conditioner,
         balancer,
         resampler,
-        smoother: new PressureSmoother(settings.pressureSmoothing, pressure),
+        smoother: new PressureSmoother(settings.pressureLag, pressure),
         penTurn: started.turn ?? 0,
         down: true,
       };

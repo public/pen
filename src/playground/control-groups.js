@@ -94,7 +94,7 @@ export const CONTROL_GROUPS = [
       { key: "pressureMin", label: "Pressure minimum", min: 0, max: 0.9, step: 0.01, hint: "Keeps light pressure from falling all the way to zero, with a smooth knee" },
       { key: "pressureMax", label: "Pressure maximum", min: 0.05, max: 1, step: 0.01, hint: "Caps the pressure reaching the pen" },
       { key: "pressureInvert", label: "Invert pressure", type: "toggle", hint: "Pressing harder gives less pressure; useful with some stylus drivers" },
-      { key: "pressureSmoothing", label: "Pressure smoothing", min: 0, max: 0.2, step: 0.005, unit: "s", hint: "How slowly pressure follows changes. 0 responds at once" },
+      { key: "pressureLag", label: "Pressure smoothing", min: 0, max: 0.2, step: 0.005, unit: "s", hint: "How slowly pressure follows changes. 0 responds at once" },
       { key: "speedPressure", label: "Speed changes pressure", min: -1, max: 1, step: 0.05, hint: "Above 0 quick strokes press harder; below 0 make them lighter" },
       { key: "strokeTurn", label: "Turn with stroke", min: 0, max: 1, step: 0.01, hint: "Rotates stub and felt tips to follow the direction of movement. The edge angle then behaves as an offset from the stroke direction" },
       { key: "orientationSmoothing", label: "Tilt smoothing", min: 0, max: 0.99, step: 0.01, hint: "Smooths stylus twist and tilt orientation, keeping the shortest turn" },

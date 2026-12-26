@@ -19,11 +19,42 @@ test("pressure shaping leaves neutral settings unchanged and respects bounds", (
   assert.ok(shapePressure(0.25, { pressureSoftness: 0.5 }) > 0.25);
 });
 
-test("pressure smoother follows a 0.05 second time constant", () => {
+/** How far one step takes a smoother from 0 towards 1. */
+function stepFromZero(tau, dt) {
+  return new PressureSmoother(tau, 0).step(1, dt);
+}
+
+test("pressure smoother moves less in a shorter step", () => {
+  assert.ok(stepFromZero(0.05, 0.002) < stepFromZero(0.05, 0.016));
+  assert.ok(stepFromZero(0.05, 0.016) < stepFromZero(0.05, 0.1));
+});
+
+test("pressure smoother moves less with a longer time constant", () => {
+  assert.ok(stepFromZero(0.1, 0.016) < stepFromZero(0.01, 0.016));
+});
+
+test("pressure smoother covers the same ground however the time is cut into steps", () => {
+  const smoother = new PressureSmoother(0.05, 0);
+
+  for (let step = 0; step < 25; step += 1) {
+    smoother.step(1, 0.002);
+  }
+
+  assert.ok(Math.abs(smoother.value - stepFromZero(0.05, 0.05)) < 1e-9);
+  assert.ok(Math.abs(smoother.value - (1 - Math.exp(-1))) < 1e-9);
+});
+
+test("pressure smoother jumps at once with no time constant and ignores a missing target", () => {
+  assert.equal(stepFromZero(0, 0.002), 1);
+
   const smoother = new PressureSmoother(0.05, 0.2);
 
-  assert.ok(Math.abs(smoother.step(1, 0.05) - 0.6) < 1e-9);
-  assert.equal(new PressureSmoother(0.05).step(0.4, 0.016), 0.4);
+  assert.equal(smoother.step(Number.NaN, 0.002), 0.2);
+  assert.equal(smoother.step(null, 0.002), 0.2);
+});
+
+test("pressure smoother starts at its first target when given no initial value", () => {
+  assert.equal(new PressureSmoother(0.05).step(0.4, 0.002), 0.4);
 });
 
 test("orientation filter takes the shortest turn across the wrap", () => {
