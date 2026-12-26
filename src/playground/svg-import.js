@@ -133,7 +133,7 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
   }
 
   const tools = [...toolOrder.values()].sort((a, b) => a.from - b.from);
-  const lastEnd = traces.length > 0 ? Math.max(...traces.map((trace) => trace.end)) : 0;
+  const lastEnd = traces.reduce((latest, trace) => Math.max(latest, trace.end), 0);
   const duration = Math.max(END_PAUSE, lastEnd + END_PAUSE);
   const count = Math.max(2, Math.ceil(duration * SAMPLES_PER_SECOND) + 1);
   const restX = page.width * 0.4;

@@ -359,7 +359,7 @@ function wetStage(mark, frame, entry) {
         wet = true;
         w.strokeStyle = hex(T.map((t) => toSrgb(t ** x)));
         // wet ink is deepest in the line's core, where the film is thickest; its edges are thin film already
-        w.lineWidth = Math.max(...pts.slice(a, b + 1).map((p) => p.w)) * .7;
+        w.lineWidth = pts.slice(a, b + 1).reduce((most, p) => Math.max(most, p.w), 0) * .7;
 
         const reach = w.lineWidth * .5;
 

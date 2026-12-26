@@ -84,10 +84,32 @@ export function loadSettings() {
   }
 }
 
+/** Sliders and the wheel change settings many times a second, so they are stored once that pauses. */
+const SAVE_AFTER_MS = 300;
+
+let unsaved = null;
+let saveTimer = null;
+
+/** Stores the settings as they are after a moment. */
 export function saveSettings(settings) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-  } catch {
-    // Storage can be blocked; the playground works without it.
+  unsaved = settings;
+  saveTimer ??= setTimeout(saveUnsaved, SAVE_AFTER_MS);
+}
+
+/** Stores at once what still waits. For when the page may be about to go. */
+export function saveUnsaved() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+
+  if (unsaved) {
+    const settings = unsaved;
+
+    unsaved = null;
+
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // Storage can be blocked; the playground works without it.
+    }
   }
 }

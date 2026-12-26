@@ -247,6 +247,18 @@ export function coversView({ whole, origin, width, height }, view) {
     || (seen.left >= origin.x - .01 && seen.right <= origin.x + width + .01 && seen.top >= origin.y - .01 && seen.bottom <= origin.y + height + .01);
 }
 
+/** The least and the most of some numbers. A long stroke has more of them than one call of `Math.max` can take. */
+function findRange(values) {
+  let least = Infinity, most = -Infinity;
+
+  for (const value of values) {
+    least = Math.min(least, value);
+    most = Math.max(most, value);
+  }
+
+  return [least, most];
+}
+
 /**
  * One pen stroke as a light-ink mark: the stroke's own cropped picture, in CSS and device pixels, with its
  * `origin` on the canvas so the caller can put it back. `view` is pen's {x, y} in mm from the middle of the
@@ -261,14 +273,15 @@ export function markFromPenStroke(stroke, { page, view, width, height, dpr, seed
   const places = stroke.points.map((p) => ({ ...pageToPixels(p, view, width, height, pixelsPerMillimetre), t: p.t, v: p.v * pixelsPerMillimetre, p: p.p, w: p.w, ...(p.tip && { tip: scaleTip(p.tip, pixelsPerMillimetre) }) }));
   const widths = stroke.points.map((p) => Math.max(.05, p.w * pixelsPerMillimetre));
   // a band's ink fills the tip's whole width, whatever the pressure
-  const widest = Math.max(...widths);
-  const narrowest = stroke.kind === "band" ? widest : Math.min(...widths);
+  const [least, widest] = findRange(widths);
+  const narrowest = stroke.kind === "band" ? widest : least;
   // Keep only the stroke's own picture, with room for its edge, halo and rim. A whole page for every stroke
   // would cost more memory than the drawing is worth.
-  const reach = Math.max(0, ...places.map((p) => (p.tip ? findNibReach(p.tip) : 0)));
+  const reach = findRange(places.map((p) => (p.tip ? findNibReach(p.tip) : 0)))[1];
   const pad = Math.max(widest * .6, reach * 1.1, 4) + 2;
-  const first = Math.min(...places.map((p) => p.x)) - pad, last = Math.max(...places.map((p) => p.x)) + pad;
-  const highest = Math.min(...places.map((p) => p.y)) - pad, lowest = Math.max(...places.map((p) => p.y)) + pad;
+  const [lowX, highX] = findRange(places.map((p) => p.x)), [lowY, highY] = findRange(places.map((p) => p.y));
+  const first = lowX - pad, last = highX + pad;
+  const highest = lowY - pad, lowest = highY + pad;
   // From close by, a stroke is many times the size of the view, and a picture of all of it would take seconds.
   const [left, right] = cut(first, last, width), [top, bottom] = cut(highest, lowest, height);
   const isCut = left > first || right < last || top > highest || bottom < lowest;

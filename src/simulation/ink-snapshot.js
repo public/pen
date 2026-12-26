@@ -377,6 +377,7 @@ export function beginGpuSnapshot(simulation, { previous = null, dirtyTiles = nul
       cols: tileColumns(simulation),
       rows: tileRows(simulation),
       gpu: true,
+      recording: simulation.recording?.mark(),
       blank: true,
       bytes: 0,
     });
@@ -443,6 +444,7 @@ export function beginGpuSnapshot(simulation, { previous = null, dirtyTiles = nul
     cols,
     rows: tileRows(simulation),
     gpu: true,
+    recording: simulation.recording?.mark(),
     bytes,
   });
 
@@ -811,12 +813,13 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
   simulation.drying.hasKept = ink.hasKeptDrying;
   simulation.hasDents = Boolean(ink.hasDents);
   simulation.clock = ink.clock;
-  simulation.wetAreas = ink.wetAreas;
-  simulation.weakSpots = ink.weakSpots;
-  simulation.inkedPlaces = ink.inkedPlaces;
+  // Copies, as the ink goes on changing these while the snapshot stays in undo.
+  simulation.wetAreas = structuredClone(ink.wetAreas);
+  simulation.weakSpots = structuredClone(ink.weakSpots);
+  simulation.inkedPlaces = structuredClone(ink.inkedPlaces);
   simulation.markedMargin = ink.markedMargin;
   simulation.wetTiles.fill(1);
-  simulation.recording?.clear();
+  simulation.recording?.resume(ink.recording);
   simulation.feltTip.clean();
   simulation.wetTouch = null;
   simulation.stampCount = 0;
@@ -973,9 +976,10 @@ export function putInkBack(simulation, ink) {
 
   simulation.bentSheet.changeAll();
   simulation.clock = ink.clock;
-  simulation.wetAreas = ink.wetAreas;
-  simulation.weakSpots = ink.weakSpots;
-  simulation.inkedPlaces = ink.inkedPlaces;
+  // Copies, as the ink goes on changing these while the snapshot stays in undo.
+  simulation.wetAreas = structuredClone(ink.wetAreas);
+  simulation.weakSpots = structuredClone(ink.weakSpots);
+  simulation.inkedPlaces = structuredClone(ink.inkedPlaces);
   simulation.markedMargin = ink.markedMargin;
   simulation.wetTiles.fill(1);
 

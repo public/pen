@@ -5,7 +5,7 @@ import { drawingFromPenSvg, isPenSvg } from "./svg-import.js";
 const DATABASE = "pen-playground";
 const DRAWINGS = "drawings";
 const PREVIEW_WIDTH = 480;
-const UNTITLED = "Untitled";
+export const UNTITLED = "Untitled";
 
 function finish(request) {
   return new Promise((resolve, reject) => {
@@ -95,7 +95,7 @@ export async function keepDrawing(drawing, preview, { id, name } = {}) {
   return useDrawings("readwrite", (drawings) => drawings.put(record));
 }
 
-async function openDrawing(playground, id) {
+export async function openDrawing(playground, id) {
   const { drawing } = await useDrawings("readonly", (drawings) => drawings.get(id));
 
   await playground.openDrawing({ ...drawing, ink: drawing.ink ? await changeValues(drawing.ink, unsqueeze) : null });

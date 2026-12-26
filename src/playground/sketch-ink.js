@@ -12,6 +12,7 @@ import { describeScene } from "../renderer/scene-description.js";
 import { mediumAt } from "../renderer/svg/pen-mark.js";
 import { SvgScene } from "../renderer/svg/svg-scene.js";
 import { describeInkPhysics } from "../simulation/ink-properties.js";
+import { InkPace } from "../simulation/ink-pace.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
 import { findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { countSteps } from "../simulation/sheet-recording.js";
@@ -92,7 +93,7 @@ export class SketchInk {
       return;
     }
 
-    Object.assign(this, planned, { plot, settings: { ...settings }, quality: playground.quality, time: 0, paused: false, last: null, held: null });
+    Object.assign(this, planned, { plot, settings: { ...settings }, quality: playground.quality, time: 0, paused: false, last: null, held: null, pace: new InkPace() });
 
     if (playground.svg) {
       this.layScene();
@@ -267,6 +268,10 @@ export class SketchInk {
       if (this.held && JSON.stringify(this.held.toolSettings) !== JSON.stringify(held.toolSettings)) {
         const { toolSettings, medium } = this.held;
 
+        if (simulation.stampCount > 0) {
+          this.stepInk(0, { now: true });
+        }
+
         simulation.keepInk(toolSettings, describeInkPhysics(toolSettings), medium.delivery(toolSettings));
         this.redrawAll = true;
       }
@@ -288,12 +293,20 @@ export class SketchInk {
       this.time = time < end ? time : end;
     }
 
-    if (!this.held) {
+    if (this.held) {
+      this.stepInk(seconds);
+    }
+  }
+
+  stepInk(seconds, options) {
+    const due = this.pace.take(this.quality, seconds, options);
+
+    if (due === 0) {
       return;
     }
 
     const { toolSettings, medium } = this.held;
-    const changed = simulation.advance(seconds, countSteps(this.quality, seconds), describeInkPhysics(toolSettings), medium.delivery(toolSettings));
+    const changed = this.simulation.advance(due, countSteps(this.quality, due), describeInkPhysics(toolSettings), medium.delivery(toolSettings));
 
     if (changed) {
       this.changedArea = changed;

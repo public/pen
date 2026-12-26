@@ -570,7 +570,7 @@ export function markParts(mark) {
         continue;
       }
 
-      paint += `<path stroke="${colourAt(dq)}" stroke-width="${f2(Math.max(...ws.slice(a, b + 1)) + dev * 2.5)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), undefined, every)}"/>`;
+      paint += `<path stroke="${colourAt(dq)}" stroke-width="${f2(ws.slice(a, b + 1).reduce((most, w) => Math.max(most, w), 0) + dev * 2.5)}" d="${poly(q, a, Math.min(q.length - 1, b + 1), undefined, every)}"/>`;
     }
 
     // the ink's texture runs along the stroke: a few channels across the nib, each broken and uneven along its length

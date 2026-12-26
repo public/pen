@@ -1209,6 +1209,8 @@ export class InkSimulation {
     this.hasCover = false;
     this.hasDents = false;
     this.historyBytes = 0;
+    /** Set where something calls `takeChangedAreas`. Without that the list would only grow. */
+    this.tracksChanges = false;
     this.changedAreas = [];
     this.bentSheet = new BentSheet(gl);
     this.emptyArray = gl.createVertexArray();
@@ -1638,7 +1640,7 @@ export class InkSimulation {
       const areaEndX = Math.min(this.width, Math.ceil((areaRight + this.page.width / 2) / this.cell));
       const areaEndY = Math.min(this.height, Math.ceil((areaTop + this.page.height / 2) / this.cell));
 
-      if (areaEndX > areaX && areaEndY > areaY) {
+      if (this.tracksChanges && areaEndX > areaX && areaEndY > areaY) {
         this.changedAreas.push({ x: areaX, y: areaY, width: areaEndX - areaX, height: areaEndY - areaY });
       }
     }
@@ -1840,6 +1842,8 @@ export class InkSimulation {
       return null;
     }
 
+    this.recording?.addWater({ mode, from, to, seconds, radius, amount, absorbency });
+
     const [water, suspended, mobile, fixed] = this.state.textures;
     const page = [this.page.width, this.page.height];
     const code = mode === "smudge" ? 1 : mode === "blow" ? 2 : 0;
@@ -1913,7 +1917,12 @@ export class InkSimulation {
       return;
     }
 
-    this.blow = { stroke: [from.x, from.y, to.x, to.y], radius, strength };
+    this.recording?.addBlow({ from, to, radius, strength });
+
+    // The ink does not move in every frame, so the wind goes on from where the last step left it.
+    const [startX, startY] = this.blow?.stroke ?? [from.x, from.y];
+
+    this.blow = { stroke: [startX, startY, to.x, to.y], radius, strength };
     const left = Math.min(from.x, to.x) - radius;
     const right = Math.max(from.x, to.x) + radius;
     const bottom = Math.min(from.y, to.y) - radius;

@@ -1,4 +1,5 @@
 import { describeInkPhysics } from "../simulation/ink-properties.js";
+import { InkPace } from "../simulation/ink-pace.js";
 import { countSteps } from "../simulation/sheet-recording.js";
 
 /*
@@ -13,8 +14,8 @@ export const HOLD_FINISHED_PAGE_SECONDS = 4;
 /** The simulation has room for 8192 touches in one step. Waiting past this many would lose some. */
 const MOST_WAITING_TOUCHES = 6000;
 
-/** Moves the ink on by a frame, and says whether it has settled. */
-export function stepInk(sheet, seconds) {
+/** Moves the ink on by a frame, and says whether it has settled. With `now` it does so even if no step is due yet. */
+export function stepInk(sheet, seconds, { now = false } = {}) {
   if (sheet.svg) {
     sheet.svgScene.advance(seconds);
 
@@ -26,8 +27,16 @@ export function stepInk(sheet, seconds) {
     return false;
   }
 
+  sheet.inkPace ??= new InkPace();
+
+  const due = sheet.inkPace.take(sheet.quality, seconds, { now });
+
+  if (due === 0) {
+    return false;
+  }
+
   const settings = sheet.describeTool(sheet.lastTool);
-  const changed = sheet.simulation.advance(seconds, countSteps(sheet.quality, seconds), describeInkPhysics(settings), sheet.lastMedium.delivery(settings));
+  const changed = sheet.simulation.advance(due, countSteps(sheet.quality, due), describeInkPhysics(settings), sheet.lastMedium.delivery(settings));
 
   if (changed) {
     sheet.changedArea = changed;

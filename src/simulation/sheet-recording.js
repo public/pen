@@ -3,10 +3,19 @@ const TOUCH_NUMBERS = 8;
 const OLDER_TOUCH_NUMBERS = 7;
 /** Few enough that the page stays quick while a sheet is made again. */
 const STEPS_AT_ONCE = 12;
+/** Recorded steps that become one at most: 0.25 s at 60 frames a second. */
+const MOST_JOINED = 15;
+/** The simulation has room for 8192 touches in one step. */
+const MOST_JOINED_TOUCHES = 6000;
 
-/** Ink steps for a frame of `seconds`, with more when time runs faster. */
+/**
+ * Ink steps for `seconds`, always an even number. They are equally long up to 1/60 s, so that the ink does not depend on how
+ * often the screen draws. In more time they get longer, or a slow computer would only fall further behind.
+ */
 export function countSteps({ steps }, seconds) {
-  return Math.min(steps * 4, steps * Math.max(1, (seconds * 60) / 1.5));
+  const frames = seconds * 60;
+
+  return 2 * Math.max(1, Math.round((steps * Math.min(frames, 4, Math.max(1, frames / 1.5))) / 2));
 }
 
 /** Everything that has happened to a sheet since it was clean, so that the same ink can be made again on a finer grid. */
@@ -23,6 +32,8 @@ export class SheetRecording {
     this.touches = [];
     this.ink = null;
     this.inkText = "";
+    /** Events before this one are also in undo or a saved sheet, so they must not change. */
+    this.shared = 0;
     /** False for a drawing that was saved without its recording. */
     this.complete = true;
   }
@@ -53,6 +64,15 @@ export class SheetRecording {
     this.events.push({ kind: "keep", settings: { ...settings }, physics, delivery });
   }
 
+  /** The water brush, which wets the sheet at once. */
+  addWater(stroke) {
+    this.events.push({ kind: "water", stroke: { ...stroke } });
+  }
+
+  addBlow(stroke) {
+    this.events.push({ kind: "blow", stroke: { ...stroke } });
+  }
+
   /** The ink seldom changes between steps, so they share one description of it. */
   step(seconds, physics, delivery) {
     this.endTouches();
@@ -71,7 +91,7 @@ export class SheetRecording {
   wait(seconds, physics, delivery) {
     const last = this.events.at(-1);
 
-    if (last?.kind === "wait" && this.touches.length === 0) {
+    if (last?.kind === "wait" && this.events.length > this.shared && this.touches.length === 0) {
       last.seconds += seconds;
       return;
     }
@@ -86,14 +106,34 @@ export class SheetRecording {
     return { firstPaper, events, complete };
   }
 
-  /** Carries on with a recording from a saved drawing, or with none if it was saved without. */
+  /** Remembers this moment, to go back to with `resume`. It shares the events with the recording, so it costs next to nothing. */
+  mark() {
+    this.shared = this.events.length;
+
+    return { ...this.take(), count: this.events.length };
+  }
+
+  /** Carries on with a recording from a saved drawing or a mark, or with none if it was saved without. */
   resume(recording) {
+    const { paper } = this;
+
     this.clear();
 
-    if (recording) {
-      Object.assign(this, recording);
-    } else {
+    if (!recording) {
       this.complete = false;
+      return;
+    }
+
+    const { firstPaper, events, complete, count = events.length } = recording;
+
+    // What came after a mark still belongs to the marks made later.
+    Object.assign(this, { firstPaper, complete, events: count < events.length ? events.slice(0, count) : events, shared: count });
+
+    const lastPaper = this.events.findLast(({ kind }) => kind === "paper")?.settings ?? firstPaper;
+
+    // The sheet has the paper that is in use now, whatever was under the ink then.
+    if (paper && JSON.stringify(paper) !== JSON.stringify(lastPaper)) {
+      this.changePaper(paper);
     }
   }
 }
@@ -125,9 +165,64 @@ function touchAgain(simulation, { numbers, each = OLDER_TOUCH_NUMBERS }) {
   }
 }
 
-/** Makes the ink of a recording again on a clean sheet. `onProgress` gets the share that is done. */
-export async function replaySheet(simulation, { firstPaper, events }, quality, onProgress) {
+/** Joins steps so that about `most` are left. Every touch stays, and only lands a little earlier or later. */
+export function joinSteps(events, most) {
+  const count = events.filter(({ kind }) => kind === "step").length;
+  const together = Math.min(MOST_JOINED, Math.ceil(count / most));
+
+  if (together <= 1) {
+    return events;
+  }
+
+  const joined = [];
+  let step = null;
+  let size = 0;
+  let touches = 0;
+
+  function endStep() {
+    if (step) {
+      joined.push(step);
+    }
+
+    step = null;
+    size = 0;
+    touches = 0;
+  }
+
+  for (const event of events) {
+    if (event.kind === "step") {
+      // What came since the last step was for this one.
+      step = { ...event, seconds: event.seconds + (step?.seconds ?? 0) };
+      size += 1;
+
+      if (size >= together || touches > MOST_JOINED_TOUCHES) {
+        endStep();
+      }
+
+      continue;
+    }
+
+    if (event.kind === "touches") {
+      touches += event.numbers.length / (event.each ?? OLDER_TOUCH_NUMBERS);
+    } else if (event.kind === "keep" || event.kind === "wait") {
+      endStep();
+    }
+
+    joined.push(event);
+  }
+
+  endStep();
+
+  return joined;
+}
+
+/**
+ * Makes the ink of a recording again on a clean sheet. `onProgress` gets the share that is done. `mostSteps` is for when it
+ * has to be quick rather than exact.
+ */
+export async function replaySheet(simulation, { firstPaper, events: recorded }, quality, onProgress, { mostSteps = Infinity } = {}) {
   const { gl } = simulation;
+  const events = joinSteps(recorded, mostSteps);
   let paper = firstPaper;
   let steps = 0;
 
@@ -151,6 +246,10 @@ export async function replaySheet(simulation, { firstPaper, events }, quality, o
 
     if (event.kind === "touches") {
       touchAgain(simulation, event);
+    } else if (event.kind === "water") {
+      simulation.applyWetStroke(event.stroke);
+    } else if (event.kind === "blow") {
+      simulation.setBlow(event.stroke);
     } else if (event.kind === "keep") {
       simulation.keepInk(event.settings, event.physics, event.delivery);
     } else {

@@ -203,7 +203,10 @@ export function fairLine(points, corners, leeway) {
   const faired = [points[corners[0]]];
 
   for (let index = 1; index < corners.length; index += 1) {
-    faired.push(...fairPiece(points.slice(corners[index - 1], corners[index] + 1), leeway).slice(1));
+    // One at a time: a long line has more points than one call can take.
+    for (const point of fairPiece(points.slice(corners[index - 1], corners[index] + 1), leeway).slice(1)) {
+      faired.push(point);
+    }
   }
 
   return faired;

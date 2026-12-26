@@ -17,7 +17,7 @@ import { InkSimulation } from "../simulation/ink-simulation.js";
 import { addAllTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, drainGpuTrash, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk, takeInkAsync } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, putPenDown } from "../simulation/pen-contact.js";
 import { PENS, inkColourOf } from "../simulation/pens.js";
-import { SheetRecording } from "../simulation/sheet-recording.js";
+import { SheetRecording, replaySheet } from "../simulation/sheet-recording.js";
 import { PointerConditioner, PressureSmoother, orientationFromPointer } from "../hand/pointer-conditioning.js";
 import { MouseBalancer, PointerResampler } from "../hand/pointer-resampling.js";
 import { CalligraphyPen } from "./calligraphy-pen.js";
@@ -41,14 +41,16 @@ import { LineGraph, MotionGraph } from "./motion-graph.js";
 import { updateOlderDrawing } from "./older-highlighter.js";
 import { chooseRenderer, findRendererName, isSoftwareRenderer } from "./renderer-choice.js";
 import { replayPerformance } from "./replay-performance.js";
-import { DrawingFile, connectDrawings } from "./saved-drawings.js";
+import { DrawingFile, UNTITLED, connectDrawings, keepDrawing, openDrawing } from "./saved-drawings.js";
 import { connectSaving, saveDrawing } from "./saving.js";
 import { ScaleRuler } from "./scale-ruler.js";
 import { createSettingHelp } from "./setting-help.js";
 import { SettingsLink, chooseSettings, readSketch, rememberForReload } from "./settings-link.js";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings } from "./settings.js";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, saveUnsaved } from "./settings.js";
 import { connectSidePanels, connectTabs, loadPanels, savePanels } from "./side-panels.js";
 import { updateOlderView } from "./views.js";
+import { SheetRecovery } from "./sheet-recovery.js";
+import { SheetStore } from "./sheet-store.js";
 import { SpringyPen } from "./springy-pen.js";
 import { TextPlacer, findBox } from "./text-placer.js";
 import { TipOutlines } from "./tip-outline.js";
@@ -64,6 +66,8 @@ const FRESH_SHEET_SECONDS = 0.45;
 const HISTORY_PAUSE_MS = 150;
 const WIDEST_WEB_HIGHLIGHT_MM = 3;
 const DOT_MM = 0.15;
+/** About as many ink steps as a sheet gets when it comes back by itself, so that a long drawing does not take long. */
+const QUICK_REPLAY_STEPS = 1500;
 /** The SVG preview's backing store: two device pixels for each CSS pixel is plenty. */
 const SVG_MAX_SCALE = 2;
 
@@ -184,6 +188,22 @@ function showPassingProblem(message) {
   }, 8000);
 }
 
+/** The copy of each line's points that undo shares between its steps. */
+const keptPoints = new WeakMap();
+
+/** The points of a line as they are now. Lines only grow at their end, so one that is finished is copied once. */
+function keepPoints(points) {
+  let kept = keptPoints.get(points);
+
+  if (kept?.length !== points.length) {
+    kept = points.slice();
+    keptPoints.set(points, kept);
+    keptPoints.set(kept, kept);
+  }
+
+  return kept;
+}
+
 /** A dot has a single point, so the pen gets somewhere to go. */
 function listLinePoints({ points }) {
   const [first] = points;
@@ -232,6 +252,7 @@ export class Playground {
     } else {
       this.simulation = new InkSimulation(gl);
       this.simulation.recording = new SheetRecording();
+      this.simulation.tracksChanges = true;
       this.renderer = new SceneRenderer(gl, () => {
         this.redrawAll = true;
         this.needsDrawing = true;
@@ -600,7 +621,7 @@ export class Playground {
       }
 
       // The last line is not on the sheet yet, so a snapshot would miss it.
-      if (this.inkIsWaiting && this.simulation.stampCount > 0) {
+      if ((this.inkIsWaiting || this.playing) && this.simulation.stampCount > 0) {
         this.scheduleHistorySnapshot();
         return;
       }
@@ -638,15 +659,32 @@ export class Playground {
     const { blank, basis, performance, sheetContent, lastMedium } = this;
     // Lines without a pen of their own are from the one in the settings, which may be another by the time they are back.
     const pen = keepPen(this.settings);
-    const drawnLines = this.drawnLines.map(({ points, tool }) => ({ points: structuredClone(points), tool: tool ?? pen }));
+    const drawnLines = this.drawnLines.map(({ points, tool }) => ({ points: keepPoints(points), tool: tool ?? pen }));
 
     return { drawnLines, blank, basis, performance, sheetContent, lastTool: this.lastTool ?? pen, lastMedium, freehandStrokes: [...this.freehandStrokes] };
+  }
+
+  /** Puts touches on the sheet that still wait for the next ink step. */
+  settleTouches() {
+    if (this.simulation?.stampCount > 0 && !this.inkIsWaiting) {
+      this.keepEarlierInk();
+      stepInk(this, 0, { now: true });
+      this.markChangedAreas();
+    }
+  }
+
+  markChangedAreas() {
+    for (const area of this.simulation?.takeChangedAreas?.() ?? []) {
+      this.markHistoryDirty(area);
+    }
   }
 
   takeHistoryState() {
     if (this.svg || !this.simulation) {
       return null;
     }
+
+    this.settleTouches();
 
     try {
       const ink = takeGpuInk(this.simulation, {
@@ -766,7 +804,7 @@ export class Playground {
     this.finishFreehandLine();
     putGpuInkBack(this.simulation, state.ink, fromInk);
 
-    Object.assign(this, state.sheet, { drawnLines: structuredClone(state.sheet.drawnLines), freehandStrokes: [...state.sheet.freehandStrokes] });
+    Object.assign(this, state.sheet, { drawnLines: state.sheet.drawnLines.map((line) => ({ ...line })), freehandStrokes: [...state.sheet.freehandStrokes] });
     this.freehand = null;
     this.waitingWriting = this.waitingWriting.filter(({ started }) => !started);
     this.freehandRun = null;
@@ -878,6 +916,7 @@ export class Playground {
     this.finishPerforming();
     this.writeWaitingLines();
     this.layFreshSheet();
+    this.settleTouches();
 
     if (this.svg || this.blank) {
       this.page = page;
@@ -1640,6 +1679,7 @@ export class Playground {
     this.layFreshSheet();
     this.finishEverything();
     this.writeWaitingLines();
+    this.settleTouches();
 
     const { basis, sheetContent, settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation, performance } = this;
 
@@ -1679,7 +1719,10 @@ export class Playground {
     const samePage = Math.abs(page.width - this.page.width) + Math.abs(page.height - this.page.height) < 1;
 
     // Repeat would soon swap the drawing for a fresh one.
-    Object.assign(this.settings, DEFAULT_SETTINGS, settings, { quality, loop: false });
+    // The renderer and the memory for undo belong to this browser, and not to the drawing.
+    const { renderer, undoBuffer } = this.settings;
+
+    Object.assign(this.settings, DEFAULT_SETTINGS, settings, { quality, renderer, undoBuffer, loop: false });
     clearTimeout(this.replanTimer);
 
     this.seed = seed;
@@ -1722,6 +1765,11 @@ export class Playground {
 
     if (settings.quality === "auto") {
       this.automaticQuality = new AutomaticQuality();
+
+      // Ink made on the coarse grid that measuring starts with would keep its rough edges.
+      if (!ink && recording?.complete) {
+        this.automaticQuality.startAt(savedQuality);
+      }
     }
     this.applyQuality();
     this.redrawAll = true;
@@ -1733,6 +1781,8 @@ export class Playground {
     } else if (ink) {
       putInkBack(this.simulation, ink);
       this.simulation.recording.resume(recording);
+    } else if (recording?.complete) {
+      await this.replayRecording(recording);
     } else {
       // Kept by the SVG renderer, which has no ink: run the pen over the sheet again to make it.
       await replayPerformance(this.simulation, this.performance, this.settings, this.quality, this.time, { fast: useSavedPerformance });
@@ -1743,6 +1793,70 @@ export class Playground {
     if (this.gl?.isWebGpu && this.renderer) {
       this.draw();
     }
+  }
+
+  /** Makes ink again from what was recorded, quickly rather than exactly if there is much of it. */
+  async replayRecording(recording) {
+    const { simulation, settings } = this;
+
+    simulation.clear();
+    await replaySheet(simulation, recording, this.quality, () => {
+      this.redrawAll = true;
+      this.needsDrawing = true;
+    }, { mostSteps: QUICK_REPLAY_STEPS });
+    simulation.makePaper(settings);
+    // The replay was recorded too, but the first recording is the exact one.
+    simulation.recording.resume(recording);
+    this.redrawAll = true;
+    this.needsDrawing = true;
+  }
+
+  /** What is needed to make this sheet again, but for its recorded ink. Unlike `takeDrawing` it leaves the pen where it is. */
+  describeForRecovery() {
+    const { settings, page, shownView, seed, view, tip, tool, freehand, paused } = this;
+    const { drawnLines, sheetContent, lastTool } = this.describeSheet();
+
+    return {
+      settings: { ...settings },
+      page,
+      shownView: { ...shownView },
+      quality: this.qualityName,
+      seed,
+      time: freehand ? Infinity : this.time,
+      view: { ...view },
+      tip: { ...tip },
+      drawnLines,
+      sheetContent,
+      tool,
+      lastTool,
+      highlightedLast: this.lastMedium === highlighter,
+      paused: Boolean(paused),
+      webGpu: Boolean(this.gl?.isWebGpu),
+    };
+  }
+
+  /** The recording as it is now, or null where the plan alone says what the sheet should look like. */
+  markRecording() {
+    // Writing that is still under way is in the plan already, and comes back finished.
+    const isWriting = Boolean(this.freehand?.writing) || this.waitingWriting.some(({ started }) => started);
+
+    return this.simulation?.recording.complete && !isWriting ? this.simulation.recording.mark() : null;
+  }
+
+  /** Puts a sheet back that the page stored by itself. A pen that was drawing by itself goes on. */
+  async bringBackSheet(drawing) {
+    const { page } = drawing;
+    const samePage = Math.abs(page.width - this.page.width) + Math.abs(page.height - this.page.height) < 1;
+
+    if (!samePage && Number.isFinite(drawing.time)) {
+      // The plan is laid out for the size of the page, so on another size the pen cannot go on where it was.
+      drawing.recording = null;
+    }
+
+    await this.whileBusy(() => this.openDrawing(drawing));
+    this.paused = Boolean(drawing.paused);
+    this.forgetHistory();
+    this.keepAsDrawing();
   }
 
   /** Gives a calligraphy piece the nib it needs, and gives you your own back afterwards. */
@@ -1970,6 +2084,13 @@ export class Playground {
 
       return;
     }
+
+    // Touches of the pen before this one go on the sheet with its own ink.
+    if (this.simulation.stampCount > 0 && (this.touchedWith?.tool !== this.tool || this.touchedWith.medium !== this.medium)) {
+      stepInk(this, 0, { now: true });
+    }
+
+    this.touchedWith = { tool: this.tool, medium: this.medium };
 
     const footprint = findFootprint(this.medium, this.toolSettings, pressure, turn);
 
@@ -2385,10 +2506,7 @@ export class Playground {
     this.keepEarlierInk();
 
     stepFrameInk(this, scaled);
-
-    for (const area of this.simulation?.takeChangedAreas?.() ?? []) {
-      this.markHistoryDirty(area);
-    }
+    this.markChangedAreas();
   }
 
   moveCamera(seconds) {
@@ -3852,13 +3970,16 @@ async function start() {
     playground = await buildPlayground();
   }
 
+  let recovery = null;
+  const describeReturn = () => (recovery?.isWorking && !playground.blank ? " to get your drawing back" : "");
+
   if (mode === "webgl") {
     sceneCanvas.addEventListener("webglcontextlost", () => {
-      showProblem("The graphics card reset. Reload the page, and pick a lower quality if it happens again.");
+      showProblem(`The graphics card reset. Reload the page${describeReturn()}, and pick a lower quality if it happens again.`);
     });
   } else if (mode === "webgpu") {
     gl.device.lost.then((info) => {
-      showProblem(`The graphics device was lost (${info.reason}). Reload the page, and pick a lower quality if it happens again.`);
+      showProblem(`The graphics device was lost (${info.reason}). Reload the page${describeReturn()}, and pick a lower quality if it happens again.`);
     });
   }
 
@@ -3871,6 +3992,7 @@ async function start() {
       try {
         // The page starts again with the other renderer, so what is on the sheet is kept first.
         await file.makeWay();
+        recovery?.update({ now: true });
         playground.change("renderer", value);
       } catch (error) {
         showPassingProblem(`Not switched: ${error.message}.`);
@@ -3948,7 +4070,52 @@ async function start() {
 
   connectHistory(playground);
   connectWorkbench(playground);
-  openAsked(asked).catch((error) => showProblem(error.message));
+
+  /** Puts back what was on the sheet when this page closed, or else what the link asks for. */
+  async function fillSheet() {
+    let store = null;
+
+    try {
+      store = navigator.locks ? await SheetStore.open() : null;
+    } catch (error) {
+      console.warn("This browser stores no sheets, so a reload starts with an empty one.", error);
+    }
+
+    if (store) {
+      recovery = new SheetRecovery(playground, {
+        file,
+        store,
+        keep: (drawing, name) => keepDrawing(drawing, null, { name: name === UNTITLED ? "Recovered drawing" : `${name} (recovered)` }),
+        openKept: (id) => playground.whileBusy(async () => {
+          await openDrawing(playground, id);
+          playground.forgetHistory();
+          playground.keepAsDrawing();
+        }),
+        onKept: () => showPassingProblem("A drawing from before is in Drawings, as it could not go on the sheet."),
+      });
+    }
+
+    if (await recovery?.begin(asked, { linked: location.hash.length > 1 })) {
+      refreshAll();
+    } else {
+      await openAsked(asked);
+    }
+  }
+
+  fillSheet().catch((error) => showProblem(error.message));
+
+  // The last chance to store anything: a page on a phone may never hear more than that it is hidden.
+  function storeEverything() {
+    saveUnsaved();
+    recovery?.update({ now: true });
+  }
+
+  window.addEventListener("pagehide", storeEverything);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      storeEverything();
+    }
+  });
 
   if (linkedSketch !== null) {
     playground.plotter.openLinked(linkedSketch);
@@ -4044,6 +4211,7 @@ async function start() {
     if (now - reportedAt > 500) {
       quality.report();
       link.update();
+      recovery?.update();
       reportedAt = now;
     }
 

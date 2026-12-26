@@ -22,7 +22,7 @@ const HIGHLIGHTER = { ...DEFAULT_PARAMETERS, ...PEN_PRESETS.find(({ nameInLink }
 const PRESSURE = 0.5;
 const HIGHLIGHTER_TIP = findFootprint(PENS.highlighter, HIGHLIGHTER, PRESSURE, 0);
 /** At its real size the grain is finer than a pixel and evens out, so the note shows its paper this much larger. */
-const PAPER_ZOOM = 2;
+const PAPER_ZOOM = 1.6;
 /** The light comes from the same side as on the big sheet, but at most this many degrees high, so that it glances over the grain. */
 const HIGHEST_LIGHT = 38;
 /** How high the loose edge is off the page, and how far its shadow reaches at most, both as a share of the note's height. */

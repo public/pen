@@ -116,7 +116,7 @@ function wetRuns(mark, lines, t, T) {
         }
 
         // wet ink is deepest in the line's core, where the film is thickest; its edges are thin film already
-        out.push({ colour: hex(T.map((c) => toSrgb(c ** x))), width: Math.max(...pts.slice(a, b + 1).map((p) => p.w)) * .7, pts: line });
+        out.push({ colour: hex(T.map((c) => toSrgb(c ** x))), width: pts.slice(a, b + 1).reduce((most, p) => Math.max(most, p.w), 0) * .7, pts: line });
       }
 
       a = b + 1;

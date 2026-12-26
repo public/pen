@@ -124,6 +124,12 @@ export class AutomaticQuality {
     return changed;
   }
 
+  /** Uses a level that was found to run well before, for ink that has to be made before there is time to measure. */
+  startAt(level) {
+    this.level = LEVELS.includes(level) ? level : LEVELS.at(-1);
+    this.lock();
+  }
+
   /** Stops choosing: the current level stays for this drawing session. */
   lock() {
     if (this.phase !== "locked") {

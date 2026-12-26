@@ -69,7 +69,10 @@ export function createPenPath(controlPoints, options = {}) {
         runPoints.shift();
       }
 
-      dense.push(...runPoints);
+      // One at a time: a long line has more points than one call can take.
+      for (const place of runPoints) {
+        dense.push(place);
+      }
 
       if (dense.length > 0 && point.corner && index < controlPoints.length - 1) {
         dense[dense.length - 1].corner = true;
