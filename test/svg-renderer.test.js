@@ -7,6 +7,7 @@ import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 import { chooseRenderer, isSoftwareRenderer, usableWebGpuAdapter } from "../src/playground/renderer-choice.js";
 import { drawnSoFar, inkLite, SETTLE } from "../src/renderer/svg/lite.js";
+import { reveal } from "../src/renderer/svg/ink-render.js";
 import { fillIn, markPicture, markSvg, steadyLine, rgbOf, toLin, toSrgb } from "../src/renderer/svg/lite-svg.js";
 import { createPenRecorder, findPenWidth, findPixelsPerMillimetre, isDarkSurface, markFromPenStroke, pageToPixels, planPenStrokes, surfaceOf } from "../src/renderer/svg/pen-mark.js";
 import { SvgScene, strokesReached } from "../src/renderer/svg/svg-scene.js";
@@ -1009,4 +1010,51 @@ test("a pen that rests halfway keeps its line's direction and width", () => {
   const line = steadyLine(fillIn(rests.map(([x, y], index) => ({ x: x * 8, y: y * 8, t: index * .01, v: 10, p: .5 })), .6), 1.8);
 
   assert.ok(line.every(({ nx, ny }) => Math.abs(Math.abs(nx) - 1) < 1e-6 && Math.abs(ny) < 1e-6), "streaks stay at their distance from the middle");
+});
+
+test("with one mask for every stroke, each frame clears it before drawing, also when time goes back", () => {
+  const before = globalThis.document;
+  const calls = [];
+
+  // canvases that only record what is drawn on them
+  const recording = (name) => new Proxy({ transform: [1, 0, 0, 1, 0, 0] }, {
+    get: (state, key) => key in state ? state[key] : (...args) => {
+      if (key === "setTransform") {
+        state.transform = args;
+      }
+
+      calls.push({ name, key, args, transform: state.transform });
+    },
+    set: (state, key, value) => (state[key] = value, true),
+  });
+  const fakeCanvas = (name) => {
+    const context = recording(name);
+
+    return { width: 0, height: 0, getContext: () => context };
+  };
+
+  globalThis.document = { createElement: () => fakeCanvas("mask") };
+
+  try {
+    const points = [{ x: 2, y: 5, t: 0 }, { x: 20, y: 8, t: .5 }, { x: 40, y: 5, t: 1 }];
+    const mark = { duration: 1, dpr: 2, strokes: [{ start: 0, width: 4, points }] };
+    const canvas = Object.assign(fakeCanvas("frame"), { width: 100, height: 20 });
+    const entry = { strokes: [], lines: [points] };
+
+    // going back to 0.4 is the mark revealed a second time from the same entry
+    for (const t of [.3, .6, .4]) {
+      calls.length = 0;
+      reveal(mark, { t, canvas, context: canvas.getContext() }, {}, entry);
+
+      const mask = calls.filter((call) => call.name === "mask");
+      const firstStroke = mask.findIndex((call) => call.key === "stroke");
+      const cleared = mask.slice(0, firstStroke).find((call) => call.key === "clearRect");
+
+      assert.ok(firstStroke >= 0, `the mask is drawn at ${t}`);
+      assert.deepEqual(cleared?.args, [0, 0, 100, 20], `the whole mask is cleared at ${t}`);
+      assert.deepEqual(cleared.transform, [1, 0, 0, 1, 0, 0]);
+    }
+  } finally {
+    globalThis.document = before;
+  }
 });

@@ -257,6 +257,9 @@ export function reveal(mark, frame, picture, entry) {
   // one mask for every stroke the pen has reached (masking stroke by stroke would erase the earlier ones)
   const [mask, m] = spare(entry, "mask", frame.canvas);
 
+  // the canvas is kept between frames, so last frame's mask has to go: half-covered edge pixels would add up
+  m.setTransform(1, 0, 0, 1, 0, 0);
+  m.clearRect(0, 0, mask.width, mask.height);
   m.setTransform(mark.dpr, 0, 0, mark.dpr, 0, 0);
   m.lineCap = "round";
   m.lineJoin = "round";
