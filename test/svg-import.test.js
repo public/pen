@@ -246,6 +246,19 @@ test("a stroke that starts a hair after one of the clock's samples keeps its own
   }
 });
 
+test("a start right on the edge of counting as on a sample keeps its own ink when an SVG is opened", () => {
+  const red = { ...DEFAULT_SETTINGS, ...RED };
+  const blue = { ...DEFAULT_SETTINGS, ...BLUE };
+  const first = strokeFromSegments({
+    start: 0,
+    segments: [{ at: 0, seconds: 0.4, from: { x: -20, y: 0 }, to: { x: 20, y: 0 }, pressure: 0.5 }],
+    settings: red,
+  });
+
+  // 0.004 of a sample past one, which as a float comes out a hair more than that.
+  assertKeptApart([first, handLine(0.002008, 10, blue)]);
+});
+
 test("a dot between two lines stays apart from both when an SVG is opened", () => {
   for (const offset of [0, 0.0007]) {
     const red = { ...DEFAULT_SETTINGS, ...RED };
@@ -253,6 +266,67 @@ test("a dot between two lines stays apart from both when an SVG is opened", () =
 
     assertKeptApart([handLine(0, 0, red), handDot(0.2 + offset, 10, blue), handLine(0.2 + offset, 20, red)]);
   }
+});
+
+/** The file with one trace's start time replaced. */
+const startingAt = (svg, index, start) => {
+  let seen = 0;
+
+  return svg.replace(/(<pen:trace [^>]*start=")[^"]*/g, (found, before) => (seen++ === index ? before + start : found));
+};
+
+/** Each stroke's samples, without the noise of reading them at another time. */
+const roundedSamples = (drawing) => strokesFromPerformance(drawing.performance, drawing.settings)
+  .map(({ samples }) => Object.values(samples).map((values) => Array.from(values, (value) => Math.round(value * 1000) + 0)));
+
+test("a long wait in an SVG, before the first stroke or between two, is cut to 8 seconds when it is opened", () => {
+  const strokes = [handLine(0, 0, DEFAULT_SETTINGS), handLine(1, 10, DEFAULT_SETTINGS)];
+  const svg = exportPenSvg({ strokes, page: PAGE, paper: describePaper(DEFAULT_SETTINGS) });
+
+  for (const [index, start] of [[1, 100000], [1, 1e300], [0, 100000]]) {
+    const file = index === 0 ? startingAt(startingAt(svg, 1, start + 1), 0, start) : startingAt(svg, index, start);
+    const drawing = drawingFromPenSvg(file);
+    assert.ok(drawing.performance.duration < 10, `${drawing.performance.duration} s`);
+    assert.deepEqual(roundedSamples(drawing), roundedSamples(exportAndOpen(strokes)));
+  }
+});
+
+test("waits of up to 8 seconds are kept when an SVG is opened", () => {
+  const drawing = exportAndOpen([handLine(8, 0, DEFAULT_SETTINGS), handLine(16.2, 10, DEFAULT_SETTINGS)]);
+
+  assert.deepEqual(strokesFromPerformance(drawing.performance, drawing.settings).map(({ start }) => start), [8, 16.2]);
+});
+
+/** Strokes of 0.2 s, each 8 s after the one before. */
+function strokesApart(count) {
+  const stroke = handLine(0, 0, DEFAULT_SETTINGS);
+
+  return Array.from({ length: count }, (_, index) => ({ ...stroke, id: `s${index + 1}`, start: index * 8.2 + 8 }));
+}
+
+test("an SVG as long as the longest plot, about 70 minutes, opens", () => {
+  const { duration } = exportAndOpen(strokesApart(512)).performance;
+
+  assert.ok(duration > 69 * 60 && duration < 71 * 60, `${duration}`);
+});
+
+test("an SVG with more than 2 hours of drawing is refused", () => {
+  const stroke = handLine(0, 0, DEFAULT_SETTINGS);
+  // A little over 2 hours.
+  const strokes = strokesApart(879);
+
+  assert.throws(() => exportAndOpen(strokes), /more than 2 hours/);
+  // One trace can be as long by itself, with a rate that is next to nothing.
+  const svg = exportPenSvg({ strokes: [stroke], page: PAGE, paper: describePaper(DEFAULT_SETTINGS) });
+
+  assert.throws(() => drawingFromPenSvg(svg.replace(/(<pen:trace [^>]*rate=")125/, "$11e-9")), /more than 2 hours/);
+});
+
+test("an SVG with 200,000 traces opens", () => {
+  const trace = '<pen:trace id="a" tool="x" ink="#000000" start="0" rate="125">0,0,128,0</pen:trace>';
+  const svg = `<svg><metadata><pen:drawing width="10" height="10">${trace.repeat(200000)}</pen:drawing></metadata></svg>`;
+
+  assert.ok(drawingFromPenSvg(svg).performance.duration < 2 * 60 * 60);
 });
 
 test("a gap with the pen up is kept as it is when an SVG is opened", () => {

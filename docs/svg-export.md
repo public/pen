@@ -73,6 +73,8 @@ drawing.width;   // 132
 drawing.strokes; // [{ id, tool, ink, start, rate, samples: { x, y, pressure, turn } }, ...]
 ```
 
+Opening a file in the playground cuts every wait between traces, and before the first, to 8 seconds, and refuses a drawing that is still longer than 2 hours.
+
 Each trace comes back at 125 Hz, not the 500 Hz performance it was exported from. To replay it at 500 Hz, interpolate a position between neighbouring samples; the trace's `start` and `rate` give the time of each sample.
 
 `readPenSvg` is a small XML reader for this format, not a general XML parser: it reads the `<pen:*>` metadata and leaves the picture alone. Decoded values are within half a unit of the original sample (0.005 mm, 1/510 pressure, 0.05°).

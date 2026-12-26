@@ -12,6 +12,17 @@ const TRACE_RATE = 125;
 const END_PAUSE = 0.25;
 /** The fewest samples of the performance with the pen up between two traces. */
 const PEN_UP_SAMPLES = 2;
+/**
+ * The longest the pen stays up between two traces, or before the first: a longer wait is cut to this. With the usual
+ * settings ink is dry after about this long, so a longer wait would add little, and a start time from a file, which
+ * can be any number, cannot ask for hours of samples.
+ */
+const MAX_GAP_SECONDS = 8;
+/**
+ * The longest drawing that is opened, after the waits are cut: longer than the longest plot Pen makes (about 70
+ * minutes), and few enough samples (3.6 million a channel, 72 MB for all five).
+ */
+const MAX_DURATION_SECONDS = 2 * 60 * 60;
 
 /** Settings that name one of a fixed set. */
 const CHOICES = { lead: LEADS, wax: WAXES };
@@ -89,12 +100,15 @@ function sampleTrace(samples, position) {
 /**
  * Lines drawn by hand are timed by the time spent drawing alone, so in a file each starts where the one before
  * it ended, with no time for the pen to lift, and they would be joined. Moves such a trace, and all after it,
- * later until the pen has lifted. The traces must be in the order they start.
+ * later until the pen has lifted, and earlier where it would wait too long. The traces must be in the order
+ * they start.
  */
 function spaceTraces(traces) {
-  // Both count samples of the performance: how far traces have moved, and the first the next one may touch.
+  // All count samples of the performance: how far traces have moved, the first the next one may touch, and the
+  // last one touched so far.
   let shift = 0;
   let free = 0;
+  let touched = 0;
 
   for (const trace of traces) {
     const length = trace.samples.x.length - 1;
@@ -102,11 +116,11 @@ function spaceTraces(traces) {
     let position = trace.start * SAMPLES_PER_SECOND;
 
     // How far off a sample of the performance a time may be and still count as on it.
-    const tolerance = 0.001 * SAMPLES_PER_SECOND / trace.rate;
+    const tolerance = Math.min(0.5, 0.001 * SAMPLES_PER_SECOND / trace.rate);
 
     // A dot is put on the nearest sample. So is a start that close to one: left where it is, the trace's first
     // sample would come before its own switch of tool, and be drawn with the tool before it.
-    if (dot || Math.abs(position - Math.round(position)) <= tolerance) {
+    if (dot || Math.abs(position - Math.round(position)) <= tolerance + 1e-9) {
       position = Math.round(position);
     }
 
@@ -114,8 +128,9 @@ function spaceTraces(traces) {
     // A dot takes two samples, to stamp at all.
     const last = dot ? first + 1 : Math.floor(position + length * SAMPLES_PER_SECOND / trace.rate + tolerance);
 
-    shift = Math.max(shift, free - first);
-    free = last + shift + 1 + PEN_UP_SAMPLES;
+    shift = Math.min(Math.max(shift, free - first), touched + MAX_GAP_SECONDS * SAMPLES_PER_SECOND - first);
+    touched = last + shift;
+    free = touched + 1 + PEN_UP_SAMPLES;
     trace.start = (position + shift) / SAMPLES_PER_SECOND;
     trace.end = trace.start + length / trace.rate;
   }
@@ -163,7 +178,8 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
     }
 
     const rate = trace.rate > 0 ? trace.rate : parsed.rate > 0 ? parsed.rate : TRACE_RATE;
-    const start = Number.isFinite(trace.start) && trace.start > 0 ? trace.start : 0;
+    // No later than a billion seconds: beyond that, numbers are too coarse to tell one sample from the next.
+    const start = Number.isFinite(trace.start) && trace.start > 0 ? Math.min(trace.start, 1e9) : 0;
 
     let tool = toolsById.get(trace.tool);
 
@@ -191,6 +207,10 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
 
   const lastEnd = traces.reduce((latest, trace) => Math.max(latest, trace.end), 0);
   const duration = Math.max(END_PAUSE, lastEnd + END_PAUSE);
+
+  if (!(duration <= MAX_DURATION_SECONDS)) {
+    throw new Error(`That drawing takes more than ${MAX_DURATION_SECONDS / 3600} hours to draw, too long to open`);
+  }
   const count = Math.max(2, Math.ceil(duration * SAMPLES_PER_SECOND) + 1);
   const restX = page.width * 0.4;
   const restY = -page.height * 0.36;
