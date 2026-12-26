@@ -1,24 +1,140 @@
-<p align="center"><img src="assets/logo.jpg" width="240" alt="Wet Ink’s logo: “Pen” written in plum fountain-pen ink on cream paper"></p>
+<p align="center"><img src="assets/logo.jpg" width="240" alt="Pen’s logo: “Pen” written in plum fountain-pen ink on cream paper"></p>
 
-# Wet Ink: Real-Time Simulation of Pen, Ink and Paper in the Browser
+# Pen
 
-<p align="center"><b>Alex Stapleton</b></p>
+**A drawing app where the ink is wet.** Pen runs in a browser tab. You pick a pen, a sheet of paper and a light, and the ink runs, soaks in, spreads and dries as you draw.
 
 <p align="center">
-  <a href="https://public.github.io/pen/"><b>Open the playground</b></a> ·
+  <a href="https://public.github.io/pen/"><b>Open Pen</b></a> ·
   <a href="#running-it-locally">Run it locally</a> ·
-  <a href="src">Source</a>
+  <a href="docs/sketches.md">Draw with code</a> ·
+  <a href="#part-2-how-it-works">How it works</a>
 </p>
+
+<p align="center"><img src="figures/tool-app.jpg" width="100%" alt="Pen with a pelican on a bicycle drawn in coloured inks: tools on the left, the sheet in the middle, and the settings of the fountain pen on the right"></p>
+
+This page has two parts. [Part 1](#part-1-drawing-with-pen) is about drawing with it. [Part 2](#part-2-how-it-works) is about the simulation behind it, and its maths.
+
+# Part 1: Drawing with Pen
+
+There is no brush texture to choose. A line is dark where you slowed down and pale where you hurried, because more or less ink flowed there. Cross a line that is still wet and the inks run together. Write on cheap paper and the edges go ragged.
+
+Draw with a mouse, a finger or a stylus. A stylus also brings its own pressure.
+
+## Pens
+
+| Tool | What it is like |
+|---|---|
+| **Fountain pen** | Wet ink that shades, pools and dries darker at its edges. Nibs are fine, broad, flexible or cut square, and inks can have a sheen or a shimmer. |
+| **Rollerball** | An even, dark line |
+| **Gel pen** | Opaque ink that sits on the paper, so white shows on dark paper |
+| **Felt tip** | Soft tips, from a fineliner to a highlighter with a flat edge |
+| **Embossing tool** | No ink. It dents the paper, and the light shows it. |
+
+Hold a tool down, or right-click it, and its ready-made pens fan out beside it. Slide to one and let go.
+
+<p align="center"><img src="figures/tool-pens.jpg" width="100%" alt="The fountain pens fanned out in hexagons beside the tool, and lines from five pens on the sheet"></p>
+
+Every pen can be changed: its width, flex, ink flow and colour, how thick its tip is, how square its corners are, and how its ink dries. The **?** beside a setting shows what it does. **Save pen** keeps yours beside the others.
+
+## Water, fingers and breath
+
+Ink stays wet for a while, and you can work it until it dries. Leave a pen resting on absorbent paper and the ink spreads into a blot. The **water brush** loosens ink and lets it run, **Smudge** drags it as a finger would, and **Blow** pushes it across the sheet.
+
+<p align="center"><img src="figures/tool-wet.jpg" width="100%" alt="Three blots that grow with time, and the same line after water, smudging and blowing"></p>
+
+## Paper and light
+
+There are six papers to start from. They differ in colour and texture, and in how they take ink: it stays crisp on a smooth notebook, and creeps along the fibres of a cheap notepad or washi. You can also set the ruling, weight, roughness, absorbency, fibres and more, and save a paper of your own.
+
+<p align="center"><img src="figures/tool-papers.jpg" width="100%" alt="The word ink written on six papers"></p>
+
+Under **Light**, drag the lamp around the sheet. Low light brings out the grain, dents and wet ink. You can change its size and warmth and the room it stands in, or light the paper from behind.
+
+## Handwriting
+
+Type some words, choose a hand, and move over the page: a thin outline shows where they will go. Click, and a simulated hand writes them there with the pen you picked. You can change the size, slant and pace, and how loose the hand is.
+
+<p align="center"><img src="figures/tool-handwriting.jpg" width="100%" alt="The ink is still wet, written in blue ink, with the outline of the next words waiting below"></p>
+
+**Calligraphy** also helps with your own lines. It smooths them, and swells the strokes with a flexible nib or turns a broad one.
+
+## Drawing with code
+
+**Sketch** turns Pen into a pen plotter. You write a short program, the preview follows as you type, and then real ink draws it, on the Sketch screen or on your page.
+
+<p align="center"><img src="figures/tool-sketch.jpg" width="100%" alt="The Sketch screen: code for a flow field on the left, and the same sketch drawn in three inks on the right"></p>
+
+```js
+paper("A6");
+pen("felt-tip", { color: "teal", width: 0.5 });
+
+for (let y = 12; y < height - 10; y += 3) {
+  line(x => [x, y + noise(x / 20, y / 40) * 9], 10, width - 10);
+}
+```
+
+Click a `pen(…)`, `paper(…)`, `light(…)` or `seed(…)` in the code to change it there. Sketches can be imported and exported as `.js` files, and earlier versions are kept. All the words are in [the guide to sketches](docs/sketches.md).
+
+A drawing from another program can be plotted too: choose **Open SVG file** on the Drawings screen.
+
+## Keeping your drawings
+
+<p align="center"><img src="figures/tool-drawings.jpg" width="100%" alt="The Drawings screen, with examples such as a sprig, a fern, an owl and a koi"></p>
+
+**Drawings** holds your own work and the examples, which open as copies to draw on or replay stroke by stroke. Your drawings are kept in your browser and are not uploaded. The open sheet is stored after each line too, and comes back after a reload or a crash.
+
+**Export** gives you:
+
+- **A picture**, at a higher quality than on screen if you like. The strokes are drawn again with finer ink. Leave the paper out and only the ink is saved, on a transparent background.
+- **An SVG file** with a clean shape for each stroke, which plays back as it was drawn.
+
+| Keys | |
+|---|---|
+| `Ctrl+Z`, `Ctrl+Shift+Z` | Undo and redo |
+| `Ctrl+S` | Save the drawing |
+| `Ctrl+\` | Slide both sidebars away, or back |
+| `Ctrl+Enter` | Plot the sketch |
+| `F12` | See inside the simulation |
+
+## Links
+
+The address of the page describes what it shows, so it can be copied or written by hand:
+
+- [`#example=owl`](https://public.github.io/pen/#example=owl) opens an example.
+- [`#write=Hello+there`](https://public.github.io/pen/#write=Hello+there) writes a text. Write spaces as `+`.
+- [`#sketch=flow-field`](https://public.github.io/pen/#sketch=flow-field) opens the Sketch screen with an example, and `#sketch` with the sketch you had open last. The code of your own sketches is not part of the link.
+- [`#draw`](https://public.github.io/pen/#draw) opens an empty sheet to draw on. What you draw is not part of the link.
+
+Add a pen, a paper and any settings with `&`, as in [`#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20`](https://public.github.io/pen/#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20). Presets are named as in the panel, in lower case with hyphens. Whatever a link leaves out has its usual value, except quality, which stays as it is on each computer. **Copy link** gives the full link for what is on screen.
+
+## Running it locally
+
+There is nothing to install or build. Serve the folder and open it in a browser:
+
+```bash
+python3 -m http.server 4747
+```
+
+Then go to <http://localhost:4747>. Pen uses WebGPU when the browser has it, and WebGL2 otherwise. Without either, or without a graphics card, it draws the same strokes as SVG, with filters in place of the simulation. You can choose one yourself under **Renderer and quality** in the menu of the drawing.
+
+# Part 2: How it works
+
+The simulation is called Wet Ink, and this part describes it as a paper would.
+
+## Wet Ink: Real-Time Simulation of Pen, Ink and Paper in the Browser
+
+<p align="center"><b>Alex Stapleton</b></p>
 
 <p align="center"><img src="figures/teaser.jpg" width="100%" alt="A pelican on a bicycle in coloured inks, a handwritten sentence, and a close-up of the word ink"></p>
 
 **Figure 1.** Every line is drawn by a simulated hand, laid down as liquid, and left to dry. *Left:* a drawing in several inks. *Middle:* a sentence written by a learned hand. *Right:* the same sheet, five times closer. Nothing here is a texture or a photograph except the room that lights it.
 
-## Abstract
+### Abstract
 
-We present an interactive model of writing with a pen, from the movement of the hand to the light leaving the page. Ink is simulated as a thin film on rough paper that runs, soaks in, dries and leaves its dye behind. Shading along a stroke, dark rims, feathering along fibres and sheen come out of that one process instead of being painted on. Inks mix by a Kubelka–Munk rule for hue with filter-like depth, which cut the mean colour error on five scanned ink mixtures from 19.7 to 7.1 (CIE76) against adding up dyes. A kinematic model of the hand drives the pen, and can draw pictures, write in six learned hands, or be replaced by your own mouse or stylus. The whole system runs in WebGL2 with no build step. At our reference resolution of 64 µm cells, a frame of writing takes 1.0 ms on a laptop.
+We present an interactive model of writing with a pen, from the movement of the hand to the light leaving the page. Ink is simulated as a thin film on rough paper that runs, soaks in, dries and leaves its dye behind. Shading along a stroke, dark rims, feathering along fibres and sheen come out of that one process instead of being painted on. Inks mix by a Kubelka–Munk rule for hue with filter-like depth, which cut the mean colour error on five scanned ink mixtures from 19.7 to 7.1 (CIE76) against adding up dyes. A kinematic model of the hand drives the pen, and can draw pictures, write in six learned hands, or be replaced by your own mouse or stylus. The whole system runs in WebGPU or WebGL2 with no build step. At our reference resolution of 64 µm cells, a frame of writing takes 1.0 ms on a laptop.
 
-## 1 Introduction
+### 1 Introduction
 
 A pen line looks simple and is not. It is darker where the pen slowed down, darker again at its edge, ragged where fibres carried it sideways, and for a few seconds it is a mirror. Most drawing software treats these as separate effects: a textured brush, a noise map, a multiply layer. They then disagree with each other as soon as the pen, the paper or the light changes.
 
@@ -30,7 +146,7 @@ We simulate the causes instead. The user sets properties of a pen, an ink, a she
 
 Our contributions are a film model that keeps pen lines arched and their edges pinned at little cost (§3.2), a two-part rule for mixing inks (§3.4), and a hand whose errors follow statistics measured from people (§3.6).
 
-## 2 Related work
+### 2 Related work
 
 **Wet media.** Curtis et al. [1997] simulate watercolour as a shallow layer of water over paper, with pigment carried, deposited and lifted, and composite the glazes with Kubelka–Munk theory. MoXi [Chu and Tai 2005] moves ink through absorbent paper in real time with a lattice Boltzmann method. IMPaSTo [Baxter et al. 2004] and Wetbrush [Chen et al. 2015] model thick paint. These systems target brushes and washes. A pen line is under a millimetre wide, and its look depends on what happens at its edge.
 
@@ -40,13 +156,13 @@ Our contributions are a film model that keeps pen lines arched and their edges p
 
 **Hands.** The kinematic theory of Plamondon describes a movement as overlapping strokes with lognormal speed. Berio et al. [2025] use such strokes to reproduce drawings. We use them to time the pen and to let it miss.
 
-## 3 Method
+### 3 Method
 
 <p align="center"><img src="figures/drying.jpg" width="100%" alt="A wavy teal line at 0, 3, 5 and 40 seconds, as seen and with the depth of its wet film"></p>
 
 **Figure 2.** A line drying. *Top:* as rendered. *Bottom:* depth of the wet film, from dark blue (thin) to yellow (60 µm), with no overlay where the film has gone. The film starts as an arch, thins from its edge, and leaves its dye there. In this ink the thick rim dries to a red sheen. The "Draws back" effect (§3.2) is switched off here; see §5.
 
-### 3.1 State
+#### 3.1 State
 
 The sheet is a regular grid. Each cell stores
 
@@ -59,7 +175,7 @@ The sheet is a regular grid. Each cell stores
 
 together with the amount of ink per unit of dye, the share of it that fluoresces, and the depth of any groove the pen pressed. Dye is stored as three hue components (§3.4). Every flow is computed once for the two cells that share a border, with opposite signs, so dye moves but is neither made nor lost.
 
-### 3.2 The film
+#### 3.2 The film
 
 Surface tension pulls a pen line into an arch. Solving for that curvature directly is stiff at this scale. We instead keep, for each film, the shape $`h`$ it would settle to inside its current outline:
 
@@ -80,7 +196,7 @@ with soaking $`a`$ and evaporation $`e`$. Conductance $`\kappa`$ rises with the 
 - **Filled corners.** Liquid bridges narrow gaps between wet strokes. The reach, 0.29 mm, was matched to the gaps left between strokes in scans of real ink.
 - **Drawing back.** Where the pen pressed lightest the film is thinnest. It can let go there and retreat into the wetter ink beside it, leaving a pale stretch.
 
-### 3.3 Soaking and settling
+#### 3.3 Soaking and settling
 
 The film soaks in at a rate set by the paper, and slows as the paper fills. Inside the sheet, liquid spreads by
 
@@ -94,7 +210,7 @@ where $`g`$ is how open the fibres are. Liquid crosses into a cell only once it 
 
 **Figure 3.** One ink and one movement on five papers. Only the paper's settings change.
 
-### 3.4 Mixing inks
+#### 3.4 Mixing inks
 
 Adding up absorbances treats inks as stacked filters, and misses the colour of real mixtures (§4). Full Kubelka–Munk mixing treats them as thick paint. We split the question. The *hue* of a mixture follows Kubelka–Munk. One dose of an ink with linear reflectance $`R`$ has
 
@@ -116,7 +232,7 @@ Highlighter dye also fluoresces: it absorbs mostly blue and returns its own colo
 
 **Figure 4.** *Left:* blue, red and green ink over dry yellow ink. *Middle:* pink, blue and orange highlighter over yellow. The tip picks up yellow and carries it on. *Right:* highlighter over fountain pen ink, above, and gel, below.
 
-### 3.5 Pen, paper and light
+#### 3.5 Pen, paper and light
 
 **Pen.** A nib touches the sheet in a superellipse, round for a ball and nearly square for a broad edge. Pressure spreads a flexible nib and opens its slit. During $`\tau`$ seconds of contact the film grows towards a full depth $`F`$:
 
@@ -139,7 +255,7 @@ so slow strokes are darker than fast ones. Pigment in gel ink stays on the surfa
 - How much light from behind crosses the sheet depends on its weight and how see-through it is. Its colour only tints that light.
 - Thick dried dye reflects its own colour, as bronzing does in printed ink [Arney et al. 2008].
 
-### 3.6 The hand
+#### 3.6 The hand
 
 A path is cut at its bends into strokes. Each has a lognormal speed curve and starts before the last one ends, which rounds corners and slows the pen in tight bends. Speed and pressure feed the ink model, so shading follows the movement.
 
@@ -161,11 +277,11 @@ Handwriting uses paths from PenGPT, a small model of pen strokes that runs in th
 
 **Figure 7.** Six learned hands with added accents. The model sometimes misshapes or misspells a word, as a few do here.
 
-## 4 Implementation and results
+### 4 Implementation and results
 
-The simulation and renderer are WebGL2 fragment shaders over floating-point textures, in plain JavaScript modules. Even on a full page, only a few cells in a hundred are wet. The graphics card marks wet tiles of 16 × 16 cells and skips the others without reading anything back. The renderer redraws only the part of the picture that changed.
+The simulation and renderer are written once as GLSL shaders over floating-point textures, in plain JavaScript modules. WebGL2 runs them as they are. For WebGPU they are translated to WGSL ahead of time, and the simulation runs in compute shaders where the graphics card allows it. WebGPU is chosen first, and a browser without it gets WebGL2. Even on a full page, only a few cells in a hundred are wet. The graphics card marks wet tiles of 16 × 16 cells and skips the others without reading anything back. The renderer redraws only the part of the picture that changed.
 
-**Table 1.** Time for one frame, simulation and picture together, and memory for the ink and paper. Writing is timed from 6 seconds into a page, and hatching, our densest example, from 42 seconds. Median of seven runs of 60 frames, in Royal blue. Inks that stay wet for longer take up to twice as long. Apple M5 Pro, headless Chromium on Metal, whole page in view.
+**Table 1.** Time for one frame, simulation and picture together, and memory for the ink and paper. Writing is timed from 6 seconds into a page, and hatching, our densest example, from 42 seconds. Median of seven runs of 60 frames, in Royal blue. Inks that stay wet for longer take up to twice as long. WebGL2 on an Apple M5 Pro, headless Chromium on Metal, whole page in view. These times were taken before ink bled from a resting pen (§3.3) and before the WebGPU version.
 
 | Quality | Cells across an A6 sheet | Steps a frame | Picture | Writing | Hatching | Memory |
 |---|---|---|---|---|---|---|
@@ -183,46 +299,25 @@ The simulation and renderer are WebGL2 fragment shaders over floating-point text
 
 **Looking inside.** The playground can colour the page by any quantity in the model, such as film depth, flow or settled dye, as in Figure 2.
 
-## 5 Limitations
+### 5 Limitations
 
 - **Not validated against photographs of pens.** Parts of the model are fitted to scans and published measurements, as stated above. We have not tested whether people take the result for a photograph. During development one observer chose between versions in blind pairs, which shows preference and not realism.
 - **Drawing back can show a line while wet.** On smooth, even strokes the edge of the retreating film can cross the stroke as a faint line for a few seconds. It has mostly gone once the ink is dry.
 - **Guessed constants.** What separates rollerball and gel ink from fountain pen ink is largely a guess, as is how easily wet ink smears.
 - **Drying is hurried.** Our ink dries sooner than most real ink, to suit an interactive tool.
-- **One sheet.** There is no blotting and no bleeding through to a second page.
+- **One sheet.** Ink spreads within its sheet, but nothing blots it, and it does not bleed through to a second page.
 
-## Links
+### Tests
 
-The address of the playground always describes what it shows, so it can be copied or written by hand:
-
-- [`#example=owl`](https://public.github.io/pen/#example=owl) opens an example.
-- [`#write=Hello+there`](https://public.github.io/pen/#write=Hello+there) writes a text. Write spaces as `+`.
-- [`#sketch=flow-field`](https://public.github.io/pen/#sketch=flow-field) opens the Sketch screen with an example, and `#sketch` with the sketch you had open last. The code of your own sketches is not part of the link.
-- [`#draw`](https://public.github.io/pen/#draw) opens an empty sheet to draw on. What you draw is not part of the link.
-
-Add a pen, a paper and any settings with `&`, as in [`#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20`](https://public.github.io/pen/#write=Hello&pen=teal-red-sheen&paper=smooth-notebook&slant=20). Presets are named as in the panel, in lower case with hyphens. Whatever a link leaves out has its usual value, except quality, which stays as it is on each computer. **Copy link** gives the full link for what is on screen.
-
-## Running it locally
-
-There is nothing to install or build. Serve the folder and open it in a browser:
-
-```bash
-python3 -m http.server 4747
-```
-
-Then go to <http://localhost:4747>. Pick a tool on the left and draw with a mouse, finger or stylus. Handwriting writes your words with the simulated hand, and **Drawings** holds your own drawings and the examples. The sheet is also stored in the browser after each line, and comes back after a reload or a crash. **Sketch** draws with code, as people do for pen plotters: see [the words you can use](docs/sketches.md). SVG files from other programs can be plotted too, from the Drawings screen. Both sidebars slide away with `Ctrl+\`. WebGPU is used when the browser has it, and WebGL2 otherwise. Without either, or on a software renderer, the page falls back to the SVG preview (`Draw with`, under Renderer and quality in the menu of the drawing), which draws the same strokes with filters and a canvas instead of the simulation.
-
-## Tests
-
-The pure parts of the SVG preview, its mapping from millimetres, colours and times, and the choice between backends run under Node's own test runner. There is nothing to install:
+The parts that need no browser run under Node's own test runner. There is nothing to install:
 
 ```bash
 node --test
 ```
 
-What needs a browser, such as SVG filters and the playground itself, is checked by hand; see the notes in [`test`](test).
+What needs a browser is checked by hand; see the notes in [`test`](test).
 
-## Code layout
+### Code layout
 
 **Download SVG** in the playground's Export dialog saves the drawing as one SVG file: the filled strokes, a CSS writing animation timed by the pen's own speed, and the rounded samples in `<metadata>`. The file and its reader are described in [`docs/svg-export.md`](docs/svg-export.md).
 
@@ -230,6 +325,7 @@ What needs a browser, such as SVG filters and the playground itself, is checked 
 |---|---|---|
 | [`src/simulation`](src/simulation) | Ink, paper and pens: what happens on the sheet | |
 | [`src/renderer`](src/renderer) | Light, reflections and the picture; the SVG preview is in [`svg`](src/renderer/svg) | simulation |
+| [`src/webgpu`](src/webgpu) | The same shaders on WebGPU, translated by `npm run translate-shaders` | simulation, renderer, playground |
 | [`src/hand`](src/hand) | Movement, handwriting and the example drawings | plotter, sketches |
 | [`src/plotter`](src/plotter) | The pen plotter: its motion, the SVG reader, and the [sketch language](docs/sketches.md) with its sandbox | hand |
 | [`src/sketches`](src/sketches) | The sketches that come with Pen, as text | |
@@ -239,13 +335,13 @@ What needs a browser, such as SVG filters and the playground itself, is checked 
 
 The simulation, renderer and hand take their parameters as arguments. None of them imports a preset or anything from the playground.
 
-## Acknowledgements
+### Acknowledgements
 
 Wet Ink is under the [MIT licence](LICENSE). It installs as a package (`npm install github:public/pen`) whose exports are its SVG renderer (`wet-ink/svg`) and its simulation, renderer, presets and hand modules.
 
 Handwriting uses the model and code of [PenGPT](https://github.com/greydanus/pengpt) (Apache-2.0, [licence](src/hand/pengpt/LICENSE)). The sketches Fracture, Hyphae, One breath and Drifting rings are after algorithms by [Anders Hoff](https://github.com/inconvergent) (MIT, [licence](src/sketches/LICENSE-inconvergent)). The room is ["Brown Photostudio 02"](https://polyhaven.com/a/brown_photostudio_02) from Poly Haven (CC0). The statistics of straight lines in §3.6 come from DifferSketching, whose data is for non-commercial research only.
 
-## References
+### References
 
 - AlMeraj, Z., et al. 2009. [Automatically mimicking unique hand-drawn pencil lines](https://tobias.isenberg.cc/personal/papers/Meraj_2009_AMU.pdf).
 - Arney, J. S., Smith, C., and MacDonald, C. 2008. A gonio-photometric analysis of ink jet bronzing. *NIP24 and Digital Fabrication 2008*.
