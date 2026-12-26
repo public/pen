@@ -31,7 +31,16 @@ function drawOrientation(angle, reach) {
   return `M0,0L${x.toFixed(2)},${y.toFixed(2)}`;
 }
 
-/** The part of a pen that touches the paper, at its true size. */
+/** What the tool in use reaches. Water and blow are no pens, and reach as far as their radius says. */
+export function findOwnFootprint(medium, settings, pressure, turn) {
+  if (settings.wetTool === "water" || settings.wetTool === "blow") {
+    return { across: settings.wetRadius, along: settings.wetRadius, angle: 0, isRound: true };
+  }
+
+  return findFootprint(medium, settings, pressure, turn);
+}
+
+/** The part of a tool that touches the paper, at its true size. */
 class TipOutline {
   constructor(group) {
     this.group = group;
@@ -45,11 +54,11 @@ class TipOutline {
 
   /** The place is in pixels from the corner of the stage. */
   show(place, { medium, settings, pressure, turn = 0 }, pixels) {
-    const footprint = findFootprint(medium, settings, pressure, turn);
-    const marked = findReach(medium.footprint(settings, USUAL_PRESSURE), pixels) < MARKED_BELOW;
+    const footprint = findOwnFootprint(medium, settings, pressure, turn);
+    const marked = findReach(footprint.isRound ? footprint : medium.footprint(settings, USUAL_PRESSURE), pixels) < MARKED_BELOW;
     const points = outlineFootprint(footprint).map(({ x, y }) => `${(x * pixels).toFixed(2)},${(-y * pixels).toFixed(2)}`);
     const reach = findReach(footprint, pixels);
-    const shape = `M${points.join("L")}Z${marked ? drawMarks(reach) : ""}${drawOrientation(footprint.angle, reach)}`;
+    const shape = `M${points.join("L")}Z${marked ? drawMarks(reach) : ""}${footprint.isRound ? "" : drawOrientation(footprint.angle, reach)}`;
 
     this.group.removeAttribute("display");
     this.group.setAttribute("transform", `translate(${place.x} ${place.y})`);

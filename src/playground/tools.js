@@ -4,6 +4,10 @@ import { nameNib } from "../simulation/felt-nib.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
 const STORAGE_KEY = "pen-playground-tools";
+/** What Text keeps of its own when it takes up another pen: how the hand writes. */
+export const HAND_KEYS = ["slant", "pace", "letterSize", "highlightWords", "highlightColor", "highlightWidth"];
+/** Text is written with the last of these that you used. The others leave no ink, or a band too broad for letters. */
+const WRITING_PENS = ["fountain-pen", "rollerball", "gel", "felt-tip"];
 
 /** `main` are the settings that stay in view. The rest are under "All nib and ink settings". `starts` names the preset it starts with. */
 export const TOOLS = [
@@ -60,6 +64,12 @@ export class ToolMemory {
 
   keep(id, settings) {
     this.kept[id] = pickValues(settings);
+
+    if (WRITING_PENS.includes(id) && WRITING_PENS.includes(settings.pen)) {
+      const hand = this.recall("handwriting");
+
+      this.kept.handwriting = { ...this.kept[id], ...Object.fromEntries(HAND_KEYS.map((key) => [key, hand[key]])) };
+    }
 
     try {
       this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.kept));

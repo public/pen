@@ -56,7 +56,7 @@ import { TextPlacer, findBox } from "./text-placer.js";
 import { TipOutlines } from "./tip-outline.js";
 import { createPresetFan } from "./preset-fan.js";
 import { createToolRail } from "./tool-rail.js";
-import { ToolMemory, findToolById, toolIdOf } from "./tools.js";
+import { HAND_KEYS, ToolMemory, findToolById, toolIdOf } from "./tools.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -2776,7 +2776,6 @@ export class Playground {
   }
 }
 
-const HAND_KEYS = ["slant", "pace", "letterSize", "highlightWords", "highlightColor", "highlightWidth"];
 /** What the slider above the tools of a phone changes. */
 const SIZE_KEYS = ["nibWidth", "letterSize", "wetRadius"];
 
@@ -2917,6 +2916,8 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   /** The tool in use has nothing left to pick, so there a click brings out its presets, or on a phone its settings. */
   function pickTool(id, button) {
     if (id !== toolId) {
+      // Text takes up the pen that you put down here.
+      memory.keep(toolId, settings);
       useTool(id, memory.recall(id));
     } else if (narrow.matches) {
       showSheet("tool");

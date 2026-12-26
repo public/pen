@@ -9,6 +9,8 @@ import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { readLink } from "../src/playground/settings-link.js";
 import { flipBoth, loadPanels, savePanels } from "../src/playground/side-panels.js";
 import { TOOLS, ToolMemory, toolIdOf } from "../src/playground/tools.js";
+import { findOwnFootprint } from "../src/playground/tip-outline.js";
+import { PENS } from "../src/simulation/pens.js";
 import { findShade } from "../src/playground/sticky-note.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 
@@ -190,6 +192,38 @@ test("every tool starts from a preset of its own, and remembers how it was left"
 
   memory.keep("gel", DEFAULT_SETTINGS);
   assert.equal(memory.recall("gel").pen, "gel", "never as another tool");
+});
+
+test("Text is written with the last pen in use, and keeps its own hand", () => {
+  const storage = createStorage();
+  const memory = new ToolMemory(storage);
+  const use = (id, values = {}) => memory.keep(id, { ...DEFAULT_SETTINGS, ...memory.recall(id), ...values });
+
+  use("handwriting", { letterSize: 9, slant: 3 });
+  use("gel", { inkColor: "#123456", nibWidth: 0.8, letterSize: 4 });
+
+  for (const id of ["water", "embossing-tool", "smudge"]) {
+    use(id);
+  }
+
+  use("felt-tip", PEN_PRESETS.find(({ name }) => name === "Highlighter, pink").values);
+
+  const { pen, inkColor, nibWidth, letterSize, slant } = new ToolMemory(storage).recall("handwriting");
+
+  assert.deepEqual({ pen, inkColor, nibWidth, letterSize, slant }, { pen: "gel", inkColor: "#123456", nibWidth: 0.8, letterSize: 9, slant: 3 });
+  use("handwriting", { inkColor: "#ff0000" });
+  assert.equal(memory.recall("handwriting").inkColor, "#ff0000", "one picked in Text stays until you use another pen");
+  assert.notEqual(memory.recall("gel").inkColor, "#ff0000");
+});
+
+test("the outline of water and blow is as wide as they reach", () => {
+  for (const wetTool of ["water", "blow"]) {
+    const { across, along } = findOwnFootprint(PENS["fountain-pen"], { ...DEFAULT_SETTINGS, wetTool, wetRadius: 7 }, 0.5, 0);
+
+    assert.deepEqual([across, along], [7, 7]);
+  }
+
+  assert.ok(findOwnFootprint(PENS["fountain-pen"], { ...DEFAULT_SETTINGS, wetTool: "none", wetRadius: 7 }, 0.5, 0).across < 1);
 });
 
 test("a link that names no pen gives the usual one, not the water brush", () => {
