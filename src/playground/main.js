@@ -1763,11 +1763,12 @@ export class Playground {
     // A performance rebuilt from an exported file is already laid out on its own page, so it keeps its time.
     this.time = samePage || useSavedPerformance ? time : Infinity;
 
-    if (settings.quality === "auto") {
+    // Measuring starts on a coarse grid, and ink put back or made on that would keep its rough edges. So a sheet
+    // with ink keeps the level found so far, which is no coarser than its own.
+    if (settings.quality === "auto" && !ink) {
       this.automaticQuality = new AutomaticQuality();
 
-      // Ink made on the coarse grid that measuring starts with would keep its rough edges.
-      if (!ink && recording?.complete) {
+      if (recording?.complete) {
         this.automaticQuality.startAt(savedQuality);
       }
     }
