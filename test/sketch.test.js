@@ -546,6 +546,13 @@ test("a sketch can take up a crayon, with its wax and colour", () => {
   assert.equal(dressPen({ pen: "crayon" }).wax, "artist");
 });
 
+test("a sketch can take up a coloured pencil, spelled either way", () => {
+  const { pens } = checkPlot(run('pen("coloured-pencil", { colour: "#ff0000", width: 1, lead: "2B" }); dot(5, 5); pen("colored-pencil"); dot(9, 9);'));
+
+  assert.deepEqual(pens, [{ pen: "coloured-pencil", nibWidth: 1, inkColor: "#ff0000" }, { pen: "coloured-pencil" }]);
+  assert.deepEqual(["inkColor", "nibWidth", "impression", "lead", "wax"].map((key) => hasSetting("coloured-pencil", key)), [true, true, true, false, false]);
+});
+
 test("a shorter way does not move lines past a smudge, and a machine gets only the lines", () => {
   const plot = checkPlot(run(`const ink = pen("gel"); const finger = pen("smudge");
     ink.line(90, 9, 80, 9); ink.line(1, 1, 9, 1);

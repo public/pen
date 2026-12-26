@@ -1,14 +1,14 @@
 import { createProgram } from "./gl.js";
+import { rubAlong } from "./graphite.js";
+import { WORKING } from "./moved-ink.js";
 import { SURFACE_TILE_MM, findBumpHeight } from "./paper-surface.js";
 import { TOUCHING } from "./pen-contact.js";
 import { SheetLayer } from "./sheet-layer.js";
+import { WAX_FILM } from "./wax-film.js";
 import { GRID_VERTEX } from "./wet-tiles.js";
 
-/** A crayon rides over bumps up to about this wide, in mm, and reaches the bottom of wider ones. A guess. */
-const RIDES_OVER_MM = 2.1;
-
 /** Lead slips on wax, and leaves a paler grey there than on paper. It adds nothing to the film's thickness. Guesses. */
-const LEAD_ON_WAX = { fullest: 1, yields: 6, edge: 0.5, absorbs: [3, 3, 2.9], hides: 0.6 };
+const LEAD_ON_WAX = { ridesOver: 0.45, pushedIn: 0, fullest: 1, yields: 6, edge: 0.5, absorbs: [3, 3, 2.9], hides: 0.6 };
 
 /**
  * Wax lies on the paper as a film with crisp gaps. Colours lie on top of each other in it, so each cell stores what the whole film does to light:
@@ -33,7 +33,8 @@ uniform sampler2D u_blocked;
 uniform vec2 u_page;
 uniform float u_cell;
 uniform float u_skipping;
-// Usual height in mm of the bumps that the tip rides over.
+// The tip rides over bumps up to this wide, in mm, and reaches the bottom of wider ones. Then the usual height of those bumps, in mm.
+uniform float u_ridesOver;
 uniform float u_usualBump;
 // The thickest film it builds, in microns, or 0 for a pen that writes over the wax.
 uniform float u_fullest;
@@ -45,16 +46,15 @@ uniform float u_edge;
 // How strongly the wax takes up each colour next to how strongly it scatters light, and how strongly a micron of it scatters.
 uniform vec3 u_absorbs;
 uniform float u_hides;
-// How much of the light the bare paper under a layer sends back. Only a second bounce between the two depends on it.
-const float USUAL_PAPER = 0.8;
 // Wax slips on wax, but some of it always stays.
 const float SLIPS = 0.65;
 // How much of its own thickness lifts the surface that the next stroke meets. Less than all, as soft wax is pressed flat.
 const float RAISES = 0.45;
 // Share of the wax that is pushed over the edge into the hollows, on bare paper and where some lies already.
-const float PUSHED_IN = 0.003;
+uniform float u_pushedIn;
 const float PUSHED_ALONG = 0.25;
 ${TOUCHING}
+${WAX_FILM}
 
 // How many usual heights above the middle the highest part of a rough surface begins, if it is to make up this share.
 float heightAbove(float share) {
@@ -89,10 +89,10 @@ void main() {
 
   vec2 place = gl_FragCoord.xy / vec2(textureSize(u_wax, 0)) * u_page;
   float pressure = contact.y / contact.x;
-  float height = (bumpAt(place, u_cell) - bumpAt(place, ${RIDES_OVER_MM.toFixed(1)}) + RAISES * wax.a * 0.001) / u_usualBump;
+  float height = (bumpAt(place, u_cell) - bumpAt(place, u_ridesOver) + RAISES * wax.a * 0.001) / u_usualBump;
   float level = heightAbove(1.0 - exp(-pressure * u_yields));
   float touching = smoothstep(level - u_edge, level + u_edge, height);
-  float pushed = exp(min(0.0, (height - level) * 1.5)) * mix(PUSHED_IN, PUSHED_ALONG, smoothstep(0.3, 0.9, wax.a));
+  float pushed = exp(min(0.0, (height - level) * 1.5)) * mix(u_pushedIn, PUSHED_ALONG, smoothstep(0.3, 0.9, wax.a));
   // Wax does not stick to a wet sheet.
   float offered = contact.y * max(touching, pushed) * (1.0 - smoothstep(0.004, 0.05, texelFetch(u_water, here, 0).x));
 
@@ -108,20 +108,56 @@ void main() {
     return;
   }
 
-  // One more layer [Kubelka and Munk 1931]: what it sends back, and what gets through it.
-  vec3 a = 1.0 + u_absorbs;
-  vec3 b = sqrt(max(a * a - 1.0, 1e-6));
-  vec3 depth = min(b * u_hides * laid, 20.0);
-  vec3 up = exp(depth);
-  vec3 down = 1.0 / up;
-  vec3 divided = a * (up - down) + b * (up + down);
-  vec3 back = (up - down) / divided;
-  vec3 through = 2.0 * b / divided;
-  vec3 passes = 1.0 - blocked.rgb;
-  vec3 again = through * through / (1.0 - back * (wax.rgb + passes * USUAL_PAPER));
+  float before = wax.a;
 
-  o_wax = vec4(back + again * wax.rgb, wax.a + laid * (1.0 - full));
-  o_blocked = vec4(1.0 - again * passes, blocked.a * wax.a / (wax.a + laid));
+  layOver(wax.rgb, blocked.rgb, u_absorbs * u_hides * laid, u_hides * laid);
+  wax.a += laid * (1.0 - full);
+  blocked.a *= before / (before + laid);
+  o_wax = wax;
+  o_blocked = blocked;
+}`;
+
+/** A rubber takes some wax off the high places and leaves a stain: thin wax is ground into the paper, and holds on. All numbers are guesses. */
+export const RUB_WAX_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out vec4 o_wax;
+layout(location = 1) out vec4 o_blocked;
+
+uniform sampler2D u_wax;
+uniform sampler2D u_blocked;
+uniform sampler2D u_paper;
+// How hard the rubber is pressed, from 0 to 1.
+uniform float u_pressure;
+// How much it takes off by the time it has moved on by its own radius. Graphite comes off about eight times as fast.
+const float LIFTS = 0.4;
+// Wax this thin, in microns, comes off half as fast as thick wax.
+const float HOLDS_ON = 1.5;
+// The usual height of the bumps of office paper, in the scale of u_paper.
+const float BUMP = 0.128;
+${WORKING}
+${WAX_FILM}
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec2 p = (gl_FragCoord.xy / vec2(textureSize(u_wax, 0)) - 0.5) * u_page;
+  vec4 wax = texelFetch(u_wax, here, 0);
+  vec4 blocked = texelFetch(u_blocked, here, 0);
+  float reach = reachAt(p);
+
+  if (reach > 0.0 && u_moved > 0.0 && wax.a > 0.0005) {
+    float side = dot(p, vec2(-u_direction.y, u_direction.x));
+    float height = (texelFetch(u_paper, here, 0).r - 0.5) / BUMP;
+    float lowest = 1.5 - 4.2 * u_pressure;
+    float touching = mix(0.25, 1.0, smoothstep(lowest - 0.5, lowest + 0.5, height));
+    float work = LIFTS * u_strength * (0.4 + 1.2 * u_pressure) * smoothstep(0.1, 0.4, reach) * touching * (0.7 + 0.6 * unevenness(side * 3.7 + 9.4))
+      * u_moved / u_radius * 2.0 * wax.a / (wax.a + HOLDS_ON);
+
+    thin(wax, blocked, 1.0 - exp(-work));
+  }
+
+  o_wax = wax;
+  o_blocked = blocked;
 }`;
 
 /** Water-based ink runs off wax. How thick it has to be, in microns, and by how much it keeps a pen from writing are guesses. */
@@ -137,6 +173,7 @@ float waxedAt(ivec2 here) {
 export class WaxLayer {
   constructor(gl) {
     this.program = createProgram(gl, GRID_VERTEX, WAX_FRAGMENT);
+    this.rubProgram = createProgram(gl, GRID_VERTEX, RUB_WAX_FRAGMENT);
     this.formats = [gl.RGBA16F, gl.RGBA16F];
     this.kept = new SheetLayer(gl, this.formats, { filter: gl.LINEAR, mipmaps: true });
     this.spare = new SheetLayer(gl, this.formats);
@@ -170,6 +207,32 @@ export class WaxLayer {
     }
   }
 
+  /** Call before drawing into it. */
+  makeRoom() {
+    this.isThere = true;
+    this.kept.makeRoom();
+    this.spare.makeRoom();
+  }
+
+  /** A rubber takes some of it off, along a stroke in mm from the middle of the sheet. */
+  lift(simulation, stroke) {
+    if (this.isThere) {
+      rubAlong(simulation, stroke, (hops, area) => this.takeTurns(hops, (uniforms, target) => simulation.drawWhole(this.rubProgram, target, area, { ...uniforms, u_pressure: stroke.pressure ?? 0.5 })));
+    }
+  }
+
+  /** Draws an even number of hops from one layer into the other and back, so that the last ends in the one that is kept. */
+  takeTurns(hops, draw) {
+    this.spare.makeRoom();
+
+    let [now, next] = [this.kept, this.spare];
+
+    for (const hop of hops) {
+      draw({ ...hop, u_wax: now.textures[0], u_blocked: now.textures[1] }, next.target);
+      [now, next] = [next, now];
+    }
+  }
+
   /** Lays down wax along the touches just drawn, or puts a pen's ink or a pencil's lead on top of it. */
   change(simulation, area, { wax: laid, lead, skipping }) {
     if (!laid && !this.isThere) {
@@ -177,10 +240,9 @@ export class WaxLayer {
     }
 
     const wax = laid ?? (lead ? LEAD_ON_WAX : null);
+    const ridesOver = wax?.ridesOver ?? 1;
 
-    this.isThere = true;
-    this.kept.makeRoom();
-    this.spare.makeRoom();
+    this.makeRoom();
     simulation.drawGrid(this.program, this.spare.target, area, {
       u_contact: simulation.contactTarget.textures[0],
       u_paper: simulation.paperTarget.textures[0],
@@ -191,7 +253,9 @@ export class WaxLayer {
       u_page: [simulation.page.width, simulation.page.height],
       u_cell: simulation.cell,
       u_skipping: skipping,
-      u_usualBump: Math.max(findBumpHeight(simulation.graphite.paper, simulation.cell, RIDES_OVER_MM), 1e-6),
+      u_ridesOver: ridesOver,
+      u_usualBump: Math.max(findBumpHeight(simulation.graphite.paper, Math.min(simulation.cell, ridesOver / 2), ridesOver), 1e-6),
+      u_pushedIn: wax?.pushedIn ?? 0,
       u_fullest: wax?.fullest ?? 0,
       u_onlyOnWax: Boolean(!laid && lead),
       u_yields: wax?.yields ?? 0,

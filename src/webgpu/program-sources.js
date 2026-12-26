@@ -37,6 +37,9 @@ export function programSources() {
   pair("graphite", G, graphite.GRAPHITE_FRAGMENT);
   pair("rubGraphite", G, graphite.RUB_FRAGMENT);
   pair("wax", G, wax.WAX_FRAGMENT);
+  pair("rubWax", G, wax.RUB_WAX_FRAGMENT);
+  pair("skinWax", G, finger.SKIN_WAX_FRAGMENT);
+  pair("smearWax", G, finger.SMEAR_WAX_FRAGMENT);
   pair("skinInk", G, finger.SKIN_INK_FRAGMENT);
   pair("smearInk", G, finger.SMEAR_INK_FRAGMENT);
   pair("skinGraphite", G, finger.SKIN_GRAPHITE_FRAGMENT);

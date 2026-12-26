@@ -27,7 +27,7 @@ What you write is kept in this browser. Changing one of the examples makes a cop
 | `paper("A5")`, `paper("A5", "portrait")`, `paper(120, 84)` | Chooses the paper, before anything is drawn. A3 to A7, Letter, Legal and Postcard lie on their side unless you say `"portrait"`. Without it the paper is A6. Lines end at its edge. |
 | `width`, `height` | The size of the paper |
 | `light({ direction: 112, height: 46 })` | The light on the sheet, for the whole drawing |
-| `pen(kind, options)` | Takes up a pen: `"fountain"`, `"rollerball"`, `"gel"`, `"felt-tip"`, `"highlighter"`, `"embossing"`, `"pencil"` or `"crayon"`. `"water"`, `"smudge"`, `"blow"` and `"eraser"` work what is already there. |
+| `pen(kind, options)` | Takes up a pen: `"fountain"`, `"rollerball"`, `"gel"`, `"felt-tip"`, `"highlighter"`, `"embossing"`, `"pencil"`, `"coloured-pencil"` or `"crayon"`. `"water"`, `"smudge"`, `"blow"` and `"eraser"` work what is already there. |
 | `speed(60)` | How fast the pen moves, in mm per second. A slow pen leaves more ink. Without it, the slider beside the preview sets the speed. |
 | `pressure(0.5)` | How hard it presses, from 0.05 to 1 |
 | `hand({ looseness: 0.6 })` | Draws the lines after it as by hand, and `hand(false)` goes back to the plotter. See below. |
@@ -46,6 +46,8 @@ pen("eraser", { radius: 2 });
 pressure(1);
 for (let pass = 0; pass < 4; pass += 1) line(10, 40, 85, 40);
 ```
+
+A `"coloured-pencil"` has a `color`, a `width` and an `impression`. Colours drawn over each other mix.
 
 A `"crayon"` has a `color`, a `width` and a `wax`: `"artist"` hides the colours under it, and the clearer `"school"` mixes with them. Ink runs off both:
 

@@ -201,6 +201,22 @@ void main() {
   o_dust = came + vec4(loose, loose * graphite.b, 0.0, 0.0);
 }`;
 
+/** Calls `draw` with the hops of a stroke, in mm from the middle of the sheet, and the cells they reach, if there is anything to rub. */
+export function rubAlong(simulation, stroke, draw) {
+  const { from, to, radius, strength } = stroke;
+
+  if (Math.hypot(to.x - from.x, to.y - from.y) < 1e-4 || !(strength > 0)) {
+    return;
+  }
+
+  const room = radius + simulation.cell * 2;
+  const area = simulation.findCells({ left: Math.min(from.x, to.x) - room, right: Math.max(from.x, to.x) + room, bottom: Math.min(from.y, to.y) - room, top: Math.max(from.y, to.y) + room });
+
+  if (area) {
+    draw(listHops(simulation, stroke), area);
+  }
+}
+
 export class GraphiteLayer {
   constructor(gl) {
     this.program = createProgram(gl, GRID_VERTEX, GRAPHITE_FRAGMENT);
@@ -265,17 +281,8 @@ export class GraphiteLayer {
   }
 
   rub(simulation, stroke, tool) {
-    const { from, to, radius, strength, pressure = 0.5 } = stroke;
-
-    if (!this.isThere || Math.hypot(to.x - from.x, to.y - from.y) < 1e-4 || !(strength > 0)) {
-      return;
-    }
-
-    const room = radius + simulation.cell * 2;
-    const area = simulation.findCells({ left: Math.min(from.x, to.x) - room, right: Math.max(from.x, to.x) + room, bottom: Math.min(from.y, to.y) - room, top: Math.max(from.y, to.y) + room });
-
-    if (area) {
-      this.takeTurns(listHops(simulation, stroke), (uniforms, target) => simulation.drawWhole(this.rubProgram, target, area, { ...uniforms, u_tool: tool, u_pressure: pressure }));
+    if (this.isThere) {
+      rubAlong(simulation, stroke, (hops, area) => this.takeTurns(hops, (uniforms, target) => simulation.drawWhole(this.rubProgram, target, area, { ...uniforms, u_tool: tool, u_pressure: stroke.pressure ?? 0.5 })));
     }
   }
 

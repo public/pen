@@ -56,7 +56,7 @@ import { TextPlacer, findBox } from "./text-placer.js";
 import { TipOutlines } from "./tip-outline.js";
 import { createPresetFan } from "./preset-fan.js";
 import { createToolRail } from "./tool-rail.js";
-import { HAND_KEYS, TOOLS, ToolMemory, findToolById, toolIdOf } from "./tools.js";
+import { HAND_KEYS, TOOLS, ToolMemory, findToolById, listFamily, toolIdOf } from "./tools.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -2948,6 +2948,30 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     };
   }
 
+  /** The tools that share a button on the rail, to change between here. */
+  function refreshFamily() {
+    const family = listFamily(toolId);
+    const place = byId("tool-family");
+    const hadFocus = place.contains(document.activeElement);
+
+    place.hidden = family.length < 2;
+    place.replaceChildren(...family.map(({ id, label }) => {
+      const button = document.createElement("button");
+
+      button.type = "button";
+      button.className = "ma-filter";
+      button.textContent = label;
+      button.setAttribute("aria-pressed", String(id === toolId));
+      button.addEventListener("click", () => useTool(id, memory.recall(id)));
+
+      return button;
+    }));
+
+    if (hadFocus) {
+      place.querySelector('[aria-pressed="true"]')?.focus();
+    }
+  }
+
   function refresh() {
     if (toolId !== "handwriting") {
       toolId = toolIdOf(settings);
@@ -2966,6 +2990,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
 
     if (toolId !== shownTool) {
       panel.showTool(tool);
+      refreshFamily();
       shownTool = toolId;
     }
 

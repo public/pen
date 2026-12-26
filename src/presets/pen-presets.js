@@ -63,6 +63,8 @@ export const PEN_PRESETS = [
   { name: "Highlighter, yellow", short: "Highlighter", nameInLink: "yellow-highlighter", values: describeHighlighter("#f3f768") },
   { name: "Highlighter, pink", short: "Highlighter", nameInLink: "pink-highlighter", values: describeHighlighter("#ff9ccb") },
   ...Object.keys(LEADS).map((lead) => ({ name: `Pencil, ${lead}`, short: lead, values: describePencil(lead) })),
+  ...Object.entries({ Red: "#d8202e", Orange: "#f07a18", Yellow: "#f5d000", Green: "#1f9448", Blue: "#2350b8", Violet: "#6a3a9c", Brown: "#7a4a28", Black: "#26232a" })
+    .map(([name, inkColor]) => ({ name: `Pencil, ${name.toLowerCase()}`, short: name, values: describeColouredPencil(inkColor) })),
   ...Object.entries({ Red: "#c8152a", Orange: "#ee6a12", Yellow: "#f5c800", Green: "#1f8a3f", Blue: "#1c3f9e", Black: "#26211f", White: "#f8f6ef" })
     .map(([name, inkColor]) => ({ name: `Crayon, ${name.toLowerCase()}`, short: name, values: describeCrayon(inkColor, "artist") })),
   ...Object.entries({ Red: "#d4202f", Yellow: "#f7d21a", Blue: "#2457c0" })
@@ -72,6 +74,10 @@ export const PEN_PRESETS = [
 /** Graphite has none of what an ink has. */
 function describePencil(lead) {
   return { pen: "pencil", lead, nibWidth: 0.5, sheen: 0, recedingAngle: 0, letterSize: 7 };
+}
+
+function describeColouredPencil(inkColor) {
+  return { pen: "coloured-pencil", inkColor, nibWidth: 0.8, sheen: 0, recedingAngle: 0, letterSize: 8 };
 }
 
 function describeCrayon(inkColor, wax) {

@@ -107,9 +107,10 @@ export function drawPenPresetPreview(settings, seed = 1) {
     return { svg, surface, dataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` };
   }
 
-  if (medium.id === "pencil" || medium.id === "crayon") {
+  if (["pencil", "coloured-pencil", "crayon"].includes(medium.id)) {
     const width = Math.min(HEIGHT * 0.55, findPenWidth(medium, settings, 0.5, { x: 1, y: 0 }, 0) * PX_PER_MM * PREVIEW_SCALE);
     const look = medium.id === "pencil" ? { color: "#36363b", cover: PENCIL_COVER[settings.lead] ?? PENCIL_COVER.HB, frequency: 0.5 }
+      : medium.id === "coloured-pencil" ? { color: settings.inkColor, cover: 0.74, frequency: 0.5 }
       : { color: settings.inkColor, cover: settings.wax === "school" ? 0.62 : 0.78, frequency: 0.3 };
     const svg = drySvg(raw, width, look, seed);
 

@@ -134,7 +134,7 @@ function findChanges(control, scene, settings) {
   }
 
   // Dry tools follow only a few of these.
-  const follows = { pencil: ["pen", "lead", "nibWidth"], crayon: ["pen", "wax", "nibWidth", "inkColor"] }[changes.pen ?? settings.pen];
+  const follows = { pencil: ["pen", "lead", "nibWidth"], "coloured-pencil": ["pen", "nibWidth", "inkColor"], crayon: ["pen", "wax", "nibWidth", "inkColor"] }[changes.pen ?? settings.pen];
 
   if (follows && !follows.includes(control.key) && scene.draw !== "nothing") {
     changes.pen = "fountain-pen";

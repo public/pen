@@ -674,7 +674,7 @@ vec3 shadePaper(vec2 point, out float opacity) {
   if (INKED && u_hasWax) {
     vec4 wax = mix(textureLod(u_wax, uv, baseLevel), smoothSample(u_wax, uv, 0), closeUp) * (1.0 - u_fade);
 
-    if (wax.a > 0.01) {
+    if (wax.a > 0.0005) {
       vec4 blocks = mix(textureLod(u_waxBlocks, uv, baseLevel), smoothSample(u_waxBlocks, uv, 0), closeUp) * (1.0 - u_fade);
       // A gel written over it hides it, and other ink tints it.
       float shows = 1.0 - clamp(blocks.a, 0.0, 1.0) * cover.a;

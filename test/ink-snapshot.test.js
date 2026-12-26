@@ -68,7 +68,7 @@ test("a finger smears ink from one texture into the other, ends with the same in
   const finger = new Fingertip({ isWebGpu: true, createGpuProgram: (vertex, fragment) => fragment });
   const simulation = {
     page: { width: 100, height: 100 }, paperTarget: target("paper"), state: target("state", 4), spare: target("spare", 4),
-    graphite: { isThere: false },
+    graphite: { isThere: false }, wax: { isThere: false },
     drawWhole: (program, into, area, uniforms, size) => drawn.push({ program, into, uniforms, size }),
   };
 

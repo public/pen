@@ -2025,6 +2025,7 @@ export class InkSimulation {
       const { across } = footprint;
 
       this.graphite.lift(this, { from: came, to, radius: across, strength: rubsOut, pressure });
+      this.wax.lift(this, { from: came, to, radius: across, strength: rubsOut, pressure });
       this.markWorked({ left: Math.min(came.x, to.x) - across, right: Math.max(came.x, to.x) + across, bottom: Math.min(came.y, to.y) - across, top: Math.max(came.y, to.y) + across });
       this.stampCount = 0;
     }
@@ -2094,7 +2095,7 @@ export class InkSimulation {
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
     const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
 
-    this.wetTiles.find(area, evenSteps, { water: this.state.textures[0], contact: this.contactTarget.textures[0], touched, rubbed: this.graphite.isThere && !depositing ? touched : null });
+    this.wetTiles.find(area, evenSteps, { water: this.state.textures[0], contact: this.contactTarget.textures[0], touched, rubbed: (this.graphite.isThere || this.wax.isThere) && !depositing ? touched : null });
 
     if (depositing) {
       this.dentPaper(area, delivery);

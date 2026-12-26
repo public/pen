@@ -1,4 +1,5 @@
 import { gelPen, rollerball } from "./ball-pens.js";
+import { colouredPencil } from "./coloured-pencil.js";
 import { crayon } from "./crayon.js";
 import { embossingTool } from "./embossing-tool.js";
 import { eraser } from "./eraser.js";
@@ -16,6 +17,7 @@ export const PENS = {
   [feltPen.id]: feltPen,
   [highlighter.id]: highlighter,
   [pencil.id]: pencil,
+  [colouredPencil.id]: colouredPencil,
   [crayon.id]: crayon,
   [smudge.id]: smudge,
   [eraser.id]: eraser,

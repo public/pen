@@ -113,6 +113,10 @@ function checkPen(raw) {
     return { pen: "pencil", ...(Object.hasOwn(LEADS, raw.lead) && { lead: raw.lead }), ...checkSettings(raw, PENCIL_NUMBERS, []) };
   }
 
+  if (raw?.pen === "coloured-pencil") {
+    return { pen: "coloured-pencil", ...checkSettings(raw, PENCIL_NUMBERS, ["inkColor"]) };
+  }
+
   if (raw?.pen === "crayon") {
     return { pen: "crayon", ...(Object.hasOwn(WAXES, raw.wax) && { wax: raw.wax }), ...checkSettings(raw, { nibWidth: PEN_NUMBERS.nibWidth }, ["inkColor"]) };
   }

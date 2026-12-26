@@ -13,7 +13,7 @@ const FELT = ["felt-tip", "highlighter"];
 /** Settings that only some kinds of pen have. */
 const ONLY_FOR = { stub: FOUNTAIN_ONLY, nibAngle: ["fountain-pen", ...FELT], tipThickness: FELT, flex: FOUNTAIN_ONLY, impression: ["fountain-pen", "rollerball", "gel"], smearing: FELT, opacity: ["gel"], lead: [], wax: [] };
 /** Kinds that have these and nothing else. */
-const HAS_ONLY = { "embossing-tool": ["nibWidth", "corners", "impression"], pencil: ["lead", "nibWidth", "impression"], crayon: ["wax", "nibWidth", "inkColor"] };
+const HAS_ONLY = { "embossing-tool": ["nibWidth", "corners", "impression"], pencil: ["lead", "nibWidth", "impression"], "coloured-pencil": ["nibWidth", "inkColor", "impression"], crayon: ["wax", "nibWidth", "inkColor"] };
 const EDITED = new Set(Object.values(PEN_WORDS));
 const WET = Object.values(WET_WORDS);
 

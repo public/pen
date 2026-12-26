@@ -11,7 +11,7 @@ export const LIGHT_KEYS = Object.values(LIGHT_WORDS);
 
 const STARTS = {
   "fountain-pen": "Royal blue", rollerball: "Rollerball, black", gel: "Gel, pink", "felt-tip": "Felt tip, green", highlighter: "Highlighter, yellow", "embossing-tool": "Embossing tool",
-  water: "Water brush", smudge: "Smudge", blow: "Blow", pencil: "Pencil, HB", crayon: "Crayon, red", eraser: "Eraser",
+  water: "Water brush", smudge: "Smudge", blow: "Blow", pencil: "Pencil, HB", "coloured-pencil": "Pencil, red", crayon: "Crayon, red", eraser: "Eraser",
 };
 /** The width of each kind of pen for a file, which only says how wide a line looks. */
 export const PEN_CHOICES = [
@@ -21,6 +21,7 @@ export const PEN_CHOICES = [
   { id: "felt-tip", label: "Felt tip", width: 0.6 },
   { id: "highlighter", label: "Highlighter", width: 3 },
   { id: "pencil", label: "Pencil", width: 0.5 },
+  { id: "coloured-pencil", label: "Coloured pencil", width: 0.8 },
   { id: "crayon", label: "Crayon", width: 3 },
   { id: "embossing-tool", label: "Embossing tool", width: 1 },
 ];

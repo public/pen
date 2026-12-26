@@ -4,6 +4,7 @@
  */
 import { createProgram, createTarget, createTexture, deleteTarget } from "./gl.js";
 import { WORKING, countHops } from "./moved-ink.js";
+import { WAX_FILM } from "./wax-film.js";
 import { GRID_VERTEX } from "./wet-tiles.js";
 
 const TEXELS = 96;
@@ -248,7 +249,100 @@ void main() {
   o_dust = dust;
 }`;
 
-/** The skin with either ink or graphite on it. */
+const WAX_TOUCH = `
+${TOUCH}
+${WAX_FILM}
+uniform sampler2D u_skin;
+uniform sampler2D u_skinDoses;
+uniform sampler2D u_wax;
+uniform sampler2D u_blocked;
+uniform sampler2D u_paper;
+
+// Wax is stiff, and little of it comes along.
+const float LIFTS_WAX = 0.017;
+
+float leaves(float load, float paper, float grip) {
+  return wipesOff(load * 0.4, paper, grip);
+}`;
+
+export const SKIN_WAX_FRAGMENT = `${HEAD}
+// Red, green and blue: how strongly the wax takes up each colour. Alpha: how much of it there is, in microns.
+layout(location = 0) out vec4 o_skin;
+// Red: how strongly it scatters light.
+layout(location = 1) out vec4 o_doses;
+${WAX_TOUCH}
+${ON_SKIN}
+
+void main() {
+  vec4 skin = texelFetch(u_skin, ivec2(gl_FragCoord.xy), 0);
+  float scattering = texelFetch(u_skinDoses, ivec2(gl_FragCoord.xy), 0).r;
+  vec4 gained = vec4(0.0);
+  float gainedScattering = 0.0;
+  float left = 0.0;
+
+  for (int tap = 0; tap < TAPS * TAPS; tap++) {
+    vec2 p = placeOf(tap);
+
+    if (!isOnSheet(p)) {
+      continue;
+    }
+
+    ivec2 cell = ivec2((p / u_page + 0.5) * vec2(textureSize(u_wax, 0)));
+    float grip = gripAt(p);
+    vec4 wax = texelFetch(u_wax, cell, 0);
+
+    if (wax.a > 0.0005) {
+      vec3 absorbs;
+      float scatters;
+      float share = comesOff(LIFTS_WAX, grip);
+
+      readFilm(wax.rgb, texelFetch(u_blocked, cell, 0).rgb, absorbs, scatters);
+      gained += vec4(absorbs, wax.a) * share;
+      gainedScattering += scatters * share;
+    }
+
+    left += leaves(skin.a, texelFetch(u_paper, cell, 0).r, grip);
+  }
+
+  float each = 1.0 / float(TAPS * TAPS);
+
+  o_skin = skin * (1.0 - left * each) + gained * each;
+  o_doses = vec4(scattering * (1.0 - left * each) + gainedScattering * each, 0.0, 0.0, 0.0);
+}`;
+
+export const SMEAR_WAX_FRAGMENT = `${HEAD}
+layout(location = 0) out vec4 o_wax;
+layout(location = 1) out vec4 o_blocked;
+${WAX_TOUCH}
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec2 p = (gl_FragCoord.xy / vec2(textureSize(u_wax, 0)) - 0.5) * u_page;
+  vec4 wax = texelFetch(u_wax, here, 0);
+  vec4 blocked = texelFetch(u_blocked, here, 0);
+  float grip = u_moved > 0.0 ? gripAt(p) : 0.0;
+
+  if (grip > 0.0) {
+    vec2 onSkin = (p - u_at) / (u_radius * ${ROOM.toFixed(1)}) + 0.5;
+    vec4 skin = textureLod(u_skin, onSkin, 0.0);
+    float left = leaves(skin.a, texelFetch(u_paper, here, 0).r, grip);
+
+    if (wax.a > 0.0005) {
+      thin(wax, blocked, comesOff(LIFTS_WAX, grip));
+    }
+
+    if (skin.a * left > 1e-5) {
+      layOver(wax.rgb, blocked.rgb, skin.rgb * left, textureLod(u_skinDoses, onSkin, 0.0).r * left);
+      blocked.a *= wax.a / (wax.a + skin.a * left);
+      wax.a += skin.a * left;
+    }
+  }
+
+  o_wax = wax;
+  o_blocked = blocked;
+}`;
+
+/** The skin with ink, graphite or wax on it. */
 class Skin {
   constructor(gl, formats, skinFragment, smearFragment) {
     this.gl = gl;
@@ -318,22 +412,25 @@ export class Fingertip {
   constructor(gl) {
     this.ink = new Skin(gl, [gl.RGBA16F, gl.RGBA16F], SKIN_INK_FRAGMENT, SMEAR_INK_FRAGMENT);
     this.graphite = new Skin(gl, [gl.RG16F], SKIN_GRAPHITE_FRAGMENT, SMEAR_GRAPHITE_FRAGMENT);
+    this.wax = new Skin(gl, [gl.RGBA16F, gl.RGBA16F], SKIN_WAX_FRAGMENT, SMEAR_WAX_FRAGMENT);
   }
 
   /** Call at the start of each stroke. With a clean finger, undo and replays always give the same. */
   wipe() {
     this.ink.wipe();
     this.graphite.wipe();
+    this.wax.wipe();
   }
 
   release() {
     this.ink.release();
     this.graphite.release();
+    this.wax.release();
   }
 
-  /** Smears the ink and the graphite in an area along a stroke, in mm from the middle of the sheet. */
+  /** Smears the ink, the graphite and the wax in an area along a stroke, in mm from the middle of the sheet. */
   smear(simulation, stroke, area) {
-    const { graphite } = simulation;
+    const { graphite, wax } = simulation;
     const hops = listHops(simulation, stroke);
     const slideInk = (hop) => {
       const [water, suspended, mobile, fixed] = simulation.state.textures;
@@ -351,6 +448,10 @@ export class Fingertip {
 
     if (graphite.isThere) {
       graphite.takeTurns(hops, (uniforms, target) => this.graphite.slide(simulation, target, area, uniforms));
+    }
+
+    if (wax.isThere) {
+      wax.takeTurns(hops, (uniforms, target) => this.wax.slide(simulation, target, area, uniforms));
     }
   }
 }

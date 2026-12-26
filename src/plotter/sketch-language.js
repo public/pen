@@ -9,6 +9,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
   const KINDS = {
     fountain: "fountain-pen", "fountain-pen": "fountain-pen", rollerball: "rollerball", gel: "gel", "felt-tip": "felt-tip", highlighter: "highlighter", embossing: "embossing-tool", "embossing-tool": "embossing-tool",
     water: "water", smudge: "smudge", blow: "blow", pencil: "pencil", crayon: "crayon", eraser: "eraser",
+    "coloured-pencil": "coloured-pencil", "colored-pencil": "coloured-pencil",
   };
   const OPTIONS = {
     color: "inkColor", colour: "inkColor", width: "nibWidth", flow: "flow", flex: "flex", stub: "stub", angle: "nibAngle", sheen: "sheen", sheenColor: "sheenColor", shimmer: "shimmer", strength: "strength", opacity: "opacity",
@@ -16,6 +17,7 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
     feedSpeed: "feedSpeed", pressureFlow: "pressureFlow", skipping: "skipping", impression: "impression", smearing: "smearing", thickness: "tipThickness", corners: "corners", deepening: "deepening", thickColor: "thickColor", dryingTime: "dryingTime", recedingAngle: "recedingAngle", edgeDarkening: "edgeDarkening", dyeSplit: "dyeSplit",
   };
   const PENCIL_OPTIONS = { lead: "lead", width: "nibWidth", impression: "impression" };
+  const COLOURED_OPTIONS = { color: "inkColor", colour: "inkColor", width: "nibWidth", impression: "impression" };
   const CRAYON_OPTIONS = { wax: "wax", color: "inkColor", colour: "inkColor", width: "nibWidth" };
   /** What a pen can have that is one of a few words. */
   const WORDS = { wax: ["artist", "school"] };
@@ -325,8 +327,8 @@ export function createSketchLanguage({ seed = 1, values = {} } = {}) {
       takeLook(options, LIGHT_OPTIONS, "the light");
     },
     pen(kind = "fountain", options = {}) {
-      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter, embossing, pencil, crayon, eraser, water, smudge or blow`) };
-      const own = ["water", "smudge", "blow", "eraser"].includes(pen.pen) ? WET_OPTIONS : { pencil: PENCIL_OPTIONS, crayon: CRAYON_OPTIONS }[pen.pen] ?? OPTIONS;
+      const pen = { pen: KINDS[String(kind).toLowerCase()] ?? fail(`there is no pen called "${kind}". Use fountain, rollerball, gel, felt-tip, highlighter, embossing, pencil, coloured-pencil, crayon, eraser, water, smudge or blow`) };
+      const own = ["water", "smudge", "blow", "eraser"].includes(pen.pen) ? WET_OPTIONS : { pencil: PENCIL_OPTIONS, "coloured-pencil": COLOURED_OPTIONS, crayon: CRAYON_OPTIONS }[pen.pen] ?? OPTIONS;
 
       for (const [name, value] of Object.entries(options)) {
         const key = own[name];

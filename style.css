@@ -344,6 +344,8 @@ details.ma-details[open] > summary::before { rotate: 0deg; transform: rotate(180
   gap: 0; block-size: auto; padding: calc(var(--ma-r1) / 2); text-align: start; white-space: normal;
   background: transparent; box-shadow: none; border-radius: var(--ma-r1);
 }
+.tool-family { display: flex; flex-wrap: wrap; gap: .375rem; margin-block: .25rem .75rem; }
+.tool-family[hidden] { display: none; }
 #pen-presets .preset:hover:not([aria-pressed="true"]), #paper-presets .preset:hover:not([aria-pressed="true"]) { background: transparent; }
 #pen-presets .preset[aria-pressed="true"], #paper-presets .preset[aria-pressed="true"] {
   background: var(--pen-chosen); color: var(--ma-fg);

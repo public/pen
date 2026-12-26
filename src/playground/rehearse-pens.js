@@ -48,8 +48,9 @@ function touchSheet(sheet, settings) {
     sheet.setBlow({ from, to, radius: 2, strength: 1 });
   } else {
     if (medium.isWet) {
-      // Smudge and the eraser do more to a sheet with graphite on it.
+      // Smudge and the eraser do more to a sheet with graphite and wax on it.
       sheet.graphite.makeRoom();
+      sheet.wax.makeRoom();
     }
 
     putPenDown(sheet, findFootprint(medium, settings, PRESSURE, 0), from, to, FRAME_SECONDS, PRESSURE);
