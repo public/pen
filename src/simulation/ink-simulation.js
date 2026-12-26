@@ -11,6 +11,7 @@ import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
 import { FIBRE_UPTAKE, SURFACE_TILE_MM, PaperSurface } from "./paper-surface.js";
 import { SQUAREST, TOUCHING, findNibReach } from "./pen-contact.js";
+import { InkMover } from "./moved-ink.js";
 import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
 
@@ -527,9 +528,6 @@ uniform float u_skipping;
 
 uniform float u_dyeDiffusion;
 uniform float u_fixing;
-uniform vec4 u_windStroke;
-uniform float u_windRadius;
-uniform float u_windStrength;
 
 // Water leaves the paper this much more slowly than the film.
 const float PAPER_DRYING = 0.8;
@@ -577,20 +575,6 @@ vec4 looseDye(vec4 fixedDye, float dosesPerDye) {
   }
 
   return fixedDye * min(1.0, 4.0 * fixedDye.a / doses) * sameInk(fixedDye.rgb / doses);
-}
-
-vec2 windAt(vec2 p) {
-  vec2 ab = u_windStroke.zw - u_windStroke.xy;
-  float lengthAB = length(ab);
-
-  if (lengthAB < 1e-5 || u_windStrength <= 0.0) {
-    return vec2(0.0);
-  }
-
-  vec2 dir = ab / lengthAB;
-  float t = clamp(dot(p - u_windStroke.xy, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
-  float fall = 1.0 - smoothstep(0.0, u_windRadius, length(p - (u_windStroke.xy + ab * t)));
-  return dir * u_windStrength * fall * 180.0;
 }
 
 void main() {
@@ -660,9 +644,6 @@ void main() {
 
     float thick = max(film, otherFilm);
     float thin = min(film, otherFilm);
-    vec2 offset = vec2(offsets[i]);
-    vec2 pageCentre = (gl_FragCoord.xy / vec2(limit + 1) - 0.5) * u_page;
-    float wind = dot(windAt(pageCentre + offset * 0.5 * u_cell), offset);
 
     if (thick > WET) {
       vec4 otherSuspended = texelFetch(u_suspended, there, 0);
@@ -673,8 +654,6 @@ void main() {
       float ease = easeOfRunning(shapes.r, otherShapes.r, here, there);
       float flow = filmFlow(film, otherFilm, coverage, otherCoverage, shapes, otherShapes, paper, otherPaper, ink, otherInk, ease);
       flow += sinkingFlow(film, otherFilm, coverage, otherCoverage, here, there);
-      float windTransport = min(0.14, abs(wind) * u_dt / max(u_cell, 1e-5));
-      flow -= sign(wind) * windTransport * (wind >= 0.0 ? film : otherFilm);
 
       filmChange += flow;
 
@@ -705,13 +684,6 @@ void main() {
       }
 
       dryNeighbours += otherFilm < film ? 1.0 - min(coverage, otherCoverage) : 0.0;
-    }
-
-    if (u_windStrength > 0.0 && abs(wind) > 0.0) {
-      vec4 otherFixed = texelFetch(u_fixed, there, 0);
-      float dust = min(0.025, abs(wind) * u_dt / max(u_cell, 1e-5) * 0.06);
-
-      fixedDyeChange -= sign(wind) * dust * (wind >= 0.0 ? fixedDye : otherFixed);
     }
 
     float damper = max(saturation, otherSaturation);
@@ -1082,18 +1054,6 @@ uniform float u_radius;
 uniform float u_amount;
 uniform float u_dt;
 uniform float u_absorbency;
-uniform int u_wetMode;
-
-vec4 sampleCells(sampler2D textureAt, vec2 at) {
-  ivec2 limit = textureSize(textureAt, 0) - 1;
-  ivec2 base = ivec2(floor(at));
-  vec2 f = clamp(at - vec2(base), 0.0, 1.0);
-  vec4 a = texelFetch(textureAt, clamp(base, ivec2(0), limit), 0);
-  vec4 b = texelFetch(textureAt, clamp(base + ivec2(1, 0), ivec2(0), limit), 0);
-  vec4 c = texelFetch(textureAt, clamp(base + ivec2(0, 1), ivec2(0), limit), 0);
-  vec4 d = texelFetch(textureAt, clamp(base + ivec2(1, 1), ivec2(0), limit), 0);
-  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-}
 
 void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
@@ -1116,49 +1076,28 @@ void main() {
     return;
   }
 
-  if (u_wetMode == 0) {
-    float rate = u_amount * fall * u_dt * 5.0;
-    float absorbed = 0.45 + 1.6 * clamp(u_absorbency, 0.0, 1.0);
+  float rate = u_amount * fall * u_dt * 5.0;
+  float absorbed = 0.45 + 1.6 * clamp(u_absorbency, 0.0, 1.0);
 
-    float film = min(1.5, water.x + rate * 0.75);
-    float saturation = min(1.0, water.y + rate * absorbed * 0.9);
-    float rewet = clamp(rate * (0.5 + 0.8 * clamp(u_absorbency, 0.0, 1.0)), 0.0, 0.65);
+  float film = min(1.5, water.x + rate * 0.75);
+  float saturation = min(1.0, water.y + rate * absorbed * 0.9);
+  float rewet = clamp(rate * (0.5 + 0.8 * clamp(u_absorbency, 0.0, 1.0)), 0.0, 0.65);
 
-    vec3 moved = fixedDye.rgb * rewet;
-    vec3 soaked = mobile.rgb + moved;
-    fixedDye.rgb -= moved;
-    fixedDye.a *= 1.0 - rewet;
+  vec3 moved = fixedDye.rgb * rewet;
+  vec3 soaked = mobile.rgb + moved;
+  fixedDye.rgb -= moved;
+  fixedDye.a *= 1.0 - rewet;
 
-    float coverage = water.w;
-    if (rate > 0.0) {
-      coverage = max(coverage, clamp(fall * min(1.0, u_amount * 0.8 + rate * 3.0), 0.0, 1.0));
-      mobile.a = max(mobile.a, clamp(rewet * 1.4, 0.05, 0.5));
-    }
-
-    o_water = vec4(film, saturation, water.z, coverage);
-    o_suspended = suspended;
-    o_mobile = vec4(soaked, mobile.a);
-    o_fixed = fixedDye;
-    return;
+  float coverage = water.w;
+  if (rate > 0.0) {
+    coverage = max(coverage, clamp(fall * min(1.0, u_amount * 0.8 + rate * 3.0), 0.0, 1.0));
+    mobile.a = max(mobile.a, clamp(rewet * 1.4, 0.05, 0.5));
   }
 
-  // Smudge and blow carry the wet film and its dye along the drag direction.
-  float reach = u_wetMode == 2 ? 1.35 : 0.85;
-  vec2 delta = ab * fall * clamp(u_amount * reach, 0.0, 1.0);
-  float span = length(delta);
-  float longest = u_radius * 0.8;
-
-  if (span > longest) {
-    delta *= longest / span;
-  }
-
-  vec2 source = (p - delta) / u_page + 0.5;
-  vec2 at = source * size - 0.5;
-
-  o_water = sampleCells(u_water, at);
-  o_suspended = sampleCells(u_suspended, at);
-  o_mobile = sampleCells(u_mobile, at);
-  o_fixed = u_wetMode == 2 ? sampleCells(u_fixed, at) : fixedDye;
+  o_water = vec4(film, saturation, water.z, coverage);
+  o_suspended = suspended;
+  o_mobile = vec4(soaked, mobile.a);
+  o_fixed = fixedDye;
 }`;
 
 function createStateTarget(gl, width, height, format) {
@@ -1226,6 +1165,7 @@ export class InkSimulation {
     this.tracksChanges = false;
     this.changedAreas = [];
     this.bentSheet = new BentSheet(gl);
+    this.inkMover = new InkMover(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -1389,6 +1329,31 @@ export class InkSimulation {
     gl.scissor(area.x, area.y, area.width, area.height);
     this.wetTiles.draw(program, area);
     gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** Draws every cell of an area, wet or dry. */
+  drawWhole(program, target, area, uniforms) {
+    const { gl } = this;
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.viewport(0, 0, this.width, this.height);
+    gl.useProgram(program.program);
+    setUniforms(gl, program, { ...uniforms, ...this.wetTiles.describe(), u_skipDry: false });
+    gl.bindVertexArray(this.emptyArray);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(area.x, area.y, area.width, area.height);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  /** The cells in a box in mm from the middle of the sheet, or null if it lies outside. */
+  findCells({ left, right, bottom, top }) {
+    const x = Math.max(0, Math.floor((left + this.page.width / 2) / this.cell));
+    const y = Math.max(0, Math.floor((bottom + this.page.height / 2) / this.cell));
+    const endX = Math.min(this.width, Math.ceil((right + this.page.width / 2) / this.cell));
+    const endY = Math.min(this.height, Math.ceil((top + this.page.height / 2) / this.cell));
+
+    return endX > x && endY > y ? { x, y, width: endX - x, height: endY - y } : null;
   }
 
   /** Bounding box in cells around all tiles that hold ink, with a margin for filtering. */
@@ -1563,7 +1528,11 @@ export class InkSimulation {
     this.recording?.addTouch(x, y, footprint, seconds, pressure);
 
     if (this.stampCount === 0) {
-      this.touch = { from: { x, y }, to: { x, y }, footprint, seconds: 0 };
+      const { lastStamp } = this;
+      const goesOn = lastStamp && this.clock - lastStamp.at < 0.1 && Math.hypot(x - lastStamp.x, y - lastStamp.y) < footprint.across;
+
+      // `came` is where the tip was before, so that a smear has no gaps.
+      this.touch = { came: goesOn ? { x: lastStamp.x, y: lastStamp.y } : { x, y }, from: { x, y }, to: { x, y }, footprint, seconds: 0 };
     }
 
     this.touch.to = { x, y };
@@ -1872,7 +1841,7 @@ export class InkSimulation {
     this.bentSheet.press(touches, bending);
   }
 
-  /** Applies a wet-tool stroke: water brush, smudge, or blow. */
+  /** Applies a stroke of the water brush. */
   applyWetStroke({ mode = "water", from, to, seconds, radius, amount, absorbency = 0.2 }) {
     if (!this.page || !(seconds > 0) || !(radius > 0) || !(amount > 0)) {
       return null;
@@ -1882,7 +1851,6 @@ export class InkSimulation {
 
     const [water, suspended, mobile, fixed] = this.state.textures;
     const page = [this.page.width, this.page.height];
-    const code = mode === "smudge" ? 1 : mode === "blow" ? 2 : 0;
 
     this.drawGrid(this.waterProgram, this.spare, null, {
       u_water: water,
@@ -1896,15 +1864,23 @@ export class InkSimulation {
       u_amount: amount,
       u_dt: Math.min(0.05, seconds),
       u_absorbency: absorbency,
-      u_wetMode: code,
     });
     [this.state, this.spare] = [this.spare, this.state];
 
-    const travel = Math.hypot(to.x - from.x, to.y - from.y) * (code === 2 ? 1.5 : 0.9);
-    const left = Math.min(from.x, to.x) - radius - travel;
-    const right = Math.max(from.x, to.x) + radius + travel;
-    const bottom = Math.min(from.y, to.y) - radius - travel;
-    const top = Math.max(from.y, to.y) + radius + travel;
+    const box = {
+      left: Math.min(from.x, to.x) - radius,
+      right: Math.max(from.x, to.x) + radius,
+      bottom: Math.min(from.y, to.y) - radius,
+      top: Math.max(from.y, to.y) + radius,
+    };
+
+    this.markWorked(box);
+    this.markedMargin = 0;
+    return box;
+  }
+
+  /** Marks a box in mm where a finger, water or breath has changed the ink. */
+  markWorked({ left, right, bottom, top }) {
     const current = this.wetAreas[this.wetAreas.length - 1];
 
     if (current && this.clock - current.startedAt < 1) {
@@ -1919,8 +1895,6 @@ export class InkSimulation {
 
     this.inkedTiles.mark({ left: left - 2, right: right + 2, bottom: bottom - 2, top: top + 2 });
     this.markWetTouch(left, right, bottom, top);
-    this.markedMargin = 0;
-    return { left, right, bottom, top };
   }
 
   applyWaterStroke(options) {
@@ -1947,7 +1921,7 @@ export class InkSimulation {
     }
   }
 
-  /** Sets the wind field for the next advance, in mm from the middle of the sheet. */
+  /** Blows on the ink in the next advance, in mm from the middle of the sheet. */
   setBlow({ from, to, radius, strength }) {
     if (strength <= 0 || !this.page) {
       return;
@@ -1959,24 +1933,34 @@ export class InkSimulation {
     const [startX, startY] = this.blow?.stroke ?? [from.x, from.y];
 
     this.blow = { stroke: [startX, startY, to.x, to.y], radius, strength };
-    const left = Math.min(from.x, to.x) - radius;
-    const right = Math.max(from.x, to.x) + radius;
-    const bottom = Math.min(from.y, to.y) - radius;
-    const top = Math.max(from.y, to.y) + radius;
-    const current = this.wetAreas[this.wetAreas.length - 1];
+  }
 
-    if (current && this.clock - current.startedAt < 1) {
-      current.left = Math.min(current.left, left);
-      current.right = Math.max(current.right, right);
-      current.bottom = Math.min(current.bottom, bottom);
-      current.top = Math.max(current.top, top);
-      current.touchedAt = this.clock;
-    } else {
-      this.wetAreas.push({ left, right, bottom, top, startedAt: this.clock, touchedAt: this.clock });
+  /** Moves the ink under a finger or in someone's breath, before it flows by itself. */
+  moveInk(seconds, { smears }) {
+    const { blow } = this;
+
+    this.blow = null;
+
+    if (blow) {
+      const [fromX, fromY, toX, toY] = blow.stroke;
+
+      this.work({ ...blow, from: { x: fromX, y: fromY }, to: { x: toX, y: toY }, seconds, isBlown: true });
     }
 
-    this.inkedTiles.mark({ left: left - 2, right: right + 2, bottom: bottom - 2, top: top + 2 });
-    this.markWetTouch(left, right, bottom, top);
+    if (smears && this.stampCount > 0) {
+      const { came, to, footprint } = this.touch;
+
+      this.work({ from: came, to, radius: footprint.across, strength: smears, seconds, isBlown: false });
+      this.stampCount = 0;
+    }
+  }
+
+  work(stroke) {
+    const box = this.inkMover.move(this, stroke);
+
+    if (box) {
+      this.markWorked(box);
+    }
   }
 
   takeChangedAreas() {
@@ -1988,10 +1972,8 @@ export class InkSimulation {
 
   /** Moves the ink on by `seconds`. Returns the area that changed, or null. */
   advance(seconds, steps, physics, delivery) {
-    const blow = this.blow ?? { stroke: [0, 0, 0, 0], radius: 1, strength: 0 };
-
-    this.blow = null;
     this.clock += seconds;
+    this.moveInk(seconds, delivery);
     this.bendSheet(delivery);
     this.bentSheet.settle(this);
 
@@ -2119,9 +2101,6 @@ export class InkSimulation {
         u_absorption: physics.absorption,
         u_dyeDiffusion: physics.dyeDiffusion,
         u_fixing: physics.fixing,
-        u_windStroke: blow.stroke,
-        u_windRadius: blow.radius,
-        u_windStrength: blow.strength,
       });
 
       [this.state, this.spare] = [this.spare, this.state];

@@ -12,6 +12,7 @@ import { TOOLS, ToolMemory, toolIdOf } from "../src/playground/tools.js";
 import { findOwnFootprint } from "../src/playground/tip-outline.js";
 import { WRITING_PAD, describeBending, findDip } from "../src/simulation/bent-sheet.js";
 import { describeCrushing, findSqueeze } from "../src/simulation/crushed-fibres.js";
+import { countHops, findBlownDistance } from "../src/simulation/moved-ink.js";
 import { PENS } from "../src/simulation/pens.js";
 import { findShade } from "../src/playground/sticky-note.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
@@ -262,6 +263,17 @@ test("grooves under a ballpoint are as deep as the measured ones", () => {
     const depth = 1000 * (crushed + bent);
 
     assert.ok(Math.abs(depth - measured) < measured * 0.15, `${depth.toFixed(0)} microns at ${force} N, measured ${measured}`);
+  }
+});
+
+test("a finger reaches as far as its radius says, and ink moves in an even number of hops", () => {
+  assert.equal(PENS.smudge.footprint({ wetRadius: 7 }).across, 7);
+  assert.equal(findBlownDistance(1, 0.5), 5 * findBlownDistance(1, 0.1));
+
+  for (const [distance, radius] of [[0.001, 5], [3, 5], [40, 1], [500, 1]]) {
+    const hops = countHops(distance, radius);
+
+    assert.ok(hops >= 2 && hops <= 24 && hops % 2 === 0, `${hops} hops`);
   }
 });
 

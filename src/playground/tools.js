@@ -18,8 +18,8 @@ export const TOOLS = [
   { id: "embossing-tool", label: "Embossing", title: "Embossing tool", starts: "Embossing tool", main: ["nibWidth", "impression"], note: "Presses a groove without ink. Low light shows it best." },
   { id: "handwriting", label: "Text", title: "Text", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },
   { id: "water", label: "Water brush", title: "Water brush", starts: "Water brush", main: ["wetRadius", "wetStrength"], wet: true, note: "Wets the paper and loosens the ink already there." },
-  { id: "smudge", label: "Smudge", title: "Smudge", starts: "Smudge", main: ["wetRadius", "wetStrength"], wet: true, note: "Drags ink along with it." },
-  { id: "blow", label: "Blow", title: "Blow", starts: "Blow", main: ["wetRadius", "wetStrength"], wet: true, note: "Pushes wet ink across the paper." },
+  { id: "smudge", label: "Smudge", title: "Smudge", starts: "Smudge", main: ["wetRadius", "wetStrength"], wet: true, note: "Drags ink along with it, most while it is wet." },
+  { id: "blow", label: "Blow", title: "Blow", starts: "Blow", main: ["wetRadius", "wetStrength"], wet: true, note: "Pushes ink across the paper, furthest while it is wet." },
 ];
 
 export function findToolById(id) {
