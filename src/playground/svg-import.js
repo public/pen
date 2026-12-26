@@ -1,32 +1,49 @@
-import { readPenSvg } from "../export/pen-svg.js";
+import { TOOL_SETTING_KEYS, readPenSvg } from "../export/pen-svg.js";
 import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
 import { PAPER_PRESETS, PAPER_PRESET_KEYS } from "../presets/paper-presets.js";
 import { loadCustomPapers } from "./custom-papers.js";
 import { nameNib } from "../simulation/felt-nib.js";
+import { LEADS } from "../simulation/pencil.js";
+import { WAXES } from "../simulation/crayon.js";
+import { PENS } from "../simulation/pens.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
 
 const TRACE_RATE = 125;
 const END_PAUSE = 0.25;
 
-function toolFromValues(values, traceInk) {
+/** Settings that name one of a fixed set. */
+const CHOICES = { lead: LEADS, wax: WAXES };
+
+/** A file can hold anything, so a setting is taken from it only if it has the type that setting has here, and names a choice there is. */
+function fitsSetting(key, value) {
+  return typeof value === typeof DEFAULT_SETTINGS[key] && (!CHOICES[key] || Object.hasOwn(CHOICES[key], value));
+}
+
+function toolFromValues(values, traceInk, current) {
   const tool = {};
 
-  for (const [key, value] of Object.entries(values ?? {})) {
-    if (key !== "id" && key !== "medium" && key !== "ink") {
-      tool[key] = value;
+  // Only what the exporter writes: anything else in the file is not the pen's to set.
+  for (const key of TOOL_SETTING_KEYS) {
+    if (fitsSetting(key, values?.[key])) {
+      tool[key] = values[key];
     }
   }
 
-  if (typeof values?.medium === "string" && values.medium !== "") {
-    // The medium is the pen that actually laid the ink; for an automatic highlighter sweep the tool's `pen`
-    // setting still names the writing pen underneath.
-    tool.pen = values.medium;
-  } else if (typeof tool.pen !== "string" || tool.pen === "") {
-    tool.pen = DEFAULT_SETTINGS.pen;
-  }
+  // The medium is the pen that actually laid the ink; for an automatic highlighter sweep the tool's `pen`
+  // setting still names the writing pen underneath. An unknown pen becomes the default one and not the current one, so that
+  // a file opens the same whatever pen was last held: the pen decides how every line looks.
+  tool.pen = [values?.medium, tool.pen].find((pen) => Object.hasOwn(PENS, pen)) ?? DEFAULT_SETTINGS.pen;
 
   if (typeof tool.inkColor !== "string" || tool.inkColor === "") {
-    tool.inkColor = traceInk || values?.ink || DEFAULT_SETTINGS.inkColor;
+    tool.inkColor = traceInk || (typeof values?.ink === "string" && values.ink) || DEFAULT_SETTINGS.inkColor;
+  }
+
+  // A nib shape that is missing means an older file, which nameNib() fills in. One that is there but unusable keeps the
+  // current setting, and has to be in the tool: opening the drawing names the nibs once more.
+  for (const key of ["tipThickness", "corners"]) {
+    if (values?.[key] !== undefined && !Object.hasOwn(tool, key)) {
+      tool[key] = current[key];
+    }
   }
 
   return nameNib(tool);
@@ -41,7 +58,7 @@ function paperSettings(paper) {
   for (const key of PAPER_PRESET_KEYS) {
     const exported = paper?.values?.[key];
 
-    values[key] = exported !== undefined && typeof exported === typeof DEFAULT_SETTINGS[key]
+    values[key] = fitsSetting(key, exported)
       ? exported
       : preset?.values?.[key] ?? DEFAULT_SETTINGS[key];
   }
@@ -78,6 +95,7 @@ export function isPenSvg(text) {
  * (the SVG renderer can show it directly).
  */
 export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
+  const current = { ...DEFAULT_SETTINGS, ...baseSettings };
   const text = String(svgText ?? "");
 
   if (!isPenSvg(text)) {
@@ -96,7 +114,7 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
 
   for (const values of parsed.tools) {
     if (typeof values.id === "string" && values.id !== "") {
-      toolsById.set(values.id, toolFromValues(values, ""));
+      toolsById.set(values.id, toolFromValues(values, "", current));
     }
   }
 
@@ -113,7 +131,7 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
     let tool = toolsById.get(trace.tool);
 
     if (!tool) {
-      tool = toolFromValues({}, trace.ink);
+      tool = toolFromValues({}, trace.ink, current);
       toolsById.set(trace.tool || `trace-${traces.length}`, tool);
     } else if (!tool.inkColor && trace.ink) {
       tool.inkColor = trace.ink;
