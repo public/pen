@@ -85,7 +85,6 @@ test("an exported SVG opens again as a drawing with its page, paper, tools and t
   assert.equal(drawing.settings.quality, "high");
   assert.equal(drawing.settings.undoBuffer, 2);
   assert.equal(drawing.settings.pen, "fountain-pen");
-  assert.equal(drawing.drawnLines.length, 2);
   assert.equal(drawing.ink, null);
   assert.equal(drawing.usePerformance, true);
 

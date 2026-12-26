@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { Playground } from "../src/playground/main.js";
 import { HOLD_FINISHED_PAGE_SECONDS, recordFrame, stepFrameInk, stepInk } from "../src/playground/ink-step.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
+import { drawingFromPenSvg } from "../src/playground/svg-import.js";
+import { describePaper, exportPenSvg, strokeFromSegments, strokesFromPerformance } from "../src/export/pen-svg.js";
 
 /* The playground's per-frame ink step, without a browser or an ink simulation. The SVG preview has no
    simulation at all, so these tests make reaching for one an error. The rest of the playground (its DOM and
@@ -345,5 +347,39 @@ test("the SVG preview stays at two device pixels per CSS pixel while the pen wri
       playground.frame(1 / 60);
       assert.equal(canvas.width, 1600, "still full while the pen writes");
     }
+  });
+});
+
+test("the strokes of an opened SVG drawing are planned once: replayed, saved and reopened, and drawn on", async () => {
+  await withFakePage(async () => {
+    const settings = { ...DEFAULT_SETTINGS, content: "freehand", renderer: "svg", quality: "low" };
+    const strokes = [0, 1, 2].map((run) => {
+      const segments = [{ at: run * 0.2, seconds: 0.2, from: { x: -10, y: run * 10 }, to: { x: 10, y: run * 10 }, pressure: 0.5 }];
+
+      return strokeFromSegments({ start: run * 0.2, segments, settings });
+    });
+    const svg = exportPenSvg({ strokes, page: { width: 100, height: 50 }, paper: describePaper(settings) });
+    const open = async (drawing) => {
+      const playground = new Playground(null, new FakeCanvas(800, 400), settings, "svg");
+
+      await playground.openDrawing(drawing);
+
+      return playground;
+    };
+    const runs = (playground) => strokesFromPerformance(playground.planDrawing(), playground.settings).length;
+    const playground = await open(drawingFromPenSvg(svg, settings));
+
+    assert.equal(runs(playground), 3);
+
+    playground.replayLines();
+    assert.equal(runs(playground), 3, "replayed");
+    assert.equal(strokesFromPerformance(playground.performance, playground.settings).length, 3, "what an export now holds");
+
+    const reopened = await open(structuredClone(playground.takeDrawing({ withInk: false })));
+
+    assert.equal(runs(reopened), 3, "saved and opened again");
+
+    reopened.drawnLines.push({ points: [{ x: 0, y: -15 }, { x: 10, y: -15 }], tool: null });
+    assert.equal(runs(reopened), 4, "with one more line");
   });
 });

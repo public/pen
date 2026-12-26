@@ -444,6 +444,5 @@ test("opening an exported drawing keeps the embossing", () => {
   const drawing = drawingFromPenSvg(exportedWith([{ pen: "fountain-pen", inkColor: "#aa0000" }, { pen: "embossing-tool" }]));
 
   assert.deepEqual(drawing.performance.tools.map(({ tool }) => tool.pen), ["fountain-pen", "embossing-tool"]);
-  assert.equal(drawing.drawnLines.length, 2);
-  assert.equal(drawing.drawnLines[1].tool.pen, "embossing-tool");
+  assert.equal(strokesFromPerformance(drawing.performance).length, 2);
 });

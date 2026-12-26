@@ -268,18 +268,14 @@ export function drawingFromPenSvg(svgText, baseSettings = DEFAULT_SETTINGS) {
     calligraphy: false,
     loop: false,
   };
-  const drawnLines = traces.map((trace) => ({
-    points: trace.samples.x.map((sampleX, index) => ({ x: sampleX, y: trace.samples.y[index] })),
-    tool: trace.tool,
-  }));
-
   return {
     settings,
     seed: 1,
     time: performance.duration,
     view: { x: 0, y: 0 },
     tip: { x: restX, y: restY },
-    drawnLines,
+    // The strokes are in the performance, with their pressure and timing. Lines here would be planned after it, a second time.
+    drawnLines: [],
     tool: null,
     lastTool,
     highlightedLast: false,
