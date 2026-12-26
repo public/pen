@@ -102,14 +102,52 @@ function inScroller(el) {
     return false;
 }
 const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.classList.length ? '.' + [...el.classList].join('.') : '');
+/* the colour the eye reads text in: its own, unless it is printed in a layer that multiplies (ma-mix's
+   two colours). Then it darkens what is under it (on a dark ground it all but vanishes), and where a
+   copy of the words lies over it, that copy's colour darkens it too */
+function inkOf(el, under) {
+    const own = getComputedStyle(el), path = [];
+    let layer = el;
+    for (; layer && getComputedStyle(layer).mixBlendMode !== 'multiply'; layer = layer.parentElement) {
+        path.unshift(Array.prototype.indexOf.call(layer.parentNode?.children ?? [], layer));
+    }
+    if (!layer?.parentNode)
+        return own.color;
+    /* a background inside the layer (a highlighter, a chip) is multiplied into the ground along with the
+       ink, so it can't be what the ink is multiplied into: such text is measured by its own colours */
+    for (let e = el; e && e !== layer.parentElement; e = e.parentElement) {
+        if (rgb(getComputedStyle(e).backgroundColor)[3] > 0)
+            return own.color;
+    }
+    /* a copy set within a quarter of the type's size is taken to lie over the words, as ma-mix's do,
+       settled or not: an estimate, not a test of the strokes */
+    const at = layer.getBoundingClientRect(), near = parseFloat(own.fontSize) / 4;
+    const inks = [own.color];
+    for (const twin of Array.from(layer.parentNode.children)) {
+        if (twin === layer || twin.textContent !== layer.textContent || getComputedStyle(twin).mixBlendMode !== 'multiply')
+            continue;
+        const box = twin.getBoundingClientRect();
+        const covers = Math.abs(box.x - at.x) <= near && Math.abs(box.y - at.y) <= near && Math.abs(box.width - at.width) <= 1 && Math.abs(box.height - at.height) <= 1;
+        const same = path.reduce((e, i) => e?.children[i], twin);
+        if (covers && same?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+            inks.push(getComputedStyle(same).color);
+    }
+    /* multiply: each channel darkens what is under by its own share, as far as the ink is opaque */
+    const seen = inks.reduce((c, ink) => {
+        const [r, g, b, a] = rgb(ink);
+        return [c[0] * (1 - a + a * r / 255), c[1] * (1 - a + a * g / 255), c[2] * (1 - a + a * b / 255)];
+    }, rgb(under).slice(0, 3));
+    return `rgb(${seen.join(' ')})`;
+}
 /**
  * Checks a page as rendered and returns what fails, empty when it passes:
- * - contrast: every element with its own visible text against its backdrop, under `floor` (4.5);
- *   wholly transparent text isn't measured;
+ * - contrast: every element with its own visible text against its backdrop, under `floor` (4.5),
+ *   aria-hidden or not; wholly transparent text, its own or an ancestor's, isn't measured;
  * - rhythm: every block-level ma component (ma-*) and ma part (class .ma-*) whose height isn't a
  *   whole number of half-baselines (a part an app marks data-ma-free is exempt);
  * - overflow: the page scrolls sideways, or an element reaches past the window's edge (not inside a
- *   box that scrolls sideways itself, and not one marked data-ma-bleed).
+ *   box that scrolls sideways itself, not one marked data-ma-bleed, and not aria-hidden decoration,
+ *   which hangs past the edge by design; if it makes the page scroll, that is still found).
  */
 export function checkPage(root = document.body, { floor = 4.5 } = {}) {
     const found = [];
@@ -119,15 +157,16 @@ export function checkPage(root = document.body, { floor = 4.5 } = {}) {
         fail('overflow', null, `the page scrolls sideways: ${document.documentElement.scrollWidth}px wide in a ${width}px window`);
     for (const el of walk(root)) {
         const cs = getComputedStyle(el);
-        if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"]'))
+        /* aria-hidden hides from a screen reader, not from the eye: it is measured like the rest */
+        if (cs.display === 'none' || cs.visibility === 'hidden')
             continue;
         const box = el.getBoundingClientRect();
         if (!box.width || !box.height)
             continue;
         const text = Array.from(el.childNodes).some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
         /* wholly transparent text shows nothing itself: something else draws the words (ma-mix's colour layers) */
-        if (text && cs.opacity !== '0' && rgb(cs.color)[3] > 0) {
-            const ratio = contrast(cs.color, backdrop(el));
+        if (text && el.checkVisibility({ checkOpacity: true }) && rgb(cs.color)[3] > 0) {
+            const under = backdrop(el), ratio = contrast(inkOf(el, under), under);
             if (ratio < floor)
                 fail('contrast', el, `${label(el)}: text ${ratio.toFixed(2)}:1, under ${floor}:1`);
         }
@@ -139,7 +178,7 @@ export function checkPage(root = document.body, { floor = 4.5 } = {}) {
             if (!r.ok)
                 fail('rhythm', el, `${label(el)}: ${r.height.toFixed(1)}px is ${r.units.toFixed(2)} half-baselines`);
         }
-        if (box.left < -1 || box.right > width + 1) {
+        if ((box.left < -1 || box.right > width + 1) && !el.closest('[aria-hidden="true"]')) {
             const clipped = cs.position !== 'fixed' && !el.closest('[data-ma-bleed]') && !inScroller(el);
             if (clipped)
                 fail('overflow', el, `${label(el)} reaches past the window: ${Math.round(box.left)}..${Math.round(box.right)}px of ${width}px`);

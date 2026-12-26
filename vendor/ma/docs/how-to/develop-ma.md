@@ -102,22 +102,43 @@ npm run site
 ```
 
 This builds `dist/`, then `scripts/site.mjs` writes the homepage, the docs (the example pages and
-these Markdown pages) and the Storybook into `dist-site/`, with every page's script bundled so it
-can be served under a strict CSP. It needs the Storybook installed; leave the Storybook out with:
+these Markdown pages) and the Storybook into `dist-site/`, with every page's script bundled and a
+strict CSP in every page. It needs the Storybook installed; leave the Storybook out with:
 
 ```sh
 npm run site -- --no-storybook
 ```
 
 The build stops with an error if a page in `site/` or `docs/` has an inline script or a `style`
-attribute. To look at the result, serve `dist-site/` from its root, because the pages link
-`/src/ma.css`:
+attribute. To look at the result, serve `dist-site/` with any static server:
 
 ```sh
 npx web-dev-server --root-dir dist-site
 ```
 
-How the site goes live from main is in `deploy/site/README.md`.
+The site's own links are relative, so it works at a host's root and below a path. Check the built
+site (with the Storybook in it) with:
+
+```sh
+npm run check:site
+```
+
+It fails on a link to `/` or out of the site, a link to a file that isn't there, and a page without
+its CSP.
+
+## How the site goes live
+
+A push to main runs `.github/workflows/pages.yml` on GitHub, which builds the site, checks it and
+publishes it at https://public.github.io/ma/. It can also be run by hand there.
+
+GitHub Pages sends no headers of ours, so the CSP is a `<meta>` tag that `scripts/site.mjs` writes
+into each page. Without headers:
+
+- a meta tag can't say `frame-ancestors`, so any site may frame these pages;
+- there is no `X-Content-Type-Options: nosniff`;
+- the hashed files get no long cache;
+- `'self'` means all of `public.github.io`, not only `/ma/`, and the pages share that origin's
+  storage.
 
 ## CI
 
@@ -132,14 +153,16 @@ npm run check:reference
 npm run check:type
 npm run check:package
 npm test
+(cd storybook && npm ci --offline --ignore-scripts)
+node scripts/site.mjs
+npm run check:site
 ```
 
 `check:reference` fails if docs/reference/components.md leaves out a component or anything one
 declares (an attribute or property, slot, CSS part or custom property). `check:package` packs a
 fresh copy of the checkout and fails unless `dist/` and every exported path, `ma/ma.css` among
 them, are in the package, with the [guide to building with ma](build-a-screen.md), the design review
-skill, [use ma in an app](use-ma-in-an-app.md) and everything they link. Run the same commands before you push. A merge to main also runs
-`.mf/workflows/site.yml`, which builds the site and publishes it.
+skill, [use ma in an app](use-ma-in-an-app.md) and everything they link. Run the same commands before you push.
 
 ## Check it worked
 

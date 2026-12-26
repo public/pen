@@ -792,7 +792,7 @@ helpers back ma's tests.
 
 | Export | Returns |
 | --- | --- |
-| `checkPage(root = document.body, { floor = 4.5 })` | `Finding[]`, empty when the page passes: text under the contrast `floor` against its backdrop (wholly transparent text, drawn by something else, isn't measured); an ma component (`ma-*`) or part (`.ma-*`) whose height isn't a whole number of half-baselines; the page scrolling sideways, or an element reaching past the window. |
+| `checkPage(root = document.body, { floor = 4.5 })` | `Finding[]`, empty when the page passes: text under the contrast `floor` against its backdrop; an ma component (`ma-*`) or part (`.ma-*`) whose height isn't a whole number of half-baselines; the page scrolling sideways, or an element reaching past the window. See [what it skips](#what-checkpage-skips). |
 | `onRhythm(el)` | `{ height, h, units, ok }`: whether `el` is a whole number of half-baselines tall. |
 | `halfBaselinePx(el?)` | `--ma-h` in px. |
 | `contrast(a, b)` | The WCAG ratio of colour `a` (text, an edge) on background `b`. Alpha counts: `b` is laid over white, `a` over that. |
@@ -801,6 +801,23 @@ helpers back ma's tests.
 | `rgb(c)`, `over(top, under)`, `luminance(c)` | Colour helpers. `rgb(c)` reads any CSS colour (`oklab()`, `lch()`, `color(display-p3 …)`, a name) as sRGB `[r, g, b, alpha]`, clipping what falls outside sRGB. |
 
 The colour helpers throw on a string that is no colour, so it can't pass a check.
+
+### What `checkPage` skips
+
+`aria-hidden` hides from a screen reader, not from the eye: text in it is measured for contrast, and
+ma parts in it for rhythm, like any other. It skips:
+
+- **What isn't rendered:** `display: none`, `visibility: hidden`, a box with no width or height.
+- **Contrast of text nobody sees:** wholly transparent text (drawn by something else), or text under
+  an ancestor at `opacity: 0`.
+- **Overflow of `aria-hidden` elements:** decoration hangs past the window's edge by design. If it
+  makes the page scroll sideways, that is still found.
+- **Overflow inside a box that scrolls or clips sideways,** or under `data-ma-bleed`.
+- **Rhythm of inline and short boxes,** which sit on their line, and of a part marked `data-ma-free`.
+
+Text in layers that multiply over each other (`ma-mix`) is judged by the colour they make together.
+Contrast is read from computed colours: images, gradients and partial opacity aren't taken into
+account.
 
 A `Finding` is `{ check: 'contrast' | 'rhythm' | 'overflow', element, detail }`; each `detail` ends
 with where to read on, ma's guide and its design review skill. Mark a deliberate

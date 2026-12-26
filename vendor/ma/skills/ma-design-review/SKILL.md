@@ -292,4 +292,5 @@ hover lifts and card grids, or decorative motion.
 Show the screenshots alongside, not instead of, the findings.
 
 The trust outcome and the states, stress and copy checks are adapted from impeccable's design
-guidance (https://github.com/pbakaus/impeccable, Apache-2.0), in ma's terms.
+guidance (https://github.com/pbakaus/impeccable) and changed to ma's terms: those parts are under
+Apache-2.0, in `LICENSE-impeccable` beside this file. The rest of this skill is MIT, as ma is.

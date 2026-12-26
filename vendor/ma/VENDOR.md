@@ -1,8 +1,9 @@
 # ma, vendored
 
 ma, Alex Stapleton's design system for Lit, copied unchanged from its repository on the forge at
-commit `8eae201fd683ce883d308d5861e287557f4502a1` (2026-12-26). MIT ([LICENSE](LICENSE)); the fonts in `fonts/` are under the SIL Open
-Font License 1.1 (`fonts/*-OFL.txt`).
+commit `14a6455dc1ad406ae51269526ce57697aae75183` (2026-12-26). MIT ([LICENSE](LICENSE)); the fonts in `fonts/` are under the SIL Open
+Font License 1.1 (`fonts/*-OFL.txt`). Parts of `skills/ma-design-review/SKILL.md` are adapted from impeccable, under Apache-2.0
+([LICENSE-impeccable](skills/ma-design-review/LICENSE-impeccable)).
 
 The playground's interface is built on it: `ma.css` and `styles/` (tokens, base, layout,
 controls, parts), the self-hosted fonts, and `core/checks.js` (ma's page checks, as `npm run build`
@@ -15,7 +16,7 @@ changing ma and is left out. Don't edit these files: change ma, then copy it aga
 
 ## Files (sha256)
 
-- `core/checks.js` 98274b2cab88f79f
+- `core/checks.js` 77e4b781924f39de
 - `DESIGN.md` 6426e3b395d7312c
 - `docs/explanation/foundation.md` 3103b5c7a3b58f78
 - `docs/explanation/motion.md` 28ea77be1633f520
@@ -25,15 +26,15 @@ changing ma and is left out. Don't edit these files: change ma, then copy it aga
 - `docs/how-to/add-a-part-to-ma.md` bac4dc14e3653534
 - `docs/how-to/build-a-screen.md` 5ce3f13194037eb2
 - `docs/how-to/configure-tokens.md` 0035a73204a38049
-- `docs/how-to/develop-ma.md` d3386e630418c5e7
+- `docs/how-to/develop-ma.md` 6492a49761b4932e
 - `docs/how-to/extend-a-component.md` 82160c01dc1a07e3
 - `docs/how-to/lay-out-a-page.md` aced86c3b51b9bc8
 - `docs/how-to/move-between-pages.md` 996c78245b260bcf
 - `docs/how-to/review-a-screen.md` d9589c1f52b8989d
-- `docs/how-to/serve-under-a-strict-csp.md` 5ac93acc2b47eda5
+- `docs/how-to/serve-under-a-strict-csp.md` 4531dece213b7d0e
 - `docs/how-to/use-ma-in-an-app.md` 5d812f1956ec2b9f
 - `docs/reference/components.md` ef82bf0ee1a931cb
-- `docs/reference/core.md` 7fe67f6a33d9f9e5
+- `docs/reference/core.md` e6f03e9c20aae919
 - `docs/reference/css.md` f7ae2409fc700ea5
 - `docs/reference/ink-lite.md` 76233885adf009dd
 - `docs/reference/tokens.md` 38dbc984e2982b5c
@@ -45,7 +46,8 @@ changing ma and is left out. Don't edit these files: change ma, then copy it aga
 - `fonts/InstrumentSans.woff2` 2d95c967555e10ef
 - `LICENSE` 525bf58412bae270
 - `ma.css` ab8a0d58c97c6617
-- `skills/ma-design-review/SKILL.md` d2180e536788dbe3
+- `skills/ma-design-review/LICENSE-impeccable` 61e308fdd507b8ee
+- `skills/ma-design-review/SKILL.md` 162c02ad7f6dee1f
 - `styles/base.css` 634552d595ccf4db
 - `styles/controls.css` 13203b1c6429d0a1
 - `styles/fonts.css` 26778dde3fe119a3
