@@ -25,7 +25,7 @@ export const CONTROL_GROUPS = [
       { key: "flow", label: "Ink flow", min: 0, max: 1, step: 0.01, hint: "At zero the pen is dry and only dents the paper" },
       { key: "feedSpeed", label: "Feed speed", min: 0.5, max: 10, step: 0.1, hint: "A slow feed leaves pale ink where the pen is fast and dark ink where it slows" },
       { key: "pressureFlow", label: "Ink from pressure", min: 0, max: 1.5, step: 0.01, hint: "How much more ink flows when the pen is pressed" },
-      { key: "impression", label: "Dent depth", min: 0, max: 3, step: 0.05, unit: "×", hint: "Fountain pen and embossing tool only. How deeply the point presses into the paper. Low light shows it best" },
+      { key: "impression", label: "Dent depth", min: 0, max: 3, step: 0.05, unit: "×", hint: "Not for felt tips. How deeply the point presses into the paper. Low light shows it best" },
       { key: "smearing", label: "Felt smear", min: 0, max: 1, step: 0.01, hint: "How easily a wet felt tip lifts dried ink and carries it along. Felt tips and highlighters only, and highlighters most" },
       { key: "skipping", label: "Skipping", min: 0, max: 1, step: 0.01, hint: "Misses hollows in rough paper when light or fast" },
     ],

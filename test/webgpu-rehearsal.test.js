@@ -109,7 +109,9 @@ test("ink waits while pipelines compile, but not past the room for its touches",
   stepInk(sheet, 1 / 60);
   assert.equal(advanced, 1);
   sheet.simulation.stampCount = 100;
+  stepInk(sheet, 0, { now: true });
+  assert.equal(advanced, 2, "nor when another pen is about to touch the sheet");
   sheet.inkIsWaiting = false;
-  assert.equal(stepInk(sheet, 1 / 60), true);
-  assert.equal(advanced, 2);
+  assert.equal(stepInk(sheet, 1 / 20), true);
+  assert.equal(advanced, 3);
 });

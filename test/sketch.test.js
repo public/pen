@@ -397,6 +397,7 @@ test("a sketch takes every setting that the pen editor writes", () => {
   }
 
   assert.equal(hasSetting("gel", "flex"), false);
+  assert.deepEqual(["rollerball", "gel", "felt-tip"].map((pen) => hasSetting(pen, "impression")), [true, true, false]);
   assert.equal(hasSetting("embossing-tool", "inkColor"), false);
   assert.equal(likePreset({ pen: "gel", inkColor: "#ffffff", opacity: 0.9 }).inkColor, "#ffffff");
   assert.equal("flex" in likePreset({ pen: "gel", flex: 1 }), false);

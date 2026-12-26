@@ -698,9 +698,9 @@ export class Playground {
     return { drawnLines, blank, basis, performance, sheetContent, lastTool: this.lastTool ?? pen, lastMedium, freehandStrokes: [...this.freehandStrokes] };
   }
 
-  /** Puts touches on the sheet that still wait for the next ink step. */
-  settleTouches() {
-    if (this.simulation?.stampCount > 0 && !this.inkIsWaiting) {
+  /** Puts touches on the sheet that still wait for the next ink step. With `now` they do not wait for the shaders either. */
+  settleTouches({ now = false } = {}) {
+    if (this.simulation?.stampCount > 0 && (now || !this.inkIsWaiting)) {
       this.keepEarlierInk();
       stepInk(this, 0, { now: true });
       this.markChangedAreas();
@@ -2004,6 +2004,8 @@ export class Playground {
     const tool = keepPen(this.settings);
 
     this.writeWaitingLines();
+    // All touches that land together get the same ink, so these cannot wait for those of the next pen.
+    this.settleTouches({ now: true });
 
     for (const line of this.drawnLines) {
       line.tool ??= tool;
