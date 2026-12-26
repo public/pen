@@ -232,6 +232,20 @@ test("strokes that overlap by a sample, or start off the clock's samples, stay a
   }
 });
 
+test("a stroke that starts a hair after one of the clock's samples keeps its own ink when an SVG is opened", () => {
+  const red = { ...DEFAULT_SETTINGS, ...RED };
+  const blue = { ...DEFAULT_SETTINGS, ...BLUE };
+
+  // Fractions of a sample of the performance, with the pen up before the second stroke and without.
+  for (const offset of [0, 0.0002, 0.002, 0.0039, 0.0041]) {
+    for (const start of [0.2, 1]) {
+      const late = start + offset / SAMPLES_PER_SECOND;
+
+      assertKeptApart([handLine(0, 0, red), handLine(late, 10, blue)]);
+    }
+  }
+});
+
 test("a dot between two lines stays apart from both when an SVG is opened", () => {
   for (const offset of [0, 0.0007]) {
     const red = { ...DEFAULT_SETTINGS, ...RED };

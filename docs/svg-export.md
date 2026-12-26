@@ -9,7 +9,7 @@ The file is written by `exportPenSvg` and read by `readPenSvg` in [`src/export/p
 - The root is an SVG with `viewBox="0 0 width height"` in millimetres and `width`/`height` in `mm`.
 - `<rect id="paper">` fills the sheet with the paper colour.
 - A `translate(width / 2 height / 2) scale(1 -1)` group turns the performance's millimetres (y upwards) into SVG coordinates (y downwards).
-- Each pen-down run is one `<path>`, unless its tool leaves no line to see (a pen run dry, the embossing tool, a water brush): that run has only its trace. The path's `d` is the union of the nib's footprints along the stroke, simplified with Ramer–Douglas–Peucker to within 0.015 mm. Its `id` is `s1`, `s2`, ….
+- Each pen-down run is one `<path>`, unless its tool leaves no line to see (a pen run dry, the embossing tool): that run has only its trace. A file the page saves leaves wet tools (water, blowing, the eraser, smudge) out altogether. The path's `d` is the union of the nib's footprints along the stroke, simplified with Ramer–Douglas–Peucker to within 0.015 mm. Its `id` is `s1`, `s2`, ….
 - Strokes are grouped in one `<g>` per pen and ink, with `id="ink-<medium>-<colour>"` (for example `ink-fountain-pen-1d429c`) and the ink as `fill`. The strokes of a pen and ink share a group whatever their other settings.
 - Highlighter groups have `mix-blend-mode: multiply` and `fill-opacity: .55`, so they show what they cross.
 

@@ -101,12 +101,15 @@ function spaceTraces(traces) {
     const dot = length === 0;
     let position = trace.start * SAMPLES_PER_SECOND;
 
-    // A dot is put on the nearest sample. Anything else is only rid of the rounding of its division.
-    if (dot || Math.abs(position - Math.round(position)) < 1e-4) {
+    // How far off a sample of the performance a time may be and still count as on it.
+    const tolerance = 0.001 * SAMPLES_PER_SECOND / trace.rate;
+
+    // A dot is put on the nearest sample. So is a start that close to one: left where it is, the trace's first
+    // sample would come before its own switch of tool, and be drawn with the tool before it.
+    if (dot || Math.abs(position - Math.round(position)) <= tolerance) {
       position = Math.round(position);
     }
 
-    const tolerance = 0.001 * SAMPLES_PER_SECOND / trace.rate;
     const first = Math.ceil(position - tolerance);
     // A dot takes two samples, to stamp at all.
     const last = dot ? first + 1 : Math.floor(position + length * SAMPLES_PER_SECOND / trace.rate + tolerance);
