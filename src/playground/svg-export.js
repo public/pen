@@ -4,7 +4,7 @@ import { describePaper, exportPenSvg, strokeFromSegments, strokesFromPerformance
 export const SVG_FILE_NAME = "wet-ink.svg";
 
 /** The strokes the sheet holds: what the planned hand wrote, then the pointer's own lines that are not planned yet. */
-function sheetStrokes(playground) {
+export function sheetStrokes(playground) {
   const strokes = strokesFromPerformance(playground.performance, playground.settings);
 
   for (const run of playground.freehandStrokes ?? []) {

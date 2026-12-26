@@ -1,6 +1,6 @@
 /**
- * With the handwriting tool, the words follow the pointer as a thin line without ink, and a click writes them there. The line is
- * the very path the pen will take. While a learned hand is still loading there is only a box, about as big as the words will be.
+ * With the text tool, the words follow the pointer as a thin line without ink, and a click writes them there. The line is the very
+ * path the pen will take. While a learned hand is still being worked out, built-in letters stand in for it, fainter.
  */
 
 /** After a click the next preview would lie on the words being written, until the pointer has moved this far. In pixels. */
@@ -37,13 +37,6 @@ export function outlinePaths(paths, { left, right, bottom, top }, pixels) {
   return shape;
 }
 
-export function outlineBox({ left, right, bottom, top }, pixels) {
-  const x = ((right - left) / 2) * pixels;
-  const y = ((top - bottom) / 2) * pixels;
-
-  return `M${(-x).toFixed(1)},${(-y).toFixed(1)}H${x.toFixed(1)}V${y.toFixed(1)}H${(-x).toFixed(1)}Z`;
-}
-
 export class TextPlacer {
   /** `waiting` is a path for the words that were placed, and have yet to be written. */
   constructor(playground, group, waiting = null) {
@@ -53,7 +46,7 @@ export class TextPlacer {
     this.waitingKey = "";
     /** Where the pointer is in the window, as the view can move under it. */
     this.pointer = null;
-    /** Whether the handwriting tool is in use. */
+    /** Whether the text tool is in use. */
     this.enabled = false;
     /** Where the middle of the words goes, in mm on the sheet. */
     this.at = null;
@@ -120,19 +113,22 @@ export class TextPlacer {
         return outlinePaths(entry.paths, around(corner), pixels);
       }
 
-      entry.guess ??= findBox(this.playground.guessPaths(entry));
-
       if (!entry.guess) {
+        const paths = this.playground.guessPaths(entry);
+
+        entry.guess = { paths, box: findBox(paths) };
+      }
+
+      const { paths, box } = entry.guess;
+
+      if (!box) {
         return "";
       }
 
-      const { left, right, top, bottom } = entry.guess;
-      const middle = entry.place ?? { x: (left + right) / 2, y: (top + bottom) / 2 };
-      const across = (right - left) / 2;
-      const along = (top - bottom) / 2;
-      const corners = { xs: [-across, across, across, -across, -across].map((x) => x + middle.x), ys: [along, along, -along, -along, along].map((y) => y + middle.y) };
+      const { x, y } = entry.place ?? { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2 };
+      const moved = { x: corner.x - x + (box.left + box.right) / 2, y: corner.y - y + (box.top + box.bottom) / 2 };
 
-      return outlinePaths([corners], around(corner), pixels);
+      return outlinePaths(paths, around(moved), pixels);
     }).join(""));
   }
 
@@ -153,10 +149,11 @@ export class TextPlacer {
     if (!this.plan || this.key !== key) {
       const { paths, ready } = playground.planText();
       const box = findBox(paths);
-      const shape = box ? (ready ? outlinePaths(paths, box, pixels) : outlineBox(box, pixels)) : "";
+      const shape = box ? outlinePaths(paths, box, pixels) : "";
 
       this.key = key;
       this.plan = { ready };
+      this.group.setAttribute("data-stands-in", !ready);
 
       for (const path of this.group.querySelectorAll("path")) {
         path.setAttribute("d", shape);

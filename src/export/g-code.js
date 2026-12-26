@@ -31,13 +31,13 @@ function listCommands(text) {
 }
 
 /** Speeds are in mm per second, and `speed` is for lines that have none of their own. The machine waits for you at each new pen. */
-export function writeGCode({ height, pens, lines }, { name = "Pen drawing", machine = MACHINES[0].id, penUp, penDown, speed = USUAL_SPEED, travelSpeed = USUAL_TRAVEL_SPEED, settling = USUAL_SETTLING, start = "", end = "" } = {}) {
+export function writeGCode({ width, height, pens, lines }, { name = "Pen drawing", machine = MACHINES[0].id, penUp, penDown, speed = USUAL_SPEED, travelSpeed = USUAL_TRAVEL_SPEED, settling = USUAL_SETTLING, start = "", end = "" } = {}) {
   const usual = MACHINES.find(({ id }) => id === machine) ?? MACHINES[0];
   const lift = [...listCommands(penUp ?? usual.penUp), ...(settling > 0 ? [usual.rest(settling)] : [])];
   const lower = [...listCommands(penDown ?? usual.penDown), ...(settling > 0 ? [usual.rest(settling)] : [])];
   const travelFeed = round(travelSpeed * 60);
   const place = (x, y) => `X${round(x)} Y${round(height - y)}`;
-  const code = [comment(name), "G21 ; mm", "G90 ; places are from the origin", ...listCommands(start), ...lift];
+  const code = [comment(name), comment(`Paper: ${round(width)} x ${round(height)} mm`), "G21 ; mm", "G90 ; places are from the origin", ...listCommands(start), ...lift];
   let penNow = null;
 
   for (const { xs, ys, pen, speed: ownSpeed, rests = [] } of lines) {

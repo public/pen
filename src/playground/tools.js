@@ -12,7 +12,7 @@ export const TOOLS = [
   { id: "gel", label: "Gel pen", title: "Gel pen", starts: "Gel, pink", main: ["nibWidth", "opacity", "inkColor"] },
   { id: "felt-tip", label: "Felt tip", title: "Felt tip", starts: "Felt tip, green", main: ["nibWidth", "tipThickness", "corners", "fluorescence", "inkColor"] },
   { id: "embossing-tool", label: "Embossing", title: "Embossing tool", starts: "Embossing tool", main: ["nibWidth", "impression"], note: "Presses a groove without ink. Low light shows it best." },
-  { id: "handwriting", label: "Handwriting", title: "Handwriting", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },
+  { id: "handwriting", label: "Text", title: "Text", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },
   { id: "water", label: "Water brush", title: "Water brush", starts: "Water brush", main: ["wetRadius", "wetStrength"], wet: true, note: "Wets the paper and loosens the ink already there." },
   { id: "smudge", label: "Smudge", title: "Smudge", starts: "Smudge", main: ["wetRadius", "wetStrength"], wet: true, note: "Drags ink along with it." },
   { id: "blow", label: "Blow", title: "Blow", starts: "Blow", main: ["wetRadius", "wetStrength"], wet: true, note: "Pushes wet ink across the paper." },
@@ -22,7 +22,7 @@ export function findToolById(id) {
   return TOOLS.find((tool) => tool.id === id) ?? TOOLS[0];
 }
 
-/** Which tool these settings are. Handwriting has no pen of its own, so it is never the answer. */
+/** Which tool these settings are. Text has no pen of its own, so it is never the answer. */
 export function toolIdOf({ pen, wetTool }) {
   if (pen === "highlighter" && wetTool !== "water" && wetTool !== "blow") {
     // A broad felt tip with ink that glows.

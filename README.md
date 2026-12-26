@@ -51,9 +51,9 @@ There are six papers to start from. They differ in colour and texture, and in ho
 
 Under **Light**, drag the lamp around the sheet. Low light brings out the grain, dents and wet ink. You can change its size and warmth and the room it stands in, or light the paper from behind.
 
-## Handwriting
+## Text
 
-Type some words, choose a hand, and move over the page: a thin outline shows where they will go. Click, and a simulated hand writes them there with the pen you picked. You can change the size, slant and pace, and how loose the hand is.
+Type some words, choose a hand, and move over the page: a thin outline shows where they will go. Click, and they are there, written by a simulated hand with the pen you picked. Turn off **Write the words at once** to watch it write. You can change the size, slant and pace, and how loose the hand is.
 
 <p align="center"><img src="figures/tool-handwriting.jpg" width="100%" alt="The ink is still wet, written in blue ink, with the outline of the next words waiting below"></p>
 
@@ -76,9 +76,9 @@ for (let y = 12; y < height - 10; y += 3) {
 
 Click a `pen(…)`, `paper(…)`, `light(…)` or `seed(…)` in the code to change it there. Sketches can be imported and exported as `.js` files, and earlier versions are kept. All the words are in [the guide to sketches](docs/sketches.md).
 
-A drawing from another program can be plotted too: choose **Open SVG file** on the Drawings screen.
+A drawing from another program can be plotted too: choose **Open SVG or G-code** on the Drawings screen.
 
-For a real plotter, **G-code for a real plotter** saves the lines of a sketch or an SVG file as G-code. Code from [Turtletoy](https://turtletoy.net) runs as a sketch with `import "turtletoy"` at the top.
+For a real plotter, **Export…** on the Sketch screen saves the lines as an SVG for an AxiDraw, or as G-code. Code from [Turtletoy](https://turtletoy.net) runs as a sketch with `import "turtletoy"` at the top.
 
 ## Keeping your drawings
 
@@ -86,12 +86,14 @@ For a real plotter, **G-code for a real plotter** saves the lines of a sketch or
 
 **Drawings** holds your own work and the examples, which open as copies to draw on or replay stroke by stroke. Your drawings are kept in your browser and are not uploaded. The open sheet is stored after each line too, and comes back after a reload or a crash.
 
-**Export everything** puts all you made in one file: your drawings, your sketches with their versions, and the pens and papers you saved. **Import** adds what is in such a file to what you have, in another browser or on another computer. It never replaces anything, and leaves out what is there already.
+**Backup…** on the Drawings screen puts all you made in one file: your drawings, your sketches with their versions, and the pens and papers you saved. The same dialog imports a backup. That adds what is in the file to what you have, in another browser or on another computer. It never replaces anything, and leaves out what is there already.
 
-**Export** gives you:
+**Export** asks what you want, and then for its settings:
 
 - **A picture**, at a higher quality than on screen if you like. The strokes are drawn again with finer ink. Leave the paper out and only the ink is saved, on a transparent background.
-- **An SVG file** with a clean shape for each stroke, which plays back as it was drawn.
+- **An SVG file** with a clean shape for each stroke, which plays back as it was drawn. Or with one line for each stroke and a layer for each pen, for an AxiDraw.
+- **G-code** with the lines of your drawing, for other plotters and machines.
+- **A drawing in Pen**, kept under Drawings, in finer ink if you like.
 
 | Keys | |
 |---|---|
@@ -332,7 +334,7 @@ What needs a browser is checked by hand; see the notes in [`test`](test).
 | [`src/plotter`](src/plotter) | The pen plotter: its motion, the SVG reader, and the [sketch language](docs/sketches.md) with its sandbox | hand |
 | [`src/sketches`](src/sketches) | The sketches that come with Pen, as text | |
 | [`src/presets`](src/presets) | Plain values: default parameters, pens, papers and quality levels | |
-| [`src/export`](src/export) | The SVG export and its reader, [described here](docs/svg-export.md), and G-code | hand, plotter, simulation, presets |
+| [`src/export`](src/export) | The SVG export and its reader, [described here](docs/svg-export.md), and files for plotters | hand, plotter, simulation, presets |
 | [`src/playground`](src/playground) | The page: controls, saving and the frame loop | all of the above |
 
 The simulation, renderer and hand take their parameters as arguments. None of them imports a preset or anything from the playground.

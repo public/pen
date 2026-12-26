@@ -1,6 +1,11 @@
 import { QUALITY_LEVELS } from "../presets/quality-levels.js";
+import { writeGCode } from "../export/g-code.js";
+import { writePlotterSvg } from "../export/plotter-svg.js";
+import { shortenTravel } from "../plotter/plot.js";
 import { openDialog } from "./dialogs.js";
 import { FinerSheet } from "./finer-sheet.js";
+import { connectGCodeSettings } from "./g-code-settings.js";
+import { plotFromPage } from "./page-plot.js";
 import { takeInkAsync } from "../simulation/ink-snapshot.js";
 import { drawPreview, keepDrawing } from "./saved-drawings.js";
 import { SVG_FILE_NAME, drawingSvg } from "./svg-export.js";
@@ -9,6 +14,13 @@ import { drawPicture, pictureBlob } from "./svg-picture.js";
 const PICTURE_SCALES = [1, 2, 3];
 const PICTURE_NAME = "pen-playground.png";
 const SVG_TYPE = { type: "image/svg+xml" };
+/** What Export can make: the title of its settings, and what its button says. */
+const FORMATS = {
+  picture: { title: "Export picture", save: "Save picture" },
+  svg: { title: "Export SVG", save: "Save SVG" },
+  "g-code": { title: "Export G-code", save: "Save G-code" },
+  drawing: { title: "Keep in Drawings", save: "Keep drawing" },
+};
 
 function downloadByLink(name, blob) {
   const link = document.createElement("a");
@@ -141,26 +153,72 @@ export function describeQuality(playground, qualityName) {
   return "This drawing was saved before strokes were recorded, so only the paper gets finer.";
 }
 
-/** `keep` stores the drawing in this browser in the quality it is given. */
-export function connectSaving(playground, button, panel, { keep = (quality, onProgress) => saveDrawing(playground, quality, onProgress) } = {}) {
+/** What would go in a file for a plotter. */
+export function describePlot({ width, height, pens, lines }) {
+  if (lines.length === 0) {
+    return "There are no lines on the sheet to export yet.";
+  }
+
+  const used = new Set(lines.map(({ pen }) => pen)).size;
+
+  return `${lines.length.toLocaleString("en")} ${lines.length === 1 ? "line" : "lines"} with ${used === 1 ? "one pen" : `${used} pens`}, on ${Math.round(width)} × ${Math.round(height)} mm.`;
+}
+
+/**
+ * The Export dialog: first the format, then the settings that it needs. `keep` stores the drawing in this browser in the quality it is
+ * given, and `getName` says what the drawing is called. Gives back `exportLines`, for lines that are not on the sheet.
+ */
+export function connectSaving(playground, button, panel, { keep = (quality, onProgress) => saveDrawing(playground, quality, onProgress), getName = () => "Drawing" } = {}) {
   const label = button.textContent;
   const form = panel.querySelector("form");
-  const { quality, size, paper } = form.elements;
+  const { quality, size, paper, svgFor } = form.elements;
   const qualityChoice = quality.closest("label");
   const note = panel.querySelector("[data-quality-note]");
-  const pictureButton = panel.querySelector('[value="picture"]');
-  const pictureChoices = pictureButton.closest("fieldset");
-  const svgButton = panel.querySelector('[value="svg"]');
+  const title = panel.querySelector("h2");
+  const formats = panel.querySelector(".export-formats");
+  const formatButtons = [...panel.querySelectorAll("[data-format]")];
+  const parts = [...panel.querySelectorAll("[data-formats]")];
+  const forPage = [...panel.querySelectorAll("[data-for-page]")];
+  const forLines = [...panel.querySelectorAll("[data-for-lines]")];
+  const facts = panel.querySelector("[data-g-code-facts]");
   const svgNote = panel.querySelector("[data-svg-note]");
+  const plotterNote = panel.querySelector("[data-plotter-note]");
+  const problem = panel.querySelector("[data-export-problem]");
+  const submit = panel.querySelector('[type="submit"]');
+  const back = panel.querySelector("[data-back]");
+  const machine = connectGCodeSettings(panel);
   let download = null;
+  let format = null;
+  /** The lines for a plotter: { plot, name, speed, onSaved }. Those of the sheet have no speed of their own, and nobody else to tell. */
+  let source = null;
+
+  function listFormats() {
+    const isOfSheet = !source?.onSaved;
+
+    // Only handing over a file needs the page's download: a drawing is stored in this browser instead.
+    for (const choice of formatButtons) {
+      const { format: offered } = choice.dataset;
+
+      choice.hidden = (!download && offered !== "drawing") || (!isOfSheet && offered !== "svg" && offered !== "g-code");
+    }
+
+    forPage.forEach((element) => { element.hidden = !isOfSheet; });
+    forLines.forEach((element) => { element.hidden = isOfSheet; });
+  }
 
   function offerDownload(found) {
     download = found;
-    // Both renderers offer the same ways to save. Only handing over a file needs the page's download: Keep
-    // drawing stores the drawing in this browser instead.
-    pictureChoices.hidden = !found;
-    svgButton.hidden = !found;
-    svgNote.hidden = !found;
+    listFormats();
+  }
+
+  /** Whether the SVG is to be lines for a plotter, which is all that lines from another screen can be. */
+  function isForPlotter() {
+    return Boolean(source?.onSaved) || svgFor.value === "plotter";
+  }
+
+  function explainSvg() {
+    plotterNote.hidden = !isForPlotter();
+    svgNote.hidden = isForPlotter();
   }
 
   offerDownload(null);
@@ -188,25 +246,125 @@ export function connectSaving(playground, button, panel, { keep = (quality, onPr
     size.value = scale;
     // Quality is the simulation's detail; the SVG renderer has no simulation to make finer or coarser.
     qualityChoice.hidden = playground.svg;
+    explainQuality();
+  }
 
-    if (!pictureChoices.hidden) {
-      explainQuality();
+  /** Shows the settings of a format, or with null the formats to choose from. */
+  function choose(wanted) {
+    format = wanted;
+    title.textContent = FORMATS[format]?.title ?? "Export";
+    problem.textContent = "";
+    formats.hidden = format !== null;
+    submit.hidden = format === null;
+    submit.disabled = false;
+    back.hidden = format === null;
+    listFormats();
+    explainSvg();
+
+    for (const part of parts) {
+      part.hidden = !part.dataset.formats.split(" ").includes(format);
+      // What does not show must not be able to stop the form.
+      part.disabled = part.hidden;
     }
+
+    if (format !== null) {
+      submit.textContent = FORMATS[format].save;
+    }
+
+    if (format === "g-code") {
+      useSheet();
+      machine.show();
+      facts.textContent = describePlot(source.plot);
+      submit.disabled = source.plot.lines.length === 0;
+    }
+  }
+
+  function useSheet() {
+    source ??= { plot: plotFromPage(playground), name: getName() };
   }
 
   function showProgress(share) {
     button.textContent = `${Math.floor(share * 100)}%`;
   }
 
+  async function saveGCode() {
+    const settings = machine.read();
+    const { plot, name, speed = settings.drawSpeed, onSaved } = source;
+    const arranged = !onSaved && settings.shortens ? shortenTravel(plot) : plot;
+
+    await saveLines("gcode", new Blob([writeGCode(arranged, { ...settings, name, speed })], { type: "text/plain" }));
+  }
+
+  async function savePlotterSvg() {
+    useSheet();
+
+    const { plot, name } = source;
+
+    if (plot.lines.length === 0) {
+      throw new Error("There are no lines to export yet");
+    }
+
+    await saveLines("svg", new Blob([writePlotterSvg(plot, { name })], SVG_TYPE));
+  }
+
+  async function saveLines(ending, blob) {
+    const fileName = `${source.name.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/ +/g, "-") || "drawing"}.${ending}`;
+
+    await download(fileName, blob);
+    source.onSaved?.(fileName);
+  }
+
   quality.addEventListener("change", explainQuality);
+  svgFor.addEventListener("change", explainSvg);
 
   button.addEventListener("click", () => {
+    source = null;
     refresh();
+    choose(null);
     openDialog(panel);
   });
 
+  for (const choice of formatButtons) {
+    choice.addEventListener("click", () => {
+      try {
+        choose(choice.dataset.format);
+        submit.focus();
+      } catch (error) {
+        console.error(error);
+        choose(null);
+        problem.textContent = `That did not work: ${error.message}.`;
+      }
+    });
+  }
+
+  back.addEventListener("click", () => {
+    const last = format;
+
+    choose(null);
+    formatButtons.find(({ dataset }) => dataset.format === last)?.focus();
+  });
+  panel.querySelector("[data-cancel]").addEventListener("click", () => panel.close());
+
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+
+    if (format === null) {
+      return;
+    }
+
+    if (source?.onSaved) {
+      // It came from another screen, so the button on the bar cannot say how it went.
+      try {
+        await (format === "svg" ? savePlotterSvg() : saveGCode());
+        panel.close();
+      } catch (error) {
+        console.error(error);
+        problem.textContent = `That could not be saved: ${error.message}.`;
+      }
+
+      return;
+    }
+
     panel.close();
     button.disabled = true;
     button.textContent = "Saving";
@@ -216,17 +374,17 @@ export function connectSaving(playground, button, panel, { keep = (quality, onPr
     await new Promise((resolve) => setTimeout(resolve, 30));
 
     try {
-      const choice = event.submitter.value;
-
-      if (choice === "drawing") {
+      if (format === "drawing") {
         await keep(quality.value, showProgress);
       } else {
         if (!download) {
           throw new Error("This page cannot download a file");
         }
 
-        if (choice === "svg") {
-          await saveSvg(playground, download);
+        if (format === "svg") {
+          await (isForPlotter() ? savePlotterSvg() : saveSvg(playground, download));
+        } else if (format === "g-code") {
+          await saveGCode();
         } else {
           await savePicture(playground, quality.value, { scale: Number(size.value), transparent: paper.value === "transparent" }, showProgress, download);
         }
@@ -242,4 +400,12 @@ export function connectSaving(playground, button, panel, { keep = (quality, onPr
     button.disabled = false;
     setTimeout(() => (button.textContent = label), 2500);
   });
+
+  return {
+    exportLines(lines) {
+      source = lines;
+      choose(null);
+      openDialog(panel);
+    },
+  };
 }

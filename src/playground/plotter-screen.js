@@ -4,16 +4,15 @@ import { findPaperName, isSameDrawing, shortenTravel } from "../plotter/plot.js"
 import { estimatePlot, USUAL_SPEED } from "../plotter/plotter-motion.js";
 import { createSketchLanguage } from "../plotter/sketch-language.js";
 import { SketchRunner } from "../plotter/sketch-runner.js";
+import { readGCodeLines } from "../plotter/g-code-lines.js";
 import { readSvgLines } from "../plotter/svg-lines.js";
 import { CodeEditor } from "./code-editor.js";
-import { connectGCode } from "./g-code-saver.js";
 import { KeptSketches } from "./kept-sketches.js";
 import { connectLightTooltip, connectPaperTooltip } from "./look-tooltips.js";
 import { withSeed } from "./pen-calls.js";
 import { connectPenTooltip } from "./pen-tooltip.js";
 import { createColourFinder, PAPER_KEYS, PEN_CHOICES, plotFromLayers, preparePlot } from "./plot-pens.js";
 import { connectPreviewView } from "./preview-view.js";
-import { findDownload } from "./saving.js";
 import { connectSeedTooltip } from "./seed-tooltip.js";
 import { connectSetupEditor } from "./setup-editor.js";
 import { SketchInk } from "./sketch-ink.js";
@@ -102,12 +101,12 @@ function paintPreview(canvas, plot, { showsTravel, paperColour, place }) {
   }
 }
 
-export function connectPlotter(playground, { panel, openButton, onDraw, runner = new SketchRunner() }) {
+export function connectPlotter(playground, { panel, openButton, onDraw, exportLines, runner = new SketchRunner() }) {
   const find = (name) => panel.querySelector(`[data-plotter="${name}"]`);
   const kept = new KeptSketches();
   const findColour = createColourFinder();
   const known = new Set(Object.keys(createSketchLanguage().language));
-  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), notes: find("notes"), title: find("title"), fileInput: find("file"), versions: find("versions"), keepVersion: find("keep-version"), sheet: find("sheet"), plotHere: find("plot-here"), inkBar: find("ink-bar"), inkPause: find("ink-pause"), inkSkip: find("ink-skip"), inkDone: find("ink-done") };
+  const seen = { choice: find("choice"), name: find("name"), remove: find("remove"), message: find("message"), pens: find("pens"), sliders: find("sliders"), facts: find("facts"), preview: find("preview"), plot: find("plot"), finish: find("finish"), speed: find("speed"), speedNow: find("speed-now"), route: find("route"), travel: find("travel"), notes: find("notes"), title: find("title"), fileInput: find("file"), versions: find("versions"), keepVersion: find("keep-version"), sheet: find("sheet"), plotHere: find("plot-here"), exportButton: find("export"), inkBar: find("ink-bar"), inkPause: find("ink-pause"), inkSkip: find("ink-skip"), inkDone: find("ink-done") };
   /** What is open: a sketch by its id, or a file. */
   let source = null;
   /** For a sketch that does not set its own. */
@@ -278,6 +277,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
       seen.plotHere.disabled = true;
       seen.plot.disabled = true;
       seen.finish.disabled = true;
+      seen.exportButton.disabled = true;
       editor.markProblem(error.line ?? null);
       say(`${error.line ? `Line ${error.line}: ` : ""}${error.message}`, true);
       return;
@@ -358,6 +358,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     seen.plotHere.disabled = isEmpty;
     seen.plot.disabled = isEmpty;
     seen.finish.disabled = isEmpty;
+    seen.exportButton.disabled = isEmpty;
     seen.speed.closest("label").hidden = !isEmpty && plot.lines.every((line) => line.speed);
     seen.speedNow.textContent = `${speed} mm/s`;
     seen.facts.textContent = isEmpty
@@ -415,9 +416,9 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     }));
   }
 
-  /** Opens an SVG that Pen did not make. Throws if there is nothing in it to draw. */
+  /** Opens an SVG that Pen did not make, or G-code. Throws if there is nothing in it to draw. */
   function openFile(name, text) {
-    const file = readSvgLines(text, { findColour });
+    const file = /<svg[\s>]/i.test(text) ? readSvgLines(text, { findColour }) : readGCodeLines(text);
 
     if (file.layers.length === 0) {
       throw new Error(file.skippedWords > 0 ? "that file has only words. Turn them into paths first, in the program that made it" : "that file has no lines to draw");
@@ -629,26 +630,15 @@ export function connectPlotter(playground, { panel, openButton, onDraw, runner =
     return name.trim().replace(/[^\p{L}\p{N} _-]+/gu, "").trim().replace(/ +/g, "-") || "sketch";
   }
 
-  connectGCode(panel.querySelector("[data-g-code-panel]"), {
-    say,
-    async prepare() {
-      // What was typed a moment ago has to be in it.
-      if (!isFresh) {
-        await run();
-      }
+  seen.exportButton.addEventListener("click", async () => {
+    // What was typed a moment ago has to be in it.
+    if (!isFresh) {
+      await run();
+    }
 
-      return isFresh && plot?.lines.length > 0 ? { plot: arrange(), name: nameFile(), speed: Number(seen.speed.value) } : null;
-    },
-    async save(name, blob) {
-      const download = await findDownload();
-
-      if (!download) {
-        throw new Error("files cannot be saved from here");
-      }
-
-      await download(name, blob);
-      say(`Saved ${name}.`);
-    },
+    if (isFresh && plot?.lines.length > 0) {
+      exportLines({ plot: arrange(), name: nameFile(), speed: Number(seen.speed.value), onSaved: (name) => say(`Saved ${name}.`) });
+    }
   });
   find("save-file").addEventListener("click", () => {
     const name = nameFile();

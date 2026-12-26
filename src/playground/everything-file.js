@@ -8,7 +8,7 @@ import { pack, unpack } from "./packing.js";
 const START = "PENFILE1";
 const LENGTH_BYTES = 4;
 const LONGEST_NAME = 40;
-const NOT_OURS = "that is not a file that Pen exported";
+const NOT_OURS = "that is not a backup from Pen";
 const NOT_WHOLE = "the file is damaged or not complete";
 
 function through(blob, stream) {

@@ -277,11 +277,16 @@ export function listWritableWords(text) {
 }
 
 /** Asks the model for words without holding up the page, and remembers the last answer. */
+/** So that words you had before are there at once, when you go back to them or to their hand. */
+const MOST_KEPT = 40;
+
 export class LearnedHandwriting {
   constructor(onAnswer) {
     this.onAnswer = onAnswer;
     this.asked = null;
     this.answer = null;
+    /** What the model wrote before, the least used first. */
+    this.kept = new Map();
     this.worker = null;
     this.requests = 0;
   }
@@ -289,6 +294,14 @@ export class LearnedHandwriting {
   /** The shapes of the words, or null while the model is still writing them. */
   find(text, hand) {
     const key = `${hand}:${text}`;
+    const kept = this.kept.get(key);
+
+    if (kept) {
+      this.kept.delete(key);
+      this.kept.set(key, kept);
+
+      return kept;
+    }
 
     if (this.asked !== key) {
       this.asked = key;
@@ -297,6 +310,19 @@ export class LearnedHandwriting {
     }
 
     return this.answer;
+  }
+
+  /** Whether the shapes of these words are there without asking for them. */
+  has(text, hand) {
+    return this.kept.has(`${hand}:${text}`);
+  }
+
+  keep(key, answer) {
+    this.kept.set(key, answer);
+
+    if (this.kept.size > MOST_KEPT) {
+      this.kept.delete(this.kept.keys().next().value);
+    }
   }
 
   ask(text, hand) {
@@ -324,6 +350,12 @@ export class LearnedHandwriting {
       }
 
       this.answer = shapeWords(text, words, hand);
+
+      // After a problem it is worth asking again.
+      if (!problem) {
+        this.keep(`${hand}:${text}`, this.answer);
+      }
+
       this.onAnswer();
     };
 

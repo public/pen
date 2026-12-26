@@ -277,7 +277,7 @@ function distanceToSegment(point, start, end) {
 }
 
 /** Ramer-Douglas-Peucker, keeping the ends and every point that the straight run would miss by more than `tolerance`. */
-function simplify(points, tolerance) {
+export function simplify(points, tolerance) {
   if (points.length < 3) {
     return points.slice();
   }

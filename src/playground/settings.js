@@ -10,6 +10,8 @@ export const DEFAULT_SETTINGS = {
   // What a link asks for. A sheet of your own, "freehand", unless it names a text or an example.
   content: "freehand",
   text: "The ink is still wet where the pen slowed down.",
+  // The words of the text tool are all there after a click, without the pen being seen to write them.
+  writesAtOnce: true,
   sketch: "sprig",
   // Your own nib and hand, kept while an example uses its own.
   ownPen: {},

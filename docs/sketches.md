@@ -103,11 +103,15 @@ function walk(i) {
 
 It uses the [turtletoy package](https://github.com/reindernijhoff/turtletoy-package) by Reinder Nijhoff, so its `turtleDraw(…)` works too, and so do `import { turtleDraw } from "turtletoy"` and the like. Turtletoy's square, from -100 to 100, goes in the middle of the paper, as large as fits. All the words of Pen can be used beside it. `Math.random` follows the seed there, and `Canvas.setpenopacity` does nothing, as the pen decides how dark a line is. The code of other people is theirs: look at the licence of a turtle before you publish it. Nothing else can be imported.
 
-## G-code
+## For a real plotter
 
-**G-code for a real plotter**, below the preview, saves the lines for a machine: a pen plotter, or a 3D printer or a CNC router that holds a pen. It works for sketches and for SVG files. Places are in mm from the bottom left of the paper, at its real size. Choose what kind of machine it is, and change the commands that lift and lower the pen if yours needs others. What you set is kept in this browser.
+**Export…**, below the preview, saves the lines for a machine. For an AxiDraw, choose **SVG**: it has the lines at their real size, with a layer for each pen, and the AxiDraw waits before each new layer so that you can change the pen. An AxiDraw does not read G-code.
+
+**G-code** is for other pen plotters, or a 3D printer or a CNC router that holds a pen. It works for sketches and for SVG files. Places are in mm from the bottom left of the paper, at its real size. Choose what kind of machine it is, and change the commands that lift and lower the pen if yours needs others. What you set is kept in this browser.
 
 The lines come in the order of the preview, at the speed that the sketch or the slider says. Where another pen is needed, the machine goes back to the corner, and `M0` makes it wait for you. A `wait(…)` rests there too. `pressure` is left out, as few machines can press harder. Try a new machine with the pen off the paper first.
+
+**Export** on the page makes both too, of what you drew by hand. **Open SVG or G-code**, on the Drawings screen, reads G-code from Pen or from another program. It finds out from the file whether the pen is lifted by height, by a servo or a laser that goes on and off, or only by `G0`. Each tool, and each stop for another pen, becomes a pen that you can choose. Rests and speeds in the file are left out.
 
 ## What a sketch cannot do
 
@@ -115,6 +119,6 @@ A sketch runs in a sandbox: it cannot see the page, your drawings or the network
 
 ## SVG files
 
-**Open SVG file**, on the Drawings screen, plots a file from another program, such as Inkscape, vsketch or vpype. Pen draws the outline of every shape at its real size, or smaller if it does not fit. Each layer and each colour gets a pen that you choose. As with an AxiDraw, layers whose names start with `%` are left out. Text has to be turned into paths first, and filled areas give their outline only.
+**Open SVG or G-code**, on the Drawings screen, plots a file from another program, such as Inkscape, vsketch or vpype. Pen draws the outline of every shape at its real size, or smaller if it does not fit. Each layer and each colour gets a pen that you choose. As with an AxiDraw, layers whose names start with `%` are left out. Text has to be turned into paths first, and filled areas give their outline only.
 
 **Change the order of the lines to travel less** goes to the nearest line each time, and draws lines from either end. It keeps the order of the pens.

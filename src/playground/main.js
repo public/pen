@@ -1282,7 +1282,7 @@ export class Playground {
     const { settings } = this;
     // Only one text can be learned at a time, and those that were placed go first.
     const waiting = this.waitingWriting.find(({ performance }) => !performance);
-    const mayAsk = !waiting || (waiting.settings.text === settings.text && waiting.settings.letters === settings.letters);
+    const mayAsk = !waiting || this.learnedHandwriting.has(settings.text, settings.letters) || (waiting.settings.text === settings.text && waiting.settings.letters === settings.letters);
     const paths = mayAsk || settings.letters === "own" ? this.writeInArea(this.findOpenArea(), 0) : [];
 
     if (paths.length > 0 || settings.letters === "own" || !settings.text.trim()) {
@@ -1392,7 +1392,7 @@ export class Playground {
 
     if (text.trim()) {
       // What was shown under the pointer is what gets written, whatever is chosen or moved before its turn.
-      this.waitingWriting.push({ text, place, seed, settings: { ...settings }, area: this.findOpenArea(), onNote: this.overWebPage, performance: null, time: 0, onPaper: false });
+      this.waitingWriting.push({ text, place, seed, settings: { ...settings, highlightWords: false }, atOnce: settings.writesAtOnce, area: this.findOpenArea(), onNote: this.overWebPage, performance: null, time: 0, onPaper: false });
       this.seed += 1;
       this.playing = true;
       this.planWaitingWriting();
@@ -1475,6 +1475,10 @@ export class Playground {
     this.finishedFor = 0;
     this.time = this.performance.duration;
     this.freehand = { writing: entry, down: false };
+
+    if (entry.atOnce) {
+      this.finishPerforming();
+    }
 
     return true;
   }
@@ -2104,10 +2108,6 @@ export class Playground {
 
     if (key === "surface") {
       this.applySurface();
-    }
-
-    if (key === "highlightWords") {
-      this.finishedFor = 0;
     }
 
     if (restarts) {
@@ -2787,8 +2787,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   const words = byId("text");
   const writtenWith = byId("written-with");
   const calligraphy = byId("calligraphy");
-  const highlightWords = byId("highlightWords");
-  const highlightColor = byId("highlightColor");
+  const writesAtOnce = byId("writes-at-once");
   const quickWidth = byId("quick-width");
   const quickInput = quickWidth.querySelector("input");
   const quickButtons = [...document.querySelectorAll("[data-quick]")];
@@ -2861,7 +2860,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
 
   byId("calligraphy-row").append(createSettingHelp(
     "Calligraphy",
-    "When on, your own lines are smoothed, drawn a little behind the pointer, swelled on downstrokes and turned with a broad nib. Handwriting is shaped the same way. Its fine controls are under All nib and ink settings, in Calligraphy.",
+    "When on, your own lines are smoothed, drawn a little behind the pointer, swelled on downstrokes and turned with a broad nib. Text is shaped the same way. Its fine controls are under All nib and ink settings, in Calligraphy.",
   ));
 
   /** Tells the page how much of the paper is under the panels, so that what floats over it keeps clear of them. */
@@ -3004,17 +3003,15 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     byId("tool-title").textContent = tool.title;
     byId("tool-note").textContent = tool.note ?? "";
     byId("handwriting").hidden = !writes;
-    byId("highlighting").hidden = !writes;
-    byId("write").hidden = !writes;
+    // Words go where you click, but a web page has a place of its own for them.
+    byId("write").hidden = !writes || !playground.overWebPage;
     byId("place-hint").hidden = !playground.placer.isActive;
     byId("writing-details").hidden = !writes;
     byId("pen-details").hidden = Boolean(tool.wet);
     byId("calligraphy-row").hidden = Boolean(tool.wet);
     byId("save-pen").hidden = Boolean(tool.wet) || writes;
     calligraphy.checked = settings.calligraphy;
-    highlightWords.checked = settings.highlightWords;
-    highlightColor.value = settings.highlightColor;
-    byId("highlight-color-label").hidden = !settings.highlightWords;
+    writesAtOnce.checked = settings.writesAtOnce;
 
     if (words !== document.activeElement) {
       words.value = settings.text;
@@ -3036,14 +3033,9 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   }
 
   calligraphy.addEventListener("change", () => playground.change("calligraphy", calligraphy.checked));
-  highlightWords.addEventListener("change", () => {
-    playground.change("highlightWords", highlightWords.checked);
-    memory.keep(toolId, settings);
-    refresh();
-  });
-  highlightColor.addEventListener("input", () => {
-    playground.change("highlightColor", highlightColor.value);
-    memory.keep(toolId, settings);
+  writesAtOnce.addEventListener("change", () => {
+    settings.writesAtOnce = writesAtOnce.checked;
+    saveSettings(settings);
   });
   words.addEventListener("input", () => {
     settings.text = words.value;
@@ -3918,6 +3910,7 @@ function connectDrawing(playground, { link, refreshAll, tools }) {
     file,
     openButton: byId("open"),
     panel: byId("saved-drawings"),
+    backup: byId("backup"),
     onOpen: refreshAll,
     onProblem: showPassingProblem,
     openForeignFile: (name, text) => plotter.openFile(name, text),
@@ -3927,7 +3920,7 @@ function connectDrawing(playground, { link, refreshAll, tools }) {
       bringIn: ({ sketches, pens, papers }) => ({ sketches: plotter.bringIn(sketches), pens: tools.pens.bringIn(pens), papers: tools.papers.bringIn(papers) }),
     },
   });
-  const plotter = connectPlotter(playground, { panel: byId("plotter"), openButton: byId("open-plotter"), onDraw: drawings.replaceSheet });
+  const plotter = connectPlotter(playground, { panel: byId("plotter"), openButton: byId("open-plotter"), onDraw: drawings.replaceSheet, exportLines: (lines) => saving.exportLines(lines) });
 
   playground.plotter = plotter;
 
@@ -3989,7 +3982,8 @@ function connectDrawing(playground, { link, refreshAll, tools }) {
   byId("pause").addEventListener("click", () => (playground.paused = !playground.paused));
   byId("stop").addEventListener("click", () => playground.stopPerforming());
   connectCopying(byId("copy-link"), () => link.address);
-  connectSaving(playground, byId("save"), byId("save-panel"), { keep: (quality, onProgress) => file.keep(quality, onProgress) });
+
+  const saving = connectSaving(playground, byId("save"), byId("save-panel"), { keep: (quality, onProgress) => file.keep(quality, onProgress), getName: () => file.name });
 
   window.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "s") {
@@ -4338,7 +4332,7 @@ async function start() {
 
     setText("pause", playground.paused ? "Go on" : "Pause");
 
-    setText("write", playground.waitingWriting.some((entry) => !entry.performance) ? "Getting the hand ready…" : "Write it in the middle");
+    setText("write", playground.waitingWriting.some((entry) => !entry.performance) ? "Getting the hand ready…" : "Write on the note");
     modelReadout?.update(now, playground.simulation, (pointer) => findPagePoint(playground, pointer));
 
     const { line, penHeight } = playground;

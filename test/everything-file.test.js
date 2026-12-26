@@ -4,7 +4,7 @@ import { addPresets, describeAmounts, findNewDrawings, readEverything, writeEver
 import { pack, unpack } from "../src/playground/packing.js";
 import { KeptSketches } from "../src/playground/kept-sketches.js";
 
-/* The file that Export everything makes, without a browser: what goes in comes out, half a file is refused, and importing
+/* The file that Backup makes, without a browser: what goes in comes out, half a file is refused, and importing
    only adds what is not there yet. */
 
 async function sendThrough(value) {
@@ -82,8 +82,8 @@ test("a file has drawings, sketches, pens and papers, and gives them back", asyn
 test("another file, or half of one, is refused", async () => {
   const file = await writeEverything({ drawings: [record("One", 1000)], sketches: [], pens: [], papers: [] });
 
-  await assert.rejects(readEverything(new Blob(["<svg></svg>"])), /not a file that Pen exported/);
-  await assert.rejects(readEverything(new Blob([])), /not a file that Pen exported/);
+  await assert.rejects(readEverything(new Blob(["<svg></svg>"])), /not a backup from Pen/);
+  await assert.rejects(readEverything(new Blob([])), /not a backup from Pen/);
 
   for (const length of [9, 20, file.size - 1]) {
     await assert.rejects(readEverything(file.slice(0, length)), /damaged or not complete/, `${length} bytes`);
