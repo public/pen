@@ -63,7 +63,7 @@ function idPart(text) {
 }
 
 function escapeXml(text) {
-  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 
 /** The paper preset whose values are closest to these settings, so an export says where its sheet came from. */
@@ -716,11 +716,26 @@ export function exportPenSvg({ strokes, page, paper }) {
   return `${parts.join("\n")}\n`;
 }
 
+const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** Undoes escapeXml, and numeric references too. It reads the text once, so "&amp;lt;" comes out as "&lt;". */
+function unescapeXml(text) {
+  return text.replace(/&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([0-9a-fA-F]+));/g, (whole, name, decimal, hex) => {
+    if (name) {
+      return XML_ENTITIES[name];
+    }
+
+    const code = decimal ? Number(decimal) : Number.parseInt(hex, 16);
+
+    return code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
 function attributes(text) {
   const found = {};
 
   for (const [, name, value] of text.matchAll(/([a-zA-Z:-]+)="([^"]*)"/g)) {
-    found[name] = value;
+    found[name] = unescapeXml(value);
   }
 
   return found;
