@@ -1,8 +1,8 @@
 # Building with ma
 
-ma is a design system for Lit. This file is where to start when you build a screen on it: in ma's
-repository, or in an app that installed it (`node_modules/ma/AGENTS.md`; every file linked here is
-in the package too). You should not need to read ma's source to use it.
+ma is a design system for Lit. This page is where to start when you build a screen on it: in ma's
+repository, or in an app that has it ([installed or copied](use-ma-in-an-app.md); every file linked
+here comes with ma either way). You should not need to read ma's source to use it.
 
 ## What a screen must do for the person using it
 
@@ -26,14 +26,14 @@ Design for these first. A screen that follows every rule below but misses one of
 
 1. **Say what the screen is for** in one line, and name the one thing that matters on it: the
    decision, the problem, the value to check.
-2. **Choose its place.** A screen is a room (`data-ma-depth`, [move between pages](docs/how-to/move-between-pages.md)):
+2. **Choose its place.** A screen is a room (`data-ma-depth`, [move between pages](move-between-pages.md)):
    is it a level deeper than where they came from, or beside it?
 3. **Lay it on ma's grid, not your own.** `.ma-grid` for the page, `.ma-sub` for anything that lines
    up with it. Two left edges only: the section edge and the reading edge. Every height and gap a
-   whole number of `--ma-h`. [Lay out a page](docs/how-to/lay-out-a-page.md) shows how.
+   whole number of `--ma-h`. [Lay out a page](lay-out-a-page.md) shows how.
 4. **Use ma's parts before making any.** Rows for lists of things that happen (`<ma-row>`), the
    form layout (`.ma-form`), facts, filters, callouts, the rail, the headline: the
-   [component reference](docs/reference/components.md) and the [CSS reference](docs/reference/css.md)
+   [component reference](../reference/components.md) and the [CSS reference](../reference/css.md)
    say what each is for. An app-specific part is built from ma's tokens and parts, in the app.
 5. **Give text its voice.** What a person or an agent wrote: the authored serif. The interface:
    the sans. What the machine reports (ids, hashes, timings, counts, requests): the mono.
@@ -44,8 +44,9 @@ Design for these first. A screen that follows every rule below but misses one of
    never fills with hand-drawn marks.
 8. **Move only when something happens**, by the motion tokens. Nothing on load or on a timer
    unless something is really happening; frequent actions barely move; keyboard actions never.
-9. **Check it** in a browser at a phone width and a wide one (below), then review it against
-   [review a screen](docs/how-to/review-a-screen.md).
+9. **Check it** in a browser at a phone width and a wide one (below), then review it with the
+   [ma-design-review skill](../../skills/ma-design-review/SKILL.md) before you show it
+   ([how to run it](review-a-screen.md)).
 
 ## What Alex, who owns ma, wants and doesn't
 
@@ -74,7 +75,7 @@ Design for these first. A screen that follows every rule below but misses one of
 - **Repaint, not rebuild:** an app's own classes given ma's colours, keeping its own grid, cards,
   spacing and buttons. The fix is ma's grid and parts in the templates, and the old CSS deleted.
 - **Values beside the tokens:** px radii, sizes and gaps; a quarter-step margin that pushes every
-  line off the baseline. Every value comes from a token ([tokens](docs/reference/tokens.md)).
+  line off the baseline. Every value comes from a token ([tokens](../reference/tokens.md)).
 - **A third left edge**, or something placed past the section edge and clipped at the window.
 - **Colour on paragraphs, small text stacked, stretched tiles, mixed control styles, pills and
   count badges, effects on small text, decoration added as flair.**
@@ -91,39 +92,25 @@ const findings = checkPage();          // [] when the page passes
 ```
 
 Run it in a browser test at 390 px and at a wide width, or paste
-`(await import('/node_modules/ma/dist/core/checks.js')).checkPage()` into a page's console. A
+`(await import('/node_modules/ma/dist/core/checks.js')).checkPage()` into a page's console (for a
+copy of ma, the address its `core/checks.js` is served at;
+[in your tests](use-ma-in-an-app.md#run-the-page-checks-in-your-tests)). A
 deliberate break (a mark hung in the gutter) is marked `data-ma-bleed`; a part an app lets size
 freely, `data-ma-free`. `onRhythm(el)` and `contrast(a, b)` are there for your own tests.
 
 ## Where everything is
 
-- [docs/reference/tokens.md](docs/reference/tokens.md): every token, phone and wide defaults.
-- [docs/reference/css.md](docs/reference/css.md): the stylesheet's classes and parts.
-- [docs/reference/components.md](docs/reference/components.md): each component's attributes,
+- [docs/reference/tokens.md](../reference/tokens.md): every token, phone and wide defaults.
+- [docs/reference/css.md](../reference/css.md): the stylesheet's classes and parts.
+- [docs/reference/components.md](../reference/components.md): each component's attributes,
   slots, parts, events, tokens and an example.
-- [docs/reference/core.md](docs/reference/core.md): rooms and page transitions, controllers, the
-  ink renderer hook, the checks; [ink-lite.md](docs/reference/ink-lite.md) for light ink.
-- [docs/how-to/](docs/how-to/): lay out a page, configure tokens, move between pages, extend a
-  component, serve under a strict CSP, review a screen.
-- [docs/explanation/](docs/explanation/): why ma works the way it does (outcomes, foundation,
-  voices and colour, motion, what belongs in ma).
-- [docs/tutorials/first-screen.md](docs/tutorials/first-screen.md): a first screen, start to end.
-
-## Changing ma itself
-
-Once per clone of ma's repository (a new worktree shares its clone's), and safe to run again:
-
-```sh
-mf setup            # credentials, Beads, the hooks that run mf prime, the microforge skill
-fp install-hooks    # fp's advice when a branch for an issue starts, and before each commit
-```
-
-Before changing files, `fp plan FILE...` says *consider refactoring first* or *fine to change*,
-which files usually change with them, and where to test; before a commit, the pre-commit hook
-prints `fp review`'s advice. Both are advice, not rules: act on them within your task, or say why
-not in the issue.
-
-[docs/how-to/develop-ma.md](docs/how-to/develop-ma.md) has the build, the tests and every check CI
-runs. A new attribute, slot, part or token on a component goes into the components reference in the
-same change, and into its JSDoc (what it is for, what it is not for); `npm run check:reference`
-fails otherwise.
+- [docs/reference/core.md](../reference/core.md): rooms and page transitions, controllers, the
+  ink renderer hook, the checks; [ink-lite.md](../reference/ink-lite.md) for light ink.
+- `docs/how-to/`: [use ma in an app](use-ma-in-an-app.md), [lay out a page](lay-out-a-page.md), [configure tokens](configure-tokens.md),
+  [move between pages](move-between-pages.md), [extend a component](extend-a-component.md),
+  [serve under a strict CSP](serve-under-a-strict-csp.md), [review a screen](review-a-screen.md).
+- `docs/explanation/`: why ma works the way it does
+  ([outcomes](../explanation/outcomes.md), [foundation](../explanation/foundation.md),
+  [voices and colour](../explanation/voices-and-colour.md), [motion](../explanation/motion.md),
+  [what belongs in ma](../explanation/what-belongs-in-ma.md)).
+- [docs/tutorials/first-screen.md](../tutorials/first-screen.md): a first screen, start to end.

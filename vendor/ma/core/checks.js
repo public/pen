@@ -71,6 +71,8 @@ export function backdrop(el) {
         colour = rgb(c)[3] >= 1 ? c : over(c, colour);
     return colour;
 }
+/* ends each finding's detail: where to read on, as paths in ma's folder, wherever an app has it */
+const READ_ON = " (ma's docs/how-to/build-a-screen.md; skill ma-design-review)";
 /* every element under root, shadow roots included */
 function* walk(root) {
     for (const el of Array.from(root.children)) {
@@ -100,8 +102,9 @@ const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (e
 export function checkPage(root = document.body, { floor = 4.5 } = {}) {
     const found = [];
     const width = document.documentElement.clientWidth;
+    const fail = (check, element, detail) => found.push({ check, element, detail: detail + READ_ON });
     if (document.documentElement.scrollWidth > width + 1)
-        found.push({ check: 'overflow', element: null, detail: `the page scrolls sideways: ${document.documentElement.scrollWidth}px wide in a ${width}px window` });
+        fail('overflow', null, `the page scrolls sideways: ${document.documentElement.scrollWidth}px wide in a ${width}px window`);
     for (const el of walk(root)) {
         const cs = getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('[aria-hidden="true"]'))
@@ -113,7 +116,7 @@ export function checkPage(root = document.body, { floor = 4.5 } = {}) {
         if (text && cs.opacity !== '0') {
             const ratio = contrast(cs.color, backdrop(el));
             if (ratio < floor)
-                found.push({ check: 'contrast', element: el, detail: `${label(el)}: text ${ratio.toFixed(2)}:1, under ${floor}:1` });
+                fail('contrast', el, `${label(el)}: text ${ratio.toFixed(2)}:1, under ${floor}:1`);
         }
         const ours = el.tagName.startsWith('MA-') || [...el.classList].some(c => c.startsWith('ma-') && c !== 'ma-grid' && c !== 'ma-sub' && c !== 'ma-light' && c !== 'ma-dark');
         /* block-level boxes only: a glyph or chip set in a line of text (inline, inline-block…) sits on the line's rhythm */
@@ -121,12 +124,12 @@ export function checkPage(root = document.body, { floor = 4.5 } = {}) {
         if (ours && !el.hasAttribute('data-ma-free') && !cs.display.startsWith('inline') && cs.display !== 'contents' && box.height >= 2 * halfBaselinePx() - .5) {
             const r = onRhythm(el);
             if (!r.ok)
-                found.push({ check: 'rhythm', element: el, detail: `${label(el)}: ${r.height.toFixed(1)}px is ${r.units.toFixed(2)} half-baselines` });
+                fail('rhythm', el, `${label(el)}: ${r.height.toFixed(1)}px is ${r.units.toFixed(2)} half-baselines`);
         }
         if (box.left < -1 || box.right > width + 1) {
             const clipped = cs.position !== 'fixed' && !el.closest('[data-ma-bleed]') && !inScroller(el);
             if (clipped)
-                found.push({ check: 'overflow', element: el, detail: `${label(el)} reaches past the window: ${Math.round(box.left)}..${Math.round(box.right)}px of ${width}px` });
+                fail('overflow', el, `${label(el)} reaches past the window: ${Math.round(box.left)}..${Math.round(box.right)}px of ${width}px`);
         }
     }
     return found;

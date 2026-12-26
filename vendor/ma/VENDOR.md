@@ -1,36 +1,43 @@
 # ma, vendored
 
 ma, Alex Stapleton's design system for Lit, copied unchanged from its repository on the forge at
-commit `d544c51d92e47122eb33c3aed4ab2aa53c1b5ed1` (2026-12-13). MIT ([LICENSE](LICENSE)); the fonts in `fonts/` are under the SIL Open
+commit `932cfdfa1439faab5e2c1e7457dabc549b564a7e` (2026-12-26). MIT ([LICENSE](LICENSE)); the fonts in `fonts/` are under the SIL Open
 Font License 1.1 (`fonts/*-OFL.txt`).
 
 The playground's interface is built on it: `ma.css` and `styles/` (tokens, base, layout,
-controls, parts), the self-hosted fonts, and `core/checks.js` (ma's page checks). `AGENTS.md`,
-`docs/` and `skills/ma-design-review/` are ma's own guide to building on it and reviewing a
-screen. Don't edit these files: change ma, then copy it again.
+controls, parts), the self-hosted fonts, and `core/checks.js` (ma's page checks, as `npm run build`
+makes it from `src/core/checks.ts`; its `.d.ts` is left out). `docs/` (without
+`docs/explanation/research/`), `DESIGN.md` and `skills/ma-design-review/` are ma's guide to building
+on it and reviewing a screen: start at `docs/how-to/build-a-screen.md`. ma's own `AGENTS.md` is about
+changing ma and is left out. Don't edit these files: change ma, then copy it again, as
+`docs/how-to/use-ma-in-an-app.md` says. The skill is linked from `.claude/skills/` and
+`.agents/skills/`.
 
 ## Files (sha256)
 
-- `AGENTS.md` 6919bd33ace54a48
-- `core/checks.js` 805740dd112c68a1
+- `core/checks.js` 37c2572fb0e9322f
+- `DESIGN.md` 6426e3b395d7312c
 - `docs/explanation/foundation.md` 3103b5c7a3b58f78
 - `docs/explanation/motion.md` 28ea77be1633f520
-- `docs/explanation/outcomes.md` bb072aa9462c4fe9
+- `docs/explanation/outcomes.md` 561ba54704784fee
 - `docs/explanation/voices-and-colour.md` 3899ffb6f2e67c73
 - `docs/explanation/what-belongs-in-ma.md` 4e8f479232483f3c
 - `docs/how-to/add-a-part-to-ma.md` bac4dc14e3653534
+- `docs/how-to/build-a-screen.md` 5ce3f13194037eb2
 - `docs/how-to/configure-tokens.md` 0035a73204a38049
-- `docs/how-to/develop-ma.md` df7a96cfff580f2e
+- `docs/how-to/develop-ma.md` d3386e630418c5e7
 - `docs/how-to/extend-a-component.md` 82160c01dc1a07e3
 - `docs/how-to/lay-out-a-page.md` aced86c3b51b9bc8
 - `docs/how-to/move-between-pages.md` 996c78245b260bcf
-- `docs/how-to/review-a-screen.md` e9e9d83138ab29f3
+- `docs/how-to/review-a-screen.md` d9589c1f52b8989d
 - `docs/how-to/serve-under-a-strict-csp.md` 5ac93acc2b47eda5
+- `docs/how-to/use-ma-in-an-app.md` 5d812f1956ec2b9f
 - `docs/reference/components.md` ef82bf0ee1a931cb
-- `docs/reference/core.md` 131e89b3ea399243
-- `docs/reference/css.md` 33ba9bbbdc1e26ab
+- `docs/reference/core.md` 9a63a601830e6b01
+- `docs/reference/css.md` f7ae2409fc700ea5
 - `docs/reference/ink-lite.md` 76233885adf009dd
-- `docs/reference/tokens.md` 8d9c5a533099be55
+- `docs/reference/tokens.md` 38dbc984e2982b5c
+- `docs/tutorials/first-screen.md` c5dcd7c30c43d595
 - `fonts/Fraunces-Italic.woff2` aeb68ed012629a6a
 - `fonts/Fraunces-OFL.txt` bdf4c22802eaf804
 - `fonts/Fraunces.woff2` a56f0a89ad7d4072
@@ -38,11 +45,11 @@ screen. Don't edit these files: change ma, then copy it again.
 - `fonts/InstrumentSans.woff2` 2d95c967555e10ef
 - `LICENSE` 525bf58412bae270
 - `ma.css` ab8a0d58c97c6617
-- `skills/ma-design-review/SKILL.md` cdb340ccb6fc441a
-- `styles/base.css` 6fde92e5abb9c3c9
+- `skills/ma-design-review/SKILL.md` d2180e536788dbe3
+- `styles/base.css` 634552d595ccf4db
 - `styles/controls.css` 13203b1c6429d0a1
 - `styles/fonts.css` 26778dde3fe119a3
 - `styles/layout.css` 75d5486f82580d81
 - `styles/parts.css` 07d9a50cf366417d
 - `styles/rooms.css` d27a0ce8fe141e0b
-- `styles/tokens.css` ebc43bb9083d8117
+- `styles/tokens.css` 5df31017fe136f92

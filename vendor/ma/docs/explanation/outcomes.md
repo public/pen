@@ -157,7 +157,7 @@ have to. [What belongs in ma](what-belongs-in-ma.md#configurable) explains why m
 
 ## Checking a screen against the outcomes
 
-ma's design review skill (`skills/ma-design-review/SKILL.md` in the ma repository) turns these
+ma's [design review skill](../../skills/ma-design-review/SKILL.md) turns these
 outcomes into a review: judge the screen as a person meets it first, then gather evidence with the
 structure overlay, rhythm tests, a contrast table and a motion table. It also lists the failures
 seen so far, the most common being a screen that takes ma's colours and fonts but keeps its own

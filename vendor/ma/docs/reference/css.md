@@ -77,9 +77,13 @@ the browser downloads them once.
 |---|---|
 | `*, *::before, *::after` | `box-sizing: border-box`. |
 | `html` | `-webkit-text-size-adjust: 100%`; `scrollbar-gutter: stable`, so the page does not shift sideways between long and short views. `font-size: var(--ma-root-size)`: 100%, and 112.5% from `min-width: 64rem`. |
-| `body` | No margin; `--ma-bg` background, `--ma-fg` text; `var(--ma-weight) var(--ma-size-body) / var(--ma-lh) var(--ma-serif)`; `font-optical-sizing: auto`. |
+| `body` | No margin; `--ma-bg` background, `--ma-fg` text; `var(--ma-weight) var(--ma-size-body) / var(--ma-lh) var(--ma-serif)`; `font-optical-sizing: auto`; `text-wrap: var(--ma-wrap-text)` (pretty), which every element inherits, into components too. |
 | `.ma-dark`, `.ma-light` | `--ma-bg` background and `--ma-fg` text, so a forced surface paints itself. |
+| `:where(html, .ma-dark, .ma-light)` | `caret-color: var(--ma-caret)`, `accent-color: var(--ma-accent)`, `scrollbar-color: var(--ma-scrollbar) transparent`, on each surface, so a dark part of a light page has dark ones. |
+| `::selection`, `::placeholder` | Selected text in `--ma-selection-bg` and `--ma-selection-fg`; placeholders in `--ma-placeholder` at full opacity. The `base` fragment repeats both inside components. |
+| `:where(a:any-link)` | `--ma-link` text, the underline `from-font` thick and `.2em` below the text. A browser's default link blue is under the contrast floor on dark. |
 | `:where(h1, h2, h3, h4, p, blockquote, figure)` | `margin: 0`. |
+| `:where(h1, h2, h3, h4, h5, h6)` | `text-wrap: var(--ma-wrap-heading)` (balance): a heading's words are shared evenly between its lines. |
 | `:where(h2)`, `:where(h3)`, `:where(h4)` | Headings below the page's title (an `<ma-headline>`), in the interface voice, one baseline each: `h2` a section (`--ma-weight-strong`, `--ma-h2-size`), `h3` a group in it (`--ma-weight-strong`, `--ma-h3-size`), `h4` an item (`--ma-weight-medium`, `--ma-h4-size`). A heading never falls back to body text or the machine voice. |
 | `:where([hidden]:not([hidden="until-found"]))` | `display: none !important`, so `hidden` hides an element even where a part, `.ma-sub` or a component's `:host` sets `display`. |
 

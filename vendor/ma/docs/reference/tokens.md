@@ -139,6 +139,13 @@ or `ma-dark` forces one, on the page or on any part of it; `base.css` also sets 
 | `--ma-disabled-bg` | `var(--ma-raised)` | `var(--ma-raised)` | Fill of a disabled button and filter. |
 | `--ma-disabled-fg` | `var(--ma-fg-2)` | `var(--ma-fg-2)` | Words of a disabled control: at least 4.5:1 on `--ma-disabled-bg` and on the page. |
 | `--ma-disabled-edge` | `var(--ma-fg-2)` | `var(--ma-fg-2)` | Outline of a disabled button, filter, checkbox or radio (at least 3:1 on the page), and the fill of a checked one. |
+| `--ma-selection-bg` | `var(--ma-fg)` | `var(--ma-fg)` | Background of selected text (`::selection`): filled in ink, as a selected control is. |
+| `--ma-selection-fg` | `var(--ma-bg)` | `var(--ma-bg)` | Selected text. |
+| `--ma-caret` | `var(--ma-a-text)` | `var(--ma-a-text)` | The text caret (`caret-color`), at least 3:1 on the page. |
+| `--ma-accent` | `var(--ma-fg)` | `var(--ma-fg)` | `accent-color` of the native controls ma doesn't draw (range, progress, date pickers). |
+| `--ma-scrollbar` | `var(--ma-fg-2)` | `var(--ma-fg-2)` | The scrollbar's thumb (`scrollbar-color`, over a transparent track), at least 3:1 on the page. |
+| `--ma-placeholder` | `var(--ma-fg-2)` | `var(--ma-fg-2)` | Placeholder text (`::placeholder`), at least 4.5:1 on the page. |
+| `--ma-link` | `var(--ma-b-text)` | `var(--ma-b-text)` | A link's text (`a:any-link`). |
 | `--ma-mix-layers` | `block` | `none` | `display` of the two colour layers in `<ma-mix>`: shown on light, hidden on dark. |
 | `--ma-mix-src` | `transparent` | `currentColor` | Colour of the source text in `<ma-mix>`: hidden under the layers on light, plain text on dark. |
 | `--ma-mark-blend` | `multiply` | `normal` | `mix-blend-mode` of `<ma-mark>`'s band (drawn by the app's ink renderer) and of `<ma-headline organic>`'s grain. |
@@ -243,6 +250,8 @@ Components have no breakpoints of their own; they read these tokens.
 | `--ma-h2-size` | `var(--ma-size-lede)` | same | `h2` | Size of a section's heading. |
 | `--ma-h3-size` | `var(--ma-size-large)` | same | `h3` | Size of a group's heading in a section. |
 | `--ma-h4-size` | `var(--ma-size-body)` | same | `h4` | Size of an item's heading. |
+| `--ma-wrap-text` | `pretty` | same | `body` | `text-wrap` of all text: no one-word last line, a calm right edge. It inherits from `body`, so set it on `:root` or `body`. |
+| `--ma-wrap-heading` | `balance` | same | `h1`–`h6` | `text-wrap` of headings: their words shared evenly between their lines. |
 | `--ma-form-label` | `1 / -1` | `1 / 3` | `.ma-form` | `grid-column` of a `label[for]`: across the form, above its field, on phones; at the section edge on wide screens. |
 | `--ma-form-field` | `1 / -1` | `3 / 10` | `.ma-form` | `grid-column` of everything else in the form (controls, `<ma-field>`, a checkbox's label, the actions): from the reading edge on wide screens, where `<ma-row>` names start. |
 | `--ma-form-beside` | `0` | `1` | `.ma-form` | `1` where labels sit beside their fields: a `label[for]` is then at least a control tall (`--ma-control` half-baselines), its words centred on the control's. Set it with the two above. |
@@ -311,7 +320,7 @@ component's source documents with `@cssprop`; the others it reads without docume
 | `<ma-tick-rule>` | `--ma-tick-rule-ok`, `--ma-tick-rule-failed` | `--ma-lh`, `--ma-r3`, `--ma-b2`, `--ma-mono`, `--ma-fg-2`, `--ma-rule`, `--ma-a-text`, `--ma-productive`, `--ma-productive-effects` |
 | `<ma-term>` | | `--ma-fg`, `--ma-fg-2`, `--ma-b-text`, `--ma-lh`, `--ma-r3`, `--ma-sans`, `--ma-mono` |
 | `<ma-status>` | | `--ma-spin`, `--ma-fg-2`, `--ma-bg`, `--ma-a-text`, `--ma-b-text`, `--ma-live`, `--ma-live-text` |
-| `base` fragment (`core/shared.js`) | | `--ma-r1`, `--ma-r3`, `--ma-focus` |
+| `base` fragment (`core/shared.js`) | | `--ma-r1`, `--ma-r3`, `--ma-focus`, `--ma-selection-bg`, `--ma-selection-fg`, `--ma-placeholder` |
 | `Dwell` (`core/dwell.js`) | | `--ma-dwell` (fallback 500ms), `--ma-leave` (fallback 300ms) |
 
 ## Internal properties

@@ -4,22 +4,17 @@ Check a screen built on ma, or meant to be on ma, before you show it to anyone o
 end you have a written review with a verdict, at most eight findings and the checks you ran, with
 screenshots beside it.
 
-The review procedure is the **ma-design-review** skill, `skills/ma-design-review/SKILL.md` in
-ma's repository. This page is how to run it; the skill is the bar, with every check and failure
+The review procedure is the [ma-design-review skill](../../skills/ma-design-review/SKILL.md), which
+comes with ma. This page is how to run it; the skill is the bar, with every check and failure
 mode. What the screen should give the person using it is in
 [the outcomes](../explanation/outcomes.md).
 
 ## Before you start
 
-- **Install the skill** in the project you are reviewing, so its Claude Code sessions have it:
-
-  ```sh
-  mkdir -p .claude/skills
-  cp -r <path-to-ma>/skills/ma-design-review .claude/skills/
-  ```
-
-  Ask for it by name ("review this screen with ma-design-review"), or let a session pick it up when
-  it builds or reviews an interface. Without Claude Code, read `SKILL.md` and follow it by hand.
+- **Give your agent the skill**: [link it into the project's skills
+  folder](use-ma-in-an-app.md#show-the-skill-in-an-agents-skill-list), then ask for it by name
+  ("review this screen with ma-design-review"). Without such an agent, read `SKILL.md` and follow it
+  by hand.
 - **Know the screen's configuration.** Review against the tokens the app sets, not ma's defaults:
   a different font, palette, ratio or column count is not a finding. A value that bypasses the
   tokens is.

@@ -1,6 +1,6 @@
 # Core
 
-This page lists the modules in `ma/core/`: `define()`, `SettleController`, `Dwell` and
+This page lists the modules in `ma/core/`: `define()`, `SettleController`, `ThemeController`, `Dwell` and
 `DwellController`, rooms, the shared `base` style, the noise mask, the event-time helpers, the stroke engine and the ink renderer hook. Each entry gives the
 TypeScript signature, parameters, return value, side effects and an example. Components use these
 modules, and an app's own components can use them too.
@@ -9,6 +9,7 @@ modules, and an app's own components can use them too.
 | --- | --- |
 | `ma/core/define.js` | `define` |
 | `ma/core/settle.js` | `SettleController`, `SettleHost` (type) |
+| `ma/core/theme.js` | `ThemeController`, `watchTheme`, `unwatchTheme`, `Paintable` (type) |
 | `ma/core/dwell.js` | `Dwell`, `DwellController`, `Timers`, `DwellOptions`, `DwellHost`, `DwellControllerOptions` (types) |
 | `ma/core/rooms.js` | `transition`, `doorFor`, `lend`, `directionFrom`, `follow`, `followed`, `through`, `trail`, `Direction` (type) |
 | `ma/core/ids.js` | `copyIds`, `copyId`, `COPIED_MS` |
@@ -110,6 +111,46 @@ class Draft extends LitElement {
 draft.settle.unsettle();   // data-unsettled, --ma-off: 4px
 draft.settle.settle();     // --ma-off: 0px
 ```
+
+## ThemeController
+
+```ts
+interface Paintable { paint(): void }
+
+class ThemeController implements ReactiveController {
+  constructor(host: ReactiveControllerHost, repaint: () => void);
+  hostConnected(): void;
+  hostDisconnected(): void;
+}
+
+function watchTheme(p: Paintable): void;
+function unwatchTheme(p: Paintable): void;
+```
+
+From `ma/core/theme.js`. A Lit reactive controller for an element whose colours are worked out in
+script, so it has to redraw when the page's theme changes. It calls `repaint` while its host is on
+the page, and stops when the host is removed. `ma-mark`, `ma-row`, `ma-coachmark` and `ma-moire`
+use it.
+
+The theme changes when the system's colour scheme or forced colours change, or when `class`,
+`data-ma-pair` or `style` changes on `<html>`. The page is watched once, however many elements use
+the controller, and `repaint` runs in the next animation frame. A theme or colour pair set on only
+part of a page is not seen: call the element's `paint()` there.
+
+`repaint` is not called when the host is first connected, so draw the first time yourself.
+
+```js
+import { LitElement } from 'lit';
+import { ThemeController } from 'ma/core/theme.js';
+
+class Swatch extends LitElement {
+  theme = new ThemeController(this, () => this.paint());
+  paint() { /* read the colour tokens and draw */ }
+}
+```
+
+`watchTheme(p)` calls `p.paint()` on each theme change until `unwatchTheme(p)`, for something that
+is not a Lit element. `ma/components/ma-mark.js` exports both too.
 
 ## Dwell
 
@@ -759,12 +800,13 @@ helpers back ma's tests.
 | `token(el, name)` | The colour a custom property resolves to on `el`. |
 | `rgb(c)`, `over(top, under)`, `luminance(c)` | Colour helpers. |
 
-A `Finding` is `{ check: 'contrast' | 'rhythm' | 'overflow', element, detail }`. Mark a deliberate
+A `Finding` is `{ check: 'contrast' | 'rhythm' | 'overflow', element, detail }`; each `detail` ends
+with where to read on, ma's guide and its design review skill. Mark a deliberate
 break (something hung past the edge on purpose) `data-ma-bleed`, and a part an app sizes freely
 `data-ma-free`; the checks skip them.
 
 ```js
 import { checkPage } from 'ma/core/checks.js';
-expect(checkPage()).to.deep.equal([]);
+expect(checkPage().map(f => f.detail)).to.deep.equal([]);
 ```
 

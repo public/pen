@@ -23,6 +23,10 @@ Issues are in Beads.
 
 What may import what is under [Code layout](README.md#code-layout).
 
+## The interface
+
+UI here is built on ma, in `vendor/ma/`: before you build or change a screen read its `docs/how-to/build-a-screen.md`, and before you show it review it with its design review skill, `skills/ma-design-review/SKILL.md`.
+
 ## Running it
 
 ```bash

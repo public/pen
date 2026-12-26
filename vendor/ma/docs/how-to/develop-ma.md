@@ -58,6 +58,13 @@ CHROME_PATH=/path/to/chromium npm test
 The console shows "Lit is in dev mode" once; that is expected. Every other line of browser output
 is worth reading.
 
+After changing a token's value, regenerate `DESIGN.md` (ma's tokens in the format impeccable's
+detector reads; a test fails until it matches):
+
+```sh
+npm run design-md
+```
+
 ## Serve the docs
 
 ```sh
@@ -114,14 +121,13 @@ How the site goes live from main is in `deploy/site/README.md`.
 
 ## CI
 
-CI runs `.mf/workflows/ci.yml` on the forge's `web` runner, which has Node and a headless
-Chromium. It installs offline, from the lockfile:
+CI runs `.mf/workflows/ci.yml` with Node and a headless Chromium. It installs offline, from the
+lockfile:
 
 ```sh
 npm ci --offline --ignore-scripts
 npm run typecheck
 npm run build
-npm run check:private
 npm run check:reference
 npm run check:type
 npm run check:package
@@ -129,9 +135,11 @@ npm test
 ```
 
 `check:reference` fails if docs/reference/components.md leaves out a component or anything one
-declares (an attribute or property, slot, CSS part or custom property). `check:package` packs a fresh copy of the checkout and fails unless `dist/` and every exported
-path, `ma/ma.css` among them, are in the package. Run the same commands before you push. A merge to main also
-runs `.mf/workflows/site.yml`, which builds the site and publishes it.
+declares (an attribute or property, slot, CSS part or custom property). `check:package` packs a
+fresh copy of the checkout and fails unless `dist/` and every exported path, `ma/ma.css` among
+them, are in the package, with the [guide to building with ma](build-a-screen.md), the design review
+skill, [use ma in an app](use-ma-in-an-app.md) and everything they link. Run the same commands before you push. A merge to main also runs
+`.mf/workflows/site.yml`, which builds the site and publishes it.
 
 ## Check it worked
 

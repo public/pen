@@ -1,6 +1,14 @@
 ---
 name: ma-design-review
-description: Use when you design, build or review any interface on ma, or one meant to be on ma (a page, a view, a component, a form, a restyle of an existing app), before you show it to anyone or merge it. It anchors the design in ma's principles, whatever ma is configured to (its fonts, colours, scale and grid are tokens): one grid and baseline, a job for every mark, the motion grammar, three voices, colour by role, rationed organic moments, rooms, starting from the outcomes a screen must give the person using it. It has the checklist, how to check each item, the failure modes seen so far, and the review's output format.
+description: >-
+  Use when you design, build or review any interface on ma, or one meant to be on ma, in ma's
+  repository or in an app that has ma, installed with npm or copied into a folder (a page, a view,
+  a component, a form, a restyle of an existing app), before you show it to anyone or merge it. It
+  anchors the design in ma's principles, whatever ma is configured to (its fonts, colours, scale
+  and grid are tokens): one grid and baseline, a job for every mark, the motion grammar, three
+  voices, colour by role, rationed organic moments, rooms, starting from the outcomes a screen
+  must give the person using it. It has the checklist, how to check each item, the failure modes
+  seen so far, and the review's output format.
 ---
 
 # Reviewing a design against ma
@@ -8,6 +16,14 @@ description: Use when you design, build or review any interface on ma, or one me
 ma is a design system for Lit. This skill is the bar every screen built on it must clear, in any
 configuration. Run it on your own work before you show it. A screen that "uses ma's colours and
 fonts" but keeps its own skeleton is **not** on ma; that is the most common failure (see the end).
+
+**Before you follow a link here:** links and paths are in ma's folder (ma's repository,
+`node_modules/ma` in an app that installed it, or the folder an app copied it to). If you reached
+this skill through a link (from `.claude/skills` or `.agents/skills`), run `realpath` on this file
+and resolve from the real one: ma's folder is two levels above its folder.
+
+To build a screen rather than review one, start with ma's guide,
+[Building with ma](../../docs/how-to/build-a-screen.md).
 
 ## Start here: what a screen should do for the person using it
 
@@ -37,6 +53,10 @@ ma gets there; a screen that follows every rule but misses one of these is not d
 - **It feels part of something larger.** Edges that cut things off, glimpses of what is beyond the
   frame. Why: the screen is a view into a running system, not the whole of it, and it should feel
   that way.
+- **They trust it at once.** Someone who knows this kind of tool finds the familiar things where
+  they expect them and behaving as they expect: a select is a select, a dialog a dialog, a link a
+  link. Why: every control that looks familiar and acts strangely makes them stop and doubt the
+  rest.
 - **Nothing is there for its own sake.** Every mark either leads their attention where it needs to
   go or tells them something that matters to them. Why: everything else is noise they have to read
   past.
@@ -50,9 +70,9 @@ example content in ma.
 
 ## Configuration is not a finding
 
-ma's fonts, colours, surfaces, scale, grid and motion are tokens (`src/styles/tokens.css`), and an
-app may set them to anything. Review a screen against the values it is configured with, never
-against ma's defaults or your taste: a different typeface, palette, ratio or column count is not a
+ma's fonts, colours, surfaces, scale, grid and motion are tokens
+([tokens](../../docs/reference/tokens.md)), and an app may set them to anything. Review a screen
+against the values it is configured with, never against ma's defaults or your taste: a different typeface, palette, ratio or column count is not a
 finding. A value that bypasses the tokens is: a hard-coded colour, size, gap, duration, font or
 breakpoint, or a token used for a role it isn't (an act colour on information).
 
@@ -123,8 +143,8 @@ breakpoint, or a token used for a role it isn't (an act colour on information).
 ## Two kinds of rule
 
 - **Floor: never waived.** Text contrast, rhythm (whole half-baselines), native controls with ids
-  and labels, reduced motion handled in tokens, no sideways scroll, no console error, no CSP
-  violation. A screen that fails one is not shippable, whatever else it does well.
+  and labels, reduced motion handled in tokens, no sideways scroll, nothing cut off or
+  overlapping at 200% zoom, no console error, no CSP violation. A screen that fails one is not shippable, whatever else it does well.
 - **Reflex: waivable, with a written reason.** Everything else in the principles (one organic
   moment per page, where a break goes, which voice, a sheet versus a section). Break one only with
   a reason specific to this page, and record it in the review. The same rule waived three times on
@@ -152,7 +172,8 @@ Do all of these on the real screen, not on the code alone.
    the section edge or the reading edge; every text line sits on a baseline; every break is
    outlined and intended.
 3. **Rhythm in tests.** Each component or part has a test that its height is a whole number of
-   half-baselines (`test/rhythm.ts` in ma: `onRhythm(el)`), at each `--ma-control` the app uses.
+   half-baselines (`onRhythm(el)` from ma's [page checks](../../docs/reference/core.md)), at each
+   `--ma-control` the app uses.
 4. **Screens.** The narrowest phone the app supports and a wide desktop, on each side of the
    configured breakpoint, in each theme it offers, with scrollbars visible (a scrollbar that comes
    and goes shifts the page; headless shots with hidden scrollbars miss it). No sideways scroll, no
@@ -185,6 +206,21 @@ Do all of these on the real screen, not on the code alone.
     with no motive (it changes no state and leads nowhere), copy about how the page is built
     instead of the person's task, a badge, tint or animation on a default state (passed, synced,
     verified), mono labels over headings, hype words.
+12. **States.** Every control in each state it can reach: default, hover, focus, pressed, selected,
+    disabled, waiting (after it was used, before the answer), refused. Every view in each of its
+    states: loading (the shape of what is coming, in place; not a spinner over the content),
+    empty (what will be here and how it gets here, or plainly "none"), failed (what went wrong in
+    the machine's own words, and what the person can do next), and full, with the longest real
+    content. A state nobody designed is the browser's or the framework's, and looks it.
+13. **Stress.** The same screens with: the longest names, ids and messages the system produces;
+    text a third longer (a translation); 200% zoom; the narrowest container each part is placed
+    in; and the fallback fonts, before ma's have loaded. Nothing overflows, overlaps or is cut
+    off. A menu, popover or tooltip inside a scrolling or clipped parent escapes it (`<dialog>`,
+    the popover API), rather than being cut off by it.
+14. **Copy.** Each control names what it does, a verb and its object ("Approve deploy", not "OK"
+    or "Submit"). An error says what happened and what to do about it. The same thing has the same
+    name on every screen. Words describe the person's task, never how the page is built. Don't
+    reword facts or add claims while doing this pass: say what should change and why.
 
 ## Tools to use, not to copy
 
@@ -200,9 +236,13 @@ spacing rule, a "generic" flag on a ruled section), ma wins and the review says 
   (`/plugin marketplace add GoogleChrome/modern-web-guidance`, then
   `/plugin install modern-web-guidance@googlechrome`) or one-off with
   `npx -y modern-web-guidance@latest search <feature>`.
-- **Impeccable's detector**, optional: `npx impeccable detect <file|dir|url> --json` lints for
-  common design faults. Untested on Lit and shadow roots; ignore its monotonous-spacing rule (ma's
-  rhythm is meant to be regular).
+- **Impeccable's detector**: `npx impeccable detect <file|dir|url> --json`. With ma's `DESIGN.md`,
+  where your ma has it, at the app's root (it says how), it flags every colour, font, font size
+  and radius that isn't
+  one of ma's tokens: run it for the token pass, then search for literals that equal a token,
+  which it lets through. Its other rules lint common design faults. Untested on Lit and shadow
+  roots; ignore its monotonous-spacing rule (ma's rhythm is meant to be regular) and its
+  overused-font rule on the fonts ma is configured with.
 - **Vercel's web-design-guidelines** and **Addy Osmani's web-quality skills**, optional lint passes
   for interaction and quality details. Take findings, not taste.
 
@@ -245,8 +285,11 @@ hover lifts and card grids, or decorative motion.
    where (selector or file:line), which principle, floor or reflex, and the smallest fix (prefer a
    deletion or a token). More than eight means the verdict is rebuild.
 4. **Waivers:** each reflex rule broken on purpose, with its page-specific reason.
-5. **Checks run**, with their result: overlay, rhythm tests, the screens, the token pass, the
-   contrast matrix, the motion table, any tools.
+5. **Checks run**, with their result: overlay, rhythm tests, the screens, states, stress, copy,
+   the token pass, the contrast matrix, the motion table, any tools.
 6. **What you did not check**, and why.
 
 Show the screenshots alongside, not instead of, the findings.
+
+The trust outcome and the states, stress and copy checks are adapted from impeccable's design
+guidance (https://github.com/pbakaus/impeccable, Apache-2.0), in ma's terms.
