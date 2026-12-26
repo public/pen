@@ -40,7 +40,7 @@ Every pen can be changed: its width, flex, ink flow and colour, how thick its ti
 
 ## Water, fingers and breath
 
-You can work ink after it is on the page. It moves most while it is wet, and comes loose more faintly once it has dried. Leave a pen resting on absorbent paper and the ink spreads into a blot. Pens with a hard tip press a shallow groove, as they do on a pad of paper. The **water brush** loosens ink and lets it run, **Smudge** drags it as a finger would, and **Blow** pushes it across the sheet.
+You can work ink after it is on the page. It moves most while it is wet, and comes loose more faintly once it has dried. Leave a pen resting on absorbent paper and the ink spreads into a blot. Pens with a hard tip press a shallow groove, as they do on a pad of paper. The **water brush** loosens ink and lets it run, **Smudge** drags it as a finger would, and **Blow** pushes it across the sheet. Pencil smudges too, and turns into a pale wash under the water brush. The **eraser** lifts pencil and leaves ink alone, so you can sketch, go over it in ink and rub out the sketch.
 
 <p align="center"><img src="figures/tool-wet.jpg" width="100%" alt="Three blots that grow with time, and the same line after water, smudging and blowing"></p>
 
@@ -75,7 +75,7 @@ for (let y = 12; y < height - 10; y += 3) {
 }
 ```
 
-Click a `pen(…)`, `paper(…)`, `light(…)` or `seed(…)` in the code to change it there. Sketches can be imported and exported as `.js` files, and earlier versions are kept. All the words are in [the guide to sketches](docs/sketches.md).
+Click a `pen(…)`, `paper(…)`, `light(…)` or `seed(…)` in the code to change it there. After `hand()` a sketch draws its lines as a person would, with the hand that writes on the page. Sketches can be imported and exported as `.js` files, and earlier versions are kept. All the words are in [the guide to sketches](docs/sketches.md).
 
 A drawing from another program can be plotted too: choose **Open SVG or G-code** on the Drawings screen.
 

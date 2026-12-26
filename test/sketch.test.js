@@ -22,6 +22,7 @@ import { dressLook, LIGHT_KEYS, PAPER_KEYS } from "../src/playground/plot-pens.j
 import { PAPER_PRESET_KEYS } from "../src/presets/paper-presets.js";
 import { CONTROL_GROUPS } from "../src/playground/control-groups.js";
 import { checkPlot, keepPenLines, shortenTravel } from "../src/plotter/plot.js";
+import { estimatePlot, performPlot } from "../src/plotter/plotter-motion.js";
 import { writeGCode } from "../src/export/g-code.js";
 import { writePlotterSvg } from "../src/export/plotter-svg.js";
 import { listWorkedStretches } from "../src/playground/replay-performance.js";
@@ -126,6 +127,94 @@ test("nearby finds what is near", () => {
   assert.deepEqual(run("const n = nearby(2); n.add({ x: 1, y: 1 }); n.add({ x: -9, y: 1 }); print(n.near(0, 0).length, n.isFree(0, 0), n.isFree(0, 0, 1), n.near(5, 5).length);").printed, ["1 false true 0"]);
 });
 
+test("nearby takes a point as [x, y] or { x, y }, gives back what was added, and refuses anything else", () => {
+  const code = (one) => `const n = nearby(5); const p = ${one}; print(n.add(p) === p, n.near(10, 10)[0] === p, n.near(10, 10).length, n.isFree(10, 10, 0.5), n.isFree(30, 30));`;
+
+  for (const one of ["[10, 10]", "{ x: 10, y: 10, name: 1 }", "new Float32Array([10, 10])"]) {
+    assert.deepEqual(run(code(one)).printed, ["true true 1 false true"], one);
+  }
+
+  assert.equal(run("const n = nearby(3); smooth([[0, 0], [5, 5], [9, 0]]).forEach(n.add); print(n.isFree(5, 5));").printed[0], "false");
+  assert.throws(() => run("nearby(5).add([1])"), /y in nearby should be a number/);
+  assert.throws(() => run("nearby(5).add(3)"), /x in nearby should be a number/);
+});
+
+/** How far apart two lines are at most, from each point of one to the nearest of the other. */
+function strays(one, other) {
+  return Math.max(...one.xs.map((x, index) => Math.min(...other.xs.map((there, at) => Math.hypot(there - x, other.ys[at] - one.ys[index])))));
+}
+
+test("a hand draws the lines after it, until the plotter has them back", () => {
+  const code = (words) => `paper(100, 60); ${words} pen("rollerball"); line(t => [10 + t, 30], 0, 60, 300); hand(false); line(10, 50, 70, 50);`;
+  const plan = (words) => checkPlot(run(code(words)));
+  const exact = plan("").lines;
+  const [drawn, plotted] = plan("hand({ looseness: 1 });").lines;
+
+  assert.equal(exact[0].times, undefined);
+  assert.deepEqual(plotted, exact[1], "the plotter draws as ever");
+  assert.ok(strays(drawn, exact[0]) > 0.1, "it strays");
+  assert.ok(strays(drawn, exact[0]) < 8, "but not far");
+  assert.equal(drawn.times.length, drawn.xs.length);
+  assert.equal(drawn.pressures.length, drawn.xs.length);
+  assert.ok(drawn.times.every((time, index) => index === 0 || time > drawn.times[index - 1]));
+  assert.ok(new Set(drawn.pressures.map((pressure) => pressure.toFixed(2))).size > 5, "the pressure changes");
+  assert.deepEqual(plan("hand({ looseness: 1 });").lines[0], drawn, "the same seed gives the same line");
+  assert.notDeepEqual(plan("seed(5); hand({ looseness: 1 });").lines[0].ys, drawn.ys);
+
+  const [steady] = plan("hand({ looseness: 0, tremor: 0, pressureChanges: 0 });").lines;
+
+  assert.ok(strays(steady, exact[0]) < 0.12, "without looseness and tremor it follows the line");
+  assert.ok(plan("hand({ pace: 3 });").lines[0].times.at(-1) < plan("hand({ pace: 0.5 });").lines[0].times.at(-1));
+});
+
+test("a hand leaves chance alone, and says what it can have", () => {
+  const code = (words) => run(`${words} print(random(), noise(3.3, 1.2));`).printed[0];
+
+  assert.equal(code("hand();"), code(""));
+  assert.throws(() => run("hand({ wobble: 1 })"), /a hand has no "wobble". It can have looseness, tremor/);
+  assert.throws(() => run('hand("loose")'), /hand takes options/);
+  assert.throws(() => run("hand({ tremor: NaN })"), /tremor of the hand should be a number/);
+  assert.throws(() => checkPlot(run("hand({ pace: 0.3 }); for (let i = 0; i < 3000; i++) line(5, 5, 90, 5);")), /a hand would need more than 10 minutes/);
+
+  // From a sketch nothing is trusted, and a hand stays on the paper.
+  const [wild] = checkPlot({ width: 50, height: 50, pens: [{}], hands: [{ drawingLooseness: 1e9, tremor: 1e9, pace: -4, seed: "x" }], lines: [{ xs: [0, 50, 50], ys: [0, 0, 50], hand: 0, pen: 0 }] }).lines;
+
+  assert.ok([...wild.xs, ...wild.ys].every((value) => value >= 0 && value <= 50));
+  assert.equal(checkPlot({ lines: [{ xs: [1, 9], ys: [1, 9], hand: 7 }] }).lines[0].times, undefined, "there is no such hand");
+});
+
+test("a hand rests where the sketch says, and its timing and pressure reach the ink, the other way round too", () => {
+  const plot = checkPlot(run("paper(100, 60); hand({ looseness: 0.3 }); moveTo(10, 20); lineTo(30, 20); wait(1); lineTo(50, 40); wait(2);"));
+  const [line] = plot.lines;
+  const page = { width: 100, height: 60 };
+
+  assert.deepEqual(line.rests.map(({ seconds }) => seconds), [1, 2]);
+  assert.ok(Math.hypot(line.xs[line.rests[0].index] - 30, line.ys[line.rests[0].index] - 20) < 2);
+  assert.equal(line.rests[1].index, line.xs.length - 1);
+
+  const { height, pressure, duration } = performPlot(plot, page);
+  const down = height.filter((value) => value === 0).length / 500;
+
+  assert.ok(Math.abs(down - (line.times.at(-1) + 3)) < 0.05, "it is on the paper for as long as the hand is");
+  assert.ok(Math.max(...pressure) > 0.4 && new Set(Array.from(pressure, (value) => value.toFixed(3))).size > 20);
+  assert.ok(Math.abs(estimatePlot(plot).seconds - duration) < 1.5);
+
+  // From the far corner the nearest end is the last one.
+  const turned = shortenTravel({ ...plot, lines: [{ ...line, xs: [...line.xs].reverse(), ys: [...line.ys].reverse() }] }).lines[0];
+
+  assert.equal(turned.times[0], 0);
+  assert.ok(turned.times.every((time, index) => index === 0 || time > turned.times[index - 1]));
+  assert.equal(turned.pressures[0], line.pressures.at(-1));
+});
+
+test("a file for a machine has the lines of the hand", () => {
+  const plot = checkPlot(run("paper(100, 60); hand({ looseness: 1 }); line(10, 30, 70, 30);"));
+  const places = [...writeGCode(plot).matchAll(/^G1 X\S+ Y(\S+)/gm)].map(([, y]) => Number(y));
+
+  assert.ok(new Set(places).size > 10, "it is not straight");
+  assert.ok(writePlotterSvg(plot).match(/L/g).length > 50);
+});
+
 test("mistakes are told in plain words", () => {
   assert.throws(() => run('pen("crayon")'), /no pen called "crayon"/);
   assert.throws(() => run('pen("gel", { colr: "red" })'), /no "colr"/);
@@ -159,7 +248,7 @@ test("the frame for sketches has an origin of its own and no network", async () 
 });
 
 test("the sketches that come with Pen run, and credit whose idea they are", async () => {
-  assert.equal(SKETCH_EXAMPLES.length, 8);
+  assert.equal(SKETCH_EXAMPLES.length, 9);
 
   for (const { id, sketch } of SKETCH_EXAMPLES) {
     assert.ok(run(sketch, { seed: 1 }).lines.length > 0, id);

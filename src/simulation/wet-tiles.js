@@ -115,6 +115,8 @@ out vec4 o_wet;
 uniform sampler2D u_water;
 uniform sampler2D u_contact;
 uniform bool u_depositing;
+// The first and last cells of a box in which graphite was rubbed. It is dry, but has to be drawn again.
+uniform vec4 u_rubbed;
 
 // The step leaves a cell alone if it and the four beside it hold less than 5 times this.
 const float DRY = 2e-6;
@@ -133,6 +135,10 @@ void main() {
 
       if (u_depositing) {
         wettest = max(wettest, texelFetch(u_contact, cell, 0).x > 0.0 ? 1.0 : 0.0);
+      }
+
+      if (all(greaterThanEqual(vec2(cell), u_rubbed.xy)) && all(lessThanEqual(vec2(cell), u_rubbed.zw))) {
+        wettest = 1.0;
       }
     }
   }
@@ -217,9 +223,9 @@ export class WetTiles {
 
   /**
    * Call once the pen's touches are drawn, and before the ink moves on. Ink crosses at most one cell in each step.
-   * `touched` is the box around the touches in cells, or null.
+   * `touched` is the box around the touches in cells, or null. `rubbed` is the same for graphite that was moved without a touch being drawn.
    */
-  find(area, steps, { water, contact, touched }) {
+  find(area, steps, { water, contact, touched, rubbed = null }) {
     const reach = Math.ceil((steps + OPTICS_REACH) / BLOCK_CELLS);
     const { firstColumn, firstRow, across, up } = this.listTiles(area);
 
@@ -230,6 +236,7 @@ export class WetTiles {
       u_contact: contact,
       u_depositing: touched !== null,
       u_touched: touched ? this.findTouchedTiles(touched, reach * BLOCK_CELLS) : [0, 0, -1, -1],
+      u_rubbed: rubbed ? [rubbed.left, rubbed.bottom, rubbed.right, rubbed.top] : [0, 0, -1, -1],
       u_wetBefore: this.before.textures[0],
       u_firstTile: [firstColumn, firstRow],
       u_tilesAcross: across,

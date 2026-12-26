@@ -14,7 +14,7 @@ import { describeWordHighlighter } from "../simulation/felt-nib.js";
 import { highlighter } from "../simulation/highlighter.js";
 import { FILM_UNIT_MM, describeInkPhysics } from "../simulation/ink-properties.js";
 import { InkSimulation } from "../simulation/ink-simulation.js";
-import { addAllTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, drainGpuTrash, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk, takeInkAsync } from "../simulation/ink-snapshot.js";
+import { addAllTiles, addInkedTiles, addTilesForArea, beginGpuSnapshot, cancelGpuSnapshot, deleteGpuInk, drainGpuTrash, estimateGpuSnapshotBytes, finishGpuSnapshot, putGpuInkBack, putInkBack, stepGpuSnapshot, takeGpuInk, takeInk, takeInkAsync } from "../simulation/ink-snapshot.js";
 import { describeLine, findFootprint, touchPaper } from "../simulation/pen-contact.js";
 import { PENS, inkColourOf } from "../simulation/pens.js";
 import { SheetRecording, replaySheet } from "../simulation/sheet-recording.js";
@@ -56,7 +56,7 @@ import { TextPlacer, findBox } from "./text-placer.js";
 import { TipOutlines } from "./tip-outline.js";
 import { createPresetFan } from "./preset-fan.js";
 import { createToolRail } from "./tool-rail.js";
-import { HAND_KEYS, ToolMemory, findToolById, toolIdOf } from "./tools.js";
+import { HAND_KEYS, TOOLS, ToolMemory, findToolById, toolIdOf } from "./tools.js";
 import { WebPage } from "./web-page.js";
 
 // The sheet takes the shape of the window, and is always big enough for the sketches.
@@ -1010,6 +1010,14 @@ export class Playground {
     return highlightWords ? this.performance.duration : this.performance.highlightFrom;
   }
 
+  /**
+   * The time to store with a sheet: Infinity once all of it is drawn. The clock itself may stand at the end of a plan that undo
+   * has since replaced, and a sheet opened with that would have its lines drawn a second time.
+   */
+  get timeToKeep() {
+    return this.freehand || (!this.blank && this.time >= this.playedDuration) ? Infinity : this.time;
+  }
+
   measurePage() {
     const aspect = Math.max(1, this.canvas.clientWidth) / Math.max(1, this.canvas.clientHeight);
     const width = Math.max(SMALLEST_PAGE.width, SMALLEST_PAGE.height * aspect);
@@ -1808,7 +1816,7 @@ export class Playground {
     this.writeWaitingLines();
     this.settleTouches();
 
-    const { basis, sheetContent, settings, page, seed, time, view, shownView, tip, freehand, drawnLines, tool, lastTool, simulation, performance } = this;
+    const { basis, sheetContent, settings, page, seed, view, shownView, tip, drawnLines, tool, lastTool, simulation, performance } = this;
 
     return structuredClone({
       settings,
@@ -1816,7 +1824,7 @@ export class Playground {
       shownView,
       quality: this.qualityName,
       seed,
-      time: freehand ? Infinity : time,
+      time: this.timeToKeep,
       view,
       tip,
       drawnLines: this.blank ? [] : drawnLines,
@@ -1941,7 +1949,7 @@ export class Playground {
 
   /** What is needed to make this sheet again, but for its recorded ink. Unlike `takeDrawing` it leaves the pen where it is. */
   describeForRecovery() {
-    const { settings, page, shownView, seed, view, tip, tool, freehand, paused } = this;
+    const { settings, page, shownView, seed, view, tip, tool, paused } = this;
     const { drawnLines, sheetContent, lastTool } = this.describeSheet();
 
     return {
@@ -1950,7 +1958,7 @@ export class Playground {
       shownView: { ...shownView },
       quality: this.qualityName,
       seed,
-      time: freehand ? Infinity : this.time,
+      time: this.timeToKeep,
       view: { ...view },
       tip: { ...tip },
       drawnLines,
@@ -2174,7 +2182,7 @@ export class Playground {
 
       if (!sameLook) {
         this.simulation.keepInk(previous, describeInkPhysics(previous), this.lastMedium.delivery(previous));
-        this.markAllHistoryDirty();
+        addInkedTiles(this.simulation, this.historyPrevious, this.historyDirtyTiles);
         this.redrawAll = true;
       }
 
@@ -2864,10 +2872,13 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
   }
 
   function listPresets(id) {
-    return panel.listPens()
+    const others = TOOLS.filter(({ within }) => within === id).map((tool) => ({ tool: tool.id, name: tool.label, values: memory.recall(tool.id), inUse: toolId === tool.id }));
+    const own = panel.listPens()
       .map(({ name, short, values }) => ({ name, short, values: { ...DEFAULT_SETTINGS, ...values } }))
       .filter(({ values }) => toolIdOf(values) === id)
       .map((preset) => ({ ...preset, inUse: toolId === id && PEN_PRESET_KEYS.every((key) => settings[key] === preset.values[key]) }));
+
+    return [...own, ...others];
   }
 
   /** The tool in use has nothing left to pick, so there a click brings out its presets, or on a phone its settings. */
@@ -2883,7 +2894,7 @@ function connectTools(playground, { panels, narrow, onRenderer }) {
     }
   }
 
-  function pickPreset(id, { values }) {
+  function pickPreset(from, { values, tool: id = from }) {
     useTool(id, values);
     memory.keep(id, settings);
   }
@@ -3157,7 +3168,7 @@ function connectPointer(playground, viewControls) {
 
     balancer.start(point);
 
-    if (settings.calligraphy && settings.wetTool === "none" && settings.pen !== "smudge") {
+    if (settings.calligraphy && settings.wetTool === "none" && !PENS[settings.pen].isWet) {
       const calligraphy = playground.freehand?.calligraphy ?? new CalligraphyPen();
 
       calligraphy.begin(point, started.pressure, settings, kept);

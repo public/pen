@@ -1,6 +1,7 @@
 /**
  * How a plotter moves its pen: at one steady speed, slower into corners and tight bends, as its motors can only pull so hard. It never
- * shakes, and it can rest with the pen down, which leaves a blot.
+ * shakes, and it can rest with the pen down, which leaves a blot. Lines that were drawn by hand keep the timing and the pressure of the
+ * hand.
  */
 import { SAMPLES_PER_SECOND } from "../hand/pen-motion.js";
 
@@ -131,10 +132,17 @@ function findTravelSeconds(distance) {
 }
 
 function planStroke(line, usualSpeed) {
+  if (line.times) {
+    return { ...line, seconds: line.times.map((time, index) => (index > 0 ? time - line.times[index - 1] : 0)), restAt: new Map(line.rests.map(({ index, seconds }) => [index, seconds])) };
+  }
+
   const speed = line.speed ?? usualSpeed;
   const split = splitLongSteps(line);
 
-  return { ...split, ...limitSpeeds(split, speed), restAt: new Map(split.rests.map(({ index, seconds }) => [index, seconds])) };
+  const { steps, speeds } = limitSpeeds(split, speed);
+  const seconds = Array.from(steps, (step, index) => (index > 0 ? step / ((speeds[index] + speeds[index - 1]) / 2) : 0));
+
+  return { ...split, speeds, seconds, restAt: new Map(split.rests.map(({ index, seconds }) => [index, seconds])) };
 }
 
 const TOUCHING_SECONDS = 0.02;
@@ -147,7 +155,7 @@ export function estimatePlot({ lines }, usualSpeed = USUAL_SPEED) {
   let from = null;
 
   for (const line of lines) {
-    const { steps, speeds } = planStroke(line, usualSpeed);
+    const { xs, ys, seconds: moving } = planStroke(line, usualSpeed);
 
     if (from) {
       const distance = Math.hypot(line.xs[0] - from.x, line.ys[0] - from.y);
@@ -156,11 +164,11 @@ export function estimatePlot({ lines }, usualSpeed = USUAL_SPEED) {
       seconds += findTravelSeconds(distance);
     }
 
-    seconds += 2 * LIFTING_SECONDS + 2 * TOUCHING_SECONDS;
+    seconds += 2 * LIFTING_SECONDS + (line.times ? 1 : 2) * TOUCHING_SECONDS;
 
-    for (let index = 1; index < steps.length; index += 1) {
-      seconds += steps[index] / ((speeds[index] + speeds[index - 1]) / 2);
-      drawn += steps[index];
+    for (let index = 1; index < xs.length; index += 1) {
+      seconds += moving[index];
+      drawn += Math.hypot(xs[index] - xs[index - 1], ys[index] - ys[index - 1]);
     }
 
     for (const rest of line.rests) {
@@ -208,8 +216,8 @@ export function performPlot({ lines, pens }, page, { speed: usualSpeed = USUAL_S
   track.add(rest.x, rest.y, LIFTED_MM, 0);
 
   for (const line of lines) {
-    const { pressure } = line;
-    const { xs, ys, steps, speeds, restAt } = planStroke(line, usualSpeed);
+    const { xs, ys, speeds, seconds: moving, pressures, restAt } = planStroke(line, usualSpeed);
+    const pressAt = (index) => pressures?.[index] ?? line.pressure;
 
     if (line.pen !== pen) {
       pen = line.pen;
@@ -220,25 +228,27 @@ export function performPlot({ lines, pens }, page, { speed: usualSpeed = USUAL_S
 
     const stay = (index, seconds) => {
       for (let count = Math.ceil(seconds / STEP_SECONDS); count > 0; count -= 1) {
-        track.add(xs[index], ys[index], 0, pressure);
+        track.add(xs[index], ys[index], 0, pressAt(index));
       }
     };
 
-    stay(0, TOUCHING_SECONDS + (restAt.get(0) ?? 0));
+    // A hand rests for a moment by itself as it lands and lifts.
+    stay(0, (pressures ? 0 : TOUCHING_SECONDS) + (restAt.get(0) ?? 0));
 
     // Time left over from one step goes on into the next one.
     let due = STEP_SECONDS;
 
     for (let index = 1; index < xs.length; index += 1) {
-      const start = speeds[index - 1];
-      const end = speeds[index];
-      const seconds = steps[index] / ((start + end) / 2);
+      const seconds = moving[index];
+      // How far it gets in the first part of a step depends on whether it speeds up. The points of a hand are too close for that.
+      const [start, end] = speeds ? [speeds[index - 1], speeds[index]] : [1, 1];
+      const [before, after] = [pressAt(index - 1), pressAt(index)];
 
       while (due <= seconds) {
-        const distance = start * due + ((end - start) * due * due) / seconds / 2;
-        const share = Math.min(1, distance / Math.max(steps[index], 1e-9));
+        const part = due / seconds;
+        const share = Math.min(1, (part * (2 * start + (end - start) * part)) / (start + end));
 
-        track.add(xs[index - 1] + (xs[index] - xs[index - 1]) * share, ys[index - 1] + (ys[index] - ys[index - 1]) * share, 0, pressure);
+        track.add(xs[index - 1] + (xs[index] - xs[index - 1]) * share, ys[index - 1] + (ys[index] - ys[index - 1]) * share, 0, before + (after - before) * share);
         due += STEP_SECONDS;
       }
 

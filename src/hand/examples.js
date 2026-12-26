@@ -18,6 +18,7 @@ import fracture from "../sketches/fracture.js";
 import growingLine from "../sketches/growing-line.js";
 import harmonograph from "../sketches/harmonograph.js";
 import hyphae from "../sketches/hyphae.js";
+import streetByHand from "../sketches/street-by-hand.js";
 
 /** For drawings with lines too close together for a wider nib. */
 const FINE_PEN = { pen: "fountain-pen", nibWidth: 0.3, stub: 0, corners: 0, flex: 0.3 };
@@ -97,6 +98,7 @@ export const EXAMPLE_GROUPS = [
       { id: "hyphae", label: "Hyphae", sketch: hyphae },
       { id: "breath-lines", label: "One breath", sketch: breathLines },
       { id: "drifting-rings", label: "Drifting rings", sketch: driftingRings },
+      { id: "street-by-hand", label: "Street, by hand", sketch: streetByHand },
     ],
   },
   {
@@ -125,7 +127,7 @@ export const SKETCH_EXAMPLES = [
 
 /** A sketch as lines for the drawing hand, for where nothing plots it. */
 function layOutSketch(code, seed) {
-  const { width, height, pens, lines } = checkPlot(runTrustedSketch(code, { seed }));
+  const { width, height, pens, lines } = checkPlot({ ...runTrustedSketch(code, { seed }), hands: [] });
 
   return lines.map(({ xs, ys, corners, pen }, index) => {
     const sharp = new Set(corners);

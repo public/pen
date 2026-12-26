@@ -151,7 +151,7 @@ export const CONTROL_GROUPS = [
     pen: true,
     controls: [
       { key: "wetRadius", label: "Radius", min: 1, max: 20, step: 0.5, unit: "mm", hint: "How wide the wet tool reaches" },
-      { key: "wetStrength", label: "Strength", min: 0.1, max: 2, step: 0.05, hint: "How strongly water is added, ink is smudged, or air is blown" },
+      { key: "wetStrength", label: "Strength", min: 0.1, max: 2, step: 0.05, hint: "How strongly water is added, ink or pencil is smudged or rubbed out, or air is blown" },
     ],
   },
   {

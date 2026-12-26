@@ -1,8 +1,13 @@
+import { drawByHand, HAND_NUMBERS } from "./hand-lines.js";
+
 /**
  * A plot is what a pen plotter is given: a paper size, the pens, and lines in the order they are drawn. An SVG file and a sketch
  * both become one. Places are in mm from the top left of the paper, with y downwards:
  *
  *   { width, height, look: settings, pens: [settings], lines: [{ xs, ys, corners, pen, speed, pressure, rests: [{ index, seconds }] }] }
+ *
+ * A line drawn by hand also has `times` and `pressures`: when the pen is at each point, in seconds from where it lands, and how hard it
+ * presses there.
  */
 
 export const PAPER_SIZES = {
@@ -24,6 +29,7 @@ export function isSameDrawing(one, other) {
       const next = other.lines[index];
 
       return line.pen === next.pen && line.speed === next.speed && line.pressure === next.pressure && line.xs.length === next.xs.length && JSON.stringify(line.rests) === JSON.stringify(next.rests)
+        && JSON.stringify(line.pressures) === JSON.stringify(next.pressures)
         && line.xs.every((x, at) => x === next.xs[at] && line.ys[at] === next.ys[at]);
     });
 }
@@ -32,6 +38,7 @@ const LARGEST_PAPER_MM = 2000;
 const MOST_LINES = 60000;
 const MOST_POINTS = 3000000;
 const MOST_PENS = 64;
+const MOST_HANDS = 64;
 const LONGEST_REST = 30;
 /** A line that turns more than this at one point has a corner there, where the pen has to stop. */
 const CORNER = 0.42;
@@ -220,6 +227,7 @@ export function checkPlot(raw) {
   const width = numberOr(raw?.width, 5, LARGEST_PAPER_MM, 148);
   const height = numberOr(raw?.height, 5, LARGEST_PAPER_MM, 105);
   const pens = (Array.isArray(raw?.pens) ? raw.pens : []).slice(0, MOST_PENS).map(checkPen);
+  const hands = (Array.isArray(raw?.hands) ? raw.hands : []).slice(0, MOST_HANDS).map((hand) => ({ ...checkSettings(hand, HAND_NUMBERS, []), seed: numberOr(hand?.seed, -1e9, 1e9, 1) }));
   const lines = [];
   let points = 0;
 
@@ -266,11 +274,12 @@ export function checkPlot(raw) {
         pen: Number.isInteger(line.pen) && line.pen >= 0 && line.pen < pens.length ? line.pen : 0,
         speed: numberOr(line.speed, 1, 500, null),
         pressure: numberOr(line.pressure, 0.05, 1, 0.5),
+        ...(hands[line.hand] && { hand: line.hand }),
       });
     }
   }
 
-  return { width, height, look: checkLook(raw?.look), pens, lines };
+  return { width, height, look: checkLook(raw?.look), pens, lines: hands.length > 0 ? drawByHand(lines, hands, { width, height }) : lines };
 }
 
 export function measureLine({ xs, ys }) {
@@ -293,6 +302,7 @@ function turnRound(line) {
     ys: [...line.ys].reverse(),
     corners: line.corners.map((index) => last - index).reverse(),
     rests: line.rests.map(({ index, seconds }) => ({ index: last - index, seconds })).reverse(),
+    ...(line.times && { times: line.times.map((time) => line.times[last] - time).reverse(), pressures: [...line.pressures].reverse() }),
   };
 }
 

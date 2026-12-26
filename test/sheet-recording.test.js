@@ -115,6 +115,30 @@ test("a long recording is made again in fewer steps, with every touch and all of
   assert.equal(joinSteps(recording.events, 1000), recording.events, "a short one stays exact");
 });
 
+test("steps in which graphite or a finger rubs the sheet are never joined, and the drying after them is", () => {
+  for (const delivery of [{ lead: {} }, { smears: 1 }, { rubsOut: 1 }]) {
+    const recording = new SheetRecording();
+
+    for (let step = 0; step < 200; step += 1) {
+      if (step < 40) {
+        recording.addTouch(step, 0, { across: 1, along: 1, angle: 0 }, 0.01, 1);
+      }
+
+      recording.step(1 / 60, {}, delivery);
+    }
+
+    const joined = joinSteps(recording.events, 20);
+    const rubbed = joined.filter((event, index) => event.kind === "step" && joined[index - 1]?.kind === "touches");
+    const seconds = joined.reduce((total, event) => total + (event.seconds ?? 0), 0);
+
+    assert.equal(rubbed.length, 40);
+    assert.ok(rubbed.every((event) => event.seconds === 1 / 60));
+    assert.ok(joined.filter(({ kind }) => kind === "step").length < 60);
+    assert.deepEqual(listTouches(joined), listTouches(recording.events));
+    assert.ok(Math.abs(seconds - 200 / 60) < 1e-9);
+  }
+});
+
 test("ink takes the same steps on a screen of any speed", () => {
   for (const [name, quality] of Object.entries(QUALITY_LEVELS)) {
     for (const rate of [60, 90, 120, 144, 165, 240]) {

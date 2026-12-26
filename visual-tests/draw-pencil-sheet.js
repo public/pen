@@ -228,7 +228,73 @@ function drawInks() {
   wait(4);
 }
 
-/** Set `only` to a list of "grades", "passes", "crossings" and "inks". */
+const WORKED = ["Untouched", "Smudge, one stroke", "Smudge, both ways, 3×", "Water, one stroke", "Water, scrubbed", "Eraser, one stroke", "Eraser, scrubbed"];
+
+/** Works each swatch, across its lower half. */
+function workSwatch(tool, x, y) {
+  const strokes = { 1: 1, 2: 6, 3: 1, 4: 6, 5: 1, 6: 6 }[tool] ?? 0;
+  const settings = { ...playground.settings, wetRadius: 2.5, wetStrength: 1 };
+
+  if (strokes > 0) {
+    hold(PENS[tool <= 2 ? "smudge" : tool <= 4 ? "water" : "eraser"], settings);
+  }
+
+  for (let stroke = 0; stroke < strokes; stroke += 1) {
+    const ends = [[x - 2, y + 9.5], [x + 17, y + 9.5]];
+
+    if (stroke % 2) {
+      ends.reverse();
+    }
+
+    if (held.medium === PENS.water) {
+      const place = ([left, top]) => ({ x: left - PAGE.width / 2, y: PAGE.height / 2 - top });
+
+      last = held;
+
+      for (let step = 0; step < 30; step += 1) {
+        const at = (share) => place([ends[0][0] + (ends[1][0] - ends[0][0]) * share, ends[0][1]]);
+
+        held.medium.work(playground.simulation, held.settings, { from: at(step / 30), to: at((step + 1) / 30), seconds: STEP_SECONDS, pressure: 0.6 });
+        advance(STEP_SECONDS);
+      }
+    } else {
+      draw(ends, 0.5);
+    }
+  }
+}
+
+/** Smudge, water and the eraser on graphite, and on graphite with ink over it. */
+function drawWorked() {
+  WORKED.forEach((text, tool) => {
+    const y = 6 + tool * 15;
+
+    label(text, 6, y + 7);
+
+    for (const [column, lead] of ["2H", "HB", "6B"].entries()) {
+      const x = 42 + column * 22;
+
+      if (tool === 0) {
+        label(lead, x + 6, 4.5);
+      }
+
+      holdPencil(lead, WORN_TIP_MM);
+      shade([x, y, 15, 12], 0.6);
+    }
+
+    const x = 114;
+
+    holdPencil("HB", TIP_MM);
+    loop([x, y + 2, 15, 9], 0.6);
+    holdPen("Rollerball, black");
+    loop([x + 2, y + 5, 15, 5], 0.5);
+  });
+  label("HB, then ink", 116, 4.5);
+  wait(20);
+  WORKED.forEach((_, tool) => [42, 64, 86, 114].forEach((x) => workSwatch(tool, x, 6 + tool * 15)));
+  wait(4);
+}
+
+/** Set `only` to a list of "grades", "passes", "crossings", "inks" and "worked". */
 export function drawPencilSheet({ quality = "high", only = ["grades", "passes", "crossings"], changes = {} } = {}) {
   playground.playing = false;
   Object.assign(playground.settings, { quality, zoom: 1, ...changes });
@@ -239,7 +305,7 @@ export function drawPencilSheet({ quality = "high", only = ["grades", "passes", 
   held = null;
   last = null;
 
-  const parts = { grades: drawGrades, passes: drawPasses, crossings: drawCrossings, inks: drawInks };
+  const parts = { grades: drawGrades, passes: drawPasses, crossings: drawCrossings, inks: drawInks, worked: drawWorked };
 
   only.forEach((part) => parts[part]());
 

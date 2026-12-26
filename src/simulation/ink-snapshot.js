@@ -5,6 +5,7 @@
 import { createTarget, createTexture, deleteTarget } from "./gl.js";
 
 const BLOCK_CELLS = 16;
+const NOTHING = { blocks: new Uint32Array(0), values: new Float32Array(0) };
 
 /** The textures that ink on the sheet depends on. Both targets of a pair must hold the same before the next step. */
 function listLayers(simulation) {
@@ -24,7 +25,7 @@ function listLayers(simulation) {
   }
 
   if (graphite.isThere) {
-    layers.push({ name: "graphite", targets: [graphite.kept.target], formats: [gl.RGBA16F] });
+    layers.push({ name: "graphite", targets: [graphite.kept.target], formats: graphite.formats });
   }
 
   if (finish.hasKept) {
@@ -258,6 +259,15 @@ export function addAllTiles(simulation, out = new Set()) {
     for (let tx = 0; tx < cols; tx += 1) {
       out.add(ty * cols + tx);
     }
+  }
+
+  return out;
+}
+
+/** Adds every tile that has ink now, or had some in the snapshot before. On a bare one there is nothing to keep. */
+export function addInkedTiles(simulation, previous, out = new Set()) {
+  for (const index of [...tilesForRuns(simulation, wholeSheetRuns(simulation)), ...(previous?.tiles?.keys() ?? [])]) {
+    out.add(index);
   }
 
   return out;
@@ -990,7 +1000,9 @@ export function putInkBack(simulation, ink) {
 
   for (const { name, targets, grid } of listLayers(simulation)) {
     const { width, height } = grid ? ink.bentGrid : ink;
-    const textures = ink.layers[name].map((packed) => makeTexture(gl, packed, width, height));
+    // Drawings from before graphite could be smudged have no dust.
+    const kept = name === "graphite" && ink.layers[name].length === 1 ? [...ink.layers[name], NOTHING] : ink.layers[name];
+    const textures = kept.map((packed) => makeTexture(gl, packed, width, height));
     const exact = width === (grid?.width ?? simulation.width) && height === (grid?.height ?? simulation.height) && ink.page.width === simulation.page.width && ink.page.height === simulation.page.height;
 
     for (const target of targets) {

@@ -1,6 +1,7 @@
 /**
- * Ink moved by a finger, by breath or by the tip of a pencil. A pencil only drags what is wet. The others first loosen ink that has soaked in or dried, or there would be nothing left to move a second
- * after writing. Real dry ink holds on better than this. The numbers here are guesses, set by eye.
+ * Ink moved by breath or by the tip of a pencil. A pencil only drags what is wet. Breath first loosens ink that has soaked in or dried, or
+ * there would be nothing left to move a second after writing. Real dry ink holds on better than this. The numbers here are guesses, set by
+ * eye. What a finger does is in fingertip.js, except that pigment on top of the paper wears off here.
  */
 import { createProgram } from "./gl.js";
 import { USUAL_DOSE } from "./ink-properties.js";
@@ -12,8 +13,8 @@ const MOST_HOPS = 24;
 /** Mm a second, in the middle of the breath. */
 const BREATH_SPEED = 55;
 
-/** How strongly the finger or breath acts at a place, and how much of the ink there it loosens. */
-const WORKING = `
+/** How strongly a finger, a rubber or breath acts at a place, and how much of the ink there it loosens. */
+export const WORKING = `
 uniform vec2 u_page;
 uniform vec4 u_path;
 uniform vec2 u_direction;
@@ -40,7 +41,7 @@ float reachAt(vec2 p) {
 }
 
 float loosenedShare(vec2 p) {
-  float work = u_blowing ? 3.0 * u_seconds : 0.05 * u_moved;
+  float work = u_blowing ? 3.0 * u_seconds : 0.045 * u_moved;
 
   return 1.0 - exp(-work * u_strength * reachAt(p));
 }`;
@@ -158,10 +159,6 @@ void main() {
     suspended.rgb += loose;
     water.x += total(loose) * water.z * ${USUAL_DOSE.toFixed(3)};
     water.w = max(water.w, min(1.0, total(loose) * 20.0) * mobile.a);
-  } else if (!u_onlyWet) {
-    mobile.rgb += loose;
-    // A trace of damp, so that the ink's own step binds what was rubbed loose to the paper again.
-    water.y = max(water.y, 0.03 * reach * step(1e-6, total(mobile.rgb)));
   }
 
   o_water = water;
@@ -217,7 +214,7 @@ export class InkMover {
    * Moves the ink along a stroke, in mm from the middle of the sheet. Returns the box it changed, or null.
    * `isBlown` ink keeps going the way the stroke points; otherwise it goes as far as the finger does.
    */
-  move(simulation, { from, to, radius, strength, seconds, isBlown, onlyWet = false }) {
+  move(simulation, { from, to, radius, strength, seconds, isBlown = false, isSmeared = false, onlyWet = false }) {
     const { gl } = this;
     const { page } = simulation;
     const [dx, dy] = [to.x - from.x, to.y - from.y];
@@ -246,6 +243,11 @@ export class InkMover {
         ...working, u_water: simulation.state.textures[0], u_path: [from.x, from.y, to.x, to.y], u_moved: distance, u_seconds: seconds,
       });
       gl.disable(gl.BLEND);
+    }
+
+    if (isSmeared) {
+      simulation.fingertip.smear(simulation, { from, to, radius, strength }, area);
+      return box;
     }
 
     // The last one moves nothing, and leaves the same ink in both textures.

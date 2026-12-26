@@ -165,7 +165,15 @@ function touchAgain(simulation, { numbers, each = OLDER_TOUCH_NUMBERS }) {
   }
 }
 
-/** Joins steps so that about `most` are left. Every touch stays, and only lands a little earlier or later. */
+/** Whether a tool rubs the sheet, by its delivery. What it does depends on the way it goes, which is lost once its steps are joined. */
+function isRubbing({ lead, smears, rubsOut } = {}) {
+  return Boolean(lead || smears || rubsOut);
+}
+
+/**
+ * Joins steps so that about `most` are left. Every touch stays, and only lands a little earlier or later. Steps in which pencil,
+ * Smudge or the eraser touches the sheet stay as they are, so there can be more.
+ */
 export function joinSteps(events, most) {
   const count = events.filter(({ kind }) => kind === "step").length;
   const together = Math.min(MOST_JOINED, Math.ceil(count / most));
@@ -189,7 +197,17 @@ export function joinSteps(events, most) {
     touches = 0;
   }
 
-  for (const event of events) {
+  for (let index = 0; index < events.length; index += 1) {
+    const event = events[index];
+    const next = events[index + 1];
+
+    if (event.kind === "touches" && next?.kind === "step" && isRubbing(next.ink.delivery)) {
+      endStep();
+      joined.push(event, next);
+      index += 1;
+      continue;
+    }
+
     if (event.kind === "step") {
       // What came since the last step was for this one.
       step = { ...event, seconds: event.seconds + (step?.seconds ?? 0) };

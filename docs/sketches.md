@@ -30,6 +30,7 @@ What you write is kept in this browser. Changing one of the examples makes a cop
 | `pen(kind, options)` | Takes up a pen: `"fountain"`, `"rollerball"`, `"gel"`, `"felt-tip"`, `"highlighter"` or `"embossing"`. `"water"`, `"smudge"` and `"blow"` work the ink already there. |
 | `speed(60)` | How fast the pen moves, in mm per second. A slow pen leaves more ink. Without it, the slider beside the preview sets the speed. |
 | `pressure(0.5)` | How hard it presses, from 0.05 to 1 |
+| `hand({ looseness: 0.6 })` | Draws the lines after it as by hand, and `hand(false)` goes back to the plotter. See below. |
 | `wait(1.5)` | Rests with the pen down for so many seconds, where the last line ended or where `moveTo` went. The ink spreads into a blot. |
 
 A pen can have a `color` (any CSS colour), a `width` in mm, and `flow`, `flex`, `stub`, `angle`, `sheen`, `sheenColor`, `shimmer`, `strength`, `opacity` and `glow`. A felt tip or a highlighter can have a `thickness`, a share of its width: 1 is a round tip and 0.2 a flat edge, which `angle` turns. Any pen can have `corners`, from -1 for an ellipse to 1 for a square. For finer control there are `feedSpeed`, `pressureFlow`, `skipping`, `impression`, `smearing`, `deepening`, `thickColor`, `dryingTime`, `recedingAngle`, `edgeDarkening` and `dyeSplit`. They all mean the same as in the settings of the page. `speed` and `pressure` count from the next line on.
@@ -63,6 +64,36 @@ red.circle(60, 40, 20);
 
 A large paper is drawn smaller, with finer pens, so that it fits the sheet on the page.
 
+## Drawing by hand
+
+A plotter is exact. After `hand()` the same lines are drawn by the hand that writes on the page: it slows down in bends, aims by eye, shakes a little and presses harder on the way down.
+
+```js
+hand({ looseness: 0.6, tremor: 0.02 });
+rect(20, 20, 40, 30);
+
+hand(false);
+rect(70, 20, 40, 30);
+```
+
+| Option | What it changes | Without it |
+|---|---|---|
+| `looseness` | How far lines stray. At 0 they are exact, and from about 0.8, up to 1.5, they look quick: bends flatten and circles do not quite close. | 0.35 |
+| `tremor` | A small shake, in mm, up to 0.3 | 0.012 |
+| `pace` | How fast the hand moves, from 0.3 to 3 | 1 |
+| `fluency` | How much each stroke runs on into the next, up to 0.65 | 0.6 |
+| `rounding` | How much quick corners are rounded off, in thousandths of a second, up to 40 | 9 |
+| `variation` | How uneven the timing is, up to 2.5 | 0.8 |
+| `hesitation` | How long the pen rests as it lands and lifts, up to 3 | 0.8 |
+| `pressureChanges` | How much the pressure rises and falls, up to 1 | 0.55 |
+| `downstrokes` | How much harder it presses on the way down, up to 1.5 | 0.8 |
+| `lift` | At 1 the pen lifts while it still moves, so that lines trail off | 0 |
+| `buildUp` | At 1 lines start light and get firmer | 0 |
+
+These are the settings of the hand on the page. `pressure` is still how hard it presses on the whole. Give a fountain pen some `flex` to see the pressure in the width of the line. The hand has its own `pace`, so `speed` does not change it. The `seed` decides how it strays, and `random` and `noise` give the same as without a hand. A `dot` stays where it is. A line that should meet an earlier one is aimed at where that one really went, as you would do.
+
+The preview shows the lines as the hand draws them, and SVG and G-code have them too. A machine follows their shape at its own speed. A hand can draw for up to 10 minutes in one sketch.
+
 ## Drawing
 
 | Word | What it draws |
@@ -92,7 +123,7 @@ A point is `[x, y]` or `{ x, y }`.
 | `seed(7)` | Sets the number that all of the chance above comes from, so put it before them. The same seed always gives the same drawing. Click it in the code and press **Randomise** for another. |
 | `slider(name, usual, least, most, step)` | The number on a slider, which appears beside the preview |
 | `smooth(points, closed)` | The points along a smooth curve through others |
-| `nearby(reach)` | Remembers points and finds near ones quickly, with `add(point)`, `near(x, y)` and `isFree(x, y, distance)` |
+| `nearby(reach)` | Remembers points and finds near ones quickly, with `add(point)`, where a point can be `[x, y]` or `{ x, y }`, `near(x, y)` and `isFree(x, y, distance)` |
 | `print(...)` | Shows something under the code |
 
 Use `random` rather than `Math.random`, which no seed can repeat.
@@ -124,7 +155,7 @@ It uses the [turtletoy package](https://github.com/reindernijhoff/turtletoy-pack
 
 **G-code** is for other pen plotters, or a 3D printer or a CNC router that holds a pen. It works for sketches and for SVG files. Places are in mm from the bottom left of the paper, at its real size. Choose what kind of machine it is, and change the commands that lift and lower the pen if yours needs others. What you set is kept in this browser.
 
-The lines come in the order of the preview, at the speed that the sketch or the slider says. Where another pen is needed, the machine goes back to the corner, and `M0` makes it wait for you. A `wait(…)` rests there too. `pressure` is left out, as few machines can press harder. Try a new machine with the pen off the paper first.
+The lines come in the order of the preview, at the speed that the sketch or the slider says. Where another pen is needed, the machine goes back to the corner, and `M0` makes it wait for you. A `wait(…)` rests there too. `pressure` is left out, as few machines can press harder, and so is the pace of a `hand(…)`. Try a new machine with the pen off the paper first.
 
 **Export** on the page makes both too, of what you drew by hand. **Open SVG or G-code**, on the Drawings screen, reads G-code from Pen or from another program. It finds out from the file whether the pen is lifted by height, by a servo or a laser that goes on and off, or only by `G0`. Each tool, and each stop for another pen, becomes a pen that you can choose. Rests and speeds in the file are left out.
 

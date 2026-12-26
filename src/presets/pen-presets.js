@@ -13,6 +13,7 @@ export const PEN_PRESETS = [
   { name: "Water brush", values: { wetTool: "water" } },
   { name: "Smudge", values: { pen: "smudge" } },
   { name: "Blow", values: { wetTool: "blow" } },
+  { name: "Eraser", values: { pen: "eraser" } },
   { name: "Royal blue", values: {} },
   {
     name: "Teal, red sheen", short: "Red sheen",

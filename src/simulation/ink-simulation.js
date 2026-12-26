@@ -11,6 +11,7 @@ import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
 import { FIBRE_UPTAKE, SURFACE_TILE_MM, PaperSurface } from "./paper-surface.js";
 import { SQUAREST, TOUCHING, findNibReach } from "./pen-contact.js";
+import { Fingertip } from "./fingertip.js";
 import { GRAPHITE_REPELS, GraphiteLayer, rubLead } from "./graphite.js";
 import { InkMover } from "./moved-ink.js";
 import { SheetLayer } from "./sheet-layer.js";
@@ -1186,6 +1187,7 @@ export class InkSimulation {
     this.changedAreas = [];
     this.bentSheet = new BentSheet(gl);
     this.inkMover = new InkMover(gl);
+    this.fingertip = new Fingertip(gl);
     /** When a pen last touched the sheet, by the simulation's clock. */
     this.inkedAt = -Infinity;
     this.graphite = new GraphiteLayer(gl);
@@ -1362,12 +1364,12 @@ export class InkSimulation {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  /** Draws every cell of an area, wet or dry. */
-  drawWhole(program, target, area, uniforms) {
+  /** Draws every cell of an area, wet or dry. A target of another size than the sheet's needs that size too. */
+  drawWhole(program, target, area, uniforms, [width, height] = [this.width, this.height]) {
     const { gl } = this;
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
-    gl.viewport(0, 0, this.width, this.height);
+    gl.viewport(0, 0, width, height);
     gl.useProgram(program.program);
     setUniforms(gl, program, { ...uniforms, ...this.wetTiles.describe(), u_skipDry: false });
     gl.bindVertexArray(this.emptyArray);
@@ -1572,6 +1574,7 @@ export class InkSimulation {
     }
 
     this.touch.to = { x, y };
+    this.touch.pressure = pressure;
     this.touch.seconds += seconds;
 
     this.findWeakSpots(x, y, footprint, pressure);
@@ -1915,6 +1918,7 @@ export class InkSimulation {
       top: Math.max(from.y, to.y) + radius,
     };
 
+    this.graphite.wash(this, { from, to, radius, strength: amount });
     this.markWorked(box);
     this.markedMargin = 0;
     return box;
@@ -1982,7 +1986,7 @@ export class InkSimulation {
   }
 
   /** Moves the ink under a finger or in someone's breath, before it flows by itself. */
-  moveInk(seconds, { smears, drags }) {
+  moveInk(seconds, { smears, drags, rubsOut }) {
     const { blow } = this;
 
     this.blow = null;
@@ -1994,9 +1998,22 @@ export class InkSimulation {
     }
 
     if (smears && this.stampCount > 0) {
-      const { came, to, footprint } = this.touch;
+      const { goesOn, came, to, footprint, pressure } = this.touch;
 
-      this.work({ from: came, to, radius: footprint.across, strength: smears, seconds, isBlown: false });
+      if (!goesOn) {
+        this.fingertip.wipe();
+      }
+
+      this.work({ from: came, to, radius: footprint.across, strength: smears * (0.4 + 1.2 * pressure), seconds, isSmeared: true });
+      this.stampCount = 0;
+    }
+
+    if (rubsOut && this.stampCount > 0) {
+      const { came, to, footprint, pressure } = this.touch;
+      const { across } = footprint;
+
+      this.graphite.lift(this, { from: came, to, radius: across, strength: rubsOut, pressure });
+      this.markWorked({ left: Math.min(came.x, to.x) - across, right: Math.max(came.x, to.x) + across, bottom: Math.min(came.y, to.y) - across, top: Math.max(came.y, to.y) + across });
       this.stampCount = 0;
     }
 
@@ -2065,7 +2082,7 @@ export class InkSimulation {
     // An even number of steps always finishes in the same texture, so cells outside the area stay correct.
     const evenSteps = Math.max(2, Math.ceil(steps / 2) * 2);
 
-    this.wetTiles.find(area, evenSteps, { water: this.state.textures[0], contact: this.contactTarget.textures[0], touched });
+    this.wetTiles.find(area, evenSteps, { water: this.state.textures[0], contact: this.contactTarget.textures[0], touched, rubbed: this.graphite.isThere && !depositing ? touched : null });
 
     if (depositing) {
       this.dentPaper(area, delivery);

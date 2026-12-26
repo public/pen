@@ -130,8 +130,11 @@ const float GRAPHITE_MIRRORS = 0.13;
 const float GRAPHITE_MATT = 0.42;
 // Some of the light that enters the paper between flakes ends up under them. About how wide they are, in mm.
 const float FLAKE_MM = 0.03;
+// A guess.
+const float DUST_FAVOURS_HEIGHTS = 0.3;
 uniform float u_evenedOut;
 uniform sampler2D u_graphite;
+uniform sampler2D u_dust;
 // Loose strands: how far they stand out, how much paler they are, and how much less ink they hold than the paper around them. Guesses from photos.
 const float STRAND_HEIGHT_MM = 0.012;
 const float STRAND_PALENESS = 0.55;
@@ -632,10 +635,25 @@ vec3 shadePaper(vec2 point, out float opacity) {
   vec3 overLead = vec3(1.0);
   float inkedOver = 0.0;
 
-  if (leadedAround > 0.0) {
+  vec2 dust = INKED ? textureLod(u_dust, uv, baseLevel).rg * (1.0 - u_fade) : vec2(0.0);
+  // Dust under a gel pen's pigment is hidden.
+  float dusted = max(0.0, mix(dust.r, dust.g, cover.a));
+
+  if (leadedAround > 0.0 || dusted > 0.0) {
     inkedOver = clamp(textureLod(u_graphite, uv, baseLevel).a, 0.0, 1.0);
     overLead = mix(vec3(1.0), ink, inkedOver);
-    leaded = flakesAt(bumps.x - paperSurface(point, max(u_evenedOut, u_pixelSize * 0.7)).x, leadedAround);
+    float height = bumps.x - paperSurface(point, max(u_evenedOut, u_pixelSize * 0.7)).x;
+
+    leaded = flakesAt(height, leadedAround);
+
+    if (dusted > 0.0) {
+      // Fine enough to reach the hollows, though a little more of it stays on the high places.
+      float film = 1.0 - exp(-dusted * clamp(1.0 + DUST_FAVOURS_HEIGHTS * height / u_grain.x, 0.3, 2.0));
+
+      leaded = 1.0 - (1.0 - leaded) * (1.0 - film);
+      leadedAround = 1.0 - (1.0 - leadedAround) * exp(-dusted);
+    }
+
     reflectance *= 1.0 - leadedAround * u_scatterLength / (u_scatterLength + FLAKE_MM);
   }
 
@@ -933,6 +951,7 @@ export class SceneRenderer {
       u_strands: simulation.paperStrands.texture,
       ...simulation.bentSheet.describe(),
       u_graphite: simulation.graphite.kept.textures[0],
+      u_dust: simulation.graphite.kept.textures[1],
       ...simulation.graphite.describeFlakes((page.width / view.zoom / width) * 0.7),
       u_page: [page.width, page.height],
       u_reflectedRoom: this.reflectedRoom.texture,

@@ -8,12 +8,12 @@ import { DrawingFile } from "../src/playground/saved-drawings.js";
 import { DEFAULT_SETTINGS } from "../src/playground/settings.js";
 import { readLink } from "../src/playground/settings-link.js";
 import { flipBoth, loadPanels, savePanels } from "../src/playground/side-panels.js";
-import { TOOLS, ToolMemory, toolIdOf } from "../src/playground/tools.js";
+import { TOOLS, ToolMemory, findRailId, findToolById, toolIdOf } from "../src/playground/tools.js";
 import { findOwnFootprint } from "../src/playground/tip-outline.js";
 import { WRITING_PAD, describeBending, findDip } from "../src/simulation/bent-sheet.js";
 import { describeCrushing, findSqueeze } from "../src/simulation/crushed-fibres.js";
 import { countHops, findBlownDistance } from "../src/simulation/moved-ink.js";
-import { PENS } from "../src/simulation/pens.js";
+import { PENS, leavesLine } from "../src/simulation/pens.js";
 import { findShade } from "../src/playground/sticky-note.js";
 import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 
@@ -179,7 +179,7 @@ test("every tool starts from a preset of its own, and remembers how it was left"
   const storage = createStorage();
   const memory = new ToolMemory(storage);
 
-  assert.equal(TOOLS.length, 10);
+  assert.equal(TOOLS.length, 11);
 
   for (const { id, starts } of TOOLS) {
     assert.ok(PEN_PRESETS.some(({ name }) => name === starts), `${starts} is a preset`);
@@ -205,7 +205,7 @@ test("Text is written with the last pen in use, and keeps its own hand", () => {
   use("handwriting", { letterSize: 9, slant: 3 });
   use("gel", { inkColor: "#123456", nibWidth: 0.8, letterSize: 4 });
 
-  for (const id of ["water", "embossing-tool", "smudge"]) {
+  for (const id of ["water", "embossing-tool", "smudge", "eraser"]) {
     use(id);
   }
 
@@ -384,4 +384,26 @@ test("Text can be written with a pencil, which keeps its grade", () => {
 
   memory.keep("pencil", { ...DEFAULT_SETTINGS, ...memory.recall("pencil"), lead: "4B" });
   assert.deepEqual([memory.recall("handwriting").pen, memory.recall("handwriting").lead], ["pencil", "4B"]);
+});
+
+test("the eraser works the sheet and leaves no line, and Sketch and the SVG renderer pass it by", () => {
+  const { eraser, smudge } = PENS;
+
+  assert.ok(eraser.isWet);
+  assert.equal(leavesLine(eraser, DEFAULT_SETTINGS), false);
+  assert.equal(eraser.footprint({ wetRadius: 7 }).across, 7);
+  assert.equal(eraser.delivery({ wetStrength: 1.5 }).rubsOut, 1.5);
+  assert.equal(eraser.delivery({}).smears, undefined, "it does not drag ink along");
+  assert.equal(smudge.delivery({}).rubsOut, undefined);
+});
+
+test("the eraser is kept in the menu of the pencil, and has no button of its own", () => {
+  assert.equal(findRailId("eraser"), "pencil");
+
+  for (const { id, within } of TOOLS) {
+    assert.equal(findRailId(id), within ?? id);
+    assert.equal(findToolById(findRailId(id)).within, undefined, "the other one is on the rail");
+  }
+
+  assert.deepEqual(TOOLS.filter(({ within }) => within).map(({ id }) => id), ["eraser"]);
 });

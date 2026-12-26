@@ -84,8 +84,8 @@ export function drawPenPresetPreview(settings, seed = 1) {
     const d = smoothPath(raw);
     const width = Math.min(HEIGHT * 0.68, settings.wetRadius * PX_PER_MM * PREVIEW_SCALE);
     const wet = medium.isWet ? settings.pen : settings.wetTool;
-    const outer = wet === "water" ? "#78cbe0" : wet === "smudge" ? "#7d8795" : "#9fb7c9";
-    const inner = wet === "water" ? "#9fe4f4" : wet === "smudge" ? "#aab2be" : "#d5e3ec";
+    const outer = wet === "eraser" ? "#d9a3a8" : wet === "water" ? "#78cbe0" : wet === "smudge" ? "#7d8795" : "#9fb7c9";
+    const inner = wet === "eraser" ? "#f0c6c8" : wet === "water" ? "#9fe4f4" : wet === "smudge" ? "#aab2be" : "#d5e3ec";
     const opacity = wet === "smudge" ? ".38" : ".45";
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`
       + `<path d="${d}" fill="none" stroke="${outer}" stroke-opacity="${opacity}" stroke-width="${width.toFixed(1)}" stroke-linecap="round"/>`

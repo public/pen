@@ -1,4 +1,6 @@
+import { listHops } from "./fingertip.js";
 import { createProgram } from "./gl.js";
+import { WORKING } from "./moved-ink.js";
 import { findBumpHeight } from "./paper-surface.js";
 import { TOUCHING } from "./pen-contact.js";
 import { SheetLayer } from "./sheet-layer.js";
@@ -21,6 +23,10 @@ const STRAY = 0.8;
  *
  * Its flakes are smaller than a cell, so they are only placed when the sheet is drawn: the highest places are covered first, until
  * that share of the paper is, as in the same study.
+ *
+ * What a finger or water rubs loose becomes dust, far finer than the flakes, which also gets into the hollows. A second texture stores:
+ *   red    how much of it there is, as the share of the paper it would cover if none of it overlapped
+ *   green  how much of that lies on top of a gel pen's pigment
  */
 export const GRAPHITE_FLAKES = `
 // Usual height of the bumps that a tip rides on, and the share of their variation that shows at this pixel size.
@@ -66,12 +72,14 @@ float repelledAt(ivec2 here) {
 export const GRAPHITE_FRAGMENT = `#version 300 es
 precision highp float;
 precision highp sampler2D;
-out vec4 o_graphite;
+layout(location = 0) out vec4 o_graphite;
+layout(location = 1) out vec4 o_dust;
 
 uniform sampler2D u_contact;
 uniform sampler2D u_paper;
 uniform sampler2D u_water;
 uniform sampler2D u_graphite;
+uniform sampler2D u_dust;
 uniform float u_skipping;
 // The most of the paper this lead can cover, pressed hard. 0 for a pen, whose pigment hides what is under it.
 uniform float u_fullest;
@@ -88,6 +96,7 @@ void main() {
   ivec2 here = ivec2(gl_FragCoord.xy);
   vec4 contact = texelFetch(u_contact, here, 0);
   vec4 graphite = texelFetch(u_graphite, here, 0);
+  vec4 dust = texelFetch(u_dust, here, 0);
 
   if (contact.x > 0.0 && u_fullest > 0.0) {
     vec4 water = texelFetch(u_water, here, 0);
@@ -104,17 +113,101 @@ void main() {
     float touched = contact.a * touchingShare(contact, texelFetch(u_paper, here, 0).r, u_skipping);
 
     graphite.b *= 1.0 - u_opacity * touched;
+    dust.g *= 1.0 - u_opacity * touched;
     graphite.a = max(graphite.a, touched);
   }
 
   o_graphite = graphite;
+  o_dust = dust;
+}`;
+
+const WATER = 0;
+const RUBBER = 1;
+
+/** What a wet brush and a rubber do to it. All numbers are guesses, set by eye next to photos of washed and erased drawings. */
+export const RUB_FRAGMENT = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+layout(location = 0) out vec4 o_graphite;
+layout(location = 1) out vec4 o_dust;
+
+uniform sampler2D u_graphite;
+uniform sampler2D u_dust;
+uniform sampler2D u_paper;
+uniform int u_tool;
+// How hard the rubber is pressed, from 0 to 1.
+uniform float u_pressure;
+// Share of the flakes that come loose for each mm. Then how readily dust goes along: it slides at a share of the brush's speed.
+const float WATER_LOOSENS = 0.08;
+const float WATER_DRAGS = 0.5;
+// Ground finer, the same graphite covers more paper.
+const float FINER = 1.5;
+// Water evens out a wash over this distance each time the brush moves on by this much, in mm.
+const float WATER_EVENS_MM = 0.6;
+// How much a rubber lifts from what it touches by the time it has moved on by its own radius.
+const float RUBBER_LIFTS = 3.2;
+// The usual height of the bumps of office paper, in the scale of u_paper.
+const float BUMP = 0.128;
+// Crumbs get into the hollows that the rubber itself does not reach, and clean them slowly.
+const float CRUMBS = 0.18;
+// Dust is ground in between the fibres and holds on, which leaves a ghost.
+const float DUST_HOLDS_ON = 0.55;
+// How much of the graphite under a line of ink the ink holds on to.
+const float HELD_BY_INK = 0.8;
+${WORKING}
+
+void main() {
+  ivec2 here = ivec2(gl_FragCoord.xy);
+  vec2 size = vec2(textureSize(u_graphite, 0));
+  vec2 p = (gl_FragCoord.xy / size - 0.5) * u_page;
+  vec4 graphite = texelFetch(u_graphite, here, 0);
+  vec4 dust = texelFetch(u_dust, here, 0);
+  float reach = reachAt(p);
+
+  o_graphite = graphite;
+  o_dust = dust;
+
+  if (reach <= 0.0 || u_moved <= 0.0) {
+    return;
+  }
+
+  float free = 1.0 - HELD_BY_INK * graphite.a;
+
+  if (u_tool == ${RUBBER}) {
+    float side = dot(p, vec2(-u_direction.y, u_direction.x));
+    float height = (texelFetch(u_paper, here, 0).r - 0.5) / BUMP;
+    // It rides on the peaks. Pressed harder, it gives way and gets further down into the paper.
+    float lowest = 1.5 - 4.2 * u_pressure;
+    float touching = mix(CRUMBS, 1.0, smoothstep(lowest - 0.5, lowest + 0.5, height));
+    // Unlike a fingertip it has a firm edge, a little worn.
+    float edge = smoothstep(0.1, 0.4, reach + 0.12 * (unevenness(side * 2.6 + 3.1) - 0.5));
+    float work = RUBBER_LIFTS * u_strength * (0.4 + 1.2 * u_pressure) * edge * touching * (0.7 + 0.6 * unevenness(side * 3.7 + 9.4)) * u_moved / u_radius;
+
+    o_graphite.rg = graphite.rg * mix(1.0, exp(-work), free);
+    o_dust = dust * mix(1.0, exp(-work * DUST_HOLDS_ON), free);
+    return;
+  }
+
+  float dragged = 1.0 - exp(-u_strength * reach * WATER_DRAGS);
+  vec2 from = (p - u_direction * u_moved * dragged) / u_page + 0.5;
+  vec2 apart = WATER_EVENS_MM / u_page;
+  vec4 around = 0.25 * (textureLod(u_dust, from + vec2(apart.x, 0.0), 0.0) + textureLod(u_dust, from - vec2(apart.x, 0.0), 0.0)
+    + textureLod(u_dust, from + vec2(0.0, apart.y), 0.0) + textureLod(u_dust, from - vec2(0.0, apart.y), 0.0));
+  vec4 came = mix(textureLod(u_dust, from, 0.0), around, reach * (1.0 - exp(-u_moved / WATER_EVENS_MM)));
+  float loosened = (1.0 - exp(-u_moved * u_strength * reach * WATER_LOOSENS)) * free;
+  float loose = graphite.r * loosened * FINER;
+
+  o_graphite.rg = graphite.rg * (1.0 - loosened);
+  o_dust = came + vec4(loose, loose * graphite.b, 0.0, 0.0);
 }`;
 
 export class GraphiteLayer {
   constructor(gl) {
     this.program = createProgram(gl, GRID_VERTEX, GRAPHITE_FRAGMENT);
-    this.kept = new SheetLayer(gl, [gl.RGBA16F], { filter: gl.LINEAR, mipmaps: true });
-    this.spare = new SheetLayer(gl, [gl.RGBA16F]);
+    this.rubProgram = createProgram(gl, GRID_VERTEX, RUB_FRAGMENT);
+    this.formats = [gl.RGBA16F, gl.RG16F];
+    this.kept = new SheetLayer(gl, this.formats, { filter: gl.LINEAR, mipmaps: true });
+    this.spare = new SheetLayer(gl, this.formats, { filter: gl.LINEAR });
     this.isThere = false;
     this.paper = null;
   }
@@ -144,9 +237,57 @@ export class GraphiteLayer {
 
   /** Averaged copies, for drawing it from further away. */
   average(gl, area) {
-    if (this.isThere) {
-      gl.bindTexture(gl.TEXTURE_2D, this.kept.textures[0]);
+    if (!this.isThere) {
+      return;
+    }
+
+    for (const texture of this.kept.textures) {
+      gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.generateMipmap(gl.TEXTURE_2D, ...(gl.isWebGpu && area ? [area] : []));
+    }
+  }
+
+  /** Call before drawing into it. */
+  makeRoom() {
+    this.isThere = true;
+    this.kept.makeRoom();
+    this.spare.makeRoom();
+  }
+
+  /** A wet brush turns some of it into a pale wash, along a stroke in mm from the middle of the sheet. */
+  wash(simulation, stroke) {
+    this.rub(simulation, stroke, WATER);
+  }
+
+  /** A rubber lifts it off, first from the high places. */
+  lift(simulation, stroke) {
+    this.rub(simulation, stroke, RUBBER);
+  }
+
+  rub(simulation, stroke, tool) {
+    const { from, to, radius, strength, pressure = 0.5 } = stroke;
+
+    if (!this.isThere || Math.hypot(to.x - from.x, to.y - from.y) < 1e-4 || !(strength > 0)) {
+      return;
+    }
+
+    const room = radius + simulation.cell * 2;
+    const area = simulation.findCells({ left: Math.min(from.x, to.x) - room, right: Math.max(from.x, to.x) + room, bottom: Math.min(from.y, to.y) - room, top: Math.max(from.y, to.y) + room });
+
+    if (area) {
+      this.takeTurns(listHops(simulation, stroke), (uniforms, target) => simulation.drawWhole(this.rubProgram, target, area, { ...uniforms, u_tool: tool, u_pressure: pressure }));
+    }
+  }
+
+  /** Draws an even number of hops from one layer into the other and back, so that the last ends in the one that is kept. */
+  takeTurns(hops, draw) {
+    this.spare.makeRoom();
+
+    let [now, next] = [this.kept, this.spare];
+
+    for (const hop of hops) {
+      draw({ ...hop, u_graphite: now.textures[0], u_dust: now.textures[1] }, next.target);
+      [now, next] = [next, now];
     }
   }
 
@@ -156,14 +297,13 @@ export class GraphiteLayer {
       return;
     }
 
-    this.isThere = true;
-    this.kept.makeRoom();
-    this.spare.makeRoom();
+    this.makeRoom();
     simulation.drawGrid(this.program, this.spare.target, area, {
       u_contact: simulation.contactTarget.textures[0],
       u_paper: simulation.paperTarget.textures[0],
       u_water: simulation.state.textures[0],
       u_graphite: this.kept.textures[0],
+      u_dust: this.kept.textures[1],
       u_skipping: delivery.skipping,
       u_fullest: delivery.lead?.fullest ?? 0,
       u_squeeze: delivery.lead?.squeeze ?? 1,

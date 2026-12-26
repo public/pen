@@ -367,7 +367,7 @@ export function connectPlotter(playground, { panel, openButton, onDraw, exportLi
     seen.plot.disabled = isEmpty;
     seen.finish.disabled = isEmpty;
     seen.exportButton.disabled = isEmpty;
-    seen.speed.closest("label").hidden = !isEmpty && plot.lines.every((line) => line.speed);
+    seen.speed.closest("label").hidden = !isEmpty && plot.lines.every((line) => line.speed || line.times);
     seen.speedNow.textContent = `${speed} mm/s`;
     seen.facts.textContent = isEmpty
       ? "Nothing to draw yet."

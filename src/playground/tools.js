@@ -1,4 +1,4 @@
-/** The ten tools of the rail. A tool is a kind of pen, a wet tool, or the hand that writes a text, and each remembers how you left it. */
+/** The tools. A tool is a kind of pen, a wet tool, or the hand that writes a text, and each remembers how you left it. */
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { nameNib } from "../simulation/felt-nib.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
@@ -11,7 +11,8 @@ const WRITING_PENS = ["fountain-pen", "rollerball", "gel", "felt-tip", "pencil"]
 
 /**
  * `main` are the settings that stay in view. The rest are under "All nib and ink settings". `starts` names the preset it starts with, and `uses`
- * lists all nib and ink settings of a tool that has few of them.
+ * lists all nib and ink settings of a tool that has few of them. `within` is the tool
+ * whose presets it is kept with, instead of a place of its own on the rail.
  */
 export const TOOLS = [
   { id: "fountain-pen", label: "Fountain", title: "Fountain pen", starts: "Royal blue", main: ["nibWidth", "flex", "flow", "inkColor"] },
@@ -20,14 +21,20 @@ export const TOOLS = [
   { id: "felt-tip", label: "Felt tip", title: "Felt tip", starts: "Felt tip, green", main: ["nibWidth", "tipThickness", "corners", "fluorescence", "inkColor"] },
   { id: "pencil", label: "Pencil", title: "Pencil", starts: "Pencil, HB", main: ["lead", "nibWidth"], uses: ["lead", "nibWidth", "impression"], note: "Press harder or go over it again for darker graphite." },
   { id: "embossing-tool", label: "Embossing", title: "Embossing tool", starts: "Embossing tool", main: ["nibWidth", "impression"], note: "Presses a groove without ink. Low light shows it best." },
+  { id: "eraser", within: "pencil", label: "Eraser", title: "Eraser", starts: "Eraser", main: ["wetRadius", "wetStrength"], wet: true, note: "Rubs out pencil and leaves ink alone. Press harder to reach the hollows of the paper." },
   { id: "handwriting", label: "Text", title: "Text", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },
-  { id: "water", label: "Water brush", title: "Water brush", starts: "Water brush", main: ["wetRadius", "wetStrength"], wet: true, note: "Wets the paper and loosens the ink already there." },
-  { id: "smudge", label: "Smudge", title: "Smudge", starts: "Smudge", main: ["wetRadius", "wetStrength"], wet: true, note: "Drags ink along with it, most while it is wet." },
+  { id: "water", label: "Water brush", title: "Water brush", starts: "Water brush", main: ["wetRadius", "wetStrength"], wet: true, note: "Wets the paper, and loosens the ink and pencil already there." },
+  { id: "smudge", label: "Smudge", title: "Smudge", starts: "Smudge", main: ["wetRadius", "wetStrength"], wet: true, note: "Picks up ink and pencil on a finger, and leaves streaks of it further on." },
   { id: "blow", label: "Blow", title: "Blow", starts: "Blow", main: ["wetRadius", "wetStrength"], wet: true, note: "Pushes ink across the paper, furthest while it is wet." },
 ];
 
 export function findToolById(id) {
   return TOOLS.find((tool) => tool.id === id) ?? TOOLS[0];
+}
+
+/** The tool whose button on the rail stands for this one. */
+export function findRailId(id) {
+  return findToolById(id).within ?? id;
 }
 
 /** Which tool these settings are. Text has no pen of its own, so it is never the answer. */
