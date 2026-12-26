@@ -29,6 +29,7 @@ Draw with a mouse, a finger or a stylus. A stylus also brings its own pressure.
 | **Rollerball** | An even, dark line |
 | **Gel pen** | Opaque ink that sits on the paper, so white shows on dark paper |
 | **Felt tip** | Soft tips, from a fineliner to a highlighter with a flat edge |
+| **Pencil** | Graphite from 4H to 6B. It catches on the grain of the paper, and gets darker as you press harder or go over it again |
 | **Embossing tool** | No ink. It dents the paper, and the light shows it. |
 
 Hold a tool down, or right-click it, and its ready-made pens fan out beside it. Slide to one and let go.

@@ -8,7 +8,7 @@ const BLOCK_CELLS = 16;
 
 /** The textures that ink on the sheet depends on. Both targets of a pair must hold the same before the next step. */
 function listLayers(simulation) {
-  const { gl, state, spare, shape, spareShape, dents, bentSheet, cover, hasCover, finish, drying } = simulation;
+  const { gl, state, spare, shape, spareShape, dents, bentSheet, cover, hasCover, graphite, finish, drying } = simulation;
   const layers = [
     { name: "state", targets: [state, spare], formats: [simulation.stateFormat, simulation.stateFormat, simulation.stateFormat, simulation.stateFormat] },
     { name: "shape", targets: [shape, spareShape], formats: [simulation.stateFormat] },
@@ -21,6 +21,10 @@ function listLayers(simulation) {
 
   if (hasCover) {
     layers.push({ name: "cover", targets: [cover.target], formats: [gl.RGBA16F, gl.RGBA16F, gl.RGBA16F] });
+  }
+
+  if (graphite.isThere) {
+    layers.push({ name: "graphite", targets: [graphite.kept.target], formats: [gl.RGBA16F] });
   }
 
   if (finish.hasKept) {
@@ -355,6 +359,8 @@ function snapshotMeta(simulation, extra) {
     inkedRuns: wholeSheetRuns(simulation),
     markedMargin: simulation.markedMargin,
     hasCover: simulation.hasCover,
+    hasGraphite: simulation.graphite.isThere,
+    inkedAt: simulation.inkedAt,
     bentGrid: simulation.bentSheet.isBent ? { width: simulation.bentSheet.width, height: simulation.bentSheet.height } : null,
     hasKeptFinish: simulation.finish.hasKept,
     hasKeptDrying: simulation.drying.hasKept,
@@ -646,6 +652,7 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
     fromInk.page.width === page.width &&
     fromInk.page.height === page.height &&
     fromInk.hasCover === ink.hasCover &&
+    fromInk.hasGraphite === ink.hasGraphite &&
     fromInk.hasKeptFinish === ink.hasKeptFinish &&
     fromInk.hasKeptDrying === ink.hasKeptDrying &&
     fromInk.hasDents === ink.hasDents,
@@ -702,6 +709,8 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
         copy(simulation.dents);
       } else if (name === "cover" && ink.hasCover) {
         copy(simulation.cover.target);
+      } else if (name === "graphite" && ink.hasGraphite) {
+        copy(simulation.graphite.kept.target);
       } else if (name === "finish" && ink.hasKeptFinish) {
         copy(simulation.finish.kept.target);
       } else if (name === "drying" && ink.hasKeptDrying) {
@@ -723,6 +732,7 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
       }
 
       if (ink.hasCover) clearTargetRect(gl, simulation.cover.target, tile);
+      if (ink.hasGraphite) clearTargetRect(gl, simulation.graphite.kept.target, tile);
       if (ink.hasKeptFinish) clearTargetRect(gl, simulation.finish.kept.target, tile);
       if (ink.hasKeptDrying) clearTargetRect(gl, simulation.drying.kept.target, tile);
     }
@@ -747,7 +757,7 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
       }
     }
 
-    if (!rect && (simulation.hasDents || simulation.hasCover || simulation.finish.hasKept || simulation.drying.hasKept || ink.hasDents || ink.hasCover || ink.hasKeptFinish || ink.hasKeptDrying)) {
+    if (!rect && (simulation.hasDents || simulation.hasCover || simulation.graphite.isThere || simulation.finish.hasKept || simulation.drying.hasKept || ink.hasDents || ink.hasCover || ink.hasGraphite || ink.hasKeptFinish || ink.hasKeptDrying)) {
       rect = { x: 0, y: 0, width: simulation.width, height: simulation.height };
     }
 
@@ -763,6 +773,13 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
     } else {
       simulation.hasCover = false;
       simulation.cover.release();
+    }
+
+    if (ink.hasGraphite) {
+      simulation.graphite.kept.makeRoom();
+      if (rect) clearTargetRect(gl, simulation.graphite.kept.target, rect);
+    } else {
+      simulation.graphite.clear();
     }
 
     if (ink.hasKeptFinish) {
@@ -809,6 +826,8 @@ function putTiledInkBack(simulation, ink, fromInk = null) {
 
   simulation.bentSheet.changeAll();
   simulation.hasCover = ink.hasCover;
+  simulation.graphite.isThere = ink.hasGraphite;
+  simulation.inkedAt = ink.inkedAt;
   simulation.finish.hasKept = ink.hasKeptFinish;
   simulation.drying.hasKept = ink.hasKeptDrying;
   simulation.hasDents = Boolean(ink.hasDents);
@@ -863,7 +882,7 @@ function makeTexture(gl, { blocks, values, chunks }, sheetWidth, sheetHeight) {
 }
 
 export function takeInk(simulation) {
-  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, bentSheet, finish, drying } = simulation;
+  const { width, height, page, clock, wetAreas, weakSpots, inkedPlaces, inkedTiles, markedMargin, hasCover, graphite, inkedAt, bentSheet, finish, drying } = simulation;
   const layers = {};
 
   for (const { name, targets, grid = simulation } of listLayers(simulation)) {
@@ -883,6 +902,8 @@ export function takeInk(simulation) {
     inkedRuns: inkedTiles.listRuns(wholeSheet, true),
     markedMargin,
     hasCover,
+    hasGraphite: graphite.isThere,
+    inkedAt,
     bentGrid: bentSheet.isBent ? { width: bentSheet.width, height: bentSheet.height } : null,
     hasKeptFinish: finish.hasKept,
     hasKeptDrying: drying.hasKept,
@@ -941,8 +962,15 @@ export function putInkBack(simulation, ink) {
 
   simulation.clear();
   simulation.hasCover = ink.hasCover;
+  // Drawings from before there were pencils say nothing about them.
+  simulation.graphite.isThere = Boolean(ink.hasGraphite);
+  simulation.inkedAt = ink.inkedAt ?? -Infinity;
   simulation.finish.hasKept = ink.hasKeptFinish;
   simulation.drying.hasKept = ink.hasKeptDrying;
+
+  if (ink.hasGraphite) {
+    simulation.graphite.kept.makeRoom();
+  }
 
   if (ink.bentGrid) {
     simulation.bentSheet.makeRoom();

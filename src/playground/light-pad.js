@@ -1,4 +1,4 @@
-const LOWEST_DEGREES = 12;
+const LOWEST_DEGREES = 5;
 const HIGHEST_DEGREES = 88;
 
 /**

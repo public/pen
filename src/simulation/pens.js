@@ -3,6 +3,7 @@ import { embossingTool } from "./embossing-tool.js";
 import { feltPen } from "./felt-pen.js";
 import { fountainPen } from "./fountain-pen.js";
 import { highlighter } from "./highlighter.js";
+import { pencil } from "./pencil.js";
 import { smudge } from "./smudge.js";
 import { blow, water } from "./wet-tools.js";
 
@@ -12,6 +13,7 @@ export const PENS = {
   [gelPen.id]: gelPen,
   [feltPen.id]: feltPen,
   [highlighter.id]: highlighter,
+  [pencil.id]: pencil,
   [smudge.id]: smudge,
   [embossingTool.id]: embossingTool,
   [water.id]: water,
@@ -29,7 +31,14 @@ export function inkColourKeyOf(medium) {
 }
 
 export function inkColourOf(medium, settings) {
-  return settings[inkColourKeyOf(medium)] ?? settings.inkColor;
+  return medium.colourOf?.(settings) ?? settings[inkColourKeyOf(medium)] ?? settings.inkColor;
+}
+
+/** Whether a pen with these settings leaves something to see, and not only a dent. */
+export function leavesLine(medium, settings) {
+  const { fullFilm, lead } = medium.delivery(settings);
+
+  return fullFilm > 0 || Boolean(lead);
 }
 
 /** The setting that holds this pen's line width. A band tip uses its own width, not nib width. */

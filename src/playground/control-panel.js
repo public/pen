@@ -516,7 +516,7 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
     }
 
     home.prepend(...(plain ? keys.map((key) => rows.get(key).row) : []));
-    groups.push({ home, keys, plain });
+    groups.push({ home, keys, plain, isAboutPen: ["Nib", "Ink"].includes(group.title) });
   }
 
   elements.paperMain.append(...MAIN_PAPER.map((key) => rows.get(key).row));
@@ -540,8 +540,8 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
   }
 
   /** Brings the main settings of a tool into view, and puts back those of the one before. */
-  function showTool({ id, main }) {
-    for (const { home, keys, plain } of groups) {
+  function showTool({ id, main, uses = null }) {
+    for (const { home, keys, plain, isAboutPen } of groups) {
       if (plain) {
         continue;
       }
@@ -549,7 +549,12 @@ export function createControlPanel({ elements, settings, onChange, onPen, onPape
       const left = keys.filter((key) => !main.includes(key));
 
       home.append(...left.map((key) => rows.get(key).row));
-      home.hidden = left.length === 0;
+
+      for (const key of keys) {
+        rows.get(key).row.hidden = Boolean(isAboutPen && uses && !uses.includes(key));
+      }
+
+      home.hidden = left.every((key) => rows.get(key).row.hidden);
     }
 
     elements.main.replaceChildren(...main.map((key) => rows.get(key).row));

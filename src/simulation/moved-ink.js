@@ -1,5 +1,5 @@
 /**
- * Ink moved by a finger or by breath. Both first loosen ink that has soaked in or dried, or there would be nothing left to move a second
+ * Ink moved by a finger, by breath or by the tip of a pencil. A pencil only drags what is wet. The others first loosen ink that has soaked in or dried, or there would be nothing left to move a second
  * after writing. Real dry ink holds on better than this. The numbers here are guesses, set by eye.
  */
 import { createProgram } from "./gl.js";
@@ -22,6 +22,7 @@ uniform float u_seconds;
 uniform float u_radius;
 uniform float u_strength;
 uniform bool u_blowing;
+uniform bool u_onlyWet;
 
 float unevenness(float place) {
   vec2 ends = fract(sin(vec2(floor(place), floor(place) + 1.0) * 127.1) * 43758.5453);
@@ -112,8 +113,9 @@ void main() {
   vec4 liquid = vec4(0.0);
   vec3 afloat = vec3(0.0);
   vec3 soaked = vec3(0.0);
-  float doses = 0.0;
-  float glowing = 0.0;
+  // Of the dye afloat, and of the dye that has soaked in.
+  vec2 doses = vec2(0.0);
+  vec2 glowing = vec2(0.0);
 
   for (int i = 0; i < 4; i++) {
     ivec2 step = ivec2(i & 1, i >> 1);
@@ -123,7 +125,7 @@ void main() {
     vec4 otherWater = texelFetch(u_water, there, 0);
     vec4 otherAfloat = texelFetch(u_suspended, there, 0);
     vec4 otherSoaked = texelFetch(u_mobile, there, 0);
-    float otherDoses = weight * otherWater.z * total(otherAfloat.rgb + otherSoaked.rgb);
+    vec2 otherDoses = weight * otherWater.z * vec2(total(otherAfloat.rgb), total(otherSoaked.rgb));
 
     liquid += weight * vec4(otherWater.xyw, otherSoaked.a);
     afloat += weight * otherAfloat.rgb;
@@ -132,17 +134,20 @@ void main() {
     glowing += otherDoses * otherAfloat.a;
   }
 
-  float dosesHere = water.z * total(fixedDye.rgb) + (1.0 - share) * water.z * total(suspended.rgb + mobile.rgb);
+  // A hard tip pushes liquid along, but only a little of what has soaked into damp paper.
+  float sunk = share * (u_onlyWet ? 0.35 * smoothstep(0.1, 0.8, max(water.y, liquid.y)) : 1.0);
+  vec2 shares = vec2(share, sunk);
+  float dosesHere = water.z * (total(fixedDye.rgb) + dot(1.0 - shares, vec2(total(suspended.rgb), total(mobile.rgb))));
 
   suspended.rgb = mix(suspended.rgb, afloat, share);
-  mobile.rgb = mix(mobile.rgb, soaked, share);
-  water.xyw = mix(water.xyw, liquid.xyz, share);
+  mobile.rgb = mix(mobile.rgb, soaked, sunk);
+  water.xyw = mix(water.xyw, liquid.xyz, vec3(share, sunk, share));
   // Where ink has been stays inked.
-  mobile.a = max(mobile.a, share * liquid.w);
-  suspended.a = (dosesHere * suspended.a + share * glowing) / max(dosesHere + share * doses, 1e-6);
-  water.z = (dosesHere + share * doses) / max(total(suspended.rgb + mobile.rgb + fixedDye.rgb), 1e-9);
+  mobile.a = max(mobile.a, (u_onlyWet ? max(sunk, share * smoothstep(0.0, 0.02, liquid.x)) : share) * liquid.w);
+  suspended.a = (dosesHere * suspended.a + dot(shares, glowing)) / max(dosesHere + dot(shares, doses), 1e-6);
+  water.z = (dosesHere + dot(shares, doses)) / max(total(suspended.rgb + mobile.rgb + fixedDye.rgb), 1e-9);
 
-  float loosened = loosenedShare(p);
+  float loosened = u_onlyWet ? 0.0 : loosenedShare(p);
   vec3 loose = fixedDye.rgb * loosened;
 
   fixedDye *= 1.0 - loosened;
@@ -153,7 +158,7 @@ void main() {
     suspended.rgb += loose;
     water.x += total(loose) * water.z * ${USUAL_DOSE.toFixed(3)};
     water.w = max(water.w, min(1.0, total(loose) * 20.0) * mobile.a);
-  } else {
+  } else if (!u_onlyWet) {
     mobile.rgb += loose;
     // A trace of damp, so that the ink's own step binds what was rubbed loose to the paper again.
     water.y = max(water.y, 0.03 * reach * step(1e-6, total(mobile.rgb)));
@@ -179,6 +184,12 @@ ${WORKING}
 void main() {
   vec2 p = (gl_FragCoord.xy / vec2(textureSize(u_water, 0)) - 0.5) * u_page;
   vec4 worn = vec4(loosenedShare(p));
+
+  if (u_onlyWet) {
+    float film = texelFetch(u_water, ivec2(gl_FragCoord.xy), 0).x;
+
+    worn = vec4((1.0 - exp(-1.5 * u_moved)) * reachAt(p) * smoothstep(0.004, 0.04, film));
+  }
 
   o_first = worn;
   o_second = worn;
@@ -206,7 +217,7 @@ export class InkMover {
    * Moves the ink along a stroke, in mm from the middle of the sheet. Returns the box it changed, or null.
    * `isBlown` ink keeps going the way the stroke points; otherwise it goes as far as the finger does.
    */
-  move(simulation, { from, to, radius, strength, seconds, isBlown }) {
+  move(simulation, { from, to, radius, strength, seconds, isBlown, onlyWet = false }) {
     const { gl } = this;
     const { page } = simulation;
     const [dx, dy] = [to.x - from.x, to.y - from.y];
@@ -226,7 +237,7 @@ export class InkMover {
       return null;
     }
 
-    const working = { u_page: [page.width, page.height], u_direction: [dx / travelled, dy / travelled], u_radius: radius, u_strength: strength, u_blowing: isBlown };
+    const working = { u_page: [page.width, page.height], u_direction: [dx / travelled, dy / travelled], u_radius: radius, u_strength: strength, u_blowing: isBlown, u_onlyWet: onlyWet };
 
     if (simulation.hasCover) {
       gl.enable(gl.BLEND);

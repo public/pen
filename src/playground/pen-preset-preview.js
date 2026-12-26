@@ -60,6 +60,20 @@ function embossSvg(points, width) {
     + "</svg>";
 }
 
+/** How much of the paper a line of each lead covers, to the eye. */
+const PENCIL_COVER = { "4H": 0.46, "2H": 0.51, HB: 0.62, B: 0.69, "2B": 0.75, "4B": 0.84, "6B": 0.92 };
+
+/** Graphite only catches on the bumps of the paper, so the line is full of small gaps. */
+function pencilSvg(points, width, { lead }, seed) {
+  const cover = PENCIL_COVER[lead] ?? PENCIL_COVER.HB;
+  const contrast = 5;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}">`
+    + `<filter id="grain" filterUnits="userSpaceOnUse" x="0" y="0" width="${WIDTH}" height="${HEIGHT}"><feTurbulence type="fractalNoise" baseFrequency=".5" numOctaves="2" seed="${seed}"/>`
+    + `<feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${contrast} 0 0 0 ${(cover - contrast / 2).toFixed(2)}"/><feComposite in="SourceGraphic" operator="in"/></filter>`
+    + `<path d="${smoothPath(points)}" fill="none" stroke="#36363b" stroke-width="${width.toFixed(1)}" stroke-linecap="round" filter="url(#grain)"/></svg>`;
+}
+
 /** Draws the pen's sample as an SVG data URL, with the paper colour it should sit on. */
 export function drawPenPresetPreview(settings, seed = 1) {
   const medium = PENS[settings.pen];
@@ -90,6 +104,12 @@ export function drawPenPresetPreview(settings, seed = 1) {
     });
     const width = widths.reduce((sum, value) => sum + value, 0) / widths.length;
     const svg = embossSvg(raw, width);
+
+    return { svg, surface, dataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` };
+  }
+
+  if (medium.id === "pencil") {
+    const svg = pencilSvg(raw, findPenWidth(medium, settings, 0.5, { x: 1, y: 0 }, 0) * PX_PER_MM * PREVIEW_SCALE, settings, seed);
 
     return { svg, surface, dataUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` };
   }

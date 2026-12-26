@@ -178,6 +178,13 @@ function chooseHeights({ tooth, toothSize, pressing }) {
   return heights;
 }
 
+/** The usual height in mm of the bumps in one copy of the surface above another, averaged over so many mm. Fitted to five papers, within 10%. */
+export function findBumpHeight(settings, narrowest, widest) {
+  const left = (band, width) => 1 / (1 + (width / (0.0082 * 2 ** band)) ** 2.8);
+
+  return 1.6 * Math.sqrt(chooseHeights(settings).reduce((sum, height, band) => sum + (height * (left(band, narrowest) - left(band, widest))) ** 2, 0));
+}
+
 /** Shares each band between the pile of fibres and those lying on top, keeping its height. */
 function shareBands(settings) {
   const pile = [];

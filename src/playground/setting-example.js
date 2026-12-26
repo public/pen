@@ -80,7 +80,7 @@ function measureColorDistance(one, other) {
 /** The values to compare, with the current one in place of whichever is nearest to it. */
 function chooseValues(control, scene, current) {
   if (control.type === "choice") {
-    return control.options.map(([value]) => value);
+    return control.options.map(([value]) => value).filter((value) => value === current || (scene.samples?.includes(value) ?? true));
   }
 
   if (control.type === "toggle") {
@@ -130,6 +130,11 @@ function findChanges(control, scene, settings) {
 
   // These show what a pen that writes does. A highlighter has hardly any of it, and an embossing tool has no ink.
   if (control.key !== "pen" && scene.draw !== "nothing" && !scene.embosses && ["highlighter", "embossing-tool"].includes(changes.pen ?? settings.pen)) {
+    changes.pen = "fountain-pen";
+  }
+
+  // Of these, graphite follows only the width.
+  if (!["pen", "lead", "nibWidth"].includes(control.key) && scene.draw !== "nothing" && (changes.pen ?? settings.pen) === "pencil") {
     changes.pen = "fountain-pen";
   }
 

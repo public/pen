@@ -34,7 +34,7 @@ export function describeScene(settings, { view, scatterTaps, progress = 0 }) {
   const elevation = (settings.lightElevation * Math.PI) / 180;
   const warmth = settings.warmth;
   // Low light spreads thinly over the page; open up the exposure as a camera would.
-  const brightness = settings.brightness * Math.pow(Math.max(Math.sin(elevation), 0.2) / 0.72, -0.65);
+  const brightness = settings.brightness * Math.pow(Math.max(Math.sin(elevation), 0.08) / 0.72, -0.65);
   // Pressing as on Rhodia leaves about a third of the small bumps.
   const roughness = settings.tooth * (1 - 0.65 * settings.pressing);
 

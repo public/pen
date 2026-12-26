@@ -1,4 +1,5 @@
 import { HIGHLIGHTER_TIP } from "../simulation/felt-nib.js";
+import { LEADS } from "../simulation/pencil.js";
 
 /** A highlighter moves slowly and evenly, and writes nothing readable in small letters. */
 export const HIGHLIGHTER_HAND = { pace: 0.6, pressureVariation: 0, letterSize: 14 };
@@ -60,7 +61,13 @@ export const PEN_PRESETS = [
   { name: "Fineliner, black", short: "Fineliner", values: { ...describeFeltTip("#1b1b20"), nibWidth: 0.4 } },
   { name: "Highlighter, yellow", short: "Highlighter", nameInLink: "yellow-highlighter", values: describeHighlighter("#f3f768") },
   { name: "Highlighter, pink", short: "Highlighter", nameInLink: "pink-highlighter", values: describeHighlighter("#ff9ccb") },
+  ...Object.keys(LEADS).map((lead) => ({ name: `Pencil, ${lead}`, short: lead, values: describePencil(lead) })),
 ];
+
+/** Graphite has none of what an ink has. */
+function describePencil(lead) {
+  return { pen: "pencil", lead, nibWidth: 0.5, sheen: 0, recedingAngle: 0, letterSize: 7 };
+}
 
 function describeRollerball(inkColor) {
   return { pen: "rollerball", inkColor, strength: 1, thickColor: "#808080", sheen: 0, dyeSplit: 0, recedingAngle: 0, dryingTime: 4, soaking: 1.6, nibWidth: 0.5, flow: 0.4 };
@@ -84,7 +91,7 @@ function describeHighlighter(highlightColor) {
 }
 
 export const PEN_PRESET_KEYS = [
-  "pen", "opacity", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
+  "pen", "lead", "opacity", "nibWidth", "stub", "nibAngle", "tipThickness", "corners", "flex", "flow", "feedSpeed", "pressureFlow", "skipping", "impression", "inkColor", "strength", "deepening", "thickColor", "dryingTime",
   "recedingAngle", "edgeDarkening", "dyeSplit", "soaking", "spreading", "sheen", "sheenColor", "shimmer", "highlightWords", "highlightColor", "highlightWidth", "fluorescence", "smearing",
   "pressure", "pressureVariation", "downstrokes", "slant", "pace", "letterSize", "wetTool",
 ];

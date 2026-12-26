@@ -70,7 +70,7 @@ export function keepPenLines(plot) {
 const LOOK_NUMBERS = {
   paperWeight: [40, 300], seeThrough: [0, 1], absorbency: [0, 1], feathering: [0, 1], wicking: [0, 0.15], whiskers: [0, 0.8], tooth: [0, 1], toothSize: [0.12, 1.2], pressing: [0, 1], mottle: [0, 3], fibreLength: [0.4, 8],
   fibreWidth: [15, 45], fibreAlignment: [0, 1], fibres: [0, 1], strands: [0, 1.5], gloss: [0, 1], softness: [0, 1], laid: [0, 1], scatter: [0, 0.5],
-  lightAzimuth: [0, 360], lightElevation: [12, 88], lightSize: [0.03, 1], brightness: [0, 1.6], warmth: [0, 1], fill: [0.05, 1.4], backlight: [0, 1],
+  lightAzimuth: [0, 360], lightElevation: [5, 88], lightSize: [0.03, 1], brightness: [0, 1.6], warmth: [0, 1], fill: [0.05, 1.4], backlight: [0, 1],
 };
 const LOOK_WORDS = { ruling: ["none", "lines", "dots", "grid"], room: ["plain", "window", "lamp", "studio"] };
 

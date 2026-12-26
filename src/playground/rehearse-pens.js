@@ -68,6 +68,7 @@ export function deleteScratchSheet(gl, sheet) {
   const { wetTiles } = sheet;
 
   sheet.cover.release();
+  sheet.graphite.clear();
   sheet.finish.clear();
   sheet.drying.clear();
 

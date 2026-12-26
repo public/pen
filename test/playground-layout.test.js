@@ -179,7 +179,7 @@ test("every tool starts from a preset of its own, and remembers how it was left"
   const storage = createStorage();
   const memory = new ToolMemory(storage);
 
-  assert.equal(TOOLS.length, 9);
+  assert.equal(TOOLS.length, 10);
 
   for (const { id, starts } of TOOLS) {
     assert.ok(PEN_PRESETS.some(({ name }) => name === starts), `${starts} is a preset`);
@@ -361,4 +361,27 @@ test("style.css spends almost no raw lengths: what is left is the paper's data a
   const raw = [...withoutComments.matchAll(/(?<![\w.-])\d+(?:\.\d+)?(?:px|rem|em|vh|svh|dvh|vw|%|ch)\b/g)];
 
   assert.ok(raw.length <= 30, `style.css has ${raw.length} raw lengths, not the ~30 it started with`);
+});
+
+test("the pencil has a preset for each grade, and softer or harder pressed ones leave more", () => {
+  const presets = PEN_PRESETS.filter(({ values }) => values.pen === "pencil");
+
+  assert.deepEqual(presets.map(({ values }) => values.lead), ["4H", "2H", "HB", "B", "2B", "4B", "6B"]);
+
+  const leads = presets.map(({ values }) => PENS.pencil.delivery({ ...DEFAULT_SETTINGS, ...values }).lead);
+
+  leads.slice(1).forEach(({ wear }, index) => assert.ok(wear > leads[index].wear));
+
+  const [narrow, usual] = [0.25, 0.5].map((nibWidth) => PENS.pencil.delivery({ ...DEFAULT_SETTINGS, nibWidth }).lead);
+
+  assert.equal(usual.squeeze, 1);
+  assert.equal(narrow.squeeze, 4, "the same force on a quarter of the area");
+  assert.deepEqual(PENS.pencil.delivery({ ...DEFAULT_SETTINGS, nibWidth: 0.5, lead: "9Z" }).lead, usual, "a grade it does not know is an HB");
+});
+
+test("Text can be written with a pencil, which keeps its grade", () => {
+  const memory = new ToolMemory(createStorage());
+
+  memory.keep("pencil", { ...DEFAULT_SETTINGS, ...memory.recall("pencil"), lead: "4B" });
+  assert.deepEqual([memory.recall("handwriting").pen, memory.recall("handwriting").lead], ["pencil", "4B"]);
 });

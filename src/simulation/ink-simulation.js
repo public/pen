@@ -11,6 +11,7 @@ import { LAID_LINES, NOISE } from "./paper-fibres.js";
 import { PaperStrands } from "./paper-strands.js";
 import { FIBRE_UPTAKE, SURFACE_TILE_MM, PaperSurface } from "./paper-surface.js";
 import { SQUAREST, TOUCHING, findNibReach } from "./pen-contact.js";
+import { GRAPHITE_REPELS, GraphiteLayer, rubLead } from "./graphite.js";
 import { InkMover } from "./moved-ink.js";
 import { SheetLayer } from "./sheet-layer.js";
 import { GRID_VERTEX, WetTiles } from "./wet-tiles.js";
@@ -143,6 +144,7 @@ flat in vec4 v_amount;
 uniform vec2 u_page;
 uniform float u_cell;
 uniform float u_streaks;
+uniform vec2 u_streaksPerMm;
 uniform float u_wicking;
 out vec4 o_contact;
 ${FIBRE_UPTAKE}
@@ -181,7 +183,7 @@ void main() {
   }
 
   // Parts of a worn felt tip hold less ink, which leaves streaks along the line.
-  float streak = 1.0 - u_streaks * (0.6 * streakNoise(local.x * 2.7 + 40.0) + 0.4 * streakNoise(local.x * 9.0 + 80.0));
+  float streak = 1.0 - u_streaks * (0.6 * streakNoise(local.x * u_streaksPerMm.x + 40.0) + 0.4 * streakNoise(local.x * u_streaksPerMm.y + 80.0));
   float seconds = v_amount.x * touch * streak;
 
   // A rounded tip sinks deepest in the middle, and the sheet bends down towards it. The power gives the width at half depth
@@ -549,6 +551,11 @@ ${DRYING_INK}
 ${WETTED_SHARE}
 ${DRAWN_IN}
 ${TOUCHING}
+${GRAPHITE_REPELS}
+
+// How much less ink a thick layer of graphite takes from a pen, and lets soak into the paper. Most of it stays on top and dries there. Guesses.
+const float REFUSES_INK = 0.25;
+const float KEEPS_DRY = 0.95;
 
 // Inks that split into colours leave some of their dye behind as they soak on.
 vec3 dyeMobility(float dyeSplit) {
@@ -629,6 +636,7 @@ void main() {
   float dosesArriving = 0.0;
   float glowArriving = 0.0;
   float dent = texelFetch(u_dents, here, 0).r;
+  float repelled = repelledAt(here);
 
   vec4 shapes = texelFetch(u_shape, here, 0);
   FlowingInk ink = flowingInkAt(here);
@@ -716,7 +724,7 @@ void main() {
   if (contact.x > 0.0) {
     float pressure = contact.y / contact.x;
 
-    float reached = contact.a * touchingShare(contact, paper.r, u_skipping);
+    float reached = contact.a * touchingShare(contact, paper.r, u_skipping) * (1.0 - REFUSES_INK * repelled);
     // Pressing opens the slit in the nib, which then leaves a deeper film.
     // Easing off starves the line more than bearing down floods it.
     float bearing = pressure * 2.0 - 1.0;
@@ -775,7 +783,7 @@ void main() {
   }
 
   if (film > 0.0) {
-    float absorption = drying.absorption + SOAKED_THROUGH * ink.bleed * saturation * saturation;
+    float absorption = (drying.absorption + SOAKED_THROUGH * ink.bleed * saturation * saturation) * (1.0 - KEEPS_DRY * repelled);
     float soaked = min(film, absorption * (0.5 + 0.5 * paper.g) * (1.0 - 0.6 * dent) * max(0.0, coverage - saturation) * u_dt);
     float share = soaked / film;
 
@@ -833,6 +841,8 @@ uniform sampler2D u_suspended;
 uniform sampler2D u_mobile;
 uniform sampler2D u_fixed;
 uniform sampler2D u_dents;
+uniform sampler2D u_graphite;
+uniform bool u_hasGraphite;
 uniform sampler2D u_coverColor;
 uniform sampler2D u_coverAmounts;
 uniform sampler2D u_coverBelow;
@@ -926,6 +936,13 @@ void main() {
 
       o_cover = vec4(cover.rgb / cover.a * (ink + fluoresce(ink) * glow * FLUORESCENT_YIELD), 1.0) * amounts.x * cover.a;
     }
+  }
+
+  // Seen from above, only a gel that was written over it hides graphite.
+  if (u_hasGraphite) {
+    vec4 graphite = texelFetch(u_graphite, here, 0);
+
+    o_surface.g = graphite.r * mix(1.0 - o_cover.a, 1.0, graphite.b);
   }
 }`;
 
@@ -1121,6 +1138,9 @@ const RESTING_SPEED = 8;
 
 const LIGHT_REACH_MM = 1.5;
 
+/** Seconds after which no ink is wet enough for a pencil to drag. */
+const LONGEST_WET = 30;
+
 export class InkSimulation {
   constructor(gl) {
     this.gl = gl;
@@ -1166,6 +1186,9 @@ export class InkSimulation {
     this.changedAreas = [];
     this.bentSheet = new BentSheet(gl);
     this.inkMover = new InkMover(gl);
+    /** When a pen last touched the sheet, by the simulation's clock. */
+    this.inkedAt = -Infinity;
+    this.graphite = new GraphiteLayer(gl);
     this.emptyArray = gl.createVertexArray();
     this.stampArray = gl.createVertexArray();
     this.stampBuffer = gl.createBuffer();
@@ -1247,6 +1270,7 @@ export class InkSimulation {
 
     this.opticsTarget = this.createOpticsTarget();
     this.cover.resize(width, height, (textures, target) => this.copyTextures(textures, target));
+    this.graphite.resize(this, width, height);
     this.finish.resize(width, height, (textures, target) => this.copyTextures(textures, target));
     this.drying.kept.resize(width, height, (textures, target) => this.copyTextures(textures, target));
 
@@ -1285,6 +1309,11 @@ export class InkSimulation {
     this.drawGrid(this.copyProgram, target, null, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth, u_exact: exact ? 1 : 0, u_offset: [0, 0] }, viewport);
   }
 
+  /** Copies the tiles in use within an area to the same place in another target. */
+  copyTiles([first, second = first, third = first, fourth = first], target, area) {
+    this.drawGrid(this.copyProgram, target, area, { u_water: first, u_suspended: second, u_mobile: third, u_fixed: fourth, u_exact: 1, u_offset: [0, 0] });
+  }
+
   /** Copies a same-size part of one target into another, adding an offset to the destination coordinates. */
   copySubrect([first, second = first, third = first, fourth = first], target, offsetX, offsetY, viewport) {
     const { gl } = this;
@@ -1303,6 +1332,8 @@ export class InkSimulation {
       u_fixed: fourth,
       u_exact: 1,
       u_offset: [offsetX, offsetY],
+      // The last copy may have been of single tiles.
+      u_skipDry: false,
     });
     gl.bindVertexArray(this.emptyArray);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -1407,6 +1438,7 @@ export class InkSimulation {
     const { gl } = this;
 
     this.recording?.changePaper(settings);
+    this.graphite.paper = { ...settings };
 
     this.paperSurface.make(settings);
     this.paperStrands.make(this.page, settings);
@@ -1440,6 +1472,8 @@ export class InkSimulation {
     this.changedAreas = [];
     this.bentSheet.flatten(this.page);
     this.cover.release();
+    this.graphite.clear();
+    this.inkedAt = -Infinity;
     this.finish.clear();
     this.drying.clear();
     this.wetTiles.fill(0);
@@ -1534,7 +1568,7 @@ export class InkSimulation {
       const goesOn = lastStamp && this.clock - lastStamp.at < 0.1 && Math.hypot(x - lastStamp.x, y - lastStamp.y) < footprint.across;
 
       // `came` is where the tip was before, so that a smear has no gaps.
-      this.touch = { came: goesOn ? { x: lastStamp.x, y: lastStamp.y } : { x, y }, from: { x, y }, to: { x, y }, footprint, seconds: 0 };
+      this.touch = { goesOn, came: goesOn ? { x: lastStamp.x, y: lastStamp.y } : { x, y }, from: { x, y }, to: { x, y }, footprint, seconds: 0 };
     }
 
     this.touch.to = { x, y };
@@ -1733,6 +1767,10 @@ export class InkSimulation {
 
     this.squeezeFibres(delivery);
 
+    if (delivery.lead) {
+      rubLead(this.stampData, this.stampCount, STAMP_FLOATS, this.touch.goesOn ? this.touch.came : null, delivery.lead);
+    }
+
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.contactTarget.framebuffer);
     gl.viewport(0, 0, this.width, this.height);
     gl.enable(gl.SCISSOR_TEST);
@@ -1752,7 +1790,8 @@ export class InkSimulation {
       u_cell: this.cell,
       u_pile: this.paperSurface.pile,
       u_streaks: delivery.streaks,
-      u_wicking: physics.wicking * delivery.liquidShare,
+      u_streaksPerMm: delivery.streaksPerMm ?? [2.7, 9],
+      u_wicking: delivery.lead ? 0 : physics.wicking * delivery.liquidShare,
     });
     gl.bindVertexArray(this.stampArray);
     gl.colorMask(true, true, false, true);
@@ -1943,7 +1982,7 @@ export class InkSimulation {
   }
 
   /** Moves the ink under a finger or in someone's breath, before it flows by itself. */
-  moveInk(seconds, { smears }) {
+  moveInk(seconds, { smears, drags }) {
     const { blow } = this;
 
     this.blow = null;
@@ -1959,6 +1998,16 @@ export class InkSimulation {
 
       this.work({ from: came, to, radius: footprint.across, strength: smears, seconds, isBlown: false });
       this.stampCount = 0;
+    }
+
+    if (this.stampCount > 0) {
+      if (!drags) {
+        this.inkedAt = this.clock;
+      } else if (this.clock - this.inkedAt < LONGEST_WET) {
+        const { came, to, footprint } = this.touch;
+
+        this.work({ from: came, to, radius: footprint.across, strength: drags, seconds, isBlown: false, onlyWet: true });
+      }
     }
   }
 
@@ -2085,6 +2134,7 @@ export class InkSimulation {
         u_mobile: mobile,
         u_fixed: fixed,
         u_paper: this.paperTarget.textures[0],
+        ...this.graphite.describe(),
         u_contact: this.contactTarget.textures[0],
         u_shape: this.shape.textures[0],
         u_depositing: depositing && step === 0 ? 1 : 0,
@@ -2119,8 +2169,12 @@ export class InkSimulation {
     }
 
     // Highlighter is clear, so the looks of the ink under it still show.
-    if (depositing && this.finish.hasKept && !delivery.felt) {
+    if (depositing && this.finish.hasKept && !delivery.felt && !delivery.lead) {
       this.finish.kept.writeOver(this, area, delivery);
+    }
+
+    if (depositing && (delivery.lead || delivery.fullFilm > 0)) {
+      this.graphite.change(this, area, delivery);
     }
 
     if (depositing && delivery.cover) {
@@ -2161,6 +2215,7 @@ export class InkSimulation {
       u_mobile: mobile,
       u_fixed: fixed,
       u_dents: this.dents.textures[0],
+      ...this.graphite.describe(),
       u_coverColor: this.cover.textures[0],
       u_coverAmounts: this.cover.textures[1],
       u_coverBelow: this.cover.textures[2],
@@ -2178,6 +2233,8 @@ export class InkSimulation {
     const batched = Boolean(gl.beginBatch);
     if (batched) gl.beginBatch();
     try {
+      this.graphite.average(gl, changed);
+
       for (const texture of this.opticsTarget.textures) {
         gl.bindTexture(gl.TEXTURE_2D, texture);
         if (gl.isWebGpu && changed) {

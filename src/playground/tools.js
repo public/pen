@@ -1,4 +1,4 @@
-/** The nine tools of the rail. A tool is a kind of pen, a wet tool, or the hand that writes a text, and each remembers how you left it. */
+/** The ten tools of the rail. A tool is a kind of pen, a wet tool, or the hand that writes a text, and each remembers how you left it. */
 import { PEN_PRESETS, PEN_PRESET_KEYS } from "../presets/pen-presets.js";
 import { nameNib } from "../simulation/felt-nib.js";
 import { DEFAULT_SETTINGS } from "./settings.js";
@@ -7,14 +7,18 @@ const STORAGE_KEY = "pen-playground-tools";
 /** What Text keeps of its own when it takes up another pen: how the hand writes. */
 export const HAND_KEYS = ["slant", "pace", "letterSize", "highlightWords", "highlightColor", "highlightWidth"];
 /** Text is written with the last of these that you used. The others leave no ink, or a band too broad for letters. */
-const WRITING_PENS = ["fountain-pen", "rollerball", "gel", "felt-tip"];
+const WRITING_PENS = ["fountain-pen", "rollerball", "gel", "felt-tip", "pencil"];
 
-/** `main` are the settings that stay in view. The rest are under "All nib and ink settings". `starts` names the preset it starts with. */
+/**
+ * `main` are the settings that stay in view. The rest are under "All nib and ink settings". `starts` names the preset it starts with, and `uses`
+ * lists all nib and ink settings of a tool that has few of them.
+ */
 export const TOOLS = [
   { id: "fountain-pen", label: "Fountain", title: "Fountain pen", starts: "Royal blue", main: ["nibWidth", "flex", "flow", "inkColor"] },
   { id: "rollerball", label: "Rollerball", title: "Rollerball", starts: "Rollerball, black", main: ["nibWidth", "flow", "inkColor"] },
   { id: "gel", label: "Gel pen", title: "Gel pen", starts: "Gel, pink", main: ["nibWidth", "opacity", "inkColor"] },
   { id: "felt-tip", label: "Felt tip", title: "Felt tip", starts: "Felt tip, green", main: ["nibWidth", "tipThickness", "corners", "fluorescence", "inkColor"] },
+  { id: "pencil", label: "Pencil", title: "Pencil", starts: "Pencil, HB", main: ["lead", "nibWidth"], uses: ["lead", "nibWidth", "impression"], note: "Press harder or go over it again for darker graphite." },
   { id: "embossing-tool", label: "Embossing", title: "Embossing tool", starts: "Embossing tool", main: ["nibWidth", "impression"], note: "Presses a groove without ink. Low light shows it best." },
   { id: "handwriting", label: "Text", title: "Text", starts: "Royal blue", main: ["letters", "letterSize", "slant"], note: "Writes your words on the page with a simulated hand." },
   { id: "water", label: "Water brush", title: "Water brush", starts: "Water brush", main: ["wetRadius", "wetStrength"], wet: true, note: "Wets the paper and loosens the ink already there." },

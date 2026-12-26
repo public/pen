@@ -1,3 +1,4 @@
+import { GRAPHITE_FLAKES } from "../simulation/graphite.js";
 import { SPRINGING_DIP } from "../simulation/bent-sheet.js";
 import { createProgram, createTarget, createTexture, deleteTarget, setUniforms } from "../simulation/gl.js";
 import { FLUORESCENCE } from "../simulation/ink-mixing.js";
@@ -123,6 +124,14 @@ const float CLUMPING = 0.2;
 // Share of light that crosses a white office sheet. The lamp behind is as bright as leaves room above that sheet for thin spots.
 const float OFFICE_LIGHT_THROUGH = 0.2;
 const float BACKLIT_WHITE = 0.72;
+// Graphite: the light it scatters back, how much it mirrors head-on, and how blurred that is. Judged by eye, as no measured gloss of pencil lines was found.
+const vec3 GRAPHITE_COLOR = vec3(0.036, 0.036, 0.038);
+const float GRAPHITE_MIRRORS = 0.13;
+const float GRAPHITE_MATT = 0.42;
+// Some of the light that enters the paper between flakes ends up under them. About how wide they are, in mm.
+const float FLAKE_MM = 0.03;
+uniform float u_evenedOut;
+uniform sampler2D u_graphite;
 // Loose strands: how far they stand out, how much paler they are, and how much less ink they hold than the paper around them. Guesses from photos.
 const float STRAND_HEIGHT_MM = 0.012;
 const float STRAND_PALENESS = 0.55;
@@ -461,6 +470,7 @@ vec3 encode(vec3 color) {
 }
 
 vec3 toDisplay(vec3 color, vec3 glowing);
+${GRAPHITE_FLAKES}
 
 // Returns the colour to show, already encoded for the display. A cutout's colour is multiplied by its opacity.
 vec3 shadePaper(vec2 point, out float opacity) {
@@ -616,8 +626,21 @@ vec3 shadePaper(vec2 point, out float opacity) {
     cover *= sharp * (1.0 - u_fade);
   }
 
-  float hiding = cover.a;
-  vec3 pigment = cover.rgb;
+  float leadedAround = surface.y * (1.0 - u_fade);
+  float leaded = 0.0;
+  // What the ink lying on top of the graphite lets through.
+  vec3 overLead = vec3(1.0);
+  float inkedOver = 0.0;
+
+  if (leadedAround > 0.0) {
+    inkedOver = clamp(textureLod(u_graphite, uv, baseLevel).a, 0.0, 1.0);
+    overLead = mix(vec3(1.0), ink, inkedOver);
+    leaded = flakesAt(bumps.x - paperSurface(point, max(u_evenedOut, u_pixelSize * 0.7)).x, leadedAround);
+    reflectance *= 1.0 - leadedAround * u_scatterLength / (u_scatterLength + FLAKE_MM);
+  }
+
+  float hiding = 1.0 - (1.0 - cover.a) * (1.0 - leaded);
+  vec3 pigment = mix(cover.rgb, GRAPHITE_COLOR * overLead, leaded);
   reflectance *= 1.0 - hiding;
 
   // The dye is lit as part of the paper under the liquid, so diffuse light follows the paper's slope.
@@ -723,10 +746,13 @@ ${normals === "shine" ? "  return normal;" : ""}
   float facing = max(dot(normal, VIEW), 0.0);
   vec3 bounce = reflect(-VIEW, normal);
   vec3 base = mix(vec3(mix(0.04, 0.02, wet)), sheenColor * 0.36, crust);
+  // Its own shine crosses the ink on top twice, and the dried ink adds a little.
+  base = mix(base, GRAPHITE_MIRRORS * overLead * overLead + 0.04 * inkedOver, leaded * (1.0 - wet));
   float sheet = mix(mix(0.6, 0.4, dent), 0.15, u_gloss);
   // Liquid is nearly a mirror. With no room to reflect, a slightly rough one avoids harsh glints.
   float liquid = u_room > 0 ? mix(0.015, 0.06, showing) : mix(0.05, 0.09, showing);
   float matt = mix(mix(sheet, mix(0.35, 0.18, u_gloss), dried), 0.28, crust);
+  matt = mix(matt, GRAPHITE_MATT, leaded);
   // Bumps too small to see at this size still spread the reflection.
   float hidden = max(bumps.w - dot(bumps.yz, bumps.yz), 0.0) * pow((1.0 - 0.6 * u_gloss) * showing, 2.0);
   matt = sqrt(min(matt * matt + hidden, 1.0));
@@ -906,6 +932,8 @@ export class SceneRenderer {
       u_pile: simulation.paperSurface.pile,
       u_strands: simulation.paperStrands.texture,
       ...simulation.bentSheet.describe(),
+      u_graphite: simulation.graphite.kept.textures[0],
+      ...simulation.graphite.describeFlakes((page.width / view.zoom / width) * 0.7),
       u_page: [page.width, page.height],
       u_reflectedRoom: this.reflectedRoom.texture,
       u_changedOnly: false,

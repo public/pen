@@ -15,7 +15,8 @@ export const CONTROL_GROUPS = [
     title: "Nib",
     pen: true,
     controls: [
-      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["felt-tip", "Felt tip"], ["highlighter", "Highlighter"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A felt tip gives a little when pressed, and leaves darker dots where it rests. A highlighter is a broad felt tip that draws an even band. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
+      { key: "pen", label: "Pen", type: "choice", options: [["fountain-pen", "Fountain pen"], ["rollerball", "Liquid rollerball"], ["gel", "Gel pen"], ["felt-tip", "Felt tip"], ["highlighter", "Highlighter"], ["pencil", "Pencil"], ["embossing-tool", "Embossing tool"]], hint: "Fountain pen lines change with pressure, angle and speed. A rollerball draws an even line with thin ink. Gel ink is thick and mostly stays where it is put. A felt tip gives a little when pressed, and leaves darker dots where it rests. A highlighter is a broad felt tip that draws an even band. An embossing tool has no ink: it presses a deep groove and drags wet ink along" },
+      { key: "lead", label: "Grade", type: "choice", options: ["4H", "2H", "HB", "B", "2B", "4B", "6B"].map((lead) => [lead, lead]), hint: "Pencil only. H leads are hard and draw pale lines. B leads are soft and draw dark, grainy ones" },
       { key: "nibWidth", label: "Width", min: 0.15, max: 3, bandMax: 10, step: 0.05, unit: "mm", hint: "How wide a line the pen draws at medium pressure. A flat felt tip, like most highlighters have, is the same width whatever the pressure" },
       { key: "stub", label: "Stub", min: 0, max: 1, step: 0.01, hint: "Fountain pen only. Flattens a round nib into a broad edge, so lines are wide in one direction and thin in the other" },
       { key: "nibAngle", label: "Edge angle", min: -90, max: 90, step: 1, unit: "°", hint: "0° stands the edge upright; -90° and 90° lay it flat, and angles between turn it. Needs some stub on a fountain pen, or a felt tip thinner than it is wide" },
@@ -158,7 +159,7 @@ export const CONTROL_GROUPS = [
     light: true,
     controls: [
       { key: "lightAzimuth", label: "Direction", min: 0, max: 360, step: 1, unit: "°", hint: "Where the light comes from: 0 is the right, 90 the top, 180 the left and 270 the bottom" },
-      { key: "lightElevation", label: "Height", min: 12, max: 88, step: 1, unit: "°", hint: "How high the light is. Low light shows grooves and paper grain, 88 is almost straight above" },
+      { key: "lightElevation", label: "Height", min: 5, max: 88, step: 1, unit: "°", hint: "How high the light is. Low light shows grooves and paper grain, 88 is almost straight above" },
       { key: "lightSize", label: "Light size", min: 0.03, max: 1, step: 0.01, hint: "A small light gives sharp shadows and highlights, a large one gives soft ones" },
       { key: "room", label: "Reflected room", type: "choice", options: [["plain", "Plain"], ["window", "Window"], ["lamp", "Round lamp"], ["studio", "Studio photo"]], hint: "What wet ink and glossy paper reflect" },
       { key: "brightness", label: "Brightness", min: 0, max: 1.6, step: 0.01, hint: "How strong the main light is" },

@@ -1,6 +1,6 @@
 import { SAMPLES_PER_SECOND } from "../../hand/pen-motion.js";
 import { describeLine, findFootprint, findNibReach } from "../../simulation/pen-contact.js";
-import { PENS, inkColourOf, isBandPen, widthKeyOf } from "../../simulation/pens.js";
+import { PENS, inkColourOf, isBandPen, leavesLine, widthKeyOf } from "../../simulation/pens.js";
 import { describeWordHighlighter } from "../../simulation/felt-nib.js";
 import { highlighter } from "../../simulation/highlighter.js";
 import { rgbOf, toLin } from "./lite-svg.js";
@@ -125,7 +125,7 @@ function describeNib(medium, settings, pressure, direction, turn) {
 function findStyle(performance, settings, time) {
   const { toolSettings, medium } = mediumAt(performance, settings, time);
 
-  if (!medium || !(medium.delivery(toolSettings).fullFilm > 0)) {
+  if (!medium || !leavesLine(medium, toolSettings)) {
     // an embossing tool, or a pen run dry, leaves no ink for this renderer
     return null;
   }
@@ -326,7 +326,7 @@ export function createPenRecorder() {
   }
 
   function penDown(from, to, seconds, penPressure, toolSettings, medium, turn = 0) {
-    if (!medium || !(medium.delivery(toolSettings).fullFilm > 0) || seconds <= 0) {
+    if (!medium || !leavesLine(medium, toolSettings) || seconds <= 0) {
       return;
     }
 

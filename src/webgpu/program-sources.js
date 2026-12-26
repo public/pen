@@ -7,6 +7,7 @@ import * as finish from "../simulation/ink-finish.js";
 import * as wet from "../simulation/wet-tiles.js";
 import * as surface from "../simulation/paper-surface.js";
 import * as bent from "../simulation/bent-sheet.js";
+import * as graphite from "../simulation/graphite.js";
 import * as moved from "../simulation/moved-ink.js";
 import * as kept from "../simulation/kept-layer.js";
 import * as scene from "../renderer/scene-renderer.js";
@@ -31,6 +32,7 @@ export function programSources() {
   pair("wetTool", G, ink.WET_TOOL_FRAGMENT);
   pair("moveInk", G, moved.MOVE_FRAGMENT);
   pair("wearCover", G, moved.WEAR_FRAGMENT);
+  pair("graphite", G, graphite.GRAPHITE_FRAGMENT);
   pair("feltCarry", V, felt.CARRY_FRAGMENT);
   pair("dryingKeep", G, drying.KEEP_FRAGMENT);
   pair("finishKeep", G, finish.KEEP_FRAGMENT);

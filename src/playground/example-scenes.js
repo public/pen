@@ -31,6 +31,7 @@ const HIGHLIGHT = { draw: "highlight", text: "run", tall: 2.4, needs: { highligh
 
 export const EXAMPLE_SCENES = {
   pen: { ...VERY_CLOSE, across: 7, set: { highlightWidth: 1.2 }, note: "a narrow tip for the highlighter" },
+  lead: { ...VERY_CLOSE, across: 7, samples: ["4H", "HB", "6B"], set: { pen: "pencil", nibWidth: 0.5 }, dry: 0.5 },
   nibWidth: { draw: "wave", across: 22, lifeSize: true },
   stub: { ...LETTERS, needs: { pen: "fountain-pen", nibWidth: 1.2 }, liquidInk: true },
   corners: { ...VERY_CLOSE, samples: [-1, 0, 1], set: { nibWidth: 1.6 } },
