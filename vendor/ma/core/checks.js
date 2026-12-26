@@ -22,17 +22,26 @@ export function onRhythm(el) {
     const n = Math.round(units);
     return { height, h, units, ok: Math.abs(height - n * h) < 0.5 + n / 64 && n > 0 };
 }
-/** a computed colour as [r, g, b, alpha] */
+/** a CSS colour in any space the browser reads (oklab(), lch(), color(display-p3 …), a name) as sRGB
+    [r, g, b, alpha], 0 to 255 and 0 to 1; one outside sRGB is clipped to it, as an sRGB screen shows it.
+    Throws on what is no colour: an unread colour must not pass a check. */
 export function rgb(c) {
-    const probe = document.createElement('div');
-    probe.style.color = c;
-    document.body.append(probe);
-    const v = getComputedStyle(probe).color;
-    probe.remove();
-    const m = v.match(/[\d.]+/g).map(Number);
-    if (v.startsWith('color(srgb'))
-        return [m[0] * 255, m[1] * 255, m[2] * 255, m[3] ?? 1];
-    return [m[0], m[1], m[2], m[3] ?? 1];
+    /* the browser converts, by relative colour syntax: the computed value is color(srgb …), unrounded.
+       A value that only turns out invalid once computed (var(--nope)) inherits the wrapper's black,
+       which isn't color(srgb …), so it can't pass for a colour that was read */
+    const wrap = document.createElement('div'), probe = document.createElement('div');
+    wrap.style.color = '#000';
+    probe.style.color = `color(from ${c} srgb r g b / alpha)`;
+    wrap.append(probe);
+    document.body.append(wrap);
+    const v = probe.style.color && getComputedStyle(probe).color;
+    wrap.remove();
+    if (!v.startsWith('color(srgb '))
+        throw new Error(`ma: can't read the colour "${c}"`);
+    /* `none` reads as 0 */
+    const [r, g, b, a = 1] = v.slice('color(srgb '.length, -1).split(/[\s/]+/).map(n => Math.min(1, Math.max(0, Number(n) || 0)));
+    const byte = (x) => Math.round(x * 255000) / 1000;
+    return [byte(r), byte(g), byte(b), a];
 }
 /** a colour with alpha laid over an opaque one */
 export function over(top, under) {
@@ -41,9 +50,11 @@ export function over(top, under) {
 }
 const lin = (v) => (v /= 255, v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
 export const luminance = (c) => { const [r, g, b] = rgb(c); return .2126 * lin(r) + .7152 * lin(g) + .0722 * lin(b); };
-/** WCAG contrast between two colours */
+/** WCAG contrast of a colour (text, an edge) on a background; alpha counts: the background is laid over
+    white and the colour over that */
 export function contrast(a, b) {
-    const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
+    const under = over(b, '#fff');
+    const [x, y] = [luminance(over(a, under)), luminance(under)].sort((p, q) => q - p);
     return (x + .05) / (y + .05);
 }
 /** the colour a custom property resolves to on an element */
@@ -94,6 +105,7 @@ const label = (el) => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (e
 /**
  * Checks a page as rendered and returns what fails, empty when it passes:
  * - contrast: every element with its own visible text against its backdrop, under `floor` (4.5);
+ *   wholly transparent text isn't measured;
  * - rhythm: every block-level ma component (ma-*) and ma part (class .ma-*) whose height isn't a
  *   whole number of half-baselines (a part an app marks data-ma-free is exempt);
  * - overflow: the page scrolls sideways, or an element reaches past the window's edge (not inside a
@@ -113,7 +125,8 @@ export function checkPage(root = document.body, { floor = 4.5 } = {}) {
         if (!box.width || !box.height)
             continue;
         const text = Array.from(el.childNodes).some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim());
-        if (text && cs.opacity !== '0') {
+        /* wholly transparent text shows nothing itself: something else draws the words (ma-mix's colour layers) */
+        if (text && cs.opacity !== '0' && rgb(cs.color)[3] > 0) {
             const ratio = contrast(cs.color, backdrop(el));
             if (ratio < floor)
                 fail('contrast', el, `${label(el)}: text ${ratio.toFixed(2)}:1, under ${floor}:1`);

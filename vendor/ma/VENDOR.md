@@ -1,7 +1,7 @@
 # ma, vendored
 
 ma, Alex Stapleton's design system for Lit, copied unchanged from its repository on the forge at
-commit `932cfdfa1439faab5e2c1e7457dabc549b564a7e` (2026-12-26). MIT ([LICENSE](LICENSE)); the fonts in `fonts/` are under the SIL Open
+commit `8eae201fd683ce883d308d5861e287557f4502a1` (2026-12-26). MIT ([LICENSE](LICENSE)); the fonts in `fonts/` are under the SIL Open
 Font License 1.1 (`fonts/*-OFL.txt`).
 
 The playground's interface is built on it: `ma.css` and `styles/` (tokens, base, layout,
@@ -15,7 +15,7 @@ changing ma and is left out. Don't edit these files: change ma, then copy it aga
 
 ## Files (sha256)
 
-- `core/checks.js` 37c2572fb0e9322f
+- `core/checks.js` 98274b2cab88f79f
 - `DESIGN.md` 6426e3b395d7312c
 - `docs/explanation/foundation.md` 3103b5c7a3b58f78
 - `docs/explanation/motion.md` 28ea77be1633f520
@@ -33,7 +33,7 @@ changing ma and is left out. Don't edit these files: change ma, then copy it aga
 - `docs/how-to/serve-under-a-strict-csp.md` 5ac93acc2b47eda5
 - `docs/how-to/use-ma-in-an-app.md` 5d812f1956ec2b9f
 - `docs/reference/components.md` ef82bf0ee1a931cb
-- `docs/reference/core.md` 9a63a601830e6b01
+- `docs/reference/core.md` 7fe67f6a33d9f9e5
 - `docs/reference/css.md` f7ae2409fc700ea5
 - `docs/reference/ink-lite.md` 76233885adf009dd
 - `docs/reference/tokens.md` 38dbc984e2982b5c

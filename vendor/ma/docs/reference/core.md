@@ -792,13 +792,15 @@ helpers back ma's tests.
 
 | Export | Returns |
 | --- | --- |
-| `checkPage(root = document.body, { floor = 4.5 })` | `Finding[]`, empty when the page passes: text under the contrast `floor` against its backdrop; an ma component (`ma-*`) or part (`.ma-*`) whose height isn't a whole number of half-baselines; the page scrolling sideways, or an element reaching past the window. |
+| `checkPage(root = document.body, { floor = 4.5 })` | `Finding[]`, empty when the page passes: text under the contrast `floor` against its backdrop (wholly transparent text, drawn by something else, isn't measured); an ma component (`ma-*`) or part (`.ma-*`) whose height isn't a whole number of half-baselines; the page scrolling sideways, or an element reaching past the window. |
 | `onRhythm(el)` | `{ height, h, units, ok }`: whether `el` is a whole number of half-baselines tall. |
 | `halfBaselinePx(el?)` | `--ma-h` in px. |
-| `contrast(a, b)` | The WCAG ratio between two colours. |
+| `contrast(a, b)` | The WCAG ratio of colour `a` (text, an edge) on background `b`. Alpha counts: `b` is laid over white, `a` over that. |
 | `backdrop(el)` | The colour behind `el`: its own and its ancestors' backgrounds, laid over each other. |
 | `token(el, name)` | The colour a custom property resolves to on `el`. |
-| `rgb(c)`, `over(top, under)`, `luminance(c)` | Colour helpers. |
+| `rgb(c)`, `over(top, under)`, `luminance(c)` | Colour helpers. `rgb(c)` reads any CSS colour (`oklab()`, `lch()`, `color(display-p3 …)`, a name) as sRGB `[r, g, b, alpha]`, clipping what falls outside sRGB. |
+
+The colour helpers throw on a string that is no colour, so it can't pass a check.
 
 A `Finding` is `{ check: 'contrast' | 'rhythm' | 'overflow', element, detail }`; each `detail` ends
 with where to read on, ma's guide and its design review skill. Mark a deliberate
