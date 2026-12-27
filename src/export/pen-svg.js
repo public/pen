@@ -25,6 +25,12 @@ const UNITS = { x: 100, y: 100, pressure: 255, turn: 10 };
 const SIMPLIFY_MM = 0.015;
 /** Footprints are placed this far apart when the swept outline is worked out. */
 const DENSIFY_MM = 0.08;
+/** Samples closer together than this are one place to the outline, so a dithering pen has no direction to mislead it. */
+const LEAST_STEP_MM = 0.05;
+/** The way a line is heading is judged over this much of it. */
+const HEADING_MM = 0.1;
+/** A line that turns more sharply than this, as the cosine of the angle, is outlined as two. */
+const SHARPEST_TURN = 0.5;
 /** Enough stops to show where the pen hurried and where it lingered, without a keyframe for every sample. */
 const MOST_REVEAL_STOPS = 24;
 /** The pen's outline is never thinner than this in the mask, so even a dot appears. */
@@ -343,12 +349,57 @@ function tangentAt(points, index) {
   return length > 1e-9 ? { x: dx / length, y: dy / length } : { x: 1, y: 0 };
 }
 
+/** Whether going on to the point turns sharply away from the way the line was last heading. */
+function turnsSharply(point, line) {
+  const tip = line.at(-1);
+  let index = line.length - 2;
+
+  while (index > 0 && Math.hypot(tip.x - line[index].x, tip.y - line[index].y) < HEADING_MM) {
+    index -= 1;
+  }
+
+  const from = line[index];
+
+  if (!from) {
+    return false;
+  }
+
+  const [headingX, headingY] = [tip.x - from.x, tip.y - from.y];
+  const [stepX, stepY] = [point.x - tip.x, point.y - tip.y];
+
+  return headingX * stepX + headingY * stepY < SHARPEST_TURN * Math.hypot(headingX, headingY) * Math.hypot(stepX, stepY);
+}
+
 /**
- * The union of the nib's footprints along a stroke, as one ring: the support of each footprint on either side
- * of the line, with the first and last footprint closing the ends. It is simplified to within SIMPLIFY_MM.
+ * The line cut where it turns sharply, each part starting where the one before it ended. The pen's spring steps
+ * back when a hand slows or waits, and the two sides of one outline that followed it would cross and leave holes.
  */
-function sweptOutline(samples, medium, toolSettings) {
-  const dense = densify(samples);
+function splitAtTurns(points) {
+  let line = [{ ...points[0] }];
+  const lines = [line];
+
+  for (const point of points.slice(1)) {
+    const tip = line.at(-1);
+
+    if (Math.hypot(point.x - tip.x, point.y - tip.y) < LEAST_STEP_MM) {
+      // A pen that only presses harder where it is makes its mark wider there.
+      tip.pressure = Math.max(tip.pressure, point.pressure);
+    } else if (turnsSharply(point, line)) {
+      line = [{ ...tip }, { ...point }];
+      lines.push(line);
+    } else {
+      line.push({ ...point });
+    }
+  }
+
+  return lines;
+}
+
+/**
+ * The union of the nib's footprints along one part of a stroke, as a ring: the support of each footprint on either
+ * side of the line, with the first and last footprint closing the ends. It is simplified to within SIMPLIFY_MM.
+ */
+function ringAlong(dense, medium, toolSettings) {
   const footprints = [];
   const normals = [];
   const left = [];
@@ -398,6 +449,11 @@ function sweptOutline(samples, medium, toolSettings) {
   return { points: simplified, reach };
 }
 
+/** The outline of a whole stroke. Its rings go round the same way, so the non-zero fill paints their union. */
+function sweptOutline(samples, medium, toolSettings) {
+  return splitAtTurns(densify(samples)).map((line) => ringAlong(line, medium, toolSettings));
+}
+
 function pathData(points, close = true) {
   if (points.length === 0) {
     return "";
@@ -434,7 +490,7 @@ function revealStops(centre, distances) {
 
 function prepareStroke(stroke, page) {
   const { medium, toolSettings, samples } = stroke;
-  const outline = sweptOutline(samples, medium, toolSettings);
+  const rings = sweptOutline(samples, medium, toolSettings);
   const centre = centrelineOf(samples);
   const distances = distancesAlong(centre);
   const simplifiedCentre = simplify(centre, 0.01);
@@ -450,12 +506,12 @@ function prepareStroke(stroke, page) {
 
   const stops = revealStops(centre, distances);
   const duration = Math.max(1 / stroke.rate, (samples.x.length - 1) / stroke.rate);
-  const maskWidth = Math.max(THINNEST_MASK_MM, outline.reach * 2 + 0.1);
+  const maskWidth = Math.max(THINNEST_MASK_MM, Math.max(...rings.map(({ reach }) => reach)) * 2 + 0.1);
 
   return {
     ...stroke,
     duration,
-    outlinePath: pathData(outline.points),
+    outlinePath: rings.map(({ points }) => pathData(points)).join(""),
     centrePath: pathData(maskPoints, false),
     maskLength,
     maskWidth,

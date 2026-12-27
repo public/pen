@@ -6,6 +6,9 @@ import { DEFAULT_PARAMETERS } from "../src/presets/default-parameters.js";
 import { TRACE_SAMPLE_RATE, decodeSamples, describePaper, encodeSamples, exportPenSvg, readPenSvg, reduceSamples, strokesFromPerformance } from "../src/export/pen-svg.js";
 import { drawingFromPenSvg } from "../src/playground/svg-import.js";
 import { PENS, inkColourOf } from "../src/simulation/pens.js";
+import { findFootprint } from "../src/simulation/pen-contact.js";
+import { PointerResampler } from "../src/hand/pointer-resampling.js";
+import { SpringyPen } from "../src/playground/springy-pen.js";
 
 /* The SVG export and its reader are pure functions over a performance: no browser, no canvas, no DOM. */
 
@@ -126,6 +129,150 @@ function revealStateAt(style, id, time) {
     delay,
     held,
   };
+}
+
+/** The corners of the first stroke's swept outline. */
+function outlineOf(svg) {
+  const data = svg.match(/<path id="s1"[^>]*? d="M([^"]+)Z"/)[1];
+
+  return data.split("ZM").map((ring) => ring.split("L").map((pair) => pair.split(" ").map(Number)));
+}
+
+/** Whether the non-zero fill that SVG uses paints the point. */
+function isPainted(rings, [x, y]) {
+  let winding = 0;
+
+  for (const corners of rings) {
+    for (let index = 0; index < corners.length; index += 1) {
+      const [ax, ay] = corners[index];
+      const [bx, by] = corners[(index + 1) % corners.length];
+      const side = (bx - ax) * (y - ay) - (x - ax) * (by - ay);
+
+      if (ay <= y && by > y && side > 0) {
+        winding += 1;
+      } else if (ay > y && by <= y && side < 0) {
+        winding -= 1;
+      }
+    }
+  }
+
+  return winding !== 0;
+}
+
+/** The pen as the playground hands it out: its crayon is much wider than the default nib. */
+const nibOf = (pen) => (pen === "crayon" ? { pen, nibWidth: 3 } : { pen });
+
+/** Places on the line, and most of the way to either side of it, that the exported outline leaves bare. */
+function bareSpots(pen, points) {
+  const choice = nibOf(pen);
+  const rings = outlineOf(exported(performanceOf([points]), choice));
+  const half = findFootprint(PENS[pen], settings(choice), 0.5, 0).across * 0.85;
+
+  return points.slice(1).flatMap(([x, y], index) => {
+    const [fromX, fromY] = points[index];
+    const length = Math.hypot(x - fromX, y - fromY) || 1;
+
+    return [-half, 0, half]
+      .map((across) => [x - ((y - fromY) / length) * across, y + ((x - fromX) / length) * across])
+      .filter((spot) => !isPainted(rings, spot));
+  });
+}
+
+/**
+ * Where the spring pen goes for a pointer that draws a wave at `speed` mm/s, holds still for 0.3 s at x = 20 and
+ * lifts at x = `lift`. It steps back up to a millimetre or so where the pointer waits.
+ */
+function heldLine(speed, lift) {
+  const at = (x) => ({ x, y: 10 + 3 * Math.sin(x / 4) });
+  const resampler = new PointerResampler({ spacing: 0.3 });
+  const pen = new SpringyPen(at(0));
+  const points = [];
+  const record = () => points.push([pen.x, pen.y]);
+  const follow = (samples) => samples.forEach((sample) => pen.follow(sample));
+  let x = 0;
+  let held = 0;
+
+  resampler.start(at(0));
+
+  while (x < lift || (lift === 20 && held < 0.3)) {
+    for (let move = 0; move < 2; move += 1) {
+      if (x >= 20 && held < 0.3) {
+        held += 1 / 120;
+      } else if (x < lift) {
+        x = Math.min(x + speed / 120, held < 0.3 ? 20 : lift);
+        follow(resampler.push(at(x)));
+      }
+    }
+
+    pen.move(1 / 60, record);
+  }
+
+  follow(resampler.finish());
+  pen.finish(record);
+
+  return points;
+}
+
+for (const pen of ["crayon", "pencil"]) {
+  test(`the ${pen}'s outline has no holes where the spring pen stepped back`, () => {
+    const points = [];
+
+    // Every 1.2 mm the hand waits: the pen slows, creeps 0.025 mm back over 20 samples, and goes on.
+    for (let stop = 10; stop < 30; stop += 1.2) {
+      const slowing = Array.from({ length: 20 }, (_, index) => stop + 1.2 * Math.sin(((index + 1) / 20) * (Math.PI / 2)));
+      const back = Array.from({ length: 20 }, (_, index) => stop + 1.2 - 0.025 * Math.sin(((index + 1) / 20) * (Math.PI / 2)));
+
+      points.push(...[...slowing, ...back].map((x) => [x, 10 + Math.sin(x / 3)]));
+    }
+
+    assert.deepEqual(bareSpots(pen, points), []);
+  });
+
+  test(`the ${pen}'s outline has no holes where a hand held still and then moved on or let go`, () => {
+    for (const speed of [45, 60, 80, 100]) {
+      for (const lift of [20, 40]) {
+        assert.deepEqual(bareSpots(pen, heldLine(speed, lift)), [], `at ${speed} mm/s, lifting at ${lift} mm`);
+      }
+    }
+  });
+
+  test(`the ${pen}'s outline has no holes where the pen stepped back off its line`, () => {
+    const points = [];
+
+    // A stop every 4 mm: the pen loops back half a millimetre, straying to one side, and goes on.
+    for (let stop = 10; stop < 30; stop += 4) {
+      for (let way = 0.1; way <= 4.001; way += 0.1) {
+        points.push([stop + way, 10 + Math.sin((stop + way) / 3)]);
+      }
+
+      for (let index = 1; index <= 60; index += 1) {
+        const turn = (index / 60) * Math.PI;
+        const x = stop + 4 - 0.5 * Math.sin(turn);
+
+        points.push([x, 10 + Math.sin(x / 3) + 0.1 * (1 - Math.cos(turn))]);
+      }
+    }
+
+    assert.deepEqual(bareSpots(pen, points), []);
+  });
+
+  test(`the ${pen}'s outline covers both ways of a line that turns back on itself`, () => {
+    const out = Array.from({ length: 101 }, (_, index) => [10 + index * 0.1, 10]);
+    const home = Array.from({ length: 100 }, (_, index) => [19.9 - index * 0.1, 10]);
+    const tip = Math.max(...outlineOf(exported(performanceOf([[...out, ...home]]), nibOf(pen))).flat().map(([x]) => x));
+
+    assert.deepEqual(bareSpots(pen, [...out, ...home]), []);
+    assert.ok(tip > 20 && tip <= 20 + findFootprint(PENS[pen], settings(nibOf(pen)), 0.5, 0).across + 0.01, `the tip ends at ${tip}`);
+  });
+
+  test(`the ${pen}'s outline puts no ink where the pen never went`, () => {
+    // A small horseshoe, retraced to where it began, and then on downwards: nothing may bridge its arms.
+    const bend = Array.from({ length: 101 }, (_, index) => [20 - 0.8 * Math.cos((Math.PI * index) / 100), 20 - 0.8 * Math.sin((Math.PI * index) / 100)]);
+    const down = Array.from({ length: 100 }, (_, index) => [19.2, 20 + (index + 1) * 0.03]);
+    const rings = outlineOf(exported(performanceOf([[...bend, ...bend.toReversed(), ...down]]), { pen }));
+
+    assert.equal(isPainted(rings, [20, 20]), false);
+  });
 }
 
 test("a drawing exports and reads back at the trace rate within the rounding", () => {
