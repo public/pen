@@ -515,3 +515,32 @@ test("when the worker fails, every mark still there is made on the page, and no 
     assert.ok(answers.filter((_, index) => index !== 4).every((canvas) => canvas instanceof Canvas));
   });
 });
+
+test("the worker's canvas takes the size of the view each frame is made for, which the page cannot give it any more", () => {
+  const visible = new Canvas(2880, 1686);
+  const compositor = new SvgCompositor(visible, { canvasFactory: (width, height) => new Canvas(width, height) });
+  const settings = { surface: "paper", paperColor: "#f5f0e3" };
+  const frame = (width, height) => ({
+    type: "frame", key: `${width}x${height}`, time: 0, page: { width: 132, height: 222 }, view: { x: 0, y: 0, zoom: 1 },
+    width, height, dpr: 2, settings, standIn: false, bakes: [], items: [],
+  });
+
+  compositor.handle(frame(390, 656));
+
+  assert.deepEqual([visible.width, visible.height], [780, 1312]);
+  assert.deepEqual(visible.context.fills.at(-1), [0, 0, 780, 1312], "the paper covers the new size");
+
+  compositor.handle(frame(1440, 843));
+
+  assert.deepEqual([visible.width, visible.height], [2880, 1686]);
+});
+
+test("whether a mark fits the settled layer goes by the size of the frame, not of the canvas the page handed over", () => {
+  const scene = new SvgScene({ width: 2880, height: 1200, getContext: () => new Context() }, () => {});
+  const low = { dpr: 2, origin: { x: 10, y: 620 }, width: 50, height: 25 };
+
+  scene.environment = { width: 390, height: 656, dpr: 2 };
+
+  assert.equal(scene.fitsSettled(low, { x: 0, y: 0 }), true, "in the taller frame it is on the sheet");
+  assert.equal(scene.fitsSettled({ ...low, origin: { x: 500, y: 20 } }, { x: 0, y: 0 }), false, "right of the narrower one it is not");
+});

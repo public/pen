@@ -688,7 +688,10 @@ export class SvgScene {
     const x = Math.round(mark.origin.x * scale + moved.x * scale), y = Math.round(mark.origin.y * scale + moved.y * scale);
     const width = Math.ceil(mark.width * scale), height = Math.ceil(mark.height * scale);
 
-    return !(x < 0 || y < 0 || x + width > this.canvas.width || y + height > this.canvas.height);
+    // the handed-over canvas still tells an old size until the worker has drawn this frame
+    const view = this.environment;
+
+    return !(x < 0 || y < 0 || x + width > Math.round(view.width * view.dpr) || y + height > Math.round(view.height * view.dpr));
   }
 
   /** A stable number for one stroke, which the worker uses to keep its marks and pictures apart. */

@@ -383,3 +383,19 @@ test("the strokes of an opened SVG drawing are planned once: replayed, saved and
     assert.equal(runs(reopened), 4, "with one more line");
   });
 });
+
+test("a window that changes shape keeps the SVG sheet's scale the same both ways, though its canvas cannot be resized", async () => {
+  await withFakePage(async () => {
+    const drawn = [];
+    // Handed to the compositor's worker: the page cannot set its size, and reads the old one until the worker has drawn.
+    const canvas = Object.freeze({ clientWidth: 390, clientHeight: 656, width: 2880, height: 1686 });
+    const sheet = { svg: true, canvas, overWebPage: false, svgScene: { compositor: {}, draw: (input) => drawn.push(input) } };
+
+    Playground.prototype.resizeCanvas.call(sheet);
+    assert.equal(sheet.needsDrawing, true);
+    Playground.prototype.draw.call(sheet);
+
+    assert.deepEqual([drawn[0].width, drawn[0].height], [390, 656]);
+    assert.equal(drawn[0].dpr, 2, "one CSS pixel is two of the canvas, not the old canvas's width over the new one");
+  });
+});

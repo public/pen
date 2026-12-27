@@ -1206,11 +1206,13 @@ export class Playground {
     const width = Math.round(cssWidth * scale);
     const height = Math.round(cssHeight * scale);
 
-    if (this.svg && this.svgScene?.compositor && (canvas.width !== width || canvas.height !== height)) {
-      // A canvas handed to the compositor cannot be resized. Keep its backing store and let CSS scale it; a
-      // new size is redrawn once at the new logical size, not resized every frame.
-      if (this.svgDesiredSize !== `${width}x${height}`) {
-        this.svgDesiredSize = `${width}x${height}`;
+    // draw() goes by this: a canvas handed to the compositor's worker tells its old size until a new frame is drawn.
+    this.canvasScale = scale;
+
+    if (this.svg && this.svgScene?.compositor) {
+      // It cannot be resized from here either. The worker sizes it as it draws the frame asked for now.
+      if (this.askedSize !== `${width}x${height}`) {
+        this.askedSize = `${width}x${height}`;
         this.needsDrawing = true;
       }
 
@@ -2659,7 +2661,7 @@ export class Playground {
         view: this.shownView,
         width,
         height,
-        dpr: this.canvas.width / width,
+        dpr: this.canvasScale ?? this.canvas.width / width,
         settings: this.settings,
         seed: this.seed,
       });

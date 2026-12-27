@@ -253,12 +253,23 @@ export class SvgCompositor {
     context.drawImage(this.layer, 0, 0);
   }
 
+  /** The page cannot size a canvas it has handed over, so it is sized here for the frame that is about to fill it. */
+  fitCanvas(width, height) {
+    // setting a size, even the same one, clears a canvas
+    if (this.canvas.width !== width || this.canvas.height !== height) {
+      this.canvas.width = width;
+      this.canvas.height = height;
+    }
+  }
+
   frame(message) {
     if (!this.canvas) {
       this.fail();
     }
 
     const { key, time, page, view, width, height, dpr, settings, standIn, bakes = [], items = [], changed = false } = message;
+
+    this.fitCanvas(Math.round(width * dpr), Math.round(height * dpr));
 
     if (key !== this.key || changed) {
       const sameCanvas = this.key !== null && this.width === width && this.height === height && this.dpr === dpr;
