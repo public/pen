@@ -406,3 +406,112 @@ test("the worker keeps the picture that the page keeps, and drops one that comes
   add(5);
   assert.equal(held(), "7:5");
 });
+
+/** Light ink with a stand-in worker that answers when told to, and a page that only counts what it decodes. */
+async function withPictureWorker(run) {
+  const saved = [globalThis.Worker, globalThis.Image, globalThis.document];
+  const page = { posted: [], answered: 0, decoded: 0 };
+
+  globalThis.Worker = class {
+    constructor() { page.worker = this; }
+    postMessage(message) { page.posted.push(message); }
+    terminate() {}
+  };
+  globalThis.Image = class { decode() { page.decoded += 1; return Promise.resolve(); } };
+  globalThis.document = { createElement: () => new Canvas() };
+  page.answer = () => {
+    while (page.answered < page.posted.length) {
+      const { id } = page.posted[page.answered++];
+
+      page.worker.onmessage({ data: { id, picture: { svg: "<svg/>", lines: [], strokeSvgs: [] } } });
+    }
+  };
+
+  try {
+    // a module of its own: its worker is this test's
+    const { inkLite, markPictureInWorker } = await import(`../src/renderer/svg/lite.js?worker=${Math.random()}`);
+
+    await run(page, inkLite(), markPictureInWorker);
+  } finally {
+    [globalThis.Worker, globalThis.Image, globalThis.document] = saved;
+  }
+}
+
+const lightMark = (seed) => {
+  const points = [{ x: 4, y: 4, t: 0, v: 20, p: .5 }, { x: 36, y: 4, t: .1, v: 20, p: .5 }];
+
+  return { kind: "stroke", colour: "#203060", surface: "#fafaf7", strokes: [{ points, start: 0, duration: .1, width: 2, min: 1 }], duration: .1, width: 40, height: 10, dpr: 1, theme: "light", seed };
+};
+const ask = (ink, mark) => ink.frame(mark, { t: .1, final: true });
+const asked = (page) => page.posted.map(({ mark }) => mark.seed);
+
+test("light ink does not make the pictures of marks released while they waited for its worker", async () => {
+  await withPictureWorker(async (page, ink) => {
+    const first = Array.from({ length: 60 }, (_, index) => lightMark(index));
+    const old = first.map((mark) => ask(ink, mark));
+
+    first.forEach((mark) => ink.release(mark));
+
+    const again = Array.from({ length: 60 }, (_, index) => ask(ink, lightMark(100 + index)));
+    const already = asked(page).filter((seed) => seed < 100).length;
+
+    assert.ok(already <= 2, "the worker has only a couple at a time");
+    page.answer();
+
+    assert.ok((await Promise.all(again)).every((canvas) => canvas instanceof Canvas), "every mark still there has its picture");
+    assert.equal(page.posted.length, 60 + already);
+    assert.equal(page.decoded, 60 + already, "nothing is decoded for a mark that was dropped");
+
+    const answers = await Promise.all(old);
+
+    assert.equal(answers.filter((answer) => answer === null).length, 60 - already);
+  });
+});
+
+test("a mark released and asked for again has its picture from the new request", async () => {
+  await withPictureWorker(async (page, ink) => {
+    const marks = [lightMark(1), lightMark(2), lightMark(3)];
+    const old = marks.map((mark) => ask(ink, mark));
+
+    ink.release(marks[2]);
+
+    const again = ask(ink, marks[2]);
+
+    page.answer();
+    assert.equal(await old[2], null);
+    assert.ok(await again instanceof Canvas);
+    assert.deepEqual(asked(page), [1, 2, 3]);
+  });
+});
+
+test("the pictures' worker is given its jobs in the order they were asked for", async () => {
+  await withPictureWorker(async (page, ink, markPictureInWorker) => {
+    const made = Array.from({ length: 8 }, (_, index) => markPictureInWorker(lightMark(index)));
+
+    page.answer();
+    await Promise.all(made);
+    assert.deepEqual(asked(page), [0, 1, 2, 3, 4, 5, 6, 7]);
+  });
+});
+
+test("when the worker fails, every mark still there is made on the page, and no released one", async () => {
+  await withPictureWorker(async (page, ink) => {
+    let read = 0;
+    const marks = Array.from({ length: 6 }, (_, index) => lightMark(index));
+    const released = marks[4];
+    const { strokes } = released;
+
+    Object.defineProperty(released, "strokes", { get() { read += 1; return strokes; } });
+
+    const frames = marks.map((mark) => ask(ink, mark));
+
+    ink.release(released);
+    page.worker.onerror({ message: "404" });
+
+    const answers = await Promise.all(frames);
+
+    assert.equal(answers[4], null);
+    assert.equal(read, 0, "nothing was made of it");
+    assert.ok(answers.filter((_, index) => index !== 4).every((canvas) => canvas instanceof Canvas));
+  });
+});

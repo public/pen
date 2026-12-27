@@ -15,9 +15,32 @@ export { drawnSoFar, dryingTime, SETTLE, afterLift };
 
 /* Making a mark's SVG off the main thread: the worker returns the same picture, and the page is free for
    frames while a long stroke's filters and paths are built. Tests and old browsers without Worker fall back
-   to the plain function. */
+   to the plain function.
+
+   The worker takes its jobs in order and cannot be told to leave one out, so they wait here, and it has only
+   a couple at a time (one being made, the next ready behind it): a job nobody wants any more is dropped. */
+const AT_WORKER = 2;
 let pictureWorker = null, pictureId = 0, noWorker = false;
-const pictureWaiters = new Map();
+const pictureWaiters = new Map(); // the jobs the worker has
+const waitingJobs = new Set(); // the jobs it has not, oldest first
+
+function sendPictureJobs() {
+  for (const job of waitingJobs) {
+    if (pictureWaiters.size >= AT_WORKER) {
+      return;
+    }
+
+    waitingJobs.delete(job);
+    pictureWaiters.set(job.id, job);
+
+    try {
+      pictureWorker.postMessage({ id: job.id, mark: pictureFields(job.mark), flat: job.flat });
+    } catch (error) {
+      pictureWaiters.delete(job.id);
+      job.reject(error);
+    }
+  }
+}
 
 /**
  * What a mark's picture is made from, and nothing else: a caller's mark may carry more (ma's carries the
@@ -30,8 +53,11 @@ function pictureFields(mark) {
   return { kind, colour, surface, strokes, duration, width, height, dpr, theme, seed };
 }
 
-/** `flat` asks for a long line's paths as images, for browsers that show images inside an SVG. */
-export function markPictureInWorker(mark, { flat = false } = {}) {
+/**
+ * `flat` asks for a long line's paths as images, for browsers that show images inside an SVG. Aborting
+ * `signal` while the job still waits for the worker drops it: the answer is then null.
+ */
+export function markPictureInWorker(mark, { flat = false, signal } = {}) {
   if (typeof Worker === "undefined" || noWorker) {
     return Promise.resolve(markPicture(mark));
   }
@@ -47,12 +73,14 @@ export function markPictureInWorker(mark, { flat = false } = {}) {
         }
 
         pictureWaiters.delete(data.id);
+        // before the answer is used, so that the worker is not kept idle by it
+        sendPictureJobs();
         data.error ? waiter.reject(new Error(data.error)) : waiter.resolve(data.picture);
       };
       // a worker that fails (its file missing, as when a bundler leaves it out) is not tried again: its
       // pictures, and every later one, are made on the main thread instead
       pictureWorker.onerror = () => {
-        for (const waiter of pictureWaiters.values()) {
+        for (const waiter of [...pictureWaiters.values(), ...waitingJobs]) {
           try {
             waiter.resolve(markPicture(waiter.mark));
           } catch (error) {
@@ -61,6 +89,7 @@ export function markPictureInWorker(mark, { flat = false } = {}) {
         }
 
         pictureWaiters.clear();
+        waitingJobs.clear();
         pictureWorker?.terminate?.();
         pictureWorker = null;
         noWorker = true;
@@ -75,10 +104,15 @@ export function markPictureInWorker(mark, { flat = false } = {}) {
   }
 
   return new Promise((resolve, reject) => {
-    const id = ++pictureId;
+    const job = { id: ++pictureId, mark, flat, resolve, reject };
 
-    pictureWaiters.set(id, { resolve, reject, mark });
-    pictureWorker.postMessage({ id, mark: pictureFields(mark), flat });
+    waitingJobs.add(job);
+    signal?.addEventListener("abort", () => {
+      if (waitingJobs.delete(job)) {
+        resolve(null);
+      }
+    }, { once: true });
+    sendPictureJobs();
   });
 }
 
@@ -169,14 +203,23 @@ export function inkLite({ output = "canvas", still = [], images = "blob" } = {})
         }
       });
     };
+    const released = new AbortController();
     const entry = {
+      released,
       canvas: null,
       strokes: [],
       scratch: {},
       ms: 0,
       lines: [],
       transmittance: mark.theme === "dark" ? null : transmittance(rgbOf(mark.surface), rgbOf(mark.colour)),
-      ready: markPictureInWorker(mark).then(({ svg, lines, strokeSvgs }) => {
+      ready: markPictureInWorker(mark, { signal: released.signal }).then((picture) => {
+        // released before the worker got to it: there is no picture
+        if (!picture) {
+          return null;
+        }
+
+        const { svg, lines, strokeSvgs } = picture;
+
         entry.lines = lines;
 
         // the strokes' own pictures are only for a reveal: a finished or still mark needs the whole one alone
@@ -234,10 +277,11 @@ export function inkLite({ output = "canvas", still = [], images = "blob" } = {})
         return whole ? entry.canvas : reveal(mark, frame, entry.canvas, entry);
       }
 
-      // an aborted frame answers nothing usable
-      return entry.ready.then((canvas) => (frame.signal?.aborted ? null : whole ? canvas : reveal(mark, frame, canvas, entry)));
+      // an aborted frame answers nothing usable, nor does a mark released before its picture was begun
+      return entry.ready.then((canvas) => (!canvas || frame.signal?.aborted ? null : whole ? canvas : reveal(mark, frame, canvas, entry)));
     },
     release(mark) {
+      cache.get(mark)?.released.abort();
       cache.delete(mark);
       svgCache.delete(mark);
     },
