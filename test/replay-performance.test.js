@@ -160,3 +160,81 @@ test("an imported performance is stamped in batches and settled without replayin
   assert.equal(simulation.wetAreas.length, 0, "the sheet is left dry so frames stay cheap");
   assert.equal(simulation.recording.complete, true);
 });
+
+/** A sheet that keeps count of the time it has been moved on, and of the areas of it that are still wet. */
+function dryingSimulation() {
+  return {
+    clock: 0,
+    stampCount: 0,
+    wetAreas: [],
+    /** The clock at each batch of stamps the ink was moved on with. */
+    stamped: [],
+    /** Areas that were let go in one step while they had more than a second of drying left. */
+    dropped: 0,
+    recording: { complete: false },
+    clear() {},
+    makePaper() {},
+    keepInk() {},
+    addStamp() {
+      this.stampCount += 1;
+    },
+    advance(seconds, steps, physics) {
+      const before = this.clock;
+
+      if (this.stampCount > 0) {
+        this.stamped.push(before);
+        this.wetAreas.push({ touchedAt: before });
+        this.stampCount = 0;
+      }
+
+      this.clock += seconds;
+      this.wetAreas = this.wetAreas.filter((area) => {
+        const isWet = this.clock - area.touchedAt <= physics.dryingSeconds;
+
+        if (!isWet && physics.dryingSeconds - (before - area.touchedAt) > 1) {
+          this.dropped += 1;
+        }
+
+        return isWet;
+      });
+    },
+  };
+}
+
+/** A fountain pen on the paper for a while, and then a highlighter, which starts `change` seconds in. */
+function twoPens(change, settings = {}) {
+  const count = Math.round((change + 1) * SAMPLES_PER_SECOND);
+  const touches = (index) => (index < 100 || (index > change * SAMPLES_PER_SECOND && index < count - 100) ? 0 : 10);
+
+  return {
+    x: Float32Array.from({ length: count }, (_, index) => index / 100),
+    y: new Float32Array(count),
+    height: Float32Array.from({ length: count }, (_, index) => touches(index)),
+    pressure: new Float32Array(count).fill(0.5),
+    turn: new Float32Array(count),
+    tools: [
+      { from: 0, tool: { pen: "fountain-pen", ...settings } },
+      { from: change, tool: { pen: "highlighter", ...settings } },
+    ],
+    duration: (count - 1) / SAMPLES_PER_SECOND,
+  };
+}
+
+test("an imported drawing's ink dries for as long as its pen took before the next pen meets it", async () => {
+  const simulation = dryingSimulation();
+
+  await replayPerformance(simulation, twoPens(5), DEFAULT_PARAMETERS, QUALITY_LEVELS.high, Infinity, { fast: true });
+
+  // The first batch is the fountain pen's, the second the highlighter's.
+  assert.ok(Math.abs(simulation.stamped[1] - 5) < 0.1, `the highlighter met ink ${simulation.stamped[1]} s old`);
+});
+
+test("an imported drawing's ink is not let go before it has dried", async () => {
+  const simulation = dryingSimulation();
+
+  // Ink that dries sooner than the 8 seconds that are waited at most.
+  await replayPerformance(simulation, twoPens(20, { dryingTime: 1 }), { ...DEFAULT_PARAMETERS, dryingTime: 1 }, QUALITY_LEVELS.high, Infinity, { fast: true });
+
+  assert.equal(simulation.dropped, 0);
+  assert.ok(Math.abs(simulation.stamped[1] - 8) < 0.1, `the highlighter met ink ${simulation.stamped[1]} s old`);
+});

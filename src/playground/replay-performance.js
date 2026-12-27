@@ -20,6 +20,8 @@ const STEPS_AT_ONCE = 12;
 const FAST_SETTLE_SECONDS = 1 / 60;
 const FAST_MOST_STAMPS = 6144;
 const FAST_STEPS = 2;
+/** An area with less drying than this left may be let go without the rest of it. */
+const ALL_BUT_DRY_SECONDS = 1;
 /** Ink is dry after about this long, so what was drawn earlier than this before a smudge need not be drawn slowly. */
 const LEAD_SECONDS = 8;
 /** All the leads of a drawing together, so that one that takes turns between pen and finger does not take minutes. */
@@ -88,6 +90,7 @@ export async function replayPerformance(simulation, performance, settings, quali
   let chunks = 0;
   let fastSettles = 0;
   let longestDrying = 0;
+  let penDownAt = 0;
 
   simulation.clear();
   simulation.makePaper(settings);
@@ -101,6 +104,30 @@ export async function replayPerformance(simulation, performance, settings, quali
 
     longestDrying = Math.max(longestDrying, physics.dryingSeconds);
     simulation.advance(seconds, steps, physics, held.medium.delivery(held.toolSettings));
+  }
+
+  /**
+   * Lets the ink dry for as long as the last pen took, which all its stamps at once did not. A step past an area's drying
+   * time would let it go without drying it, so a step stops short of it, unless the area is all but dry.
+   */
+  function dry(seconds) {
+    const physics = describeInkPhysics(held.toolSettings);
+    let left = seconds;
+
+    while (left > 0.001) {
+      let step = left;
+
+      for (const area of simulation.wetAreas ?? []) {
+        const remaining = (area.physics?.dryingSeconds ?? physics.dryingSeconds) - (simulation.clock - area.touchedAt);
+
+        if (remaining > ALL_BUT_DRY_SECONDS) {
+          step = Math.min(step, remaining - 0.001);
+        }
+      }
+
+      settleFast(step);
+      left -= step;
+    }
   }
 
   /** Moves the ink on to this time with the tool that has been in use. */
@@ -149,9 +176,14 @@ export async function replayPerformance(simulation, performance, settings, quali
         if (simulation.stampCount > 0) {
           settleFast();
         }
+
+        // Or the next pen would meet ink as wet as when it was put on, and wash it away.
+        dry(Math.min(LEAD_SECONDS, time - Math.max(penDownAt, chunkStart)));
       } else if (hasTouched) {
         simulation.keepInk(held.toolSettings, describeInkPhysics(held.toolSettings), held.medium.delivery(held.toolSettings));
       }
+
+      penDownAt = time;
     }
 
     if (height[index] === 0 && height[index + 1] === 0) {
