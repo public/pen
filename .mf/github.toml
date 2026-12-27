@@ -1,0 +1,3 @@
+# mf pushes main to GitHub after each merge.
+push_main = true
+repo = "public/pen"
