@@ -12,3 +12,4 @@ references/samples/
 visual-tests/targets/
 artifact/built/
 .beads.gate.lock
+out/

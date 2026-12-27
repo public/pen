@@ -38,6 +38,7 @@ The screen shader puts them together in a fixed order: paper, ink, graphite, the
 - Colours are layered with Kubelka–Munk theory. This is why school crayon mixes and artist's crayon hides, with the same code for both.
 - The tip rides over bumps up to a certain width: 2.1 mm for a crayon, 0.3 mm for a coloured pencil. That one number makes most of the difference between coarse and fine grain.
 - Wax keeps out most ink, and does not stick to wet paper.
+- The cells are coarser than the screen close up, so the screen shader cuts the film's edges again for each pixel, moved in and out by the paper's finest bumps. Only the picture changes, not the stored wax. `visual-tests/wax-edges.mjs` checks both.
 
 The kinds of wax differ only in these numbers:
 

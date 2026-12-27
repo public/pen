@@ -36,6 +36,8 @@ node --test                   # the tests
 
 ## What to check after a change
 
+WebGPU is pen's main renderer: "Automatic" takes it first. A change to the look, speed or quality is built, judged and shown on WebGPU first, and WebGL2 then has to match it. A check on a graphics card runs WebGPU first.
+
 - **A shader:** translate it again for WebGPU with `npm install`, then `npm run translate-shaders`. A new shader also has to be listed in `src/webgpu/program-sources.js`.
 - **Anything drawn:** look at both renderers, WebGPU and WebGL.
 - **Anything on the sheet:** undo, redo, and saving and reopening give back exactly the same picture.

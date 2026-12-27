@@ -482,6 +482,81 @@ vec3 encode(vec3 color) {
 vec3 toDisplay(vec3 color, vec3 glowing);
 ${GRAPHITE_FLAKES}
 
+// How far around a pixel to look for bare paper and full wax, in cells, and how strongly the paper's own bumps move the edge between them.
+const float WAX_REACH_CELLS = 1.6;
+const float WAX_EDGE_GRAIN = 0.5;
+// Where the cut lies between the thinnest and the fullest around. Below half, as a lone full cell must not vanish. Set so that close up
+// about as much of the paper is covered as from afar.
+const float WAX_CUT = 0.35;
+
+// The cells only say how much wax there is, which leaves its edges as soft as they are wide. Close up, a film thins to nothing within a
+// cell or two, so cut it part of the way, with the paper's finer bumps moving the cut in and out, as they place graphite's flakes. This changes
+// only what is shown. \`height\` is the paper's at this pixel.
+void sharpenWax(vec2 point, float height, vec2 uv, float cellSize, float closeUp, inout vec4 wax, inout vec4 blocks) {
+  vec2 reach = vec2(WAX_REACH_CELLS * cellSize) / u_page;
+  float middle = 0.5 * (wax.a + textureLod(u_wax, uv, 0.0).a);
+  float low = middle;
+  float high = middle;
+  vec4 films[8];
+  vec2 places[8];
+
+  for (int tap = 0; tap < 8; tap++) {
+    float turn = float(tap) * 0.785398;
+
+    places[tap] = uv + reach * vec2(cos(turn), sin(turn));
+    films[tap] = textureLod(u_wax, places[tap], 0.0);
+    low = min(low, films[tap].a);
+    high = max(high, films[tap].a);
+  }
+
+  // An even film, however thin, has no edge to find.
+  float edge = smoothstep(0.2, 0.6, (high - low) / max(high, 1e-3)) * smoothstep(0.05, 0.3, high) * closeUp;
+
+  if (edge <= 0.0) {
+    return;
+  }
+
+  // The film around here where it is fullest, for the colour of a place the edge moves into.
+  vec4 full = vec4(0.0);
+  float weights = 0.0;
+  float weight[8];
+
+  for (int tap = 0; tap < 8; tap++) {
+    weight[tap] = films[tap].a * films[tap].a * films[tap].a * films[tap].a;
+    full += films[tap] * weight[tap];
+    weights += weight[tap];
+  }
+
+  full /= weights;
+
+  // The height of this pixel above the cell around it, in usual bump heights.
+  float fine = (height - paperSurface(point, max(cellSize, u_pixelSize)).x) / u_grain.x;
+  float blur = u_pixelSize / cellSize;
+  float cut = (middle - low) / (high - low) - WAX_CUT + fine * WAX_EDGE_GRAIN;
+  float halfWidth = clamp(0.06 + 0.4 * blur, 0.0, 0.5);
+  float thickness = mix(low, max(middle, full.a), smoothstep(-halfWidth, halfWidth, cut));
+  // Keep the colour that is here, unless hardly any of the film is.
+  float local = smoothstep(0.3, 0.7, wax.a / max(full.a, 1e-3));
+  vec4 colour = mix(full, wax, local);
+  float scale = thickness / max(colour.a, 1e-3);
+
+  vec4 fullBlocks = blocks;
+
+  // What it blocks is read only where the colour here is not kept.
+  if (local < 1.0) {
+    fullBlocks = vec4(0.0);
+
+    for (int tap = 0; tap < 8; tap++) {
+      fullBlocks += textureLod(u_waxBlocks, places[tap], 0.0) * weight[tap];
+    }
+
+    fullBlocks /= weights;
+  }
+
+  wax = mix(wax, colour * scale, edge);
+  blocks.rgb = mix(blocks.rgb, min(mix(fullBlocks.rgb, blocks.rgb, local) * scale, vec3(1.0)), edge);
+}
+
 // Returns the colour to show, already encoded for the display. A cutout's colour is multiplied by its opacity.
 vec3 shadePaper(vec2 point, out float opacity) {
   opacity = 1.0;
@@ -672,10 +747,17 @@ vec3 shadePaper(vec2 point, out float opacity) {
   vec2 waxSlope = vec2(0.0);
 
   if (INKED && u_hasWax) {
-    vec4 wax = mix(textureLod(u_wax, uv, baseLevel), smoothSample(u_wax, uv, 0), closeUp) * (1.0 - u_fade);
+    vec4 wax = mix(textureLod(u_wax, uv, baseLevel), smoothSample(u_wax, uv, 0), closeUp);
 
     if (wax.a > 0.0005) {
-      vec4 blocks = mix(textureLod(u_waxBlocks, uv, baseLevel), smoothSample(u_waxBlocks, uv, 0), closeUp) * (1.0 - u_fade);
+      vec4 blocks = mix(textureLod(u_waxBlocks, uv, baseLevel), smoothSample(u_waxBlocks, uv, 0), closeUp);
+
+      if (closeUp > 0.0) {
+        sharpenWax(point, bumps.x, uv, cellSize, closeUp, wax, blocks);
+      }
+
+      wax *= 1.0 - u_fade;
+      blocks *= 1.0 - u_fade;
       // A gel written over it hides it, and other ink tints it.
       float shows = 1.0 - clamp(blocks.a, 0.0, 1.0) * cover.a;
       vec3 passes = 1.0 - blocks.rgb * shows;
