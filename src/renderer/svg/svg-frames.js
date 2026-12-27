@@ -127,6 +127,50 @@ function wetRuns(mark, lines, t, T) {
 }
 
 /**
+ * What is shown, deeper where the ink is wet, at the opacity it had: a copy for dry and one for each wetness, its colour
+ * multiplied by more of the same dye, each through a mask of its share of every pixel, added up (plus-lighter).
+ *
+ * The shares come from one picture of the wet runs, each in the grey of its wetness's place in the list, later runs
+ * covering earlier ones: a pixel's grey is then the mix of the runs that share it, as the canvas's wet layer has it,
+ * and any touch counts in full, as in the canvas's multiply. Each mask picks its place out of that grey, and between
+ * two places the two masks add up to one, so no pixel is left to neither.
+ *
+ * Where the canvas's wet layer covers 8/255 of a pixel or more, this is to be no more than about 24 levels of
+ * luminance lighter than the canvas output (measured in Chromium only).
+ */
+function wetStage(id, mark, shown, runs) {
+  // dry, then the wetnesses from the least to the most
+  const colours = ["#ffffff", ...new Set(runs.map((r) => r.colour))].sort((a, b) => depth(a) - depth(b));
+  const region = `x="0" y="0" width="${n3(mark.width)}" height="${n3(mark.height)}"`;
+  const filter = (name, body) => `<filter id="${id}${name}" filterUnits="userSpaceOnUse" ${region} color-interpolation-filters="sRGB">${body}</filter>`;
+  // Dry is black, and every wetness is in the upper half: where runs cover next to nothing of a pixel, its grey is
+  // rounded to white or so, and it stays wet
+  const wettest = colours.length - 1;
+  const greyOf = (j) => hex([1, 1, 1].map(() => (wettest + j) / (2 * wettest)));
+  // which place has the grey at each of the table's steps, from black to white
+  const places = Array.from({ length: 2 * wettest + 1 }, (_, k) => (k ? Math.max(1, k - wettest) : 0));
+  const wet = runs.map((run) => `<path d="${pathOf(run.pts)}" stroke="${greyOf(colours.indexOf(run.colour))}" stroke-width="${n3(run.width)}"/>`).join("");
+  const any = `0 ${"1 ".repeat(255).trim()}`;
+  let masks = "", copies = "";
+
+  colours.forEach((colour, j) => {
+    const [r, g, b] = rgbOf(colour);
+    const own = places.map((place) => (place === j ? 1 : 0)).join(" ");
+
+    // any pixel touched, at its full grey; black where none is; then this place's share of that grey
+    masks += filter(`k${j}`, `<feComponentTransfer result="touched"><feFuncA type="discrete" tableValues="${any}"/></feComponentTransfer><feFlood flood-color="#000" result="dry"/><feMerge><feMergeNode in="dry"/><feMergeNode in="touched"/></feMerge><feComponentTransfer><feFuncR type="table" tableValues="${own}"/><feFuncG type="table" tableValues="${own}"/><feFuncB type="table" tableValues="${own}"/></feComponentTransfer>`)
+      + `<mask id="${id}w${j}" maskUnits="userSpaceOnUse" ${region}><use href="#${id}wet" filter="url(#${id}k${j})"/></mask>`
+      + filter(`d${j}`, `<feColorMatrix type="matrix" values="${n3(r)} 0 0 0 0 0 ${n3(g)} 0 0 0 0 0 ${n3(b)} 0 0 0 0 0 1 0"/>`);
+    copies += `<use href="#${id}rev" filter="url(#${id}d${j})" mask="url(#${id}w${j})" data-adds=""/>`;
+  });
+
+  return `<defs><g id="${id}rev">${shown}</g><g id="${id}wet" fill="none" stroke-linecap="round" stroke-linejoin="round">${wet}</g></defs>${masks}<g data-apart="">${copies}</g>`;
+}
+
+/** how much a wetness's colour takes away, to put them in order */
+const depth = (colour) => 3 - rgbOf(colour).reduce((sum, c) => sum + c, 0);
+
+/**
  * The mark's pictures as SVG images, made once: the whole picture, and each stroke's own for a reveal of
  * more than one stroke, each an <image> of its own SVG (a data: URL), so the browser draws its filters as
  * an image rather than as part of the frame. A still mark (see inkLite's `still`) is its picture's SVG.
@@ -156,13 +200,6 @@ export function svgEntry(mark, still = false) {
   }
 
   const defs = document.createElementNS(NS, "defs");
-  // a wetness's mask is each pixel its runs touch, all or nothing, as the canvas's multiply is; where runs at
-  // two wetnesses share a pixel, the one that covers more of it (one); and the same pixels, as a hole (hole)
-  const any = `0 ${"1 ".repeat(255).trim()}`;
-  const region = `filterUnits="userSpaceOnUse" x="0" y="0" width="${n3(mark.width)}" height="${n3(mark.height)}" color-interpolation-filters="sRGB"`;
-
-  defs.innerHTML = `<filter id="${entry.id}hole" ${region}><feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0"/></filter>`
-    + `<filter id="${entry.id}one" ${region}><feComponentTransfer><feFuncR type="discrete" tableValues="0 1"/><feFuncG type="discrete" tableValues="0 1"/><feFuncB type="discrete" tableValues="0 1"/><feFuncA type="discrete" tableValues="${any}"/></feComponentTransfer></filter>`;
   urls.forEach((url, k) => {
     const image = document.createElementNS(NS, "image");
 
@@ -241,32 +278,15 @@ export function svgFrame(mark, frame, entry) {
       shown = `<mask id="${id}r" ${region}><g ${pen}>${paths}</g></mask><use href="#${id}p0" mask="url(#${id}r)"/>`;
     }
 
-    // the wet ink: for each wetness, a copy of what is shown with its colour multiplied by more of the same
-    // dye, masked to the pixels its runs take (later runs cover earlier ones, as on the canvas), in place of
-    // what is shown there (laid over it, the copy would thicken the line's soft edges)
     const runs = entry.transmittance ? wetRuns(mark, entry.lines, frame.t, entry.transmittance) : [];
-    const levels = [...new Set(runs.map((r) => r.colour))];
 
-    if (!levels.length) {
-      body = `<g>${shown}</g>`;
-    } else {
-      let wet = "", dry = "";
-
-      levels.forEach((colour, j) => {
-        const [r, g, b] = rgbOf(colour);
-        const paths = runs.map((run) => line(pathOf(run.pts), run.width, run.colour === colour ? "#fff" : "#000")).join("");
-
-        wet += `<filter id="${id}d${j}" ${region.replace("maskUnits", "filterUnits")} color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${n3(r)} 0 0 0 0 0 ${n3(g)} 0 0 0 0 0 ${n3(b)} 0 0 0 0 0 1 0"/></filter>`
-          + `<mask id="${id}w${j}" ${region}><g id="${id}l${j}" ${pen} filter="url(#${id}one)">${paths}</g></mask>`
-          + `<use href="#${id}rev" filter="url(#${id}d${j})" mask="url(#${id}w${j})"/>`;
-        dry += `<use href="#${id}l${j}" filter="url(#${id}hole)"/>`;
-      });
-      // what is shown stays where no wetness takes the pixel
-      body = `<defs><g id="${id}rev">${shown}</g></defs><mask id="${id}dry" ${region}><rect width="${W}" height="${H}" fill="#fff"/>${dry}</mask><use href="#${id}rev" mask="url(#${id}dry)"/>${wet}`;
-    }
+    body = runs.length ? wetStage(id, mark, shown, runs) : `<g>${shown}</g>`;
   }
 
   entry.frame.innerHTML = body;
+  // the blending is set through the CSSOM: a page whose CSP refuses inline styles refuses style attributes
+  entry.frame.querySelectorAll("[data-adds]").forEach((copy) => { copy.style.mixBlendMode = "plus-lighter"; });
+  entry.frame.querySelectorAll("[data-apart]").forEach((group) => { group.style.isolation = "isolate"; });
 
   return entry.el;
 }

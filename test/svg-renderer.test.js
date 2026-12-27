@@ -1085,3 +1085,71 @@ test("a wide highlighter band without a felt tip keeps its shading along the lin
     assert.ok(range(width) > narrow * .6, `${width} px: ${range(width)} against ${narrow} at 20 px`);
   }
 });
+
+/** Light ink's SVG frame, its markup and the styles set on it, with a page that only keeps what it is given. */
+async function svgMarkupOf(mark, t) {
+  const styles = [];
+  // one stand-in for each element the markup gives the attribute asked for
+  const element = () => ({ innerHTML: "", setAttribute() {}, append() {}, querySelectorAll(selector) {
+    return (this.innerHTML.match(new RegExp(` ${selector.slice(1, -1)}=`, "g")) ?? []).map(() => { const style = {}; styles.push(style); return { style }; });
+  } });
+  const oldDocument = globalThis.document, oldImage = globalThis.Image, frames = [];
+
+  globalThis.document = { createElementNS: (_, name) => { const made = element(); if (name === "g") { frames.push(made); } return made; } };
+  globalThis.Image = class { decode() { return Promise.resolve(); } };
+
+  try {
+    await inkLite({ output: "svg" }).frame(mark, { t, final: false });
+
+    return { markup: frames[0].innerHTML, styles };
+  } finally {
+    globalThis.document = oldDocument;
+    globalThis.Image = oldImage;
+  }
+}
+
+test("in light ink's SVG a pixel that runs of several wetnesses share is wet with their mix, and no pixel is left out", async () => {
+  // slow, then quicker and quicker: several wetnesses along one line
+  let t = 0, x = 4;
+  const points = Array.from({ length: 60 }, (_, i) => {
+    const v = 8 + i * i * .6;
+
+    x += 1;
+    t += 1 / v;
+
+    return { x, y: 10, t, v, p: .7 };
+  });
+  const mark = { kind: "stroke", colour: "#203060", surface: "#ffffff", strokes: [{ points, start: 0, duration: t, width: 4, min: 2 }], duration: t, width: 70, height: 20, dpr: 2, theme: "light", seed: 1 };
+  const { markup, styles } = await svgMarkupOf(mark, t);
+
+  // one picture of the wet runs, each in one grey: later runs cover earlier ones, and a shared pixel is their mix
+  const wet = /<g id="ink-\d+-wet"[^>]*>(.*?)<\/g>/.exec(markup)[1];
+  const greys = [...new Set([...wet.matchAll(/stroke="#([0-9a-f]{2})/g)].map((m) => parseInt(m[1], 16) / 255))].sort();
+  const tables = [...markup.matchAll(/<feFuncR type="table" tableValues="([^"]*)"/g)].map((m) => m[1].split(" ").map(Number));
+  // what each copy takes of a pixel of one grey, as feFuncR reads a table
+  const shares = (grey) => tables.map((table) => {
+    const at = grey * (table.length - 1), k = Math.min(Math.floor(at), table.length - 2);
+
+    return table[k] + (table[k + 1] - table[k]) * (at - k);
+  });
+
+  assert.ok(greys.length >= 3, "the line has several wetnesses");
+  assert.equal(tables.length, greys.length + 1, "a copy for dry and one for each wetness");
+  // set as properties: a strict CSP refuses a style attribute
+  assert.doesNotMatch(markup, /\sstyle=/);
+  assert.equal(styles.filter((style) => style.mixBlendMode === "plus-lighter").length, tables.length, "the copies are added up");
+  assert.equal(styles.filter((style) => style.isolation === "isolate").length, 1, "among themselves");
+
+  for (let byte = 0; byte <= 255; byte += 1) {
+    const taken = shares(byte / 255);
+
+    assert.ok(Math.abs(taken.reduce((a, b) => a + b) - 1) < 1e-9, `all of a pixel of grey ${byte} is taken, once`);
+  }
+
+  // a pixel no run touches is black, and only the dry copy takes it; a run's own grey goes only to its own copy
+  assert.deepEqual(shares(0), tables.map((_, j) => (j ? 0 : 1)));
+  greys.forEach((grey, j) => assert.ok(shares(grey)[j + 1] > .9, "a wetness's grey is its own copy's"));
+  // a pixel barely touched rounds to a grey of white or about a half, and stays wet
+  assert.equal(shares(1)[0], 0);
+  assert.equal(shares(.5)[0], 0);
+});
