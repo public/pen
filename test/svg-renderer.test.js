@@ -278,6 +278,17 @@ test("a stroke is part of the sheet while it is still under the pen, and a long 
   assert.equal(scene.strokes.length, 1, "the scene draws the live stroke, not only finished ones");
 });
 
+test("a line drawn after the sheet's clock was set to a time starts then, not before it", () => {
+  const scene = new SvgScene({ width: 1, height: 1, getContext: () => ({}) }, () => {});
+  const pen = settings();
+
+  // as when a drawing is opened, or all that is left of a replay is drawn at once
+  scene.seek(30);
+  scene.penDown({ x: 0, y: 0 }, { x: 1, y: 0 }, .01, .5, pen, fountainPen);
+
+  assert.equal(scene.strokes[0].start, 30, "or it counts as dry while the pen is still on it, and is kept as a dot");
+});
+
 test("light ink's picture is made from the mark, deterministically, with no missing numbers", () => {
   const performance = performanceOf([ramp({ length: 25 })]);
   const [stroke] = planPenStrokes(performance, settings());

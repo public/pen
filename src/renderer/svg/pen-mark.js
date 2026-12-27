@@ -397,6 +397,11 @@ export function createPenRecorder() {
         }
       }
     },
+    /** Sets the clock, as the sheet's is set. A line still under the pen ends where it is. */
+    seek(time) {
+      finish();
+      clock = time;
+    },
     reset() {
       open = null;
       strokes.length = 0;

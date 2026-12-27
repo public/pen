@@ -114,6 +114,8 @@ export class SvgScene {
     const latest = this.strokes.reduce((last, stroke) => Math.max(last, stroke.start + stroke.duration + SETTLE.seconds), 0);
 
     this.clock = Number.isFinite(seconds) ? Math.max(0, seconds) : latest;
+    // the lines drawn by hand are timed by the recorder, which has to tell the same time
+    this.recorder.seek(this.clock);
   }
 
   reset() {
